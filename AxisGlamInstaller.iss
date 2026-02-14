@@ -1,0 +1,42 @@
+; AxisGlam Inno Setup installer
+; Build the app first: cmake --build build --config Release
+
+#define MyAppName "AxisGlam"
+#define MyAppExeName "AxisGlam.exe"
+#define MyAppVersion "1.0.0"
+#define MyBuildDir "build\\Release"
+
+[Setup]
+AppId={{E6F2D1AF-9D4A-4AEF-9C2E-4E1D2B3E6C10}
+AppName={#MyAppName}
+AppVersion={#MyAppVersion}
+AppPublisher={#MyAppName}
+DefaultDirName={autopf}\\{#MyAppName}
+DefaultGroupName={#MyAppName}
+OutputDir=installer
+OutputBaseFilename=AxisGlamSetup
+SetupIconFile=d:\Share\AxisGlam\AxisGlam128x128.ico
+UninstallDisplayIcon={app}\\{#MyAppExeName}
+ArchitecturesAllowed=x64
+ArchitecturesInstallIn64BitMode=x64
+Compression=lzma
+SolidCompression=yes
+DisableProgramGroupPage=yes
+WizardStyle=modern
+
+[Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "Create a &desktop icon"; GroupDescription: "Additional icons:"; Flags: unchecked
+
+[Files]
+Source: "{#MyBuildDir}\\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion; Excludes: "*.pdb,*.ilk,*.exp,*.lib,Addr2Sym.exe,DumpAnalyze.exe,GcodeParserTests.exe,GrblControllerTests.exe,SanityExport.exe,LaserApp.exe"
+Source: "licenses\\THIRD_PARTY_LICENSES.txt"; DestDir: "{app}\\licenses"; Flags: ignoreversion
+
+[Icons]
+Name: "{group}\\{#MyAppName}"; Filename: "{app}\\{#MyAppExeName}"
+Name: "{autodesktop}\\{#MyAppName}"; Filename: "{app}\\{#MyAppExeName}"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent

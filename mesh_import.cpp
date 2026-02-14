@@ -1,0 +1,216 @@
+#include "mesh_import.h"
+
+#include <QFile>
+#include <QFileInfo>
+#include <QByteArray>
+#include <QTextStream>
+
+#include <limits>
+#include <cmath>
+
+// tinyobjloader
+#include <tiny_obj_loader.h>
+
+namespace laserapp {
+
+static MeshImportResult loadStlBinary(QFile &f) {
+	MeshImportResult out;
+	if (!f.isOpen() && !f.open(QIODevice::ReadOnly)) {
+		out.error = QStringLiteral("Failed to open file.");
+		return out;
+	}
+	QByteArray data = f.readAll();
+	if (data.size() < 84) {
+		out.error = QStringLiteral("STL too small.");
+		return out;
+	}
+	const unsigned char *p = reinterpret_cast<const unsigned char *>(data.constData());
+	// 80 byte header
+	p += 80;
+	const quint32 triCount = quint32(p[0]) | (quint32(p[1]) << 8) | (quint32(p[2]) << 16) | (quint32(p[3]) << 24);
+	p += 4;
+	
+	// Validate triangle count to prevent integer overflow and excessive memory allocation
+	// Max reasonable mesh: ~10 million triangles (30M vertices, ~360MB just for vertex data)
+	constexpr quint32 kMaxTriangles = 10000000;
+	if (triCount > kMaxTriangles) {
+		out.error = QStringLiteral("STL file has too many triangles (%1). Maximum supported is %2.")
+			.arg(triCount).arg(kMaxTriangles);
+		return out;
+	}
+	
+	// Check for integer overflow before multiplication
+	if (triCount > static_cast<quint32>(std::numeric_limits<int>::max()) / 3) {
+		out.error = QStringLiteral("STL file is too large to process safely.");
+		return out;
+	}
+	
+	const qsizetype expected = 84 + qsizetype(triCount) * 50;
+	if (data.size() < expected) {
+		out.error = QStringLiteral("STL appears truncated.");
+		return out;
+	}
+	out.mesh.vertices.reserve(static_cast<int>(triCount) * 3);
+	out.mesh.indices.reserve(static_cast<int>(triCount) * 3);
+	auto readF = [&](const unsigned char *ptr) -> float {
+		float v;
+		std::memcpy(&v, ptr, sizeof(float));
+		return v;
+	};
+	qsizetype idxBase = 0;
+	for (quint32 i = 0; i < triCount; ++i) {
+		// normal
+		p += 12;
+		for (int v = 0; v < 3; ++v) {
+			const float x = readF(p + 0);
+			const float y = readF(p + 4);
+			const float z = readF(p + 8);
+			p += 12;
+			
+			// Validate float values (check for NaN/Inf)
+			if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z)) {
+				// Skip invalid vertices but continue processing
+				continue;
+			}
+			
+			out.mesh.vertices.push_back(QVector3D(x, y, z));
+			out.mesh.indices.push_back(static_cast<int>(idxBase++));
+		}
+		// attribute
+		p += 2;
+	}
+	return out;
+}
+
+static MeshImportResult loadStlAscii(QFile &f) {
+	MeshImportResult out;
+	if (!f.isOpen() && !f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+		out.error = QStringLiteral("Failed to open file.");
+		return out;
+	}
+	QTextStream ts(&f);
+	out.mesh.vertices.reserve(4096);
+	out.mesh.indices.reserve(4096);
+	qsizetype idxBase = 0;
+	while (!ts.atEnd()) {
+		const QString line = ts.readLine().trimmed();
+		if (!line.startsWith(QStringLiteral("vertex "), Qt::CaseInsensitive)) {
+			continue;
+		}
+		const QStringList parts = line.split(QChar(' '), Qt::SkipEmptyParts);
+		if (parts.size() < 4) {
+			continue;
+		}
+		bool okx = false, oky = false, okz = false;
+		double x = parts[1].toDouble(&okx);
+		double y = parts[2].toDouble(&oky);
+		double z = parts[3].toDouble(&okz);
+		if (!(okx && oky && okz)) {
+			continue;
+		}
+		out.mesh.vertices.push_back(QVector3D(float(x), float(y), float(z)));
+		out.mesh.indices.push_back(int(idxBase++));
+	}
+	if (out.mesh.indices.size() < 3) {
+		out.error = QStringLiteral("No vertices found in ASCII STL.");
+	}
+	return out;
+}
+
+static bool looksLikeAsciiStl(const QByteArray &data) {
+	// Heuristic: starts with "solid" and contains "facet" within first chunk.
+	const QByteArray head = data.left(512).toLower();
+	return head.startsWith("solid") && head.contains("facet");
+}
+
+static MeshImportResult loadStl(const QString &filePath) {
+	QFile f(filePath);
+	if (!f.open(QIODevice::ReadOnly)) {
+		MeshImportResult out;
+		out.error = QStringLiteral("Failed to open STL.");
+		return out;
+	}
+	const QByteArray head = f.peek(1024);
+	f.close();
+	if (looksLikeAsciiStl(head)) {
+		QFile f2(filePath);
+		return loadStlAscii(f2);
+	}
+	QFile f3(filePath);
+	return loadStlBinary(f3);
+}
+
+static MeshImportResult loadObj(const QString &filePath) {
+	MeshImportResult out;
+	tinyobj::ObjReaderConfig cfg;
+	cfg.mtl_search_path = QFileInfo(filePath).absolutePath().toStdString();
+	cfg.triangulate = true;
+	cfg.vertex_color = false;
+
+	tinyobj::ObjReader reader;
+	if (!reader.ParseFromFile(filePath.toStdString(), cfg)) {
+		out.error = QString::fromStdString(reader.Error());
+		if (out.error.trimmed().isEmpty()) {
+			out.error = QStringLiteral("OBJ parse failed.");
+		}
+		return out;
+	}
+	if (!reader.Warning().empty()) {
+		out.warning = QString::fromStdString(reader.Warning());
+	}
+	const auto &attrib = reader.GetAttrib();
+	const auto &shapes = reader.GetShapes();
+	if (attrib.vertices.empty()) {
+		out.error = QStringLiteral("OBJ has no vertices.");
+		return out;
+	}
+
+	out.mesh.vertices.reserve(int(attrib.vertices.size() / 3));
+	for (size_t i = 0; i + 2 < attrib.vertices.size(); i += 3) {
+		out.mesh.vertices.push_back(QVector3D(
+			float(attrib.vertices[i + 0]),
+			float(attrib.vertices[i + 1]),
+			float(attrib.vertices[i + 2])));
+	}
+
+	QVector<int> indices;
+	indices.reserve(8192);
+	for (const auto &shape : shapes) {
+		size_t index_offset = 0;
+		for (size_t f = 0; f < shape.mesh.num_face_vertices.size(); f++) {
+			const int fv = shape.mesh.num_face_vertices[f];
+			if (fv != 3) {
+				index_offset += size_t(fv);
+				continue;
+			}
+			for (int v = 0; v < 3; v++) {
+				tinyobj::index_t idx = shape.mesh.indices[index_offset + size_t(v)];
+				if (idx.vertex_index < 0) {
+					continue;
+				}
+				indices.push_back(idx.vertex_index);
+			}
+			index_offset += 3;
+		}
+	}
+	out.mesh.indices = std::move(indices);
+	if (!out.mesh.isValid() || out.mesh.indices.isEmpty()) {
+		out.error = QStringLiteral("OBJ has no triangles.");
+	}
+	return out;
+}
+
+MeshImportResult loadMeshFromFile(const QString &filePath) {
+	const QString ext = QFileInfo(filePath).suffix().toLower();
+	if (ext == QStringLiteral("stl")) {
+		return loadStl(filePath);
+	}
+	if (ext == QStringLiteral("obj")) {
+		return loadObj(filePath);
+	}
+	MeshImportResult out;
+	out.error = QStringLiteral("Unsupported file type. Use STL or OBJ.");
+	return out;
+}
+
+} // namespace laserapp

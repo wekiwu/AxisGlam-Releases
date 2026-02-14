@@ -1,0 +1,10 @@
+#pragma once
+
+#include <QToolButton>
+#include <QIcon>
+#include <QSize>
+#include <QWidget>
+#include <QString>
+
+// Small UI helpers producing pre-styled widgets.
+QToolButton* makeToolButton(QWidget* parent, const QIcon &icon, const QSize &iconSize, const QString &tip);

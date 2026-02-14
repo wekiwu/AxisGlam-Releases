@@ -1,0 +1,330 @@
+{
+  "version": "1.0",
+  "appMinVersion": "2.0.0",
+  "lastUpdated": "2026-02-06T10:00:00Z",
+  "materials": [
+    {
+      "assetId": "Wood066",
+      "displayName": "Birch Wood",
+      "category": "wood",
+      "description": "",
+      "source": "ambientcg.com",
+      "license": "CC0",
+      "resolution": "2K",
+      "physicalSizeMm": 100.0,
+      "textures": {
+        "color": "Wood066/color.jpg",
+        "normal": "Wood066/normal.jpg",
+        "roughness": "Wood066/roughness.jpg",
+        "displacement": "Wood066/displacement.jpg"
+      },
+      "bundled": true,
+      "downloadUrl": "https://ambientcg.com/get?file=Wood066_2K-JPG.zip",
+      "tags": [
+        "66",
+        "brown",
+        "smooth",
+        "wood"
+      ],
+      "ambientcgUrl": "https://ambientcg.com/view?id=Wood066"
+    },
+    {
+      "assetId": "Wood026",
+      "displayName": "Oak Plywood",
+      "category": "wood",
+      "description": "",
+      "source": "ambientcg.com",
+      "license": "CC0",
+      "resolution": "2K",
+      "physicalSizeMm": 100.0,
+      "textures": {
+        "color": "Wood026/color.jpg",
+        "normal": "Wood026/normal.jpg",
+        "roughness": "Wood026/roughness.jpg",
+        "displacement": "Wood026/displacement.jpg"
+      },
+      "bundled": true,
+      "downloadUrl": "https://ambientcg.com/get?file=Wood026_2K-JPG.zip",
+      "tags": [
+        "26",
+        "brown",
+        "clean",
+        "fine",
+        "smooth",
+        "wood"
+      ],
+      "ambientcgUrl": "https://ambientcg.com/view?id=Wood026"
+    },
+    {
+      "assetId": "Wood027",
+      "displayName": "Pine Wood",
+      "category": "wood",
+      "description": "",
+      "source": "ambientcg.com",
+      "license": "CC0",
+      "resolution": "2K",
+      "physicalSizeMm": 100.0,
+      "textures": {
+        "color": "Wood027/color.jpg",
+        "normal": "Wood027/normal.jpg",
+        "roughness": "Wood027/roughness.jpg",
+        "displacement": "Wood027/displacement.jpg"
+      },
+      "bundled": true,
+      "downloadUrl": "https://ambientcg.com/get?file=Wood027_2K-JPG.zip",
+      "tags": [],
+      "ambientcgUrl": "https://ambientcg.com/view?id=Wood027"
+    },
+    {
+      "assetId": "Metal032",
+      "displayName": "Brushed Aluminum",
+      "category": "metal",
+      "description": "",
+      "source": "ambientcg.com",
+      "license": "CC0",
+      "resolution": "2K",
+      "physicalSizeMm": 200.0,
+      "textures": {
+        "color": "Metal032/color.jpg",
+        "normal": "Metal032/normal.jpg",
+        "roughness": "Metal032/roughness.jpg",
+        "displacement": "Metal032/displacement.jpg",
+        "metalness": "Metal032/metalness.jpg"
+      },
+      "bundled": true,
+      "downloadUrl": "https://ambientcg.com/get?file=Metal032_2K-JPG.zip",
+      "tags": [
+        "32",
+        "grey",
+        "metal",
+        "smooth"
+      ],
+      "ambientcgUrl": "https://ambientcg.com/view?id=Metal032"
+    },
+    {
+      "assetId": "Metal034",
+      "displayName": "Stainless Steel",
+      "category": "metal",
+      "description": "",
+      "source": "ambientcg.com",
+      "license": "CC0",
+      "resolution": "2K",
+      "physicalSizeMm": 200.0,
+      "textures": {
+        "color": "Metal034/color.jpg",
+        "normal": "Metal034/normal.jpg",
+        "roughness": "Metal034/roughness.jpg",
+        "displacement": "Metal034/displacement.jpg",
+        "metalness": "Metal034/metalness.jpg"
+      },
+      "bundled": true,
+      "downloadUrl": "https://ambientcg.com/get?file=Metal034_2K-JPG.zip",
+      "tags": [],
+      "ambientcgUrl": "https://ambientcg.com/view?id=Metal034"
+    },
+    {
+      "assetId": "Metal035",
+      "displayName": "Copper",
+      "category": "metal",
+      "description": "",
+      "source": "ambientcg.com",
+      "license": "CC0",
+      "resolution": "2K",
+      "physicalSizeMm": 200.0,
+      "textures": {
+        "color": "Metal035/color.jpg",
+        "normal": "Metal035/normal.jpg",
+        "roughness": "Metal035/roughness.jpg",
+        "displacement": "Metal035/displacement.jpg",
+        "metalness": "Metal035/metalness.jpg"
+      },
+      "bundled": true,
+      "downloadUrl": "https://ambientcg.com/get?file=Metal035_2K-JPG.zip",
+      "tags": [],
+      "ambientcgUrl": "https://ambientcg.com/view?id=Metal035"
+    },
+    {
+      "assetId": "Leather037",
+      "displayName": "Natural Leather",
+      "category": "leather",
+      "description": "",
+      "source": "ambientcg.com",
+      "license": "CC0",
+      "resolution": "2K",
+      "physicalSizeMm": 150.0,
+      "textures": {
+        "color": "Leather037/color.jpg",
+        "normal": "Leather037/normal.jpg",
+        "roughness": "Leather037/roughness.jpg",
+        "displacement": "Leather037/displacement.jpg"
+      },
+      "bundled": true,
+      "downloadUrl": "https://ambientcg.com/get?file=Leather037_2K-JPG.zip",
+      "tags": [],
+      "ambientcgUrl": "https://ambientcg.com/view?id=Leather037"
+    },
+    {
+      "assetId": "Leather019",
+      "displayName": "Embossed Leather",
+      "category": "leather",
+      "description": "",
+      "source": "ambientcg.com",
+      "license": "CC0",
+      "resolution": "2K",
+      "physicalSizeMm": 150.0,
+      "textures": {
+        "color": "Leather019/color.jpg",
+        "normal": "Leather019/normal.jpg",
+        "roughness": "Leather019/roughness.jpg",
+        "displacement": "Leather019/displacement.jpg",
+        "ao": "Leather019/ao.jpg"
+      },
+      "bundled": true,
+      "downloadUrl": "https://ambientcg.com/get?file=Leather019_2K-JPG.zip",
+      "tags": [],
+      "ambientcgUrl": "https://ambientcg.com/view?id=Leather019"
+    },
+    {
+      "assetId": "Fabric050",
+      "displayName": "Canvas",
+      "category": "fabric",
+      "description": "",
+      "source": "ambientcg.com",
+      "license": "CC0",
+      "resolution": "2K",
+      "physicalSizeMm": 100.0,
+      "textures": {
+        "color": "Fabric050/color.jpg",
+        "normal": "Fabric050/normal.jpg",
+        "roughness": "Fabric050/roughness.jpg",
+        "displacement": "Fabric050/displacement.jpg",
+        "ao": "Fabric050/ao.jpg"
+      },
+      "bundled": true,
+      "downloadUrl": "https://ambientcg.com/get?file=Fabric050_2K-JPG.zip",
+      "tags": [],
+      "ambientcgUrl": "https://ambientcg.com/view?id=Fabric050"
+    },
+    {
+      "assetId": "Plastic001",
+      "displayName": "Matte Acrylic",
+      "category": "plastic",
+      "description": "",
+      "source": "ambientcg.com",
+      "license": "CC0",
+      "resolution": "2K",
+      "physicalSizeMm": 150.0,
+      "textures": {
+        "color": "Plastic001/color.jpg",
+        "normal": "Plastic001/normal.jpg",
+        "roughness": "Plastic001/roughness.jpg",
+        "displacement": "Plastic001/displacement.jpg"
+      },
+      "bundled": true,
+      "downloadUrl": "https://ambientcg.com/get?file=Plastic001_2K-JPG.zip",
+      "tags": [],
+      "ambientcgUrl": "https://ambientcg.com/view?id=Plastic001"
+    },
+    {
+      "assetId": "Cardboard001",
+      "displayName": "Corrugated Cardboard",
+      "category": "paper",
+      "description": "",
+      "source": "ambientcg.com",
+      "license": "CC0",
+      "resolution": "2K",
+      "physicalSizeMm": 100.0,
+      "textures": {
+        "color": "Cardboard001/color.jpg",
+        "normal": "Cardboard001/normal.jpg",
+        "roughness": "Cardboard001/roughness.jpg",
+        "displacement": "Cardboard001/displacement.jpg"
+      },
+      "bundled": true,
+      "downloadUrl": "https://ambientcg.com/get?file=Cardboard001_2K-JPG.zip",
+      "tags": [],
+      "ambientcgUrl": "https://ambientcg.com/view?id=Cardboard001"
+    },
+    {
+      "assetId": "Paper002",
+      "displayName": "Kraft Paper",
+      "category": "paper",
+      "description": "",
+      "source": "ambientcg.com",
+      "license": "CC0",
+      "resolution": "2K",
+      "physicalSizeMm": 100.0,
+      "textures": {
+        "color": "Paper002/color.jpg",
+        "normal": "Paper002/normal.jpg",
+        "roughness": "Paper002/roughness.jpg",
+        "displacement": "Paper002/displacement.jpg"
+      },
+      "bundled": true,
+      "downloadUrl": "https://ambientcg.com/get?file=Paper002_2K-JPG.zip",
+      "tags": [],
+      "ambientcgUrl": "https://ambientcg.com/view?id=Paper002"
+    },
+    {
+      "assetId": "Marble015",
+      "displayName": "White Marble",
+      "category": "stone",
+      "description": "",
+      "source": "ambientcg.com",
+      "license": "CC0",
+      "resolution": "2K",
+      "physicalSizeMm": 300.0,
+      "textures": {
+        "color": "Marble015/color.jpg",
+        "normal": "Marble015/normal.jpg",
+        "roughness": "Marble015/roughness.jpg",
+        "displacement": "Marble015/displacement.jpg"
+      },
+      "bundled": true,
+      "downloadUrl": "https://ambientcg.com/get?file=Marble015_2K-JPG.zip",
+      "tags": [],
+      "ambientcgUrl": "https://ambientcg.com/view?id=Marble015"
+    },
+    {
+      "assetId": "Concrete028",
+      "displayName": "Smooth Concrete",
+      "category": "stone",
+      "description": "",
+      "source": "ambientcg.com",
+      "license": "CC0",
+      "resolution": "2K",
+      "physicalSizeMm": 200.0,
+      "textures": {
+        "color": "Concrete028/color.jpg",
+        "normal": "Concrete028/normal.jpg",
+        "roughness": "Concrete028/roughness.jpg",
+        "displacement": "Concrete028/displacement.jpg",
+        "ao": "Concrete028/ao.jpg"
+      },
+      "bundled": true,
+      "downloadUrl": "https://ambientcg.com/get?file=Concrete028_2K-JPG.zip",
+      "tags": [],
+      "ambientcgUrl": "https://ambientcg.com/view?id=Concrete028"
+    },
+    {
+      "assetId": "Rubber001",
+      "displayName": "Textured Rubber",
+      "category": "rubber",
+      "description": "",
+      "source": "ambientcg.com",
+      "license": "CC0",
+      "resolution": "2K",
+      "physicalSizeMm": 100.0,
+      "textures": {
+        "color": "Rubber001/color.jpg",
+        "normal": "Rubber001/normal.jpg",
+        "roughness": "Rubber001/roughness.jpg",
+        "displacement": "Rubber001/displacement.jpg"
+      },
+      "bundled": true,
+      "downloadUrl": "https://ambientcg.com/get?file=Rubber001_2K-JPG.zip",
+      "tags": [],
+      "ambientcgUrl": "https://ambientcg.com/view?id=Rubber001"
+    }
+  ]
+}

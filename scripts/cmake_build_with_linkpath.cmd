@@ -1,0 +1,7 @@
+@echo off
+call "C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\Tools\VsDevCmd.bat" -arch=amd64
+set "PATH=C:\Program Files\CMake\bin;%PATH%"
+set "LINK=%LINK% /LIBPATH:C:\vcpkg\installed\x64-windows\lib"
+cd /d C:\justin\LaserApp
+echo LINK=%LINK%
+cmake --build build-msvc-qt6 --config Release

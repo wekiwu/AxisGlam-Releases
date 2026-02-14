@@ -1,0 +1,25 @@
+<!DOCTYPE RCC>
+<RCC version="1.0">
+    <qresource prefix="/">
+        <file>icons/connection.svg</file>
+        <file>icons/jogging.svg</file>
+        <file>icons/commands.svg</file>
+        <file>icons/console.svg</file>
+        <file>icons/queue.svg</file>
+        <file>icons/gcode.svg</file>
+        <file>icons/tiling.svg</file>
+        <file>icons/gear.svg</file>
+        <file>icons/advanced.svg</file>
+        <file>icons/camera.svg</file>
+        <file>icons/cam_start.svg</file>
+        <file>icons/cam_stop.svg</file>
+        <file>icons/cam_capture.svg</file>
+        <file>icons/cam_clear.svg</file>
+        <file>icons/cam_detect.svg</file>
+        <file>icons/cam_fiducial.svg</file>
+        <file>icons/cam_overlay.svg</file>
+        <file>icons/cam_register.svg</file>
+        <file>icons/cam_reset.svg</file>
+        <file>icons/cam_calibrate.svg</file>
+    </qresource>
+</RCC>

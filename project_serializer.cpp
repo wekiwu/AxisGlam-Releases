@@ -1,0 +1,393 @@
+#include "project_serializer.h"
+#include <QtCore/QJsonDocument>
+#include <QtCore/QJsonObject>
+#include <QtCore/QJsonArray>
+#include <QtCore/QJsonValue>
+#include <QtCore/QDebug>
+#include <QtCore/QBuffer>
+#include <QtCore/QByteArray>
+#include <QGuiApplication>
+#include <QPalette>
+
+namespace laserapp {
+
+// Helper function to detect if the application is using dark mode
+static bool isDarkModeActive() {
+	const QPalette palette = QGuiApplication::palette();
+	const QColor bgColor = palette.color(QPalette::Base);
+	// Calculate luminance using standard formula
+	const double luminance = (0.299 * bgColor.red() + 0.587 * bgColor.green() + 0.114 * bgColor.blue()) / 255.0;
+	return luminance < 0.5;  // Dark if luminance is less than 50%
+}
+
+ProjectMetadata createDefaultMetadata() {
+	ProjectMetadata meta;
+	meta.documentUnits = "mm";
+	meta.viewportCenter = QPointF(0, 0);
+	meta.viewportScale = 1.0;
+	meta.activeLayerIndex = 0;
+	meta.showPropertiesPanel = true;
+	
+	// Tool & editing defaults
+	meta.activeTool = 0;  // Select tool
+	meta.snapEnabled = false;
+	meta.snapToObjectsEnabled = false;
+	meta.snapDistanceMm = 0.5;
+	meta.snapDiagnosticsEnabled = false;
+	meta.toolStrokeWidthMm = 1.0;
+	meta.toolPencilPointSpacingMm = 0.25;
+	meta.toolPencilSimplifyMm = 0.15;
+	meta.toolPencilCloseDistanceMm = 0.5;
+	meta.toolTextFontSize = 24.0;
+	
+	// Grid defaults
+	meta.gridEnabled = true;
+	meta.gridVisibleInPreview = true;
+	meta.gridStepMm = 1.0;
+	meta.gridStyle = 0;
+	meta.gridOpacity = 55;
+	meta.gridGlowIntensity = 10;
+	meta.gridColor = QColor(0, 200, 220);
+	meta.kerfPreviewEnabled = false;
+	meta.pathOrderVisible = false;
+	meta.externalPreviewsVisible = true;
+	meta.fullPixmapOnDemand = true;
+	
+	// Dock visibility defaults
+	meta.layersDockVisible = true;
+	meta.operationsDockVisible = true;
+	meta.runJobDockVisible = true;
+	
+	return meta;
+}
+
+QByteArray serializeProject(const SvgDocument &doc, const ProjectMetadata &metadata) {
+	QJsonObject root;
+	root["format"] = "laserapp-project";
+	root["version"] = 1;
+	
+	// Serialize metadata
+	QJsonObject metaObj;
+	metaObj["documentUnits"] = metadata.documentUnits;
+	metaObj["viewportCenterX"] = metadata.viewportCenter.x();
+	metaObj["viewportCenterY"] = metadata.viewportCenter.y();
+	metaObj["viewportScale"] = metadata.viewportScale;
+	metaObj["activeLayerIndex"] = metadata.activeLayerIndex;
+	metaObj["showPropertiesPanel"] = metadata.showPropertiesPanel;
+	
+	// Serialize tool and editing state
+	metaObj["activeTool"] = metadata.activeTool;
+	metaObj["snapEnabled"] = metadata.snapEnabled;
+	metaObj["snapToObjectsEnabled"] = metadata.snapToObjectsEnabled;
+	metaObj["snapDistanceMm"] = metadata.snapDistanceMm;
+	metaObj["toolStrokeWidthMm"] = metadata.toolStrokeWidthMm;
+	metaObj["toolPencilPointSpacingMm"] = metadata.toolPencilPointSpacingMm;
+	metaObj["toolPencilSimplifyMm"] = metadata.toolPencilSimplifyMm;
+	metaObj["toolPencilCloseDistanceMm"] = metadata.toolPencilCloseDistanceMm;
+	metaObj["toolTextFontSize"] = metadata.toolTextFontSize;
+	
+	// Serialize grid state
+	metaObj["gridEnabled"] = metadata.gridEnabled;
+	metaObj["gridVisibleInPreview"] = metadata.gridVisibleInPreview;
+	metaObj["snapDiagnosticsEnabled"] = metadata.snapDiagnosticsEnabled;
+	metaObj["gridStepMm"] = metadata.gridStepMm;
+	metaObj["gridStyle"] = metadata.gridStyle;
+	metaObj["gridOpacity"] = metadata.gridOpacity;
+	metaObj["gridGlowIntensity"] = metadata.gridGlowIntensity;
+	metaObj["gridColor"] = metadata.gridColor.name(QColor::HexArgb);
+	metaObj["kerfPreviewEnabled"] = metadata.kerfPreviewEnabled;
+	metaObj["pathOrderVisible"] = metadata.pathOrderVisible;
+	metaObj["externalPreviewsVisible"] = metadata.externalPreviewsVisible;
+	metaObj["fullPixmapOnDemand"] = metadata.fullPixmapOnDemand;
+	
+	// Serialize dock visibility
+	metaObj["layersDockVisible"] = metadata.layersDockVisible;
+	metaObj["operationsDockVisible"] = metadata.operationsDockVisible;
+	metaObj["runJobDockVisible"] = metadata.runJobDockVisible;
+	
+	// Serialize selected indices
+	QJsonArray selectedArray;
+	for (int idx : metadata.selectedShapeIndices) {
+		selectedArray.append(idx);
+	}
+	metaObj["selectedShapeIndices"] = selectedArray;
+	
+	// Serialize layer visibility states
+	QJsonArray layerVisibleArray;
+	for (bool visible : metadata.layerVisibleStates) {
+		layerVisibleArray.append(visible);
+	}
+	metaObj["layerVisibleStates"] = layerVisibleArray;
+	
+	// Serialize layer locked states
+	QJsonArray layerLockedArray;
+	for (bool locked : metadata.layerLockedStates) {
+		layerLockedArray.append(locked);
+	}
+	metaObj["layerLockedStates"] = layerLockedArray;
+	
+	root["metadata"] = metaObj;
+	
+	// Serialize SVG document
+	QJsonObject docObj;
+	docObj["width"] = doc.width;
+	docObj["height"] = doc.height;
+	docObj["viewBox"] = doc.viewBox;
+	
+	// Serialize layers with all their properties
+	QJsonArray layersArray;
+	for (const auto &layer : doc.layers) {
+		QJsonObject layerObj;
+		layerObj["name"] = layer.name;
+		layerObj["color"] = layer.color.name(QColor::HexArgb);
+		layerObj["opType"] = static_cast<int>(layer.opType);
+		layerObj["engraveMode"] = static_cast<int>(layer.engraveMode);
+		layerObj["engraveFillIntervalMm"] = layer.engraveFillIntervalMm;
+		layerObj["leadInMm"] = layer.leadInMm;
+		layerObj["leadOutMm"] = layer.leadOutMm;
+		layerObj["dashOnMm"] = layer.dashOnMm;
+		layerObj["dashOffMm"] = layer.dashOffMm;
+		layerObj["passOffsetMm"] = layer.passOffsetMm;
+		layerObj["zOffsetMm"] = layer.zOffsetMm;
+		layerObj["minPowerS"] = layer.minPowerS;
+		layerObj["maxPowerS"] = layer.maxPowerS;
+		layerObj["gradientFillEnabled"] = layer.gradientFillEnabled;
+		layerObj["gradientStartPowerS"] = layer.gradientStartPowerS;
+		layerObj["gradientEndPowerS"] = layer.gradientEndPowerS;
+		layerObj["cornerRampMm"] = layer.cornerRampMm;
+		layerObj["cornerPowerS"] = layer.cornerPowerS;
+		layerObj["cornerFeedScale"] = layer.cornerFeedScale;
+		layerObj["feedRateMmPerMin"] = layer.feedRateMmPerMin;
+		layerObj["powerS"] = layer.powerS;
+		layerObj["passes"] = layer.passes;
+		layerObj["visible"] = layer.visible;
+		layerObj["locked"] = layer.locked;
+		layersArray.append(layerObj);
+	}
+	docObj["layers"] = layersArray;
+	
+	// Serialize shapes (minimal metadata, actual geometry comes from SVG)
+	QJsonArray shapesArray;
+	for (const auto &shape : doc.shapes) {
+		QJsonObject shapeObj;
+		shapeObj["type"] = static_cast<int>(shape.type);
+		shapeObj["id"] = shape.id;
+		shapeObj["layerIndex"] = shape.layerIndex;
+		shapeObj["groupId"] = shape.groupId;
+		shapeObj["outputEnabled"] = shape.outputEnabled;
+		shapesArray.append(shapeObj);
+	}
+	docObj["shapes"] = shapesArray;
+	
+	// Embed the full SVG representation for compatibility
+	QString svgText = documentToSvg(doc);
+	docObj["svgContent"] = svgText;
+	
+	root["document"] = docObj;
+	
+	QJsonDocument jsonDoc(root);
+	return jsonDoc.toJson(QJsonDocument::Compact);
+}
+
+ProjectDeserializeResult deserializeProject(const QByteArray &bytes) {
+	ProjectDeserializeResult result;
+	result.metadata = createDefaultMetadata();
+	
+	QJsonParseError parseError;
+	QJsonDocument jsonDoc = QJsonDocument::fromJson(bytes, &parseError);
+	
+	if (parseError.error != QJsonParseError::NoError) {
+		result.error = QString("JSON parse error: %1").arg(parseError.errorString());
+		return result;
+	}
+	
+	if (!jsonDoc.isObject()) {
+		result.error = "Invalid project format: not a JSON object";
+		return result;
+	}
+	
+	QJsonObject root = jsonDoc.object();
+	
+	// Check format and version
+	if (root.value("format").toString() != "laserapp-project") {
+		result.error = "Not a LaserApp project file";
+		return result;
+	}
+	
+	if (root.value("version").toInt() != 1) {
+		result.error = "Unsupported project version";
+		return result;
+	}
+	
+	// Deserialize metadata
+	QJsonObject metaObj = root.value("metadata").toObject();
+	result.metadata.documentUnits = metaObj.value("documentUnits").toString("mm");
+	result.metadata.viewportCenter.setX(metaObj.value("viewportCenterX").toDouble());
+	result.metadata.viewportCenter.setY(metaObj.value("viewportCenterY").toDouble());
+	result.metadata.viewportScale = metaObj.value("viewportScale").toDouble(1.0);
+	result.metadata.activeLayerIndex = metaObj.value("activeLayerIndex").toInt(0);
+	result.metadata.showPropertiesPanel = metaObj.value("showPropertiesPanel").toBool(true);
+	
+	// Deserialize tool and editing state
+	result.metadata.activeTool = metaObj.value("activeTool").toInt(0);
+	result.metadata.snapEnabled = metaObj.value("snapEnabled").toBool(false);
+	result.metadata.snapToObjectsEnabled = metaObj.value("snapToObjectsEnabled").toBool(false);
+	result.metadata.snapDistanceMm = metaObj.value("snapDistanceMm").toDouble(0.5);
+	result.metadata.toolStrokeWidthMm = metaObj.value("toolStrokeWidthMm").toDouble(1.0);
+	result.metadata.toolPencilPointSpacingMm = metaObj.value("toolPencilPointSpacingMm").toDouble(0.25);
+	result.metadata.toolPencilSimplifyMm = metaObj.value("toolPencilSimplifyMm").toDouble(0.15);
+	result.metadata.toolPencilCloseDistanceMm = metaObj.value("toolPencilCloseDistanceMm").toDouble(0.5);
+	result.metadata.toolTextFontSize = metaObj.value("toolTextFontSize").toDouble(24.0);
+	
+	// Deserialize grid state
+	result.metadata.gridEnabled = metaObj.value("gridEnabled").toBool(true);
+	result.metadata.gridVisibleInPreview = metaObj.value("gridVisibleInPreview").toBool(true);
+	result.metadata.snapDiagnosticsEnabled = metaObj.value("snapDiagnosticsEnabled").toBool(false);
+	result.metadata.gridStepMm = metaObj.value("gridStepMm").toDouble(1.0);
+	result.metadata.gridStyle = metaObj.value("gridStyle").toInt(0);
+	result.metadata.gridOpacity = metaObj.value("gridOpacity").toInt(40);
+	result.metadata.gridGlowIntensity = metaObj.value("gridGlowIntensity").toInt(0);
+	result.metadata.gridColor = QColor(metaObj.value("gridColor").toString("#00c8dc"));
+	result.metadata.kerfPreviewEnabled = metaObj.value("kerfPreviewEnabled").toBool(false);
+	result.metadata.pathOrderVisible = metaObj.value("pathOrderVisible").toBool(false);
+	result.metadata.externalPreviewsVisible = metaObj.value("externalPreviewsVisible").toBool(true);
+	result.metadata.fullPixmapOnDemand = metaObj.value("fullPixmapOnDemand").toBool(true);
+	
+	// Deserialize dock visibility
+	result.metadata.layersDockVisible = metaObj.value("layersDockVisible").toBool(true);
+	result.metadata.operationsDockVisible = metaObj.value("operationsDockVisible").toBool(true);
+	result.metadata.runJobDockVisible = metaObj.value("runJobDockVisible").toBool(true);
+	
+	// Deserialize selected indices
+	QJsonArray selectedArray = metaObj.value("selectedShapeIndices").toArray();
+	for (const auto &val : selectedArray) {
+		result.metadata.selectedShapeIndices.append(val.toInt());
+	}
+	
+	// Deserialize layer visibility states
+	QJsonArray layerVisibleArray = metaObj.value("layerVisibleStates").toArray();
+	for (const auto &val : layerVisibleArray) {
+		result.metadata.layerVisibleStates.append(val.toBool(true));
+	}
+	
+	// Deserialize layer locked states
+	QJsonArray layerLockedArray = metaObj.value("layerLockedStates").toArray();
+	for (const auto &val : layerLockedArray) {
+		result.metadata.layerLockedStates.append(val.toBool(false));
+	}
+	
+	// Parse SVG content to get the document structure
+	QJsonObject docObj = root.value("document").toObject();
+	QString svgContent = docObj.value("svgContent").toString();
+	
+	if (svgContent.isEmpty()) {
+		result.error = "No SVG content in project";
+		return result;
+	}
+	
+	// Parse the embedded SVG
+	auto parseResult = tryParseStructuredSvg(svgContent.toUtf8(), StructuredSvgMode::BestEffortEditable, true);
+	if (!parseResult.doc.has_value()) {
+		result.error = QString("Failed to parse embedded SVG: %1").arg(parseResult.reason);
+		return result;
+	}
+
+	result.doc = parseResult.doc;
+	// Apply serialized layer properties (if present) to override SVG defaults.
+	QJsonArray layersArray = docObj.value("layers").toArray();
+	if (!layersArray.isEmpty() && result.doc.has_value()) {
+		SvgDocument &doc = *result.doc;
+		const int n = std::min(layersArray.size(), doc.layers.size());
+		for (int i = 0; i < n; ++i) {
+			if (!layersArray[i].isObject()) continue;
+			QJsonObject layerObj = layersArray[i].toObject();
+			SvgLayer &layer = doc.layers[i];
+			layer.name = layerObj.value("name").toString(layer.name);
+			if (layerObj.contains("color")) {
+				const QString c = layerObj.value("color").toString();
+				if (!c.isEmpty()) layer.color = QColor(c);
+			}
+			if (layerObj.contains("opType")) {
+				layer.opType = LayerOperationType(layerObj.value("opType").toInt(int(layer.opType)));
+			}
+			if (layerObj.contains("engraveMode")) {
+				layer.engraveMode = EngraveMode(layerObj.value("engraveMode").toInt(int(layer.engraveMode)));
+			}
+			layer.engraveFillIntervalMm = layerObj.value("engraveFillIntervalMm").toDouble(layer.engraveFillIntervalMm);
+			layer.leadInMm = layerObj.value("leadInMm").toDouble(layer.leadInMm);
+			layer.leadOutMm = layerObj.value("leadOutMm").toDouble(layer.leadOutMm);
+			layer.dashOnMm = layerObj.value("dashOnMm").toDouble(layer.dashOnMm);
+			layer.dashOffMm = layerObj.value("dashOffMm").toDouble(layer.dashOffMm);
+			layer.passOffsetMm = layerObj.value("passOffsetMm").toDouble(layer.passOffsetMm);
+			layer.zOffsetMm = layerObj.value("zOffsetMm").toDouble(layer.zOffsetMm);
+			layer.minPowerS = layerObj.value("minPowerS").toInt(layer.minPowerS);
+			layer.maxPowerS = layerObj.value("maxPowerS").toInt(layer.maxPowerS);
+			layer.gradientFillEnabled = layerObj.value("gradientFillEnabled").toBool(layer.gradientFillEnabled);
+			layer.gradientStartPowerS = layerObj.value("gradientStartPowerS").toDouble(layer.gradientStartPowerS);
+			layer.gradientEndPowerS = layerObj.value("gradientEndPowerS").toDouble(layer.gradientEndPowerS);
+			layer.cornerRampMm = layerObj.value("cornerRampMm").toDouble(layer.cornerRampMm);
+			layer.cornerPowerS = layerObj.value("cornerPowerS").toInt(layer.cornerPowerS);
+			layer.cornerFeedScale = layerObj.value("cornerFeedScale").toDouble(layer.cornerFeedScale);
+			layer.feedRateMmPerMin = layerObj.value("feedRateMmPerMin").toDouble(layer.feedRateMmPerMin);
+			layer.powerS = layerObj.value("powerS").toInt(layer.powerS);
+			layer.passes = layerObj.value("passes").toInt(layer.passes);
+			layer.visible = layerObj.value("visible").toBool(layer.visible);
+			layer.locked = layerObj.value("locked").toBool(layer.locked);
+		}
+	}
+	
+	// Convert white layers to black when not in dark mode for better visibility
+	if (result.doc.has_value() && !isDarkModeActive()) {
+		for (auto &layer : result.doc->layers) {
+			if (layer.color == QColor(Qt::white)) {
+				layer.color = QColor(Qt::black);
+			}
+		}
+	}
+	
+	return result;
+}
+
+QJsonArray serializeUndoHistory(const QVector<UndoHistoryEntry> &history) {
+	QJsonArray array;
+	for (const auto &entry : history) {
+		QJsonObject obj;
+		obj["actionLabel"] = entry.actionLabel;
+		obj["documentBefore"] = QString::fromUtf8(documentToSvg(entry.documentBefore).toUtf8());
+		obj["documentAfter"] = QString::fromUtf8(documentToSvg(entry.documentAfter).toUtf8());
+		array.append(obj);
+	}
+	return array;
+}
+
+QVector<UndoHistoryEntry> deserializeUndoHistory(const QJsonArray &array) {
+	QVector<UndoHistoryEntry> history;
+	for (const auto &val : array) {
+		if (!val.isObject()) continue;
+		QJsonObject obj = val.toObject();
+		UndoHistoryEntry entry;
+		entry.actionLabel = obj.value("actionLabel").toString();
+		
+		QString svgBefore = obj.value("documentBefore").toString();
+		QString svgAfter = obj.value("documentAfter").toString();
+		
+		if (!svgBefore.isEmpty()) {
+			auto result = tryParseStructuredSvg(svgBefore.toUtf8(), StructuredSvgMode::BestEffortEditable, true);
+			if (result.doc.has_value()) {
+				entry.documentBefore = *result.doc;
+			}
+		}
+		
+		if (!svgAfter.isEmpty()) {
+			auto result = tryParseStructuredSvg(svgAfter.toUtf8(), StructuredSvgMode::BestEffortEditable, true);
+			if (result.doc.has_value()) {
+				entry.documentAfter = *result.doc;
+			}
+		}
+		
+		history.append(entry);
+	}
+	return history;
+}
+
+} // namespace laserapp

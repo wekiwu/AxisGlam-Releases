@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Stick figure jogging -->
+  <circle cx="12" cy="3" r="1.5"/>
+  <path d="M9 7h2l1 8-2 2M15 7h-2l-1 8 2 2M12 7v2M9 14l-3 4M15 14l3 4"/>
+</svg>

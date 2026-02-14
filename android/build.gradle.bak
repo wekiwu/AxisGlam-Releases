@@ -1,0 +1,6 @@
+// Qt Android Gradle additions for LaserApp.
+// Note: This file is merged with Qt's template build.gradle by androiddeployqt.
+// Only add EXTRA dependencies here - Qt's template provides the full Android build structure.
+
+// USB serial dependency will be added after base app is working.
+// implementation 'com.github.mik3y:usb-serial-for-android:3.7.2'

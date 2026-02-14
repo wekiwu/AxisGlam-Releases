@@ -1,0 +1,18 @@
+{
+    "cmake.configureOnOpen": false,
+    "cmake.configurePreset": "android-arm64",
+    "cmake.preferredGenerators": [
+        "Ninja"
+    ],
+    "qttools.extraSearchDirectories": [
+        "C:/Qt/6.10.2/msvc2022_64",
+        "C:/Qt/6.10.2/android_arm64_v8a"
+    ],
+    "qttools.creator": "C:/Qt/Tools/QtCreator/bin/qtcreator.exe",
+    "qttools.qmakePath": "C:/Qt/6.10.2/msvc2022_64/bin/qmake.exe",
+    "qt.installationRootPath": "C:/Qt/6.10.2",
+    "qt.additionalQtPaths": [
+        "C:/Qt/6.10.2/msvc2022_64",
+        "C:/Qt/6.10.2/android_arm64_v8a"
+    ]
+}

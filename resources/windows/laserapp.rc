@@ -1,0 +1,8 @@
+#include <windows.h>
+
+// To enable an embedded Windows executable icon, place an .ico file next to this .rc:
+//   resources/windows/app_icon.ico
+//
+// Then reconfigure/rebuild. The icon will be used for Explorer/Pinned shortcuts.
+
+IDI_APP_ICON ICON "D:\\Share\\AxisGlam\\AxisGlam256x256.ico"

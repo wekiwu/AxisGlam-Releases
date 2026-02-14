@@ -1,0 +1,34 @@
+CMakeLists.txt.user
+CMakeCache.txt
+CMakeFiles
+CMakeScripts
+Testing
+Makefile
+cmake_install.cmake
+install_manifest.txt
+compile_commands.json
+CTestTestfile.cmake
+_deps
+CMakeUserPresets.json
+
+# MSVC incremental linker file
+*.ilk
+
+# Build outputs
+build/
+build-*/
+out/
+*.onnx
+installer/Output/LaserApp-Setup.exe
+installer/LaserApp.iss
+IrisBox.xcs
+*.txt
+*.bat
+*.log
+*.log
+*.log
+build_output.log
+*.zip
+*.pdb
+*.exe
+/server/AxisGlam-Server

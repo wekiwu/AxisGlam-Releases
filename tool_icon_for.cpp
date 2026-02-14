@@ -1,0 +1,511 @@
+#include "tool_icon_for.h"
+
+#include <QtGui/QPainter>
+#include <QPainterPath>
+#include <QPolygonF>
+#include <QPen>
+#include <QFont>
+
+#include <cmath>
+
+// Futuristic color palette
+static QColor neonCyan() { return QColor(0, 255, 255); }
+static QColor neonPurple() { return QColor(160, 32, 240); }
+static QColor neonBlue() { return QColor(30, 144, 255); }
+static QColor neonPink() { return QColor(255, 20, 147); }
+static QColor neonGreen() { return QColor(57, 255, 20); }
+static QColor neonOrange() { return QColor(255, 140, 0); }
+static QColor electricBlue() { return QColor(125, 249, 255); }
+
+// Helper function to add glow effect
+static void addGlowEffect(QPainter &p, const QPainterPath &path, const QColor &glowColor, qreal radius = 6) {
+    for (int i = 3; i >= 1; --i) {
+        QColor glow = glowColor;
+        glow.setAlpha(40 / i);
+        QPen glowPen(glow, i * 2.0);
+        glowPen.setCapStyle(Qt::RoundCap);
+        glowPen.setJoinStyle(Qt::RoundJoin);
+        p.setPen(glowPen);
+        p.setBrush(Qt::NoBrush);
+        p.drawPath(path);
+    }
+}
+
+QIcon toolIconFor(const QString &tool, const QPalette &pal) {
+    QPixmap pix(64, 64);
+    pix.fill(Qt::transparent);
+
+    QPainter p(&pix);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+    
+    // Use vibrant futuristic colors based on tool type
+    QColor primaryColor = neonBlue();
+    QPen pen(primaryColor);
+    pen.setWidthF(3.5);
+    pen.setCapStyle(Qt::RoundCap);
+    pen.setJoinStyle(Qt::RoundJoin);
+    p.setPen(pen);
+    p.setBrush(Qt::NoBrush);
+
+    const QString t = tool.trimmed().toLower();
+    if (t == "rect") {
+        QColor rectColor = neonCyan();
+        // Add glow effect first
+        QPainterPath rectPath;
+        rectPath.addRoundedRect(QRectF(16, 18, 32, 28), 6, 6);
+        addGlowEffect(p, rectPath, rectColor);
+        
+        // Vibrant gradient fill
+        QLinearGradient grad(16, 18, 48, 46);
+        grad.setColorAt(0, QColor(0, 255, 255, 200));  // Cyan
+        grad.setColorAt(0.5, QColor(30, 144, 255, 180)); // Blue
+        grad.setColorAt(1, QColor(0, 191, 255, 160));    // Deep Sky Blue
+        p.setBrush(grad);
+        
+        QPen rectPen(rectColor, 3.0);
+        rectPen.setCapStyle(Qt::RoundCap);
+        rectPen.setJoinStyle(Qt::RoundJoin);
+        p.setPen(rectPen);
+        p.drawRoundedRect(QRectF(16, 18, 32, 28), 6, 6);
+    } else if (t == "circle") {
+        QColor circleColor = neonPurple();
+        // Add glow effect
+        QPainterPath circlePath;
+        circlePath.addEllipse(QPointF(32, 32), 16, 16);
+        addGlowEffect(p, circlePath, circleColor);
+        
+        // Vibrant radial gradient
+        QRadialGradient grad(32, 32, 16);
+        grad.setColorAt(0, QColor(200, 100, 255, 200)); // Light purple
+        grad.setColorAt(0.6, QColor(160, 32, 240, 180)); // Purple
+        grad.setColorAt(1, QColor(138, 43, 226, 140));   // Blue Violet
+        p.setBrush(grad);
+        
+        QPen circlePen(circleColor, 3.0);
+        circlePen.setCapStyle(Qt::RoundCap);
+        p.setPen(circlePen);
+        p.drawEllipse(QPointF(32, 32), 16, 16);
+    } else if (t == "line") {
+        QColor lineColor = neonPink();
+        // Add glow effect
+        QPainterPath linePath;
+        linePath.moveTo(16, 46);
+        linePath.lineTo(48, 18);
+        addGlowEffect(p, linePath, lineColor, 5);
+        
+        // Vibrant gradient stroke
+        QLinearGradient lineGrad(16, 46, 48, 18);
+        lineGrad.setColorAt(0, QColor(255, 105, 180, 255)); // Hot Pink
+        lineGrad.setColorAt(0.5, QColor(255, 20, 147, 255)); // Deep Pink
+        lineGrad.setColorAt(1, QColor(255, 140, 0, 255));   // Orange
+        QPen linePen;
+        linePen.setBrush(lineGrad);
+        linePen.setWidthF(4.0);
+        linePen.setCapStyle(Qt::RoundCap);
+        p.setPen(linePen);
+        p.drawLine(QPointF(16, 46), QPointF(48, 18));
+    } else if (t == "pencil") {
+        QColor pencilColor = neonGreen();
+        
+        // Pencil body with glow
+        QPainterPath body;
+        body.moveTo(18, 44);
+        body.lineTo(42, 20);
+        addGlowEffect(p, body, pencilColor, 4);
+        
+        QLinearGradient bodyGrad(18, 44, 42, 20);
+        bodyGrad.setColorAt(0, QColor(57, 255, 20, 255));   // Neon Green
+        bodyGrad.setColorAt(1, QColor(124, 252, 0, 255));   // Lawn Green
+        QPen bodyPen;
+        bodyPen.setBrush(bodyGrad);
+        bodyPen.setWidthF(4.0);
+        bodyPen.setCapStyle(Qt::RoundCap);
+        p.setPen(bodyPen);
+        p.drawPath(body);
+        
+        // Pencil tip with vibrant gradient
+        QPainterPath tip;
+        tip.moveTo(42, 20);
+        tip.lineTo(50, 28);
+        tip.lineTo(46, 32);
+        tip.closeSubpath();
+        
+        QLinearGradient tipGrad(42, 20, 48, 30);
+        tipGrad.setColorAt(0, QColor(255, 255, 0, 240));  // Yellow
+        tipGrad.setColorAt(1, QColor(255, 215, 0, 220));  // Gold
+        p.setBrush(tipGrad);
+        p.setPen(QPen(QColor(200, 200, 0), 2.0));
+        p.drawPath(tip);
+    } else if (t == "pen" || t == "bezier") {
+        QColor penColor = electricBlue();
+        
+        // Main bezier curve with glow
+        QPainterPath curve;
+        curve.moveTo(16, 40);
+        curve.cubicTo(24, 20, 40, 44, 48, 24);
+        addGlowEffect(p, curve, penColor, 5);
+        
+        QLinearGradient curveGrad(16, 40, 48, 24);
+        curveGrad.setColorAt(0, QColor(125, 249, 255, 255)); // Electric Blue
+        curveGrad.setColorAt(0.5, QColor(0, 191, 255, 255)); // Deep Sky Blue
+        curveGrad.setColorAt(1, QColor(30, 144, 255, 255));  // Dodger Blue
+        QPen curvePen;
+        curvePen.setBrush(curveGrad);
+        curvePen.setWidthF(4.0);
+        curvePen.setCapStyle(Qt::RoundCap);
+        p.setPen(curvePen);
+        p.drawPath(curve);
+        
+        // Control lines with subtle glow
+        QPen dotPen(QColor(100, 200, 255, 180), 2.0);
+        dotPen.setStyle(Qt::DashLine);
+        p.setPen(dotPen);
+        p.drawLine(QPointF(16, 40), QPointF(24, 20));
+        p.drawLine(QPointF(48, 24), QPointF(40, 44));
+        
+        // Vibrant control points with radial gradients
+        QRadialGradient mainGrad(32, 32, 8);
+        mainGrad.setColorAt(0, QColor(125, 249, 255, 240));
+        mainGrad.setColorAt(1, QColor(30, 144, 255, 200));
+        p.setBrush(mainGrad);
+        p.setPen(QPen(QColor(255, 255, 255, 200), 2.0));
+        p.drawEllipse(QPointF(16, 40), 5, 5);
+        p.drawEllipse(QPointF(48, 24), 5, 5);
+        
+        // Neon yellow control handles
+        QRadialGradient ctrlGrad(32, 32, 4);
+        ctrlGrad.setColorAt(0, QColor(255, 255, 100, 255));
+        ctrlGrad.setColorAt(1, QColor(255, 215, 0, 220));
+        p.setBrush(ctrlGrad);
+        p.setPen(QPen(QColor(255, 255, 255, 180), 2.0));
+        p.drawEllipse(QPointF(24, 20), 4, 4);
+        p.drawEllipse(QPointF(40, 44), 4, 4);
+    } else if (t == "text") {
+        QFont font;
+        font.setBold(true);
+        font.setPointSize(36);
+        p.setFont(font);
+        
+        QPainterPath textPath;
+        textPath.addText(QPointF(0, 0), font, "T");
+        QRectF bounds = textPath.boundingRect();
+        textPath.translate(32 - bounds.center().x(), 32 - bounds.center().y());
+        
+        // Add colorful glow
+        addGlowEffect(p, textPath, neonOrange(), 6);
+        
+        // Vibrant gradient fill
+        QLinearGradient textGrad(32, 12, 32, 52);
+        textGrad.setColorAt(0, QColor(255, 140, 0, 255));   // Orange
+        textGrad.setColorAt(0.5, QColor(255, 69, 0, 255));  // Orange Red
+        textGrad.setColorAt(1, QColor(255, 20, 147, 255));  // Deep Pink
+        p.setBrush(textGrad);
+        p.setPen(QPen(QColor(255, 255, 255, 200), 2.0));
+        p.drawPath(textPath);
+    } else if (t == "offset") {
+        QColor offsetColor = neonCyan();
+        
+        // Inner rectangle with glow
+        QPainterPath innerPath;
+        innerPath.addRoundedRect(QRectF(16, 18, 28, 24), 5, 5);
+        addGlowEffect(p, innerPath, offsetColor, 4);
+        
+        QLinearGradient grad1(16, 18, 44, 42);
+        grad1.setColorAt(0, QColor(0, 255, 255, 180));     // Cyan
+        grad1.setColorAt(1, QColor(0, 191, 255, 140));     // Deep Sky Blue
+        p.setBrush(grad1);
+        p.setPen(QPen(offsetColor, 2.5));
+        p.drawRoundedRect(QRectF(16, 18, 28, 24), 5, 5);
+        
+        // Outer rectangle with glow (offset)
+        QPainterPath outerPath;
+        outerPath.addRoundedRect(QRectF(22, 24, 28, 24), 5, 5);
+        addGlowEffect(p, outerPath, neonPink(), 4);
+        
+        QLinearGradient grad2(22, 24, 50, 48);
+        grad2.setColorAt(0, QColor(255, 105, 180, 180));   // Hot Pink
+        grad2.setColorAt(1, QColor(255, 20, 147, 140));    // Deep Pink
+        p.setBrush(grad2);
+        p.setPen(QPen(neonPink(), 2.5));
+        p.drawRoundedRect(QRectF(22, 24, 28, 24), 5, 5);
+    } else if (t == "hex" || t == "hexagon" || t == "polygon") {
+        QColor hexColor = neonPurple();
+        
+        QPolygonF poly;
+        poly.reserve(6);
+        const QPointF c(32.0, 32.0);
+        const double r = 18.0;
+        for (int i = 0; i < 6; ++i) {
+            const double a = (M_PI / 3.0) * double(i) - (M_PI / 2.0);
+            poly.push_back(QPointF(c.x() + r * std::cos(a), c.y() + r * std::sin(a)));
+        }
+        
+        // Add glow
+        QPainterPath hexPath;
+        hexPath.addPolygon(poly);
+        addGlowEffect(p, hexPath, hexColor, 5);
+        
+        // Vibrant gradient fill
+        QLinearGradient polyGrad(32, 14, 32, 50);
+        polyGrad.setColorAt(0, QColor(200, 100, 255, 200)); // Light Purple
+        polyGrad.setColorAt(0.5, QColor(160, 32, 240, 180)); // Purple
+        polyGrad.setColorAt(1, QColor(138, 43, 226, 160));  // Blue Violet
+        p.setBrush(polyGrad);
+        p.setPen(QPen(hexColor, 3.0));
+        p.drawPolygon(poly);
+    } else if (t == "array" || t == "grid" || t == "array-grid") {
+        QColor gridColor = neonCyan();
+        QColor accent = neonPurple();
+
+        // Grid of dots
+        QPainterPath dots;
+        const QList<QPointF> centers = {
+            QPointF(20, 22), QPointF(32, 22), QPointF(44, 22),
+            QPointF(20, 34), QPointF(32, 34), QPointF(44, 34),
+            QPointF(20, 46), QPointF(32, 46), QPointF(44, 46)
+        };
+        for (const QPointF &c : centers) {
+            dots.addEllipse(c, 3.2, 3.2);
+        }
+        addGlowEffect(p, dots, gridColor, 4);
+        QLinearGradient dotGrad(16, 18, 48, 50);
+        dotGrad.setColorAt(0, QColor(0, 255, 255, 220));
+        dotGrad.setColorAt(1, QColor(160, 32, 240, 200));
+        p.setBrush(dotGrad);
+        p.setPen(QPen(QColor(255, 255, 255, 200), 1.2));
+        p.drawPath(dots);
+
+        // Duplication arrow
+        QPainterPath arrow;
+        arrow.moveTo(46, 16);
+        arrow.lineTo(54, 24);
+        arrow.lineTo(50, 24);
+        arrow.lineTo(50, 32);
+        arrow.moveTo(54, 24);
+        arrow.lineTo(54, 20);
+        addGlowEffect(p, arrow, accent, 4);
+        p.setPen(QPen(accent, 2.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.drawPath(arrow);
+    } else if (t == "trace") {
+        QColor traceColor = neonGreen();
+        
+        // Background rectangle with glow
+        QPainterPath bgPath;
+        bgPath.addRoundedRect(QRectF(16, 16, 32, 32), 6, 6);
+        addGlowEffect(p, bgPath, traceColor, 5);
+        
+        QLinearGradient rectGrad(16, 16, 48, 48);
+        rectGrad.setColorAt(0, QColor(57, 255, 20, 160));   // Neon Green
+        rectGrad.setColorAt(1, QColor(0, 206, 209, 140));   // Dark Turquoise
+        p.setBrush(rectGrad);
+        p.setPen(QPen(traceColor, 3.0));
+        p.drawRoundedRect(QRectF(16, 16, 32, 32), 6, 6);
+        
+        // Wave pattern with colorful gradient
+        p.setBrush(Qt::NoBrush);
+        QPainterPath wave;
+        wave.moveTo(20, 38);
+        wave.cubicTo(26, 24, 34, 48, 44, 26);
+        
+        QLinearGradient waveGrad(20, 38, 44, 26);
+        waveGrad.setColorAt(0, QColor(255, 255, 0, 255));   // Yellow
+        waveGrad.setColorAt(1, QColor(255, 140, 0, 255));   // Orange
+        QPen wavePen;
+        wavePen.setBrush(waveGrad);
+        wavePen.setWidthF(3.0);
+        wavePen.setCapStyle(Qt::RoundCap);
+        p.setPen(wavePen);
+        p.drawPath(wave);
+    } else if (t == "nodes" || t == "editnodes") {
+        QColor nodesColor = electricBlue();
+        
+        // Path with glow
+        QPainterPath pl;
+        pl.moveTo(16, 42);
+        pl.lineTo(28, 26);
+        pl.lineTo(40, 36);
+        pl.lineTo(48, 20);
+        addGlowEffect(p, pl, nodesColor, 4);
+        
+        QLinearGradient pathGrad(16, 42, 48, 20);
+        pathGrad.setColorAt(0, QColor(125, 249, 255, 255));
+        pathGrad.setColorAt(1, QColor(30, 144, 255, 255));
+        QPen pathPen;
+        pathPen.setBrush(pathGrad);
+        pathPen.setWidthF(3.0);
+        pathPen.setCapStyle(Qt::RoundCap);
+        p.setPen(pathPen);
+        p.drawPath(pl);
+        
+        // Vibrant nodes with different colors
+        QRadialGradient node1Grad(16, 42, 6);
+        node1Grad.setColorAt(0, QColor(255, 105, 180, 255)); // Hot Pink
+        node1Grad.setColorAt(1, QColor(255, 20, 147, 200));
+        p.setBrush(node1Grad);
+        p.setPen(QPen(QColor(255, 255, 255, 200), 2.0));
+        p.drawEllipse(QPointF(16, 42), 5, 5);
+        
+        QRadialGradient node2Grad(28, 26, 6);
+        node2Grad.setColorAt(0, QColor(57, 255, 20, 255));  // Neon Green
+        node2Grad.setColorAt(1, QColor(124, 252, 0, 200));
+        p.setBrush(node2Grad);
+        p.drawEllipse(QPointF(28, 26), 5, 5);
+        
+        QRadialGradient node3Grad(40, 36, 6);
+        node3Grad.setColorAt(0, QColor(255, 140, 0, 255));  // Orange
+        node3Grad.setColorAt(1, QColor(255, 69, 0, 200));
+        p.setBrush(node3Grad);
+        p.drawEllipse(QPointF(40, 36), 5, 5);
+        
+        QRadialGradient node4Grad(48, 20, 6);
+        node4Grad.setColorAt(0, QColor(0, 255, 255, 255));  // Cyan
+        node4Grad.setColorAt(1, QColor(0, 191, 255, 200));
+        p.setBrush(node4Grad);
+        p.drawEllipse(QPointF(48, 20), 5, 5);
+    } else if (t == "crop") {
+        QColor cropColor = neonPurple();
+        
+        // Crop corners with glow
+        QPainterPath corners;
+        corners.moveTo(18, 26);
+        corners.lineTo(18, 18);
+        corners.lineTo(26, 18);
+        corners.moveTo(46, 38);
+        corners.lineTo(46, 46);
+        corners.lineTo(38, 46);
+        addGlowEffect(p, corners, cropColor, 4);
+        
+        QPen cornerPen(cropColor, 3.5);
+        cornerPen.setCapStyle(Qt::RoundCap);
+        p.setPen(cornerPen);
+        p.drawPath(corners);
+        
+        // Center area with gradient
+        QPainterPath centerPath;
+        centerPath.addRoundedRect(QRectF(22, 22, 24, 24), 4, 4);
+        addGlowEffect(p, centerPath, neonCyan(), 3);
+        
+        QLinearGradient cropGrad(22, 22, 46, 46);
+        cropGrad.setColorAt(0, QColor(0, 255, 255, 140));   // Cyan
+        cropGrad.setColorAt(1, QColor(160, 32, 240, 100));  // Purple
+        p.setBrush(cropGrad);
+        p.setPen(QPen(neonCyan(), 2.5));
+        p.drawRoundedRect(QRectF(22, 22, 24, 24), 4, 4);
+    } else if (t == "measure" || t == "ruler") {
+        QColor measureColor = neonOrange();
+        
+        // Main line with glow
+        QPainterPath mainLine;
+        mainLine.moveTo(16, 46);
+        mainLine.lineTo(48, 18);
+        addGlowEffect(p, mainLine, measureColor, 5);
+        
+        QLinearGradient lineGrad(16, 46, 48, 18);
+        lineGrad.setColorAt(0, QColor(255, 140, 0, 255));   // Orange
+        lineGrad.setColorAt(0.5, QColor(255, 69, 0, 255));  // Orange Red
+        lineGrad.setColorAt(1, QColor(255, 215, 0, 255));   // Gold
+        QPen linePen;
+        linePen.setBrush(lineGrad);
+        linePen.setWidthF(4.0);
+        linePen.setCapStyle(Qt::RoundCap);
+        p.setPen(linePen);
+        p.drawLine(QPointF(16, 46), QPointF(48, 18));
+        
+        // Tick marks with gradient
+        QLinearGradient tickGrad(12, 42, 52, 22);
+        tickGrad.setColorAt(0, QColor(255, 255, 100, 255));
+        tickGrad.setColorAt(1, QColor(255, 255, 255, 255));
+        QPen tickPen;
+        tickPen.setBrush(tickGrad);
+        tickPen.setWidthF(3.0);
+        tickPen.setCapStyle(Qt::RoundCap);
+        p.setPen(tickPen);
+        p.drawLine(QPointF(12, 42), QPointF(20, 50));
+        p.drawLine(QPointF(44, 14), QPointF(52, 22));
+        p.drawLine(QPointF(28, 28), QPointF(24, 24));
+        p.drawLine(QPointF(36, 36), QPointF(40, 40));
+    } else if (t == "import" || t == "import-image") {
+        // Import image icon with folder and image glow
+        QColor importColor = neonCyan();
+        
+        // Folder outline
+        QPainterPath folder;
+        folder.moveTo(14, 26);
+        folder.lineTo(14, 48);
+        folder.lineTo(50, 48);
+        folder.lineTo(50, 22);
+        folder.lineTo(32, 22);
+        folder.lineTo(28, 18);
+        folder.lineTo(14, 18);
+        folder.lineTo(14, 26);
+        addGlowEffect(p, folder, importColor, 4);
+        
+        p.setPen(QPen(importColor, 2.5));
+        p.setBrush(Qt::NoBrush);
+        p.drawPath(folder);
+        
+        // Image/photo icon inside with gradient
+        QPainterPath imageRect;
+        imageRect.addRoundedRect(QRectF(22, 30, 20, 14), 2, 2);
+        
+        QLinearGradient imgGrad(22, 30, 42, 44);
+        imgGrad.setColorAt(0, QColor(255, 100, 180, 200)); // Hot Pink
+        imgGrad.setColorAt(1, QColor(138, 43, 226, 180));  // Blue Violet
+        p.setBrush(imgGrad);
+        p.setPen(QPen(QColor(255, 255, 255, 180), 1.5));
+        p.drawPath(imageRect);
+        
+        // Arrow pointing into folder (import arrow)
+        QPainterPath arrow;
+        arrow.moveTo(32, 16);
+        arrow.lineTo(32, 28);
+        arrow.lineTo(28, 24);
+        arrow.moveTo(32, 28);
+        arrow.lineTo(36, 24);
+        p.setPen(QPen(QColor(100, 255, 100, 240), 2.5));
+        p.drawPath(arrow);
+    } else if (t == "select") {
+        // Futuristic selection cursor with glow
+        QColor selectColor = electricBlue();
+        
+        QPainterPath arrow;
+        arrow.moveTo(20, 14);
+        arrow.lineTo(20, 48);
+        arrow.lineTo(30, 40);
+        arrow.lineTo(38, 56);
+        arrow.closeSubpath();
+        
+        addGlowEffect(p, arrow, selectColor, 5);
+        
+        QLinearGradient arrowGrad(20, 14, 38, 56);
+        arrowGrad.setColorAt(0, QColor(125, 249, 255, 240)); // Electric Blue
+        arrowGrad.setColorAt(0.5, QColor(30, 144, 255, 220)); // Dodger Blue
+        arrowGrad.setColorAt(1, QColor(0, 191, 255, 200));   // Deep Sky Blue
+        p.setBrush(arrowGrad);
+        p.setPen(QPen(QColor(255, 255, 255, 220), 2.0));
+        p.drawPath(arrow);
+    } else {
+        // Default: futuristic cursor arrow
+        QColor defaultColor = neonBlue();
+        
+        QPainterPath arrow;
+        arrow.moveTo(20, 14);
+        arrow.lineTo(20, 48);
+        arrow.lineTo(30, 40);
+        arrow.lineTo(38, 56);
+        arrow.closeSubpath();
+        
+        addGlowEffect(p, arrow, defaultColor, 5);
+        
+        QLinearGradient arrowGrad(20, 14, 38, 56);
+        arrowGrad.setColorAt(0, QColor(30, 144, 255, 240));
+        arrowGrad.setColorAt(0.5, QColor(0, 191, 255, 220));
+        arrowGrad.setColorAt(1, QColor(125, 249, 255, 200));
+        p.setBrush(arrowGrad);
+        p.setPen(QPen(QColor(255, 255, 255, 200), 2.0));
+        p.drawPath(arrow);
+    }
+
+    return QIcon(pix);
+}
