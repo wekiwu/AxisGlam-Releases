@@ -50276,6 +50276,13 @@ private:
 
 
 
+			// If nothing was drawn, at least show the canvas bounds so it's visible
+			if (previewScene->items().isEmpty()) {
+				QPen canvasPen(QColor(100, 150, 180, 200));
+				canvasPen.setWidthF(0.0);
+				previewScene->addRect(canvasRect, canvasPen);
+			}
+
 			// Default zoom: fit to the generated toolpath bounds.
 
 			// (Do NOT force-fit the full canvas, otherwise small jobs look tiny.)
@@ -50357,24 +50364,26 @@ private:
 				// Always use the full canvas as the scene rect to allow panning everywhere
 				previewScene->setSceneRect(canvasRect);
 
-				// Fit AFTER items are in the scene so we know what we're fitting to
-				if (previewView->viewport()->width() > 10 && previewView->viewport()->height() > 10) {
-					if (viewRect.isValid() && !viewRect.isEmpty() && 
-					    viewRect.width() > 1e-6 && viewRect.height() > 1e-6) {
-						previewView->fitInView(viewRect, Qt::KeepAspectRatio);
-					} else {
-						// Fallback: fit entire canvas
-						previewView->fitInView(canvasRect.adjusted(20, 20, -20, -20), Qt::KeepAspectRatio);
+				// Instead of using fitInView (which has timing issues), manually set up the view transform
+				// This is more reliable and predictable
+				previewView->resetTransform();
+				
+				// Calculate scale to fit the entire canvas into viewport with some margin
+				const QSizeF vpSize = previewView->viewport()->size();
+				if (vpSize.width() > 10 && vpSize.height() > 10) {
+					const QSizeF sceneSize = canvasRect.size();
+					if (sceneSize.width() > 1e-6 && sceneSize.height() > 1e-6) {
+						// Calculate zoom to fit canvas
+						double scaleX = vpSize.width() / sceneSize.width();
+						double scaleY = vpSize.height() / sceneSize.height();
+						double scale = std::min(scaleX, scaleY) * 0.95; // 95% to leave margin
+						
+						// Apply scale
+						previewView->scale(scale, scale);
+						
+						// Center the canvas in viewport
+						previewView->centerOn(canvasRect.center());
 					}
-				} else {
-					// Viewport not ready, schedule fit for later
-					QTimer::singleShot(250, previewView, [previewView, viewRect, canvasRect]() {
-						if (viewRect.isValid() && !viewRect.isEmpty()) {
-							previewView->fitInView(viewRect, Qt::KeepAspectRatio);
-						} else {
-							previewView->fitInView(canvasRect.adjusted(20, 20, -20, -20), Qt::KeepAspectRatio);
-						}
-					});
 				}
 
 			}
@@ -50427,9 +50436,8 @@ private:
 
 		
 
-		// Defer the initial render until the dialog layout is sufficient
-		// The fit will happen inside renderPreview after items are added to the scene
-		QTimer::singleShot(100, &dlg, [&renderPreview, &previewModeIndex]() {
+		// Trigger initial render - with the fallback drawing, it should work even with a short delay
+		QTimer::singleShot(50, &dlg, [&renderPreview, &previewModeIndex]() {
 			renderPreview(previewModeIndex == 0, false);
 		});
 
