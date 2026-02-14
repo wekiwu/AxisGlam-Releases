@@ -50344,7 +50344,8 @@ private:
 				}
 			}
 
-			previewScene->setSceneRect(viewRect);
+			// Set scene rect to the full canvas so fitInView can properly center and scale the content
+			previewScene->setSceneRect(canvasRect);
 
 			if (preserveView) {
 
@@ -50355,6 +50356,9 @@ private:
 			} else {
 
 				previewView->fitInView(viewRect, Qt::KeepAspectRatio);
+
+				// Explicitly center the fitted content in the viewport
+				previewView->centerOn(viewRect.center());
 
 			}
 
