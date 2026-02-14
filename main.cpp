@@ -50357,9 +50357,6 @@ private:
 
 				previewView->fitInView(viewRect, Qt::KeepAspectRatio);
 
-				// Explicitly center the fitted content in the viewport
-				previewView->centerOn(viewRect.center());
-
 			}
 
 		};
@@ -50411,8 +50408,10 @@ private:
 		
 
 		// Defer the initial fit until the dialog layout is fully processed.
-		// Use a longer timer delay to ensure the viewport has its real size before fitting.
-		QTimer::singleShot(100, &dlg, [&]() {
+		// Use a significantly longer delay to ensure the viewport has its real dimensions.
+		// Note: fitInView() already handles both scaling and centering, so we don't call 
+		// centerOn() afterward as it interferes with the fit transformation.
+		QTimer::singleShot(250, &dlg, [&]() {
 
 			// Initial render: match the preview toggle default.
 
