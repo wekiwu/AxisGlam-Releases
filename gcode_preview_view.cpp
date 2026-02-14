@@ -57,6 +57,10 @@ GcodePreviewView::GcodePreviewView(QWidget *parent) : QGraphicsView(parent) {
 	setTransformationAnchor(QGraphicsView::AnchorUnderMouse);
 	setResizeAnchor(QGraphicsView::AnchorViewCenter);
 	setInteractive(true);
+	
+	// Ensure scroll bars don't interfere with panning by hand
+	setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+	setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
 }
 
 void GcodePreviewView::setCurrentPosition(double x, double y) {

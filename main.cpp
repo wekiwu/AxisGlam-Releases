@@ -50354,14 +50354,21 @@ private:
 
 			} else {
 
-				// First, set scene rect to just the view area we want to fit
-				previewScene->setSceneRect(viewRect);
-
-				// Fit the content to the viewport
-				previewView->fitInView(viewRect, Qt::KeepAspectRatio);
-
-				// Now expand the scene rect to show the full canvas for reference
+				// Always use the full canvas as the scene rect to allow panning everywhere
 				previewScene->setSceneRect(canvasRect);
+
+				// Validate viewport has real dimensions before fitting
+				const QRect vpRect = previewView->viewport()->rect();
+				if (vpRect.width() > 50 && vpRect.height() > 50) {
+					// Use fitInView to properly scale and center the content
+					if (viewRect.isValid() && !viewRect.isEmpty() && 
+					    viewRect.width() > 1e-6 && viewRect.height() > 1e-6) {
+						previewView->fitInView(viewRect, Qt::KeepAspectRatio);
+					} else {
+						// Fallback if viewRect is invalid: fit the entire canvas
+						previewView->fitInView(canvasRect.adjusted(10, 10, -10, -10), Qt::KeepAspectRatio);
+					}
+				}
 
 			}
 
@@ -50413,16 +50420,9 @@ private:
 
 		
 
-		// Defer the initial fit until the dialog layout is fully processed.
-		// Use a significantly longer delay to ensure the viewport has its real dimensions.
-		// Note: fitInView() already handles both scaling and centering, so we don't call 
-		// centerOn() afterward as it interferes with the fit transformation.
-		QTimer::singleShot(250, &dlg, [&]() {
-
-			// Initial render: match the preview toggle default.
-
+		// Defer the initial fit until the dialog layout is fully processed and viewport has real size
+		QTimer::singleShot(600, &dlg, [&renderPreview, &previewModeIndex]() {
 			renderPreview(previewModeIndex == 0, false);
-
 		});
 
 		// Connect pill button to toggle modes
