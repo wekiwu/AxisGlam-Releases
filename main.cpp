@@ -49752,9 +49752,9 @@ private:
 
 
 
-		// Set up position tracking for the red dot
+		// Don't set an initial position - wait for GRBL updates or the user will see a stray dot
 
-		previewView->setCurrentPosition(previewCanvasWidthMm * 0.5, -previewCanvasHeightMm * 0.5); // Start centered
+		// previewView->setCurrentPosition(previewCanvasWidthMm * 0.5, -previewCanvasHeightMm * 0.5);
 
 		grbl_.onPositionUpdate = [this, &previewInvertY, &previewCanvasHeightMm](double x, double y, double z) {
 
@@ -50344,10 +50344,9 @@ private:
 				}
 			}
 
-			// Set scene rect to the full canvas so fitInView can properly center and scale the content
-			previewScene->setSceneRect(canvasRect);
-
 			if (preserveView) {
+
+				previewScene->setSceneRect(canvasRect);
 
 				previewView->setTransform(oldTransform);
 
@@ -50355,7 +50354,14 @@ private:
 
 			} else {
 
+				// First, set scene rect to just the view area we want to fit
+				previewScene->setSceneRect(viewRect);
+
+				// Fit the content to the viewport
 				previewView->fitInView(viewRect, Qt::KeepAspectRatio);
+
+				// Now expand the scene rect to show the full canvas for reference
+				previewScene->setSceneRect(canvasRect);
 
 			}
 
