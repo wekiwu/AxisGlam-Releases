@@ -48709,45 +48709,27 @@ private:
 
 
 
-		std::function<void()> updateWarningsUi;
+	std::function<void()> positionFloatingOverlays; // Forward declare so updateWarningsUi can use it
+	std::function<void()> updateWarningsUi;
 
-		QToolButton *warningsBtn = nullptr;
+	QToolButton *warningsBtn = nullptr;
 
-		QLabel *warningsSummary = nullptr;
+	QLabel *warningsSummary = nullptr;
 
-		auto *warnRow = new QWidget(&dlg);
+	auto *warnRow = new QWidget(&dlg);
 
-		warnRow->setObjectName(QStringLiteral("processJobWarnings"));
+	warnRow->setObjectName(QStringLiteral("processJobWarnings"));
 
-		auto *wl = new QHBoxLayout(warnRow);
+	auto *wl = new QHBoxLayout(warnRow);
 
-		wl->setContentsMargins(0, 0, 0, 0);
+	wl->setContentsMargins(0, 0, 0, 0);
 
-		wl->setSpacing(6);
+	wl->setSpacing(6);
 
-		warningsBtn = new QToolButton(warnRow);
+	warningsBtn = new QToolButton(warnRow);
 
-		warningsBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
 
-		warningsBtn->setIcon(neonIcon(QStyle::SP_MessageBoxWarning));
-
-		warningsBtn->setToolTip(QStringLiteral("View full warnings report"));
-
-		warningsBtn->setProperty("warningBadge", true);
-
-		wl->addWidget(warningsBtn);
-
-		warningsSummary = new QLabel(warnRow);
-
-		warningsSummary->setStyleSheet(QStringLiteral("color: #f6d37a;"));
-
-		wl->addWidget(warningsSummary, 1);
-
-		wl->addStretch(1);
-
-		layout->addWidget(warnRow);
-
-		updateWarningsUi = [warningsBtn, warningsSummary, warnRow, &warningsActive]() {
+		updateWarningsUi = [warningsBtn, warningsSummary, warnRow, &warningsActive, &positionFloatingOverlays]() {
 
 			const QString trimmed = warningsActive.trimmed();
 
@@ -48775,6 +48757,13 @@ private:
 
 				warningsSummary->setText(summaryLines.join(QStringLiteral(" • ")));
 
+			}
+
+			// Reposition after visibility change
+			if (positionFloatingOverlays) {
+				QTimer::singleShot(0, [&positionFloatingOverlays]() {
+					positionFloatingOverlays();
+				});
 			}
 
 		};
@@ -50343,28 +50332,40 @@ private:
 			const QRectF drawnBounds = previewScene->itemsBoundingRect();
 			if (drawnBounds.isValid() && !drawnBounds.isEmpty()) {
 				QRectF drawnView = drawnBounds.adjusted(-pad, -pad, pad, pad);
-				const QRectF drawnInter = drawnView.intersected(canvasPad);
-				if (drawnInter.isValid() && !drawnInter.isEmpty()) {
-					viewRect = drawnInter;
-				} else {
-					viewRect = canvasRect.adjusted(-pad, -pad, pad, pad);
-				}
+				// Use the actual drawn content bounds, not the canvas bounds,
+				// to ensure content is visible even if outside the canvas coordinate range
+				viewRect = drawnView;
 			}
 
 			if (preserveView) {
 
-				previewScene->setSceneRect(canvasRect);
+			// Expand scene rect to allow free panning
+			const QPointF center = canvasRect.center();
+			const double expandFactor = 10.0;
+			const double expandedW = canvasRect.width() * expandFactor;
+			const double expandedH = canvasRect.height() * expandFactor;
+			const QRectF expandedSceneRect(center.x() - expandedW / 2, center.y() - expandedH / 2, expandedW, expandedH);
+			previewScene->setSceneRect(expandedSceneRect);
 
-				previewView->setTransform(oldTransform);
+			previewView->setTransform(oldTransform);
 
-				previewView->centerOn(oldCenter);
+			previewView->centerOn(oldCenter);
 
-			} else {
+		} else {
 
-				// Always use the full canvas as the scene rect to allow panning everywhere
-				previewScene->setSceneRect(canvasRect);
-
-				// Instead of using fitInView (which has timing issues), manually set up the view transform
+			// Set scene rect to encompass both canvas and actual content
+			// Expand it significantly to allow free panning
+			QRectF sceneRect = canvasRect;
+			if (viewRect.isValid() && !viewRect.isEmpty()) {
+				sceneRect = canvasRect.united(viewRect);
+			}
+			// Expand scene rect to allow free panning around the entire screen
+			const QPointF center = sceneRect.center();
+			const double expandFactor = 10.0;
+			const double expandedW = sceneRect.width() * expandFactor;
+			const double expandedH = sceneRect.height() * expandFactor;
+			const QRectF expandedSceneRect(center.x() - expandedW / 2, center.y() - expandedH / 2, expandedW, expandedH);
+			previewScene->setSceneRect(expandedSceneRect);
 				// This is more reliable and predictable
 				previewView->resetTransform();
 				
@@ -53184,6 +53185,7 @@ private:
 		QWidget *floatingTilingWidget = nullptr;
 		QWidget *floatingMachineWidget = nullptr;
 		QWidget *viewerWithDrawer = nullptr;
+		
 		auto positionFloatingJog = [&]() {
 			if (!floatingJogWidget || !viewerWithDrawer) {
 				return;
@@ -53196,7 +53198,7 @@ private:
 			y = std::max(margin, y);
 			floatingJogWidget->move(x, y);
 		};
-		auto positionFloatingOverlays = [&]() {
+		positionFloatingOverlays = [&]() {
 			if (!viewerWithDrawer) return;
 			const int margin = 16;
 			const int panelHeight = controlPanel ? controlPanel->height() : 0;
@@ -53229,6 +53231,16 @@ private:
 			positionWidget(floatingSendWidget);
 			positionWidget(floatingTilingWidget);
 			positionWidget(floatingMachineWidget);
+
+			// Position warnings widget at top center (separate from left-side stack)
+			if (warnRow && warnRow->isVisible()) {
+				const int warnMargin = 12;
+				warnRow->setMaximumWidth(availableW);
+				warnRow->adjustSize();
+				const int x = (viewerWithDrawer->width() - warnRow->width()) / 2;
+				const int y = warnMargin;
+				warnRow->move(x, y);
+			}
 		};
 
 		auto hideAllPanels = [&]() {
@@ -54637,6 +54649,17 @@ private:
 		floatingGcodeUpdateTimer->setInterval(1000);
 		connect(floatingGcodeUpdateTimer, &QTimer::timeout, &dlg, updateFloatingGcode);
 		floatingGcodeUpdateTimer->start();
+
+		// --- Floating Warnings Overlay ---
+		// Reparent and configure warnRow as a floating widget at the top of the viewer
+		warnRow->setParent(viewerWithDrawer);
+		warnRow->setFocusPolicy(Qt::NoFocus);
+		warnRow->setAttribute(Qt::WA_TranslucentBackground, false);
+		warnRow->setWindowFlags(Qt::Widget | Qt::FramelessWindowHint);
+		warnRow->setStyleSheet(
+			"#processJobWarnings { background: rgba(255,196,0,0.10); border: 1px solid rgba(255,196,0,0.25); border-radius: 8px; padding: 6px; }");
+		warnRow->raise(); // Ensure it's on top
+		warnRow->setVisible(false); // Initially hidden, updateWarningsUi will show if needed
 
 
 
