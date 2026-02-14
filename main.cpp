@@ -50357,17 +50357,24 @@ private:
 				// Always use the full canvas as the scene rect to allow panning everywhere
 				previewScene->setSceneRect(canvasRect);
 
-				// Validate viewport has real dimensions before fitting
-				const QRect vpRect = previewView->viewport()->rect();
-				if (vpRect.width() > 50 && vpRect.height() > 50) {
-					// Use fitInView to properly scale and center the content
+				// Fit AFTER items are in the scene so we know what we're fitting to
+				if (previewView->viewport()->width() > 10 && previewView->viewport()->height() > 10) {
 					if (viewRect.isValid() && !viewRect.isEmpty() && 
 					    viewRect.width() > 1e-6 && viewRect.height() > 1e-6) {
 						previewView->fitInView(viewRect, Qt::KeepAspectRatio);
 					} else {
-						// Fallback if viewRect is invalid: fit the entire canvas
-						previewView->fitInView(canvasRect.adjusted(10, 10, -10, -10), Qt::KeepAspectRatio);
+						// Fallback: fit entire canvas
+						previewView->fitInView(canvasRect.adjusted(20, 20, -20, -20), Qt::KeepAspectRatio);
 					}
+				} else {
+					// Viewport not ready, schedule fit for later
+					QTimer::singleShot(250, previewView, [previewView, viewRect, canvasRect]() {
+						if (viewRect.isValid() && !viewRect.isEmpty()) {
+							previewView->fitInView(viewRect, Qt::KeepAspectRatio);
+						} else {
+							previewView->fitInView(canvasRect.adjusted(20, 20, -20, -20), Qt::KeepAspectRatio);
+						}
+					});
 				}
 
 			}
@@ -50420,8 +50427,9 @@ private:
 
 		
 
-		// Defer the initial fit until the dialog layout is fully processed and viewport has real size
-		QTimer::singleShot(600, &dlg, [&renderPreview, &previewModeIndex]() {
+		// Defer the initial render until the dialog layout is sufficient
+		// The fit will happen inside renderPreview after items are added to the scene
+		QTimer::singleShot(100, &dlg, [&renderPreview, &previewModeIndex]() {
 			renderPreview(previewModeIndex == 0, false);
 		});
 
