@@ -50368,12 +50368,12 @@ private:
 				// This is more reliable and predictable
 				previewView->resetTransform();
 				
-				// Calculate scale to fit the entire canvas into viewport with some margin
+				// Calculate scale to fit the actual content (viewRect) into viewport with some margin
 				const QSizeF vpSize = previewView->viewport()->size();
 				if (vpSize.width() > 10 && vpSize.height() > 10) {
-					const QSizeF sceneSize = canvasRect.size();
+					const QSizeF sceneSize = viewRect.size();
 					if (sceneSize.width() > 1e-6 && sceneSize.height() > 1e-6) {
-						// Calculate zoom to fit canvas
+						// Calculate zoom to fit viewRect (actual content bounds)
 						double scaleX = vpSize.width() / sceneSize.width();
 						double scaleY = vpSize.height() / sceneSize.height();
 						double scale = std::min(scaleX, scaleY) * 0.95; // 95% to leave margin
@@ -50381,8 +50381,8 @@ private:
 						// Apply scale
 						previewView->scale(scale, scale);
 						
-						// Center the canvas in viewport
-						previewView->centerOn(canvasRect.center());
+						// Center on the actual content bounds, not the full canvas
+						previewView->centerOn(viewRect.center());
 					}
 				}
 
