@@ -216,6 +216,26 @@ struct GcodeResult {
 	PathOptimizationStats optimizationStats;
 };
 
+struct ViewBox {
+	bool valid = false;
+	double minX = 0.0;
+	double minY = 0.0;
+	double width = 0.0;
+	double height = 0.0;
+};
+
 GcodeResult generateGrblLaserGcode(const SvgDocument &doc, const GcodeSettings &settings);
+
+// Helper functions used by raster and vector export modules
+QString fmt(double v);
+QPointF svgToMachine(const QPointF &pSvg, const ViewBox &vb, const GcodeSettings &s);
+void appendMove(QStringList &lines, QPointF &curMm, const QPointF &targetMm, double rapid, bool absolute);
+void appendCutLine(QStringList &lines, QPointF &curMm, const QPointF &targetMm, double feed, bool absolute);
+void appendCutLineWithS(QStringList &lines, QPointF &curMm, const QPointF &targetMm, double feed, int s, bool absolute);
+void appendMoveZ(QStringList &lines, double &curZ, double targetZ, double rapid, bool absolute);
+void appendCutZ(QStringList &lines, double &curZ, double targetZ, double feed, bool absolute);
+double segmentTimeSec(const QPointF &a, const QPointF &b, double feedMmPerMin);
+void enforceMaxLaserOnIfNeeded(QStringList &lines, bool useM4, double &onAccumSec, double maxOnSec);
+QList<QPolygonF> pathPolygonsPreferFill(const QPainterPath &p);
 
 } // namespace laserapp

@@ -50,7 +50,6 @@ SOURCES -= \
     $$PWD/apply_futuristic_theme.cpp \
     $$PWD/easyset_import.cpp \
     $$PWD/inspection_diagnostics_compartment.cpp \
-    $$PWD/main_window.cpp \
     $$PWD/zint_bridge.cpp \
     $$PWD/tool_compartments_impl.cpp \
     $$PWD/samples/internalpiniongear.cpp \
