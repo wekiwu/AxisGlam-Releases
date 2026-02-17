@@ -1,0 +1,3836 @@
+#include "mainwindow.h"
+#include "icons_helpers.h"
+#include "layer_item_delegate.h"
+#include "reorderable_operations_table.h"
+#include "advanced_layer_properties_compartment.h"
+#include "layer_toolbar_compartment.h"
+
+#include <QWidget>
+#include <QDockWidget>
+#include <QVBoxLayout>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QTableWidget>
+#include <QTableWidgetItem>
+#include <QToolButton>
+#include <QToolBar>
+#include <QLineEdit>
+#include <QComboBox>
+#include <QSpinBox>
+#include <QDoubleSpinBox>
+#include <QCheckBox>
+#include <QHeaderView>
+#include <QPainter>
+#include <QPixmap>
+#include <QIcon>
+#include <QColor>
+#include <QPalette>
+#include <QSignalBlocker>
+#include <QAbstractItemView>
+#include <QAbstractButton>
+#include <QGridLayout>
+#include <QActionGroup>
+#include <QShortcut>
+#include <QInputDialog>
+#include <QColorDialog>
+#include <QSettings>
+#include <QToolTip>
+#include <QMenu>
+#include <QFormLayout>
+#include <QDialogButtonBox>
+#include <QDialog>
+
+void MainWindow::createLayersDock() {
+
+	// Layers overlay panel – floats on top of the canvas
+	layersDock_ = new QWidget(canvasContainer_);
+
+	layersDock_->setObjectName(QStringLiteral("LayersOverlay"));
+
+	layersDock_->setAttribute(Qt::WA_StyledBackground, true);
+
+	layersDock_->setStyleSheet(
+
+		"QWidget#LayersOverlay { background: rgba(0,0,0,0.6); border: 1px solid rgba(79,170,255,0.25); border-radius: 10px; }");
+
+	layersDock_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+
+
+	auto *container = layersDock_;
+
+	auto *layout = new QVBoxLayout(container);
+
+	layout->setContentsMargins(6, 6, 6, 6);
+
+	layout->setSpacing(6);
+
+
+
+	const auto panelLabelStyle = QStringLiteral(
+
+		"QLabel { color: rgba(79,170,255,0.7); font-size: 9px; font-weight: 600; "
+
+		"letter-spacing: 0.5px; background: transparent; border: none; }");
+
+	auto *title = new QLabel("LAYERS", container);
+
+	title->setStyleSheet(panelLabelStyle);
+
+	layout->addWidget(title);
+
+	// Create table widget for layers with resizable columns
+
+	layersTable_ = new QTableWidget(container);
+
+	layersTable_->setColumnCount(7);
+
+	layersTable_->setHorizontalHeaderLabels({"Layer", "Type", "Mode", "Interval (mm)", "Speed (mm/s)", "Power (%)", ""});
+	{
+		auto *flagsHeader = new QTableWidgetItem();
+		flagsHeader->setTextAlignment(Qt::AlignCenter);
+		const QColor iconColor = palette().color(QPalette::WindowText);
+		const QPixmap eyePm = icons_helpers::makeVisibilityToggleIcon(true, iconColor).pixmap(16, 16);
+		const QPixmap lockPm = icons_helpers::makeLockToggleIcon(true, iconColor).pixmap(16, 16);
+		QPixmap combo(40, 16);
+		combo.fill(Qt::transparent);
+		{
+			QPainter p(&combo);
+			p.drawPixmap(0, 0, eyePm);
+			p.drawPixmap(20, 0, lockPm);
+		}
+		flagsHeader->setIcon(QIcon(combo));
+		layersTable_->setHorizontalHeaderItem(6, flagsHeader);
+	}
+
+	layersTable_->horizontalHeader()->setStretchLastSection(false);
+
+	layersTable_->horizontalHeader()->setDefaultSectionSize(100);
+
+	layersTable_->horizontalHeader()->setSectionsMovable(false);
+
+	layersTable_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+
+	layersTable_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Interactive);
+
+	layersTable_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Interactive);
+
+	layersTable_->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Interactive);
+
+	layersTable_->horizontalHeader()->setSectionResizeMode(4, QHeaderView::Interactive);
+
+	layersTable_->horizontalHeader()->setSectionResizeMode(5, QHeaderView::Interactive);
+
+	layersTable_->horizontalHeader()->setSectionResizeMode(6, QHeaderView::ResizeToContents);
+
+	layersTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
+
+	layersTable_->setSelectionMode(QAbstractItemView::SingleSelection);
+
+	layersTable_->setColumnWidth(6, 40);
+
+	layersTable_->setRowHeight(0, 32);
+
+	layersTable_->verticalHeader()->setVisible(false);
+
+
+
+	// Keep layersList_ for backward compatibility
+
+	layersList_ = nullptr;
+
+
+
+	// Install custom delegate for enhanced layer rendering
+
+	auto *layerDelegate = new LayerItemDelegate(layersTable_);
+
+	layerDelegate->setCallbacks(
+
+		[this](int layerIndex) { onLayerVisibilityToggled(layerIndex); },
+
+		[this](int layerIndex) { onLayerLockToggled(layerIndex); }
+
+	);
+
+	layersTable_->setItemDelegate(layerDelegate);
+
+
+
+	layout->addWidget(layersTable_, 1);
+
+
+
+	auto *actionsRow = new QWidget(container);
+
+	auto *actionsLayout = new QHBoxLayout(actionsRow);
+
+	actionsLayout->setContentsMargins(0, 0, 0, 0);
+
+	actionsLayout->setSpacing(6);
+
+
+
+	addLayerButton_ = new QToolButton(actionsRow);
+
+	static_cast<QToolButton *>(addLayerButton_)->setToolButtonStyle(Qt::ToolButtonIconOnly);
+
+	static_cast<QToolButton *>(addLayerButton_)->setAutoRaise(true);
+
+	static_cast<QToolButton *>(addLayerButton_)->setIconSize(QSize(32, 32));
+
+	static_cast<QToolButton *>(addLayerButton_)->setIcon(makeAddLayerIcon(palette().color(QPalette::Highlight), palette().color(QPalette::WindowText)));
+
+	addLayerButton_->setToolTip("Add layer");
+
+	actionsLayout->addWidget(addLayerButton_);
+
+
+
+	deleteLayerButton_ = new QToolButton(actionsRow);
+
+	static_cast<QToolButton *>(deleteLayerButton_)->setToolButtonStyle(Qt::ToolButtonIconOnly);
+
+	static_cast<QToolButton *>(deleteLayerButton_)->setAutoRaise(true);
+
+	static_cast<QToolButton *>(deleteLayerButton_)->setIconSize(QSize(32, 32));
+
+	static_cast<QToolButton *>(deleteLayerButton_)->setIcon(makeDeleteIcon(palette().color(QPalette::Highlight), palette().color(QPalette::WindowText)));
+
+	deleteLayerButton_->setToolTip("Delete active layer");
+
+	actionsLayout->addWidget(deleteLayerButton_);
+
+
+
+	moveToLayerButton_ = new QToolButton(actionsRow);
+
+	static_cast<QToolButton *>(moveToLayerButton_)->setToolButtonStyle(Qt::ToolButtonIconOnly);
+
+	static_cast<QToolButton *>(moveToLayerButton_)->setAutoRaise(true);
+
+	static_cast<QToolButton *>(moveToLayerButton_)->setIconSize(QSize(32, 32));
+
+	static_cast<QToolButton *>(moveToLayerButton_)->setIcon(makeArrowRightIcon(palette().color(QPalette::Highlight), palette().color(QPalette::WindowText)));
+
+	moveToLayerButton_->setToolTip("Move selection to active layer");
+
+	actionsLayout->addWidget(moveToLayerButton_);
+
+
+
+	moveToNextLayerButton_ = new QToolButton(actionsRow);
+
+	static_cast<QToolButton *>(moveToNextLayerButton_)->setToolButtonStyle(Qt::ToolButtonIconOnly);
+
+	static_cast<QToolButton *>(moveToNextLayerButton_)->setAutoRaise(true);
+
+	static_cast<QToolButton *>(moveToNextLayerButton_)->setIcon(makeArrowDownIcon(palette().color(QPalette::Highlight), palette().color(QPalette::WindowText)));
+
+	moveToNextLayerButton_->setToolTip("Move selection to next layer");
+
+	actionsLayout->addWidget(moveToNextLayerButton_);
+
+
+
+	smooshLayersButton_ = new QToolButton(actionsRow);
+
+	static_cast<QToolButton *>(smooshLayersButton_)->setToolButtonStyle(Qt::ToolButtonIconOnly);
+
+	static_cast<QToolButton *>(smooshLayersButton_)->setAutoRaise(true);
+
+	static_cast<QToolButton *>(smooshLayersButton_)->setIcon(makeSmooshLayersIcon(palette().color(QPalette::Highlight), palette().color(QPalette::WindowText)));
+
+	smooshLayersButton_->setToolTip("Collapse to 1 layer per type (cut / engrave / score)");
+
+	actionsLayout->addWidget(smooshLayersButton_);
+
+
+
+	actionsLayout->addStretch(1);
+
+	layout->addWidget(actionsRow, 0);
+
+
+
+	// Stack onto canvas grid cell (1,1) aligned to bottom-left
+	if (auto *cGrid = qobject_cast<QGridLayout*>(canvasContainer_->layout())) {
+
+		cGrid->addWidget(layersDock_, 1, 1, Qt::AlignBottom | Qt::AlignLeft);
+
+	}
+	layersDock_->raise();
+
+	if (toggleLayersDockAction_) {
+
+		QSignalBlocker b(toggleLayersDockAction_);
+
+		toggleLayersDockAction_->setChecked(layersDock_->isVisible());
+
+		connect(toggleLayersDockAction_, &QAction::toggled, this, [this](bool visible) {
+
+			if (layersDock_) {
+
+				layersDock_->setVisible(visible);
+
+				if (visible) layersDock_->raise();
+
+			}
+
+		});
+
+	}
+	connect(layersTable_, &QTableWidget::currentCellChanged, this, [this](int row, int, int, int) {
+
+		if (row >= 0) {
+
+			activeLayerIndex_ = row;
+
+		}
+
+	});
+
+	connect(layersTable_, &QTableWidget::itemClicked, this, [this](QTableWidgetItem *item) {
+
+		if (!item || !layersTable_) {
+
+			return;
+
+		}
+
+		const int row = layersTable_->row(item);
+
+		if (row >= 0) {
+
+			activeLayerIndex_ = row;
+
+			selectAllShapesInLayer(activeLayerIndex_);
+
+		}
+
+	});
+
+	connect(addLayerButton_, &QAbstractButton::clicked, this, [this] {
+
+		addLayer();
+
+	});
+
+	connect(moveToLayerButton_, &QAbstractButton::clicked, this, [this] {
+
+		moveSelectionToLayer(activeLayerIndex_);
+
+	});
+
+	if (moveToNextLayerButton_) {
+
+		connect(moveToNextLayerButton_, &QAbstractButton::clicked, this, [this] {
+
+			moveSelectionToNextLayer();
+
+		});
+
+	}
+
+	if (smooshLayersButton_) {
+
+		connect(smooshLayersButton_, &QAbstractButton::clicked, this, [this] {
+
+			smooshLayersIntoActiveLayer();
+
+		});
+
+	}
+
+	connect(deleteLayerButton_, &QAbstractButton::clicked, this, [this] {
+
+		deleteActiveLayer();
+
+	});
+
+
+
+	setLayersUiEnabled(false);
+
+}
+
+
+
+QString MainWindow::opTypeToDisplayName(laserapp::LayerOperationType t) {
+
+	switch (t) {
+
+		case laserapp::LayerOperationType::Cut:
+
+			return "Cut";
+
+		case laserapp::LayerOperationType::Engrave:
+
+			return "Engrave";
+
+	}
+
+	return "Cut";
+
+}
+
+
+
+static laserapp::LayerOperationType opTypeFromIndex(int index) {
+
+	return index == 1 ? laserapp::LayerOperationType::Engrave : laserapp::LayerOperationType::Cut;
+
+}
+
+
+
+static int opTypeToIndex(laserapp::LayerOperationType t) {
+
+	return t == laserapp::LayerOperationType::Engrave ? 1 : 0;
+
+}
+
+
+
+QString MainWindow::engraveModeToDisplayName(laserapp::EngraveMode m) {
+
+	switch (m) {
+
+		case laserapp::EngraveMode::Fill:
+
+			return "Fill";
+
+		case laserapp::EngraveMode::Line:
+
+			return "Line";
+
+	}
+
+	return "Fill";
+
+}
+
+
+
+static laserapp::EngraveMode engraveModeFromIndex(int idx) {
+
+	return idx == 1 ? laserapp::EngraveMode::Line : laserapp::EngraveMode::Fill;
+
+}
+
+
+
+static int engraveModeToIndex(laserapp::EngraveMode m) {
+
+	return m == laserapp::EngraveMode::Line ? 1 : 0;
+
+}
+
+
+
+void MainWindow::createOperationsDock() {
+
+	operationsDock_ = new QDockWidget("Cuts & Layers", this);
+
+	operationsDock_->setObjectName(QStringLiteral("CutsLayersDock"));
+
+	operationsDock_->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
+
+	operationsDock_->setFeatures(QDockWidget::NoDockWidgetFeatures);
+
+
+
+	auto *container = new QWidget(operationsDock_);
+
+	auto *layout = new QVBoxLayout(container);
+
+	layout->setContentsMargins(6, 6, 6, 6);
+
+	layout->setSpacing(6);
+
+	applyModernPanelStyle(container);
+
+	installAdvanceOnEnter(container);
+
+
+
+	auto *opsTable = new ReorderableOperationsTable(container);
+
+	operationsTable_ = opsTable;
+
+	operationsTable_->setColumnCount(6);
+
+	operationsTable_->setHorizontalHeaderLabels({"Layer", "Type", "Mode", "Speed (mm/s)", "Power (%)", "Passes"});
+
+	operationsTable_->verticalHeader()->setVisible(false);
+
+	operationsTable_->horizontalHeader()->setVisible(false);
+
+	operationsTable_->setAlternatingRowColors(true);
+
+	operationsTable_->setShowGrid(false);
+
+	// The dock is narrow; keep the horizontal scrollbar visible so Speed/Power/Passes are discoverable.
+
+	operationsTable_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+
+	// Make columns user-resizable (drag header separators).
+
+	operationsTable_->horizontalHeader()->setStretchLastSection(false);
+
+	operationsTable_->horizontalHeader()->setMinimumSectionSize(24);
+
+	for (int c = 0; c < operationsTable_->columnCount(); ++c) {
+
+		operationsTable_->horizontalHeader()->setSectionResizeMode(c, QHeaderView::Interactive);
+
+	}
+
+	// Reasonable defaults; user can drag-adjust from here.
+
+	operationsTable_->horizontalHeader()->resizeSection(0, 70);
+
+	operationsTable_->horizontalHeader()->resizeSection(1, 90);
+
+	operationsTable_->horizontalHeader()->resizeSection(2, 85);
+
+	operationsTable_->horizontalHeader()->resizeSection(3, 115);
+
+	operationsTable_->horizontalHeader()->resizeSection(4, 95);
+
+	operationsTable_->horizontalHeader()->resizeSection(5, 75);
+
+
+
+	// Custom render for the first column (layer swatch / image indicator).
+
+	auto *opsLayerDelegate = new LayerItemDelegate(operationsTable_);
+
+	opsLayerDelegate->setShowLayerNames(false);
+
+	operationsTable_->setItemDelegateForColumn(0, opsLayerDelegate);
+
+	layout->addWidget(operationsTable_, 1);
+
+	operationsTable_->setVisible(false);
+
+	for (int c = 1; c < operationsTable_->columnCount(); ++c) {
+
+		operationsTable_->setColumnHidden(c, true);
+
+	}
+
+
+
+	layout->addStretch(1);
+
+
+
+	operationsDock_->setWidget(container);
+
+	addDockWidget(Qt::RightDockWidgetArea, operationsDock_);
+
+	if (toggleOperationsDockAction_) {
+
+		QSignalBlocker b(toggleOperationsDockAction_);
+
+		toggleOperationsDockAction_->setChecked(operationsDock_->isVisible());
+
+		connect(toggleOperationsDockAction_, &QAction::toggled, this, [this](bool visible) {
+
+			if (operationsDock_) {
+
+				operationsDock_->setVisible(visible);
+
+			}
+
+		});
+
+		connect(operationsDock_, &QDockWidget::visibilityChanged, this, [this](bool visible) {
+
+			if (!toggleOperationsDockAction_) return;
+
+			QSignalBlocker b2(toggleOperationsDockAction_);
+
+			toggleOperationsDockAction_->setChecked(visible);
+
+		});
+
+	}
+
+
+
+	connect(operationsTable_, &QTableWidget::currentCellChanged, this, [this](int currentRow) {
+
+		if (syncingOperationsUi_) {
+
+			return;
+
+		}
+
+		if (!structuredDoc_.has_value() || structuredDoc_->layers.isEmpty()) {
+
+			return;
+
+		}
+
+		if (currentRow < 0 || currentRow >= structuredDoc_->layers.size()) {
+
+			return;
+
+		}
+
+		activeLayerIndex_ = currentRow;
+
+	});
+
+	connect(operationsTable_, &QTableWidget::cellClicked, this, [this](int row, int col) {
+
+		if (syncingOperationsUi_) {
+
+			return;
+
+		}
+
+		if (!structuredDoc_.has_value() || structuredDoc_->layers.isEmpty()) {
+
+			return;
+
+		}
+
+		if (row < 0 || row >= structuredDoc_->layers.size()) {
+
+			return;
+
+		}
+
+		activeLayerIndex_ = row;
+
+		// Only selecting the layer *name* should select all shapes in that layer.
+
+		// Other columns should be immediately editable without changing canvas selection.
+
+		if (col == 0) {
+
+			selectAllShapesInLayer(activeLayerIndex_);
+
+		}
+
+	});
+
+
+
+	opsTable->onMove = [this](int fromRow, int toRow) {
+
+		if (syncingOperationsUi_) return;
+
+		if (!structuredDoc_.has_value()) return;
+
+		const auto before = *structuredDoc_;
+
+		const int n = before.layers.size();
+
+		if (n < 2) return;
+
+		if (fromRow < 0 || fromRow >= n) return;
+
+		if (toRow < 0 || toRow >= n) return;
+
+		if (fromRow == toRow) return;
+
+
+
+		QVector<int> order;
+
+		order.reserve(n);
+
+		for (int i = 0; i < n; ++i) order.push_back(i);
+
+		const int moved = order.takeAt(fromRow);
+
+		order.insert(toRow, moved);
+
+
+
+		QVector<laserapp::SvgLayer> newLayers;
+
+		newLayers.reserve(n);
+
+		QVector<int> oldToNew(n, -1);
+
+		for (int i = 0; i < n; ++i) {
+
+			newLayers.push_back(before.layers[order[i]]);
+
+			oldToNew[order[i]] = i;
+
+		}
+
+
+
+		auto after = before;
+
+		after.layers = std::move(newLayers);
+
+		for (auto &s : after.shapes) {
+
+			if (s.layerIndex >= 0 && s.layerIndex < oldToNew.size() && oldToNew[s.layerIndex] != -1) {
+
+				s.layerIndex = oldToNew[s.layerIndex];
+
+				if (s.type != laserapp::SvgShapeType::Image) {
+
+					s.style.stroke = after.layers[s.layerIndex].color;
+
+				}
+
+			}
+
+		}
+
+
+
+		// Preserve which layer is active after reorder.
+
+		int newActive = activeLayerIndex_;
+
+		if (newActive >= 0 && newActive < oldToNew.size() && oldToNew[newActive] != -1) {
+
+			newActive = oldToNew[newActive];
+
+		} else {
+
+			newActive = qBound(0, toRow, after.layers.size() - 1);
+
+		}
+
+		activeLayerIndex_ = newActive;
+
+
+
+		undoStack_.push(new ReplaceDocumentCommand(this, "Reorder Layers", before, after));
+
+	};
+
+
+
+	connect(addLayerButton_, &QAbstractButton::clicked, this, [this] {
+
+		addLayer();
+
+	});
+
+	connect(moveToLayerButton_, &QAbstractButton::clicked, this, [this] {
+
+		moveSelectionToLayer(activeLayerIndex_);
+
+	});
+
+	connect(moveToNextLayerButton_, &QAbstractButton::clicked, this, [this] {
+
+		moveSelectionToNextLayer();
+
+	});
+
+	connect(smooshLayersButton_, &QAbstractButton::clicked, this, [this] {
+
+		smooshLayersIntoActiveLayer();
+
+	});
+
+	connect(deleteLayerButton_, &QAbstractButton::clicked, this, [this] {
+
+		deleteActiveLayer();
+
+	});
+
+	connect(layerBasicNameEdit_, &QLineEdit::editingFinished, this, [this] {
+
+		if (syncingOperationsUi_ || syncingLayerBasicUi_) return;
+
+		if (!structuredDoc_.has_value()) return;
+
+		if (activeLayerIndex_ < 0 || activeLayerIndex_ >= structuredDoc_->layers.size()) return;
+
+		structuredDoc_->layers[activeLayerIndex_].name = layerBasicNameEdit_->text();
+
+		applyDocument(*structuredDoc_, true);
+
+		syncOperationsUiFromDoc();
+
+	});
+
+	connect(layerBasicTypeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int idx) {
+
+		if (syncingOperationsUi_ || syncingLayerBasicUi_) return;
+
+		if (!structuredDoc_.has_value()) return;
+
+		if (activeLayerIndex_ < 0 || activeLayerIndex_ >= structuredDoc_->layers.size()) return;
+
+		structuredDoc_->layers[activeLayerIndex_].opType = opTypeFromIndex(idx);
+
+		if (structuredDoc_->layers[activeLayerIndex_].opType == laserapp::LayerOperationType::Engrave) {
+
+			structuredDoc_->layers[activeLayerIndex_].engraveMode = laserapp::EngraveMode::Fill;
+
+		}
+
+		applyDocument(*structuredDoc_, true);
+
+		syncOperationsUiFromDoc();
+
+		syncBasicLayerPanelFromDoc();
+
+	});
+
+	connect(layerBasicModeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int idx) {
+
+		if (syncingOperationsUi_ || syncingLayerBasicUi_) return;
+
+		if (!structuredDoc_.has_value()) return;
+
+		if (activeLayerIndex_ < 0 || activeLayerIndex_ >= structuredDoc_->layers.size()) return;
+
+		if (structuredDoc_->layers[activeLayerIndex_].opType != laserapp::LayerOperationType::Engrave) return;
+
+		structuredDoc_->layers[activeLayerIndex_].engraveMode = engraveModeFromIndex(idx);
+
+		applyDocument(*structuredDoc_, true);
+
+		syncOperationsUiFromDoc();
+
+		syncBasicLayerPanelFromDoc();
+
+	});
+
+	connect(layerBasicSpeedSpin_, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this](double v) {
+
+		if (syncingOperationsUi_ || syncingLayerBasicUi_) return;
+
+		if (!structuredDoc_.has_value()) return;
+
+		if (activeLayerIndex_ < 0 || activeLayerIndex_ >= structuredDoc_->layers.size()) return;
+
+		structuredDoc_->layers[activeLayerIndex_].feedRateMmPerMin = std::max(0.01, v) * 60.0;
+
+		applyDocument(*structuredDoc_, true);
+
+	});
+
+	connect(layerBasicPowerSpin_, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this](double v) {
+
+		if (syncingOperationsUi_ || syncingLayerBasicUi_) return;
+
+		if (!structuredDoc_.has_value()) return;
+
+		if (activeLayerIndex_ < 0 || activeLayerIndex_ >= structuredDoc_->layers.size()) return;
+
+		const int s = int(std::lround(std::clamp(v, 0.0, 100.0) * 10.0));
+
+		structuredDoc_->layers[activeLayerIndex_].powerS = std::clamp(s, 0, 1000);
+
+		applyDocument(*structuredDoc_, true);
+
+	});
+
+	connect(layerBasicPassesSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int v) {
+
+		if (syncingOperationsUi_ || syncingLayerBasicUi_) return;
+
+		if (!structuredDoc_.has_value()) return;
+
+		if (activeLayerIndex_ < 0 || activeLayerIndex_ >= structuredDoc_->layers.size()) return;
+
+		structuredDoc_->layers[activeLayerIndex_].passes = v;
+
+		applyDocument(*structuredDoc_, true);
+
+	});
+
+	connect(layerAdvancedIntervalSpin_, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this](double v) {
+
+		if (syncingOperationsUi_ || syncingLayerBasicUi_) return;
+
+		if (!structuredDoc_.has_value()) return;
+
+		if (activeLayerIndex_ < 0 || activeLayerIndex_ >= structuredDoc_->layers.size()) return;
+
+		structuredDoc_->layers[activeLayerIndex_].engraveFillIntervalMm = std::max(0.0, v);
+
+		applyDocument(*structuredDoc_, true);
+
+	});
+
+	connect(layerAdvancedLeadInSpin_, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this](double v) {
+
+		if (syncingOperationsUi_ || syncingLayerBasicUi_) return;
+
+		if (!structuredDoc_.has_value()) return;
+
+		if (activeLayerIndex_ < 0 || activeLayerIndex_ >= structuredDoc_->layers.size()) return;
+
+		structuredDoc_->layers[activeLayerIndex_].leadInMm = std::max(0.0, v);
+
+		applyDocument(*structuredDoc_, true);
+
+	});
+
+	connect(layerAdvancedLeadOutSpin_, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this](double v) {
+
+		if (syncingOperationsUi_ || syncingLayerBasicUi_) return;
+
+		if (!structuredDoc_.has_value()) return;
+
+		if (activeLayerIndex_ < 0 || activeLayerIndex_ >= structuredDoc_->layers.size()) return;
+
+		structuredDoc_->layers[activeLayerIndex_].leadOutMm = std::max(0.0, v);
+
+		applyDocument(*structuredDoc_, true);
+
+	});
+
+	connect(layerAdvancedDashOnSpin_, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this](double v) {
+
+		if (syncingOperationsUi_ || syncingLayerBasicUi_) return;
+
+		if (!structuredDoc_.has_value()) return;
+
+		if (activeLayerIndex_ < 0 || activeLayerIndex_ >= structuredDoc_->layers.size()) return;
+
+		structuredDoc_->layers[activeLayerIndex_].dashOnMm = std::max(0.0, v);
+
+		applyDocument(*structuredDoc_, true);
+
+	});
+
+	connect(layerAdvancedDashOffSpin_, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this](double v) {
+
+		if (syncingOperationsUi_ || syncingLayerBasicUi_) return;
+
+		if (!structuredDoc_.has_value()) return;
+
+		if (activeLayerIndex_ < 0 || activeLayerIndex_ >= structuredDoc_->layers.size()) return;
+
+		structuredDoc_->layers[activeLayerIndex_].dashOffMm = std::max(0.0, v);
+
+		applyDocument(*structuredDoc_, true);
+
+	});
+
+	connect(layerAdvancedPassOffsetSpin_, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this](double v) {
+
+		if (syncingOperationsUi_ || syncingLayerBasicUi_) return;
+
+		if (!structuredDoc_.has_value()) return;
+
+		if (activeLayerIndex_ < 0 || activeLayerIndex_ >= structuredDoc_->layers.size()) return;
+
+		structuredDoc_->layers[activeLayerIndex_].passOffsetMm = v;
+
+		applyDocument(*structuredDoc_, true);
+
+	});
+
+	connect(layerAdvancedZOffsetSpin_, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this](double v) {
+
+		if (syncingOperationsUi_ || syncingLayerBasicUi_) return;
+
+		if (!structuredDoc_.has_value()) return;
+
+		if (activeLayerIndex_ < 0 || activeLayerIndex_ >= structuredDoc_->layers.size()) return;
+
+		structuredDoc_->layers[activeLayerIndex_].zOffsetMm = v;
+
+		applyDocument(*structuredDoc_, true);
+
+	});
+
+	connect(layerAdvancedMinPowerSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int v) {
+
+		if (syncingOperationsUi_ || syncingLayerBasicUi_) return;
+
+		if (!structuredDoc_.has_value()) return;
+
+		if (activeLayerIndex_ < 0 || activeLayerIndex_ >= structuredDoc_->layers.size()) return;
+
+		structuredDoc_->layers[activeLayerIndex_].minPowerS = v;
+
+		applyDocument(*structuredDoc_, true);
+
+	});
+
+	connect(layerAdvancedMaxPowerSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int v) {
+
+		if (syncingOperationsUi_ || syncingLayerBasicUi_) return;
+
+		if (!structuredDoc_.has_value()) return;
+
+		if (activeLayerIndex_ < 0 || activeLayerIndex_ >= structuredDoc_->layers.size()) return;
+
+		structuredDoc_->layers[activeLayerIndex_].maxPowerS = v;
+
+		applyDocument(*structuredDoc_, true);
+
+	});
+
+	connect(layerAdvancedGradientCheck_, &QCheckBox::toggled, this, [this](bool on) {
+
+		if (syncingOperationsUi_ || syncingLayerBasicUi_) return;
+
+		if (!structuredDoc_.has_value()) return;
+
+		if (activeLayerIndex_ < 0 || activeLayerIndex_ >= structuredDoc_->layers.size()) return;
+
+		structuredDoc_->layers[activeLayerIndex_].gradientFillEnabled = on;
+
+		applyDocument(*structuredDoc_, true);
+
+	});
+
+	connect(layerAdvancedGradientStartSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int v) {
+
+		if (syncingOperationsUi_ || syncingLayerBasicUi_) return;
+
+		if (!structuredDoc_.has_value()) return;
+
+		if (activeLayerIndex_ < 0 || activeLayerIndex_ >= structuredDoc_->layers.size()) return;
+
+		structuredDoc_->layers[activeLayerIndex_].gradientStartPowerS = v;
+
+		applyDocument(*structuredDoc_, true);
+
+	});
+
+	connect(layerAdvancedGradientEndSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int v) {
+
+		if (syncingOperationsUi_ || syncingLayerBasicUi_) return;
+
+		if (!structuredDoc_.has_value()) return;
+
+		if (activeLayerIndex_ < 0 || activeLayerIndex_ >= structuredDoc_->layers.size()) return;
+
+		structuredDoc_->layers[activeLayerIndex_].gradientEndPowerS = v;
+
+		applyDocument(*structuredDoc_, true);
+
+	});
+
+	connect(layerAdvancedCornerRampSpin_, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this](double v) {
+
+		if (syncingOperationsUi_ || syncingLayerBasicUi_) return;
+
+		if (!structuredDoc_.has_value()) return;
+
+		if (activeLayerIndex_ < 0 || activeLayerIndex_ >= structuredDoc_->layers.size()) return;
+
+		structuredDoc_->layers[activeLayerIndex_].cornerRampMm = std::max(0.0, v);
+
+		applyDocument(*structuredDoc_, true);
+
+	});
+
+	connect(layerAdvancedCornerPowerSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int v) {
+
+		if (syncingOperationsUi_ || syncingLayerBasicUi_) return;
+
+		if (!structuredDoc_.has_value()) return;
+
+		if (activeLayerIndex_ < 0 || activeLayerIndex_ >= structuredDoc_->layers.size()) return;
+
+		structuredDoc_->layers[activeLayerIndex_].cornerPowerS = v;
+
+		applyDocument(*structuredDoc_, true);
+
+	});
+
+	connect(layerAdvancedCornerFeedSpin_, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this](double v) {
+
+		if (syncingOperationsUi_ || syncingLayerBasicUi_) return;
+
+		if (!structuredDoc_.has_value()) return;
+
+		if (activeLayerIndex_ < 0 || activeLayerIndex_ >= structuredDoc_->layers.size()) return;
+
+		structuredDoc_->layers[activeLayerIndex_].cornerFeedScale = std::clamp(v, 0.05, 1.0);
+
+		applyDocument(*structuredDoc_, true);
+
+	});
+
+	connect(operationsTable_, &QTableWidget::itemChanged, this, [this](QTableWidgetItem *item) {
+
+		if (syncingOperationsUi_) {
+
+			return;
+
+		}
+
+		if (!structuredDoc_.has_value()) {
+
+			return;
+
+		}
+
+		if (!item) {
+
+			return;
+
+		}
+
+		const int row = item->row();
+
+		const int col = item->column();
+
+		if (col != 0) {
+
+			return;
+
+		}
+
+		if (row < 0 || row >= structuredDoc_->layers.size()) {
+
+			return;
+
+		}
+
+		structuredDoc_->layers[row].name = item->text();
+
+		applyDocument(*structuredDoc_, true);
+
+	});
+
+
+
+	setOperationsUiEnabled(false);
+
+}
+
+// ============================================================================
+// Layer UI State Management
+// ============================================================================
+
+void MainWindow::setLayersUiEnabled(bool enabled) {
+	if (layersList_) {
+		layersList_->setEnabled(enabled);
+	}
+	if (moveToLayerButton_) {
+		moveToLayerButton_->setEnabled(enabled);
+	}
+	if (moveToNextLayerButton_) {
+		moveToNextLayerButton_->setEnabled(enabled);
+	}
+	if (smooshLayersButton_) {
+		smooshLayersButton_->setEnabled(enabled);
+	}
+	if (addLayerButton_) {
+		addLayerButton_->setEnabled(enabled);
+	}
+	if (deleteLayerButton_) {
+		deleteLayerButton_->setEnabled(enabled);
+	}
+}
+
+void MainWindow::setOperationsUiEnabled(bool enabled) {
+	if (operationsTable_) {
+		operationsTable_->setEnabled(enabled);
+		if (!enabled) {
+			const QSignalBlocker b(operationsTable_);
+			operationsTable_->setRowCount(0);
+		}
+	}
+	if (layerBasicNameEdit_) layerBasicNameEdit_->setEnabled(enabled);
+	if (layerBasicTypeCombo_) layerBasicTypeCombo_->setEnabled(enabled);
+	if (layerBasicModeCombo_) layerBasicModeCombo_->setEnabled(enabled);
+	if (layerBasicSpeedSpin_) layerBasicSpeedSpin_->setEnabled(enabled);
+	if (layerBasicPowerSpin_) layerBasicPowerSpin_->setEnabled(enabled);
+	if (layerBasicPassesSpin_) layerBasicPassesSpin_->setEnabled(enabled);
+	if (layerAdvancedIntervalSpin_) layerAdvancedIntervalSpin_->setEnabled(enabled);
+}
+
+// ============================================================================
+// Layer Reordering
+// ============================================================================
+
+void MainWindow::reorderLayersByMove(int fromRow, int toRow) {
+	if (!structuredDoc_.has_value()) return;
+	const auto before = *structuredDoc_;
+	const int n = before.layers.size();
+	if (n < 2) return;
+	if (fromRow < 0 || fromRow >= n) return;
+	if (toRow < 0 || toRow >= n) return;
+	if (fromRow == toRow) return;
+
+	QVector<int> order;
+	order.reserve(n);
+	for (int i = 0; i < n; ++i) order.push_back(i);
+	const int moved = order.takeAt(fromRow);
+	order.insert(toRow, moved);
+
+	QVector<laserapp::SvgLayer> newLayers;
+	newLayers.reserve(n);
+	QVector<int> oldToNew(n, -1);
+	for (int i = 0; i < n; ++i) {
+		newLayers.push_back(before.layers[order[i]]);
+		oldToNew[order[i]] = i;
+	}
+
+	auto after = before;
+	after.layers = std::move(newLayers);
+	for (auto &s : after.shapes) {
+		if (s.layerIndex >= 0 && s.layerIndex < oldToNew.size() && oldToNew[s.layerIndex] != -1) {
+			s.layerIndex = oldToNew[s.layerIndex];
+			if (s.type != laserapp::SvgShapeType::Image) {
+				s.style.stroke = after.layers[s.layerIndex].color;
+			}
+		}
+	}
+
+	int newActive = activeLayerIndex_;
+	if (newActive >= 0 && newActive < oldToNew.size() && oldToNew[newActive] != -1) {
+		newActive = oldToNew[newActive];
+	} else {
+		newActive = qBound(0, toRow, after.layers.size() - 1);
+	}
+	activeLayerIndex_ = newActive;
+	undoStack_.push(new ReplaceDocumentCommand(this, "Reorder Layers", before, after));
+}
+
+void MainWindow::selectAllShapesInLayer(int layerIndex) {
+
+	if (!preview_) {
+
+		return;
+
+	}
+
+	if (!structuredDoc_.has_value() || structuredDoc_->layers.isEmpty()) {
+
+		return;
+
+	}
+
+	if (layerIndex < 0 || layerIndex >= structuredDoc_->layers.size()) {
+
+		return;
+
+	}
+
+	QVector<int> indices;
+
+	indices.reserve(structuredDoc_->shapes.size());
+
+	for (int i = 0; i < structuredDoc_->shapes.size(); ++i) {
+
+		if (structuredDoc_->shapes[i].layerIndex == layerIndex) {
+
+			indices.push_back(i);
+
+		}
+
+	}
+
+	preview_->setSelectedShapeIndices(indices);
+
+}
+
+void MainWindow::moveSelectionToLayer(int layerIndex) {
+
+	if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode() || structuredDoc_->layers.isEmpty()) {
+
+		return;
+
+	}
+
+	if (layerIndex < 0 || layerIndex >= structuredDoc_->layers.size()) {
+
+		return;
+
+	}
+
+	QVector<int> selected = preview_->selectedShapeIndices();
+
+	if (selected.isEmpty()) {
+
+		statusBar()->showMessage("Select one or more shapes first.", 2000);
+
+		return;
+
+	}
+
+	std::sort(selected.begin(), selected.end());
+
+	selected.erase(std::unique(selected.begin(), selected.end()), selected.end());
+
+	const laserapp::SvgDocument before = *structuredDoc_;
+
+	auto after = *structuredDoc_;
+
+	for (int idx : selected) {
+
+		if (idx < 0 || idx >= after.shapes.size()) {
+
+			continue;
+
+		}
+
+		after.shapes[idx].layerIndex = layerIndex;
+
+		if (after.shapes[idx].type != laserapp::SvgShapeType::Image) {
+
+			after.shapes[idx].style.stroke = after.layers[layerIndex].color;
+
+		}
+
+	}
+
+	activeLayerIndex_ = layerIndex;
+
+	pendingReselectIndices_ = selected;
+
+	undoStack_.push(new ReplaceDocumentCommand(this, "Move To Layer", before, after));
+
+}
+
+void MainWindow::moveSelectionToRelativeLayer(int delta) {
+
+	if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode() || structuredDoc_->layers.isEmpty()) {
+
+		return;
+
+	}
+
+	if (structuredDoc_->layers.size() < 2 || delta == 0) {
+
+		return;
+
+	}
+
+	QVector<int> selected = preview_->selectedShapeIndices();
+
+	if (selected.isEmpty()) {
+
+		statusBar()->showMessage("Select one or more shapes first.", 2000);
+
+		return;
+
+	}
+
+	std::sort(selected.begin(), selected.end());
+
+	selected.erase(std::unique(selected.begin(), selected.end()), selected.end());
+
+	const laserapp::SvgDocument before = *structuredDoc_;
+
+	auto after = *structuredDoc_;
+
+	bool anyChanged = false;
+
+	for (int idx : selected) {
+
+		if (idx < 0 || idx >= after.shapes.size()) continue;
+
+		const int cur = after.shapes[idx].layerIndex;
+
+		const int next = qBound(0, cur + delta, after.layers.size() - 1);
+
+		if (next != cur) {
+
+			anyChanged = true;
+
+			after.shapes[idx].layerIndex = next;
+
+			if (after.shapes[idx].type != laserapp::SvgShapeType::Image) {
+
+				after.shapes[idx].style.stroke = after.layers[next].color;
+
+			}
+
+		}
+
+	}
+
+	if (!anyChanged) {
+
+		return;
+
+	}
+
+	// Keep active layer synced to the first selected shape.
+
+	const int firstIdx = selected.first();
+
+	if (firstIdx >= 0 && firstIdx < after.shapes.size()) {
+
+		activeLayerIndex_ = qBound(0, after.shapes[firstIdx].layerIndex, after.layers.size() - 1);
+
+	}
+
+	pendingReselectIndices_ = selected;
+
+	undoStack_.push(new ReplaceDocumentCommand(this, delta < 0 ? "Move To Layer Above" : "Move To Layer Below", before, after));
+
+}
+
+void MainWindow::moveSelectionToNewLayer() {
+
+	if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
+
+		statusBar()->showMessage("New Layer requires structured edit (simple SVG).", 2500);
+
+		return;
+
+	}
+
+	QVector<int> selected = preview_->selectedShapeIndices();
+
+	if (selected.isEmpty()) {
+
+		statusBar()->showMessage("Select one or more shapes first.", 2000);
+
+		return;
+
+	}
+
+	std::sort(selected.begin(), selected.end());
+
+	selected.erase(std::unique(selected.begin(), selected.end()), selected.end());
+
+
+
+	const laserapp::SvgDocument before = *structuredDoc_;
+
+	auto after = *structuredDoc_;
+
+	const int newIdx = after.layers.size();
+
+	laserapp::SvgLayer layer;
+
+	layer.name = QString("Layer %1").arg(newIdx + 1);
+
+	layer.color = nextLayerColor(newIdx);
+
+	after.layers.push_back(layer);
+
+	for (int idx : selected) {
+
+		if (idx < 0 || idx >= after.shapes.size()) continue;
+
+		after.shapes[idx].layerIndex = newIdx;
+
+		if (after.shapes[idx].type != laserapp::SvgShapeType::Image) {
+
+			after.shapes[idx].style.stroke = after.layers[newIdx].color;
+
+		}
+
+	}
+
+	activeLayerIndex_ = newIdx;
+
+	pendingReselectIndices_ = selected;
+
+	undoStack_.push(new ReplaceDocumentCommand(this, "Move To New Layer", before, after));
+
+}
+
+void MainWindow::moveSelectionToNextLayer() {
+
+	moveSelectionToRelativeLayer(+1);
+
+}
+
+void MainWindow::addLayer() {
+
+	if (!structuredDoc_.has_value()) {
+
+		return;
+
+	}
+
+	const int idx = structuredDoc_->layers.size();
+
+	laserapp::SvgLayer layer;
+
+	layer.name = QString("Layer %1").arg(idx + 1);
+
+	layer.color = nextLayerColor(idx);
+
+	layer.opType = defaultLayerOpType_;
+
+	layer.engraveMode = defaultLayerEngraveMode_;
+
+	structuredDoc_->layers.push_back(layer);
+
+	activeLayerIndex_ = idx;
+
+	applyDocument(*structuredDoc_, true);
+
+	syncLayersUiFromDoc();
+
+}
+
+void MainWindow::onLayerVisibilityToggled(int layerIndex) {
+
+	if (!structuredDoc_.has_value() || layerIndex < 0 || layerIndex >= structuredDoc_->layers.size()) {
+
+		return;
+
+	}
+
+	const auto before = *structuredDoc_;
+
+	auto after = *structuredDoc_;
+
+
+
+	after.layers[layerIndex].visible = !after.layers[layerIndex].visible;
+
+
+
+	undoStack_.push(new ReplaceDocumentCommand(
+
+		this,
+
+		after.layers[layerIndex].visible ? "Show Layer" : "Hide Layer",
+
+		before,
+
+		after));
+
+
+
+	// Refresh the layers list to show updated visibility state
+
+	syncLayersUiFromDoc();
+
+}
+
+void MainWindow::setLayerVisibility(int layerIndex, bool visible) {
+
+	if (!structuredDoc_.has_value() || layerIndex < 0 || layerIndex >= structuredDoc_->layers.size()) {
+
+		return;
+
+	}
+
+	if (structuredDoc_->layers[layerIndex].visible == visible) {
+
+		return;
+
+	}
+
+	const auto before = *structuredDoc_;
+
+	auto after = *structuredDoc_;
+
+	after.layers[layerIndex].visible = visible;
+
+	undoStack_.push(new ReplaceDocumentCommand(
+
+		this,
+
+		visible ? "Show Layer" : "Hide Layer",
+
+		before,
+
+		after));
+
+	syncLayersUiFromDoc();
+
+}
+
+void MainWindow::onLayerLockToggled(int layerIndex) {
+
+	if (!structuredDoc_.has_value() || layerIndex < 0 || layerIndex >= structuredDoc_->layers.size()) {
+
+		return;
+
+	}
+
+	const auto before = *structuredDoc_;
+
+	auto after = *structuredDoc_;
+
+
+
+	after.layers[layerIndex].locked = !after.layers[layerIndex].locked;
+
+
+
+	undoStack_.push(new ReplaceDocumentCommand(
+
+		this,
+
+		after.layers[layerIndex].locked ? "Lock Layer" : "Unlock Layer",
+
+		before,
+
+		after));
+
+
+
+	// Refresh the layers list to show updated lock state
+
+	syncLayersUiFromDoc();
+
+}
+
+void MainWindow::setLayerLocked(int layerIndex, bool locked) {
+
+	if (!structuredDoc_.has_value() || layerIndex < 0 || layerIndex >= structuredDoc_->layers.size()) {
+
+		return;
+
+	}
+
+	if (structuredDoc_->layers[layerIndex].locked == locked) {
+
+		return;
+
+	}
+
+	const auto before = *structuredDoc_;
+
+	auto after = *structuredDoc_;
+
+	after.layers[layerIndex].locked = locked;
+
+	undoStack_.push(new ReplaceDocumentCommand(
+
+		this,
+
+		locked ? "Lock Layer" : "Unlock Layer",
+
+		before,
+
+		after));
+
+	syncLayersUiFromDoc();
+
+}
+
+// ============================================================================
+// Layer Color Helper
+// ============================================================================
+
+QColor MainWindow::nextLayerColor(int index) const {
+	// Generator layers should default to theme-friendly colors.
+	// We keep `nextLayerColor()` as a fixed, vivid set for manual layers,
+	// but generators can derive neutrals/accents from the current palette.
+	// (Helpers are defined just below.)
+	static const QVector<QColor> palette = {
+		QColor("#ff0000"),
+		QColor("#00a000"),
+		QColor("#0066ff"),
+		QColor("#ff00ff"),
+		QColor("#ff8800"),
+		QColor("#00c0c0"),
+		QColor("#808000"),
+		QColor("#800080"),
+	};
+	if (palette.isEmpty()) {
+		return Qt::black;
+	}
+	return palette[index % palette.size()];
+}
+
+// ============================================================
+// Layer Reordering Helper (Extracted/Implemented)
+// ============================================================
+
+int MainWindow::computeLayerReorderTargetIndex(const QPoint &globalPos) {
+	// Compute target layer index based on global mouse position
+	// during layer drag-and-drop reordering
+	if (!layersList_) return -1;
+	QPoint local = layersList_->mapFromGlobal(globalPos);
+	QListWidgetItem *item = layersList_->itemAt(local);
+	if (!item) return layersList_->count();
+	return layersList_->row(item);
+}
+
+void MainWindow::syncLayerPaletteUiFromDoc() {
+
+	if (!layerPaletteBar_ || !layerPaletteGroup_) {
+
+		return;
+
+	}
+
+	const QSignalBlocker b(layerPaletteGroup_);
+
+	syncingLayerPaletteUi_ = true;
+
+	for (QAction *a : layerPaletteActions_) {
+
+		layerPaletteGroup_->removeAction(a);
+
+	}
+
+	layerPaletteActions_.clear();
+
+	layerSwatchHoverMap_.clear();
+
+	layerSwatchLongPressTriggered_.clear();
+
+	for (auto it = layerSwatchLongPressTimers_.begin(); it != layerSwatchLongPressTimers_.end(); ++it) {
+
+		if (it.value()) {
+
+			it.value()->stop();
+
+			it.value()->deleteLater();
+
+		}
+
+	}
+
+	layerSwatchLongPressTimers_.clear();
+
+	rebuildLayerPaletteBarBase();
+
+
+
+	const bool has = structuredDoc_.has_value() && !structuredDoc_->layers.isEmpty();
+
+	layerPaletteBar_->setEnabled(has);
+
+	if (layerPaletteCountLabel_) {
+
+		layerPaletteCountLabel_->setVisible(has);
+
+		if (has) {
+
+			layerPaletteCountLabel_->setText(QString("%1").arg(structuredDoc_->layers.size()));
+
+		}
+
+	}
+
+	if (!has) {
+
+		syncingLayerPaletteUi_ = false;
+
+		return;
+
+	}
+
+
+
+	if (activeLayerIndex_ < 0 || activeLayerIndex_ >= structuredDoc_->layers.size()) {
+
+		activeLayerIndex_ = 0;
+
+	}
+
+	for (int i = 0; i < structuredDoc_->layers.size(); ++i) {
+
+		const auto &layer = structuredDoc_->layers[i];
+
+		QPixmap pix(20, 20);
+
+		pix.fill(Qt::transparent);
+
+		{
+
+			QPainter p(&pix);
+
+			p.setRenderHint(QPainter::Antialiasing, true);
+
+			QRect r(1, 1, 18, 18);
+
+			QPainterPath path;
+
+			path.addRoundedRect(r, 4, 4);
+
+			p.fillPath(path, layer.color);
+
+			QPen pen(QColor(255, 255, 255, 140));
+
+			pen.setWidthF(1.0);
+
+			p.setPen(pen);
+
+			p.drawPath(path);
+
+			// Overlay icons for hidden/locked state
+			if (!layer.visible) {
+				// Draw crossed-out eye icon
+				p.setPen(QPen(QColor(255, 80, 80, 220), 1.5));
+				p.setBrush(Qt::NoBrush);
+				// Eye outline
+				p.drawEllipse(QRectF(12.5, 14, 5, 3));
+				// Diagonal slash
+				p.drawLine(QPointF(12, 16), QPointF(18, 14));
+			}
+
+			if (layer.locked) {
+				// Draw lock icon
+				p.setBrush(QColor(255, 200, 80, 220));
+				p.setPen(QPen(QColor(50, 50, 50, 180), 0.8));
+				// Lock body (rectangle)
+				const QRectF lockBody(2.5, 14, 4, 4);
+				p.drawRect(lockBody);
+				// Lock shackle (arc on top)
+				p.setBrush(Qt::NoBrush);
+				p.setPen(QPen(QColor(255, 200, 80, 220), 1.2));
+				QPainterPath shackle;
+				shackle.moveTo(3, 14);
+				shackle.arcTo(QRectF(2.5, 11.5, 4, 5), 180, 180);
+				p.drawPath(shackle);
+			}
+
+			const bool nonDefault = (layer.opType != defaultLayerOpType_) ||
+
+				(layer.opType == laserapp::LayerOperationType::Engrave && layer.engraveMode != defaultLayerEngraveMode_);
+
+			if (nonDefault) {
+
+				p.setBrush(QColor(64, 180, 255));
+
+				p.setPen(Qt::NoPen);
+
+				p.drawEllipse(QPointF(15.0, 5.0), 2.6, 2.6);
+
+			}
+
+		}
+
+		auto *act = new QAction(QIcon(pix), QString(), this);
+
+		act->setCheckable(true);
+
+		int shapeCount = 0;
+
+		for (const auto &s : structuredDoc_->shapes) {
+
+			if (s.layerIndex == i) shapeCount += 1;
+
+		}
+
+		act->setToolTip(QString("Layer %1: %2 (%3)\nShapes: %4")
+
+						.arg(i + 1)
+
+						.arg(layer.name.isEmpty() ? QString("Layer %1").arg(i + 1) : layer.name)
+
+						.arg(opTypeToDisplayName(layer.opType))
+
+						.arg(shapeCount));
+
+		if (layerPaletteSpacerAction_) {
+
+			layerPaletteBar_->insertAction(layerPaletteSpacerAction_, act);
+
+		} else {
+
+			layerPaletteBar_->addAction(act);
+
+		}
+
+		layerPaletteGroup_->addAction(act);
+
+		layerPaletteActions_.push_back(act);
+
+		if (auto *btn = qobject_cast<QToolButton *>(layerPaletteBar_->widgetForAction(act))) {
+
+			btn->setToolTip(act->toolTip());
+
+			layerSwatchHoverMap_.insert(btn, i);
+
+			btn->setAttribute(Qt::WA_Hover, true);
+
+			btn->installEventFilter(this);
+
+
+#ifdef Q_OS_ANDROID
+			btn->setContextMenuPolicy(Qt::NoContextMenu);
+#else
+			btn->setContextMenuPolicy(Qt::CustomContextMenu);
+			connect(btn, &QWidget::customContextMenuRequested, this, [this, i, btn](const QPoint &pos) {
+
+				if (!structuredDoc_.has_value() || structuredDoc_->layers.isEmpty()) return;
+
+				QMenu menu(this);
+
+				auto *selectAct = menu.addAction("Select shapes in layer");
+
+				menu.addSeparator();
+
+				auto *renameAct = menu.addAction("Rename layer…");
+
+				auto *dupAct = menu.addAction("Duplicate layer");
+
+				menu.addSeparator();
+
+				auto *visAct = menu.addAction("Visible");
+
+				visAct->setCheckable(true);
+
+				if (i < 0 || i >= structuredDoc_->layers.size()) return;
+
+				visAct->setChecked(structuredDoc_->layers[i].visible);
+
+				auto *lockAct = menu.addAction("Locked");
+
+				lockAct->setCheckable(true);
+
+				lockAct->setChecked(structuredDoc_->layers[i].locked);
+
+				menu.addSeparator();
+
+				auto *delAct = menu.addAction("Delete layer");
+
+				QAction *chosen = menu.exec(btn->mapToGlobal(pos));
+
+				if (!chosen) return;
+
+				activeLayerIndex_ = i;
+
+				if (chosen == selectAct) selectAllShapesInLayer(i);
+
+				else if (chosen == renameAct) renameActiveLayer();
+
+				else if (chosen == dupAct) duplicateActiveLayer();
+
+				else if (chosen == visAct) setLayerVisibility(i, visAct->isChecked());
+
+				else if (chosen == lockAct) setLayerLocked(i, lockAct->isChecked());
+
+				else if (chosen == delAct) deleteActiveLayer();
+
+			});
+#endif
+
+		}
+
+		if (i == activeLayerIndex_) {
+
+			act->setChecked(true);
+
+		}
+
+		auto activateLayer = [this, i] {
+
+			if (syncingLayerPaletteUi_) {
+
+				return;
+
+			}
+
+			// Use actual widget visibility for robust toggle (flag can get out of sync)
+			const bool panelVisible = (layerToolbarCompartment_ && layerToolbarCompartment_->isVisible()) || layerPropsCompartmentVisible_;
+#ifdef Q_OS_ANDROID
+			qWarning() << "[LayerTap] i=" << i << "activeIdx=" << activeLayerIndex_ << "flagVisible=" << layerPropsCompartmentVisible_ << "widgetVisible=" << (layerToolbarCompartment_ ? layerToolbarCompartment_->isVisible() : false);
+#endif
+			if (activeLayerIndex_ == i && panelVisible) {
+				setLayerPropertiesVisible(false);
+				layerPropsCompartmentLayerIndex_ = -1;
+#ifdef Q_OS_ANDROID
+				qWarning() << "[LayerTap] CLOSED layer props";
+#endif
+				return;
+			}
+
+			activeLayerIndex_ = i;
+
+			layerPropsCompartmentLayerIndex_ = i;
+
+			setLayerPropertiesVisible(true);
+
+			if (operationsTable_) {
+
+				const QSignalBlocker tb(operationsTable_);
+
+				operationsTable_->setCurrentCell(i, 0);
+
+			}
+			keepLayerPropsOnSelectionChange_ = true;
+			selectAllShapesInLayer(i);
+
+		};
+
+		connect(act, &QAction::triggered, this, [activateLayer]() {
+			activateLayer();
+		});
+
+	}
+
+	// Resize overlay to fit all toolbar content
+	if (layerPaletteOverlay_ && layerPaletteBar_) {
+		// Force toolbar to re-layout
+		layerPaletteBar_->adjustSize();
+		// Get the toolbar's preferred size
+		const QSize toolbarHint = layerPaletteBar_->sizeHint();
+		// Add layout margins (from overlayLayout) - (2,2,2,2)
+		const int marginH = 2 + 2; // top + bottom
+		const int marginW = 2 + 2; // left + right
+		const int totalWidth = std::max(50, toolbarHint.width() + marginW);
+		const int totalHeight = std::max(80, toolbarHint.height() + marginH);
+		layerPaletteOverlay_->setFixedSize(totalWidth, totalHeight);
+	}
+
+	syncingLayerPaletteUi_ = false;
+
+}
+void MainWindow::rebuildLayerPaletteBarBase() {
+
+		if (!layerPaletteBar_) {
+
+			return;
+
+		}
+
+		layerPaletteBar_->clear();
+
+		layerPaletteSpacerAction_ = nullptr;
+
+		addLayerButton_ = nullptr;
+
+		deleteLayerButton_ = nullptr;
+
+
+
+		auto *layerIcon = new QLabel("LAYERS", layerPaletteBar_);
+		layerIcon->setStyleSheet("color: rgba(64, 180, 255, 0.85); font-size: 9px; font-weight: 700; letter-spacing: 1.5px; background: transparent; border: none; padding: 2px 0px;");
+		layerIcon->setAlignment(Qt::AlignCenter);
+		layerPaletteBar_->addWidget(layerIcon);
+
+
+
+		layerPaletteHintLabel_ = new QLabel(layerPaletteBar_);
+
+		layerPaletteHintLabel_->setStyleSheet("color: rgba(255,255,255,170); font-size: 11px;");
+
+		layerPaletteHintLabel_->setVisible(false);
+
+		layerPaletteBar_->addWidget(layerPaletteHintLabel_);
+
+
+
+		layerPaletteCountLabel_ = new QLabel(layerPaletteBar_);
+
+		layerPaletteCountLabel_->setStyleSheet("color: rgba(180,210,240,180); background: rgba(64,180,255,0.08); padding: 2px 6px; border-radius: 8px; font-size: 9px; border: none;");
+
+		layerPaletteCountLabel_->setVisible(false);
+
+		layerPaletteBar_->addWidget(layerPaletteCountLabel_);
+
+
+
+		layerPaletteLegendLabel_ = new QLabel(layerPaletteBar_);
+
+		layerPaletteLegendLabel_->setText(QStringLiteral("VIS  LOCK"));
+		layerPaletteLegendLabel_->setStyleSheet("color: rgba(200,210,225,120); font-size: 8px; background: transparent; border: none; padding: 0px;");
+		layerPaletteLegendLabel_->setAlignment(Qt::AlignCenter);
+		layerPaletteLegendLabel_->setVisible(false); // Hidden - icons shown on swatches instead
+
+		layerPaletteBar_->addWidget(layerPaletteLegendLabel_);
+
+
+
+		QSettings s("AxisGlam", "AxisGlam");
+
+		if (!s.value("layers/helpShown", false).toBool()) {
+
+			QTimer::singleShot(250, this, [this] {
+
+				if (!layerPaletteBar_) return;
+
+				const QPoint gp = layerPaletteBar_->mapToGlobal(QPoint(20, 0));
+
+				QToolTip::showText(gp, "Tip: Click a swatch to edit its layer.\nRight-click for more options.", layerPaletteBar_);
+
+			});
+
+			s.setValue("layers/helpShown", true);
+
+		}
+
+
+
+		auto *spacer = new QWidget(layerPaletteBar_);
+		spacer->setFixedHeight(4);
+		layerPaletteSpacerAction_ = layerPaletteBar_->addWidget(spacer);
+
+
+
+		auto *addBtn = new QToolButton(layerPaletteBar_);
+
+		addLayerButton_ = addBtn;
+
+		addBtn->setAutoRaise(true);
+
+		addBtn->setToolButtonStyle(Qt::ToolButtonIconOnly);
+
+		addBtn->setIcon(makeAddLayerIcon(palette().color(QPalette::Highlight), palette().color(QPalette::WindowText)));
+
+		addBtn->setToolTip("Add layer");
+
+		layerPaletteBar_->addWidget(addBtn);
+
+		addBtn->installEventFilter(this);
+
+		connect(addBtn, &QAbstractButton::clicked, this, [this] {
+
+			addLayer();
+
+		});
+
+
+
+		auto *delBtn = new QToolButton(layerPaletteBar_);
+
+		deleteLayerButton_ = delBtn;
+
+		delBtn->setAutoRaise(true);
+
+		delBtn->setToolButtonStyle(Qt::ToolButtonIconOnly);
+
+		delBtn->setIcon(makeDeleteIcon(palette().color(QPalette::Highlight), palette().color(QPalette::WindowText)));
+
+		delBtn->setToolTip("Delete active layer");
+
+		layerPaletteBar_->addWidget(delBtn);
+
+		delBtn->installEventFilter(this);
+
+		connect(delBtn, &QAbstractButton::clicked, this, [this] {
+
+			deleteActiveLayer();
+
+		});
+
+
+
+		auto *gearBtn = new QToolButton(layerPaletteBar_);
+
+		gearBtn->setAutoRaise(true);
+
+		gearBtn->setToolButtonStyle(Qt::ToolButtonIconOnly);
+
+		gearBtn->setPopupMode(QToolButton::InstantPopup);
+
+		gearBtn->setIcon(makeDetailsIcon(palette().color(QPalette::Highlight), palette().color(QPalette::WindowText)));
+
+		gearBtn->setToolTip("Layer actions");
+
+		gearBtn->installEventFilter(this);
+
+		auto *gearMenu = new QMenu(gearBtn);
+
+		{
+
+			auto *visibleAct = gearMenu->addAction(QIcon::fromTheme("view-visible", neonIcon(QStyle::SP_DialogYesButton)), "Visible");
+
+			visibleAct->setCheckable(true);
+
+			connect(visibleAct, &QAction::triggered, this, [this, visibleAct] {
+
+				if (!structuredDoc_.has_value() || structuredDoc_->layers.isEmpty()) return;
+
+				const int idx = qBound(0, activeLayerIndex_, structuredDoc_->layers.size() - 1);
+
+				setLayerVisibility(idx, visibleAct->isChecked());
+
+			});
+
+			auto *lockedAct = gearMenu->addAction(QIcon::fromTheme("object-locked", neonIcon(QStyle::SP_DialogCancelButton)), "Locked");
+
+			lockedAct->setCheckable(true);
+
+			connect(lockedAct, &QAction::triggered, this, [this, lockedAct] {
+
+				if (!structuredDoc_.has_value() || structuredDoc_->layers.isEmpty()) return;
+
+				const int idx = qBound(0, activeLayerIndex_, structuredDoc_->layers.size() - 1);
+
+				setLayerLocked(idx, lockedAct->isChecked());
+
+			});
+
+			auto *outputAct = gearMenu->addAction(QIcon::fromTheme("media-record", neonIcon(QStyle::SP_MediaPlay)), "Output enabled");
+
+			outputAct->setCheckable(true);
+
+			connect(outputAct, &QAction::triggered, this, [this, outputAct] {
+
+				if (!structuredDoc_.has_value() || structuredDoc_->layers.isEmpty()) return;
+
+				const int idx = qBound(0, activeLayerIndex_, structuredDoc_->layers.size() - 1);
+
+				setOutputEnabledForLayer(idx, outputAct->isChecked());
+
+			});
+
+			gearMenu->addSeparator();
+
+			auto *renameAct = gearMenu->addAction(QIcon::fromTheme("edit-rename", neonIcon(QStyle::SP_FileDialogContentsView)), "Rename layer…\tF2");
+
+			connect(renameAct, &QAction::triggered, this, [this] {
+
+				renameActiveLayer();
+
+			});
+
+			auto *dupAct = gearMenu->addAction(QIcon::fromTheme("edit-copy", neonIcon(QStyle::SP_DialogOpenButton)), "Duplicate layer\tCtrl+D");
+
+			connect(dupAct, &QAction::triggered, this, [this] {
+
+				duplicateActiveLayer();
+
+			});
+
+			auto *dupOffsetAct = gearMenu->addAction(QIcon::fromTheme("edit-copy", neonIcon(QStyle::SP_FileDialogContentsView)), "Duplicate with offsets…");
+
+			connect(dupOffsetAct, &QAction::triggered, this, [this] {
+
+				duplicateActiveLayerWithOffsets();
+
+			});
+
+			gearMenu->addSeparator();
+
+			auto *moveHereAct = gearMenu->addAction(QIcon::fromTheme("go-jump", neonIcon(QStyle::SP_ArrowRight)), "Move selection to active layer");
+
+			connect(moveHereAct, &QAction::triggered, this, [this] {
+
+				moveSelectionToLayer(activeLayerIndex_);
+
+			});
+
+			auto *moveNextAct = gearMenu->addAction(QIcon::fromTheme("go-next", neonIcon(QStyle::SP_ArrowDown)), "Move selection to next layer");
+
+			connect(moveNextAct, &QAction::triggered, this, [this] {
+
+				moveSelectionToNextLayer();
+
+			});
+
+			gearMenu->addSeparator();
+
+			auto *collapseAct = gearMenu->addAction(QIcon::fromTheme("view-restore", neonIcon(QStyle::SP_DialogResetButton)), "Collapse layers by type");
+
+			connect(collapseAct, &QAction::triggered, this, [this] {
+
+				smooshLayersIntoActiveLayer();
+
+			});
+
+			auto *recolorAct = gearMenu->addAction(QIcon::fromTheme("color-picker", neonIcon(QStyle::SP_DialogResetButton)), "Recolor layer…");
+
+			connect(recolorAct, &QAction::triggered, this, [this, gearBtn] {
+
+				if (!structuredDoc_.has_value() || structuredDoc_->layers.isEmpty()) return;
+
+				const int idx = qBound(0, activeLayerIndex_, structuredDoc_->layers.size() - 1);
+
+				const QColor current = structuredDoc_->layers[idx].color;
+
+				QMenu presetMenu(this);
+
+				const QVector<QColor> presets = {
+
+					QColor("#00E5FF"), QColor("#00C853"), QColor("#FFD600"), QColor("#FF6D00"),
+
+					QColor("#FF1744"), QColor("#D500F9"), QColor("#2979FF"), QColor("#1DE9B6")
+
+				};
+
+				for (const auto &c : presets) {
+
+					QPixmap px(16, 16);
+
+					px.fill(c);
+
+					auto *a = presetMenu.addAction(QIcon(px), c.name(QColor::HexRgb).toUpper());
+
+					a->setData(c);
+
+				}
+
+				presetMenu.addSeparator();
+
+				auto *moreAct = presetMenu.addAction("More…");
+
+				QAction *chosenAct = presetMenu.exec(gearBtn->mapToGlobal(QPoint(0, 0)));
+
+				QColor chosen;
+
+				if (chosenAct && chosenAct != moreAct) {
+
+					chosen = chosenAct->data().value<QColor>();
+
+				} else if (chosenAct == moreAct) {
+
+					chosen = QColorDialog::getColor(current, this, "Layer Color");
+
+				}
+
+				if (!chosen.isValid() || chosen == current) return;
+
+				const auto before = *structuredDoc_;
+
+				auto after = *structuredDoc_;
+
+				after.layers[idx].color = chosen;
+
+				for (auto &s : after.shapes) {
+
+					if (s.layerIndex == idx && s.type != laserapp::SvgShapeType::Image) {
+
+						s.style.stroke = chosen;
+
+					}
+
+				}
+
+				undoStack_.push(new ReplaceDocumentCommand(this, "Recolor Layer", before, after));
+
+			});
+
+			gearMenu->addSeparator();
+
+			auto *hoverAct = gearMenu->addAction("Hover preview");
+
+			hoverAct->setCheckable(true);
+
+			hoverAct->setChecked(layerHoverPreviewEnabled_);
+
+			connect(hoverAct, &QAction::toggled, this, [this](bool on) {
+
+				layerHoverPreviewEnabled_ = on;
+
+				QSettings s("AxisGlam", "AxisGlam");
+
+				s.setValue("layers/hoverPreview", on);
+
+				if (!on) clearLayerHoverPreview();
+
+			});
+
+			gearMenu->addSeparator();
+
+			auto *settingsAct = gearMenu->addAction(QIcon::fromTheme("settings", neonIcon(QStyle::SP_FileDialogDetailedView)), "Layer settings…");
+
+			connect(settingsAct, &QAction::triggered, this, [this] {
+
+				QDialog dlg(this);
+
+				dlg.setWindowTitle("Layer Settings");
+
+				auto *v = new QVBoxLayout(&dlg);
+
+				auto *form = new QFormLayout();
+
+				form->setContentsMargins(0, 0, 0, 0);
+
+				form->setSpacing(6);
+
+				auto *opCombo = new QComboBox(&dlg);
+
+				opCombo->addItem(opTypeToDisplayName(laserapp::LayerOperationType::Cut), int(laserapp::LayerOperationType::Cut));
+
+				opCombo->addItem(opTypeToDisplayName(laserapp::LayerOperationType::Engrave), int(laserapp::LayerOperationType::Engrave));
+
+				opCombo->setCurrentIndex(opTypeToIndex(defaultLayerOpType_));
+
+				form->addRow("Default type", opCombo);
+
+				auto *modeCombo = new QComboBox(&dlg);
+
+				modeCombo->addItem(engraveModeToDisplayName(laserapp::EngraveMode::Fill), int(laserapp::EngraveMode::Fill));
+
+				modeCombo->addItem(engraveModeToDisplayName(laserapp::EngraveMode::Line), int(laserapp::EngraveMode::Line));
+
+				modeCombo->setCurrentIndex(engraveModeToIndex(defaultLayerEngraveMode_));
+
+				form->addRow("Default engrave mode", modeCombo);
+
+				auto *compactCheck = new QCheckBox("Compact Layers bar", &dlg);
+
+				compactCheck->setChecked(layerPaletteCompactMode_);
+
+				form->addRow("UI", compactCheck);
+
+				v->addLayout(form);
+
+				auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+
+				v->addWidget(buttons);
+
+				connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+
+				connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+
+				if (dlg.exec() != QDialog::Accepted) return;
+
+				defaultLayerOpType_ = opTypeFromIndex(opCombo->currentIndex());
+
+				defaultLayerEngraveMode_ = engraveModeFromIndex(modeCombo->currentIndex());
+
+				layerPaletteCompactMode_ = compactCheck->isChecked();
+
+				QSettings s("AxisGlam", "AxisGlam");
+
+				s.setValue("layers/defaultOpType", int(defaultLayerOpType_));
+
+				s.setValue("layers/defaultEngraveMode", int(defaultLayerEngraveMode_));
+
+				s.setValue("layers/compactMode", layerPaletteCompactMode_);
+
+				rebuildLayerPaletteBarBase();
+
+				syncLayerPaletteUiFromDoc();
+
+			});
+
+		}
+
+		connect(gearMenu, &QMenu::aboutToShow, this, [this, gearMenu] {
+
+			if (!structuredDoc_.has_value() || structuredDoc_->layers.isEmpty()) {
+
+				return;
+
+			}
+
+			const int idx = qBound(0, activeLayerIndex_, structuredDoc_->layers.size() - 1);
+
+			const auto &layer = structuredDoc_->layers[idx];
+
+			for (auto *act : gearMenu->actions()) {
+
+				if (act->text() == "Visible") {
+
+					act->setChecked(layer.visible);
+
+				} else if (act->text() == "Locked") {
+
+					act->setChecked(layer.locked);
+
+				} else if (act->text() == "Output enabled") {
+
+					bool any = false;
+
+					bool allEnabled = true;
+
+					for (const auto &s : structuredDoc_->shapes) {
+
+						if (s.layerIndex != idx) continue;
+
+						any = true;
+
+						allEnabled = allEnabled && s.outputEnabled;
+
+					}
+
+					act->setEnabled(any);
+
+					act->setChecked(allEnabled && any);
+
+				} else if (act->text() == "Hover preview") {
+
+					act->setChecked(layerHoverPreviewEnabled_);
+
+				}
+
+			}
+
+		});
+
+		gearBtn->setMenu(gearMenu);
+
+		layerPaletteBar_->addWidget(gearBtn);
+
+
+
+		// Layer shortcuts
+
+		auto *addShortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+L")), this);
+
+		connect(addShortcut, &QShortcut::activated, this, [this] { addLayer(); });
+
+		auto *renameShortcut = new QShortcut(QKeySequence(QStringLiteral("F2")), this);
+
+		connect(renameShortcut, &QShortcut::activated, this, [this] { renameActiveLayer(); });
+
+		auto *dupShortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+D")), this);
+
+		connect(dupShortcut, &QShortcut::activated, this, [this] { duplicateActiveLayer(); });
+
+		auto *deleteShortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+Delete")), this);
+
+		connect(deleteShortcut, &QShortcut::activated, this, [this] { deleteActiveLayer(); });
+
+	}
+
+
+
+void MainWindow::renameActiveLayer() {
+
+		if (!structuredDoc_.has_value() || structuredDoc_->layers.isEmpty()) {
+
+			return;
+
+		}
+
+		const int idx = qBound(0, activeLayerIndex_, structuredDoc_->layers.size() - 1);
+
+		const auto before = *structuredDoc_;
+
+		auto after = before;
+
+		const QString currentName = after.layers[idx].name.trimmed().isEmpty()
+
+			? QString("Layer %1").arg(idx + 1)
+
+			: after.layers[idx].name;
+
+		bool ok = false;
+
+		const QString newName = QInputDialog::getText(this, "Rename Layer", "Layer name:", QLineEdit::Normal, currentName, &ok).trimmed();
+
+		if (!ok || newName.isEmpty() || newName == currentName) {
+
+			return;
+
+		}
+
+		after.layers[idx].name = newName;
+
+		undoStack_.push(new ReplaceDocumentCommand(this, "Rename Layer", before, after));
+
+	}
+
+
+
+void MainWindow::duplicateActiveLayer() {
+
+		if (!structuredDoc_.has_value() || structuredDoc_->layers.isEmpty()) {
+
+			return;
+
+		}
+
+		const int srcIdx = qBound(0, activeLayerIndex_, structuredDoc_->layers.size() - 1);
+
+		const auto before = *structuredDoc_;
+
+		auto after = before;
+
+		laserapp::SvgLayer newLayer = after.layers[srcIdx];
+
+		const int newIdx = after.layers.size();
+
+		newLayer.color = nextLayerColor(newIdx);
+
+		const QString baseName = newLayer.name.trimmed().isEmpty() ? QString("Layer %1").arg(srcIdx + 1) : newLayer.name.trimmed();
+
+		newLayer.name = QString("%1 Copy").arg(baseName);
+
+		after.layers.push_back(newLayer);
+
+		// Duplicate shapes from source layer into new layer.
+
+		const int originalShapeCount = after.shapes.size();
+
+		for (int i = 0; i < originalShapeCount; ++i) {
+
+			const auto &s = after.shapes[i];
+
+			if (s.layerIndex != srcIdx) {
+
+				continue;
+
+			}
+
+			auto dup = s;
+
+			dup.layerIndex = newIdx;
+
+			if (dup.type != laserapp::SvgShapeType::Image) {
+
+				dup.style.stroke = newLayer.color;
+
+			}
+
+			after.shapes.push_back(dup);
+
+		}
+
+		activeLayerIndex_ = newIdx;
+
+		undoStack_.push(new ReplaceDocumentCommand(this, "Duplicate Layer", before, after));
+
+	}
+
+
+
+void MainWindow::setOutputEnabledForLayer(int layerIndex, bool enabled) {
+
+		if (!structuredDoc_.has_value() || layerIndex < 0 || layerIndex >= structuredDoc_->layers.size()) {
+
+			return;
+
+		}
+
+		const auto before = *structuredDoc_;
+
+		auto after = *structuredDoc_;
+
+		bool any = false;
+
+		for (auto &s : after.shapes) {
+
+			if (s.layerIndex != layerIndex) continue;
+
+			any = true;
+
+			s.outputEnabled = enabled;
+
+		}
+
+		if (!any) {
+
+			return;
+
+		}
+
+		undoStack_.push(new ReplaceDocumentCommand(this, enabled ? "Enable Output" : "Disable Output", before, after));
+
+	}
+
+
+
+
+
+
+void MainWindow::duplicateActiveLayerWithOffsets() {
+
+		if (!structuredDoc_.has_value() || structuredDoc_->layers.isEmpty()) return;
+
+		const int srcIdx = qBound(0, activeLayerIndex_, structuredDoc_->layers.size() - 1);
+
+		QDialog dlg(this);
+
+		dlg.setWindowTitle("Duplicate Layer with Offsets");
+
+		auto *v = new QVBoxLayout(&dlg);
+
+		auto *form = new QFormLayout();
+
+		form->setContentsMargins(0, 0, 0, 0);
+
+		form->setSpacing(6);
+
+		auto *countSpin = new QSpinBox(&dlg);
+
+		countSpin->setRange(1, 20);
+
+		countSpin->setValue(1);
+
+		form->addRow("Copies", countSpin);
+
+		auto *dxSpin = new QDoubleSpinBox(&dlg);
+
+		dxSpin->setDecimals(3);
+
+		dxSpin->setRange(-10000.0, 10000.0);
+
+		dxSpin->setValue(5.0);
+
+		dxSpin->setSuffix(" mm");
+
+		form->addRow("Offset X", dxSpin);
+
+		auto *dySpin = new QDoubleSpinBox(&dlg);
+
+		dySpin->setDecimals(3);
+
+		dySpin->setRange(-10000.0, 10000.0);
+
+		dySpin->setValue(5.0);
+
+		dySpin->setSuffix(" mm");
+
+		form->addRow("Offset Y", dySpin);
+
+		v->addLayout(form);
+
+		auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+
+		v->addWidget(buttons);
+
+		connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+
+		connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+
+		if (dlg.exec() != QDialog::Accepted) return;
+
+
+
+		const int copies = countSpin->value();
+
+		const double dx = dxSpin->value();
+
+		const double dy = dySpin->value();
+
+
+
+		const auto before = *structuredDoc_;
+
+		auto after = before;
+
+		const auto &srcLayer = before.layers[srcIdx];
+
+		int lastNewIdx = srcIdx;
+
+		for (int c = 1; c <= copies; ++c) {
+
+			laserapp::SvgLayer newLayer = srcLayer;
+
+			const int newIdx = after.layers.size();
+
+			newLayer.color = nextLayerColor(newIdx);
+
+			const QString baseName = srcLayer.name.trimmed().isEmpty() ? QString("Layer %1").arg(srcIdx + 1) : srcLayer.name.trimmed();
+
+			newLayer.name = QString("%1 Copy %2").arg(baseName).arg(c);
+
+			after.layers.push_back(newLayer);
+
+			const int originalShapeCount = after.shapes.size();
+
+			for (int i = 0; i < originalShapeCount; ++i) {
+
+				const auto &s = after.shapes[i];
+
+				if (s.layerIndex != srcIdx) continue;
+
+				auto dup = s;
+
+				dup.layerIndex = newIdx;
+
+				dup.translate += QPointF(dx * c, dy * c);
+
+				if (dup.type != laserapp::SvgShapeType::Image) {
+
+					dup.style.stroke = newLayer.color;
+
+				}
+
+				after.shapes.push_back(dup);
+
+			}
+
+			lastNewIdx = newIdx;
+
+		}
+
+		activeLayerIndex_ = lastNewIdx;
+
+		undoStack_.push(new ReplaceDocumentCommand(this, "Duplicate Layer Offset", before, after));
+
+	}
+
+
+
+
+void MainWindow::syncLayerToolbarFromDoc() {
+
+		if (!layerPropsToolbarName_ || !layerPropsToolbarType_ || !layerPropsToolbarMode_ || 
+
+			!layerPropsToolbarSpeed_ || !layerPropsToolbarPower_ || !layerPropsToolbarPasses_) {
+
+			return;
+
+		}
+
+		syncingLayerBasicUi_ = true;
+
+		if (!structuredDoc_.has_value() || structuredDoc_->layers.isEmpty() || 
+
+			activeLayerIndex_ < 0 || activeLayerIndex_ >= structuredDoc_->layers.size()) {
+
+			layerPropsToolbarName_->setText(QString());
+
+			layerPropsToolbarType_->setCurrentIndex(0);
+
+			layerPropsToolbarMode_->setCurrentIndex(0);
+
+			layerPropsToolbarMode_->setEnabled(false);
+
+			layerPropsToolbarSpeed_->setValue(0.0);
+
+			layerPropsToolbarPower_->setValue(0.0);
+
+			layerPropsToolbarPasses_->setValue(1);
+
+			if (layerPropsToolbarVisible_) layerPropsToolbarVisible_->setChecked(true);
+
+			if (layerPropsToolbarLocked_) layerPropsToolbarLocked_->setChecked(false);
+
+			syncingLayerBasicUi_ = false;
+
+			return;
+
+		}
+
+		const auto &layer = structuredDoc_->layers[activeLayerIndex_];
+
+		layerPropsToolbarName_->setText(layer.name);
+
+		layerPropsToolbarType_->setCurrentIndex(opTypeToIndex(layer.opType));
+
+		layerPropsToolbarMode_->setCurrentIndex(engraveModeToIndex(layer.engraveMode));
+
+		const bool modeEnabled = (layer.opType == laserapp::LayerOperationType::Engrave);
+
+		layerPropsToolbarMode_->setEnabled(modeEnabled);
+
+		if (!modeEnabled) {
+
+			layerPropsToolbarMode_->setCurrentIndex(engraveModeToIndex(laserapp::EngraveMode::Line));
+
+		}
+
+		layerPropsToolbarSpeed_->setValue(std::max(0.0, layer.feedRateMmPerMin) / 60.0);
+
+		layerPropsToolbarPower_->setValue(std::clamp(double(layer.powerS) / 10.0, 0.0, 100.0));
+
+		layerPropsToolbarPasses_->setValue(layer.passes);
+
+		if (layerPropsToolbarVisible_) layerPropsToolbarVisible_->setChecked(layer.visible);
+
+		if (layerPropsToolbarLocked_) layerPropsToolbarLocked_->setChecked(layer.locked);
+
+		// Sync new feature controls
+		if (layerPropsToolbarWobble_) {
+			layerPropsToolbarWobble_->setChecked(layer.wobbleEnabled);
+		}
+		if (layerPropsToolbarWobblePattern_) {
+			const int wi = layerPropsToolbarWobblePattern_->findData(layer.wobblePattern);
+			layerPropsToolbarWobblePattern_->setCurrentIndex(wi >= 0 ? wi : 0);
+			layerPropsToolbarWobblePattern_->setEnabled(layer.wobbleEnabled);
+		}
+		if (layerPropsToolbarFillStrategy_) {
+			const int fi = layerPropsToolbarFillStrategy_->findData(layer.fillStrategy);
+			layerPropsToolbarFillStrategy_->setCurrentIndex(fi >= 0 ? fi : 0);
+		}
+		if (layerPropsToolbarPenbox_) {
+			const int pi = layerPropsToolbarPenbox_->findData(layer.penboxName);
+			layerPropsToolbarPenbox_->setCurrentIndex(pi >= 0 ? pi : 0);
+		}
+
+		// Also sync the layer toolbar compartment controls
+		if (layerToolbarCompartment_) {
+			layerToolbarCompartment_->nameEdit()->setText(layer.name);
+			layerToolbarCompartment_->typeCombo()->setCurrentIndex(opTypeToIndex(layer.opType));
+			layerToolbarCompartment_->modeCombo()->setCurrentIndex(engraveModeToIndex(layer.engraveMode));
+			layerToolbarCompartment_->modeCombo()->setEnabled(modeEnabled);
+			layerToolbarCompartment_->speedSpin()->setValue(std::max(0.0, layer.feedRateMmPerMin) / 60.0);
+			layerToolbarCompartment_->powerSpin()->setValue(std::clamp(double(layer.powerS) / 10.0, 0.0, 100.0));
+			layerToolbarCompartment_->passesSpin()->setValue(layer.passes);
+		}
+		
+		if (advancedLayerPropertiesCompartment_) {
+			advancedLayerPropertiesCompartment_->wobbleCheck()->setChecked(layer.wobbleEnabled);
+			const int cwi = advancedLayerPropertiesCompartment_->wobblePatternCombo()->findData(layer.wobblePattern);
+			advancedLayerPropertiesCompartment_->wobblePatternCombo()->setCurrentIndex(cwi >= 0 ? cwi : 0);
+			advancedLayerPropertiesCompartment_->wobblePatternCombo()->setEnabled(layer.wobbleEnabled);
+			const int cfi = advancedLayerPropertiesCompartment_->fillStrategyCombo()->findData(layer.fillStrategy);
+			advancedLayerPropertiesCompartment_->fillStrategyCombo()->setCurrentIndex(cfi >= 0 ? cfi : 0);
+			const int cpi = advancedLayerPropertiesCompartment_->penboxCombo()->findData(layer.penboxName);
+			advancedLayerPropertiesCompartment_->penboxCombo()->setCurrentIndex(cpi >= 0 ? cpi : 0);
+			advancedLayerPropertiesCompartment_->visibleCheck()->setChecked(layer.visible);
+			advancedLayerPropertiesCompartment_->lockedCheck()->setChecked(layer.locked);
+		}
+
+		syncingLayerBasicUi_ = false;
+
+	}
+void MainWindow::syncLayersUiFromDoc() {
+
+		if (layersList_) {
+
+			layersList_->clear();
+
+		}
+
+		if (!structuredDoc_.has_value() || structuredDoc_->layers.isEmpty()) {
+
+			activeLayerIndex_ = 0;
+
+			syncOperationsUiFromDoc();
+
+			syncLayerPaletteUiFromDoc();
+
+			return;
+
+		}
+
+
+
+		if (layersList_) {
+
+			for (int i = 0; i < structuredDoc_->layers.size(); ++i) {
+
+				const auto &layer = structuredDoc_->layers[i];
+
+				const QString displayName = layer.name.trimmed().isEmpty() ? QString("Layer %1").arg(i + 1) : layer.name;
+
+				auto *item = new QListWidgetItem(displayName, layersList_);
+
+				
+
+			// Check if this layer contains any image shapes
+
+			bool hasImages = false;
+
+			for (const auto &shape : structuredDoc_->shapes) {
+
+				if (shape.layerIndex == i && shape.type == laserapp::SvgShapeType::Image) {
+
+					hasImages = true;
+
+					break;
+
+				}
+
+			}
+
+			
+
+			// Set icon (small color swatch)
+
+			QPixmap pix(14, 14);
+
+			pix.fill(layer.color);
+
+			item->setIcon(QIcon(pix));
+
+			item->setForeground(layersList_->palette().brush(QPalette::Text));
+
+			
+
+			// Store layer visual data in user roles for the custom delegate
+
+			item->setData(Qt::UserRole + 1, layer.color);        // Color
+
+			item->setData(Qt::UserRole + 2, layer.visible);      // Visibility
+
+			item->setData(Qt::UserRole + 3, layer.locked);       // Lock
+
+			item->setData(Qt::UserRole + 4, (int)layer.opType);  // Operation type
+
+			item->setData(Qt::UserRole + 5, hasImages);          // Has images
+
+			}
+
+			layersTable_->setCurrentCell(activeLayerIndex_, 0);
+
+		}
+
+		syncOperationsUiFromDoc();
+
+		syncLayerPaletteUiFromDoc();
+
+	}
+
+
+// ===== END OF FUNCTION =====
+void MainWindow::syncBasicLayerPanelFromDoc() {
+
+		if (!layerPropsVisible_) {
+
+			return;
+
+		}
+
+		if (!layerBasicNameEdit_ || !layerBasicTypeCombo_ || !layerBasicModeCombo_ || !layerBasicSpeedSpin_ || !layerBasicPowerSpin_ || !layerBasicPassesSpin_) {
+
+			return;
+
+		}
+
+		syncingLayerBasicUi_ = true;
+
+		if (!structuredDoc_.has_value() || structuredDoc_->layers.isEmpty() || activeLayerIndex_ < 0 || activeLayerIndex_ >= structuredDoc_->layers.size()) {
+
+			layerBasicNameEdit_->setText(QString());
+
+			layerBasicTypeCombo_->setCurrentIndex(0);
+
+			layerBasicModeCombo_->setCurrentIndex(0);
+
+			layerBasicModeCombo_->setEnabled(false);
+
+			layerBasicSpeedSpin_->setValue(0.0);
+
+			layerBasicPowerSpin_->setValue(0.0);
+
+			layerBasicPassesSpin_->setValue(1);
+
+			if (layerAdvancedIntervalSpin_) {
+
+				layerAdvancedIntervalSpin_->setValue(0.0);
+
+				layerAdvancedIntervalSpin_->setEnabled(false);
+
+			}
+
+			if (layerAdvancedLeadInSpin_) layerAdvancedLeadInSpin_->setValue(0.0);
+
+			if (layerAdvancedLeadOutSpin_) layerAdvancedLeadOutSpin_->setValue(0.0);
+
+			if (layerAdvancedDashOnSpin_) layerAdvancedDashOnSpin_->setValue(0.0);
+
+			if (layerAdvancedDashOffSpin_) layerAdvancedDashOffSpin_->setValue(0.0);
+
+			if (layerAdvancedPassOffsetSpin_) layerAdvancedPassOffsetSpin_->setValue(0.0);
+
+			if (layerAdvancedZOffsetSpin_) layerAdvancedZOffsetSpin_->setValue(0.0);
+
+			if (layerAdvancedMinPowerSpin_) layerAdvancedMinPowerSpin_->setValue(-1);
+
+			if (layerAdvancedMaxPowerSpin_) layerAdvancedMaxPowerSpin_->setValue(-1);
+
+			if (layerAdvancedGradientCheck_) layerAdvancedGradientCheck_->setChecked(false);
+
+			if (layerAdvancedGradientStartSpin_) layerAdvancedGradientStartSpin_->setValue(0);
+
+			if (layerAdvancedGradientEndSpin_) layerAdvancedGradientEndSpin_->setValue(1000);
+
+			if (layerAdvancedCornerRampSpin_) layerAdvancedCornerRampSpin_->setValue(0.0);
+
+			if (layerAdvancedCornerPowerSpin_) layerAdvancedCornerPowerSpin_->setValue(-1);
+
+			if (layerAdvancedCornerFeedSpin_) layerAdvancedCornerFeedSpin_->setValue(1.0);
+
+			syncingLayerBasicUi_ = false;
+
+			return;
+
+		}
+
+		const auto &layer = structuredDoc_->layers[activeLayerIndex_];
+
+		if (layerPropsInfoLabel_) {
+
+			const QString name = layer.name.trimmed().isEmpty() ? QString("Layer %1").arg(activeLayerIndex_ + 1) : layer.name.trimmed();
+
+			const QString typeStr = opTypeToDisplayName(layer.opType);
+
+			const QString modeStr = (layer.opType == laserapp::LayerOperationType::Engrave)
+
+				? engraveModeToDisplayName(layer.engraveMode)
+
+				: QStringLiteral("Line");
+
+			layerPropsInfoLabel_->setText(QString("%1 - %2 / %3").arg(name, typeStr, modeStr));
+
+		}
+
+		if (layerPropsActiveBadge_) layerPropsActiveBadge_->setVisible(true);
+
+		if (layerPropsVisibleCheck_) layerPropsVisibleCheck_->setChecked(layer.visible);
+
+		if (layerPropsLockedCheck_) layerPropsLockedCheck_->setChecked(layer.locked);
+
+		layerBasicNameEdit_->setText(layer.name);
+
+		layerBasicTypeCombo_->setCurrentIndex(opTypeToIndex(layer.opType));
+
+		layerBasicModeCombo_->setCurrentIndex(engraveModeToIndex(layer.engraveMode));
+
+		const bool modeEnabled = (layer.opType == laserapp::LayerOperationType::Engrave);
+
+		layerBasicModeCombo_->setEnabled(modeEnabled);
+
+		if (!modeEnabled) {
+
+			layerBasicModeCombo_->setCurrentIndex(engraveModeToIndex(laserapp::EngraveMode::Line));
+
+		}
+
+		layerBasicSpeedSpin_->setValue(std::max(0.0, layer.feedRateMmPerMin) / 60.0);
+
+		layerBasicPowerSpin_->setValue(std::clamp(double(layer.powerS) / 10.0, 0.0, 100.0));
+
+		layerBasicPassesSpin_->setValue(layer.passes);
+
+		if (layerAdvancedIntervalSpin_) {
+
+			layerAdvancedIntervalSpin_->setValue(layer.engraveFillIntervalMm);
+
+			layerAdvancedIntervalSpin_->setEnabled(layer.opType == laserapp::LayerOperationType::Engrave && layer.engraveMode == laserapp::EngraveMode::Fill);
+
+		}
+
+		if (layerAdvancedLeadInSpin_) layerAdvancedLeadInSpin_->setValue(layer.leadInMm);
+
+		if (layerAdvancedLeadOutSpin_) layerAdvancedLeadOutSpin_->setValue(layer.leadOutMm);
+
+		if (layerAdvancedDashOnSpin_) layerAdvancedDashOnSpin_->setValue(layer.dashOnMm);
+
+		if (layerAdvancedDashOffSpin_) layerAdvancedDashOffSpin_->setValue(layer.dashOffMm);
+
+		if (layerAdvancedPassOffsetSpin_) layerAdvancedPassOffsetSpin_->setValue(layer.passOffsetMm);
+
+		if (layerAdvancedZOffsetSpin_) layerAdvancedZOffsetSpin_->setValue(layer.zOffsetMm);
+
+		if (layerAdvancedMinPowerSpin_) layerAdvancedMinPowerSpin_->setValue(layer.minPowerS);
+
+		if (layerAdvancedMaxPowerSpin_) layerAdvancedMaxPowerSpin_->setValue(layer.maxPowerS);
+
+		if (layerAdvancedGradientCheck_) layerAdvancedGradientCheck_->setChecked(layer.gradientFillEnabled);
+
+		if (layerAdvancedGradientStartSpin_) layerAdvancedGradientStartSpin_->setValue(layer.gradientStartPowerS);
+
+		if (layerAdvancedGradientEndSpin_) layerAdvancedGradientEndSpin_->setValue(layer.gradientEndPowerS);
+
+		if (layerAdvancedCornerRampSpin_) layerAdvancedCornerRampSpin_->setValue(layer.cornerRampMm);
+
+		if (layerAdvancedCornerPowerSpin_) layerAdvancedCornerPowerSpin_->setValue(layer.cornerPowerS);
+
+		if (layerAdvancedCornerFeedSpin_) layerAdvancedCornerFeedSpin_->setValue(layer.cornerFeedScale);
+
+		syncingLayerBasicUi_ = false;
+
+	}
+
+void MainWindow::syncOperationsUiFromDoc() {
+
+		if (!operationsTable_) {
+
+			return;
+
+		}
+
+		const QSignalBlocker tableBlock(operationsTable_);
+
+		syncingOperationsUi_ = true;
+
+		operationsTable_->clearContents();
+
+		operationsTable_->setRowCount(0);
+
+
+
+		if (!structuredDoc_.has_value() || structuredDoc_->layers.isEmpty()) {
+
+			syncingOperationsUi_ = false;
+
+			return;
+
+		}
+
+
+
+		operationsTable_->setRowCount(structuredDoc_->layers.size());
+
+		for (int i = 0; i < structuredDoc_->layers.size(); ++i) {
+
+			const auto &layer = structuredDoc_->layers[i];
+
+			const QString displayName = layer.name.trimmed().isEmpty() ? QString("Layer %1").arg(i + 1) : layer.name;
+
+
+
+			// Layer name (editable). The first column is custom-painted by LayerItemDelegate.
+
+			auto *nameItem = new QTableWidgetItem(displayName);
+
+			// Ensure text is visible in dark themes.
+
+			nameItem->setForeground(operationsTable_->palette().brush(QPalette::Text));
+
+			nameItem->setData(Qt::UserRole + 1, layer.color);
+
+			bool hasImages = false;
+
+			for (const auto &shape : structuredDoc_->shapes) {
+
+				if (shape.layerIndex == i && shape.type == laserapp::SvgShapeType::Image) {
+
+					hasImages = true;
+
+					break;
+
+				}
+
+			}
+
+			nameItem->setData(Qt::UserRole + 5, hasImages);
+
+			nameItem->setData(Qt::UserRole, i);
+
+			nameItem->setFlags(nameItem->flags() | Qt::ItemIsEditable | Qt::ItemIsDragEnabled | Qt::ItemIsDropEnabled);
+
+			operationsTable_->setItem(i, 0, nameItem);
+
+
+
+			// Type
+
+			auto *typeCombo = new QComboBox(operationsTable_);
+
+			typeCombo->addItem(opTypeToDisplayName(laserapp::LayerOperationType::Cut));
+
+			typeCombo->addItem(opTypeToDisplayName(laserapp::LayerOperationType::Engrave));
+
+			typeCombo->setCurrentIndex(opTypeToIndex(layer.opType));
+
+			operationsTable_->setCellWidget(i, 1, typeCombo);
+
+			connect(typeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this, i](int idx) {
+
+				if (syncingOperationsUi_) {
+
+					return;
+
+				}
+
+				if (!structuredDoc_.has_value()) {
+
+					return;
+
+				}
+
+				if (i < 0 || i >= structuredDoc_->layers.size()) {
+
+					return;
+
+				}
+
+				structuredDoc_->layers[i].opType = opTypeFromIndex(idx);
+
+				if (structuredDoc_->layers[i].opType == laserapp::LayerOperationType::Engrave) {
+
+					// Default engrave mode for new engrave layers.
+
+					structuredDoc_->layers[i].engraveMode = laserapp::EngraveMode::Fill;
+
+				}
+
+				applyDocument(*structuredDoc_, true);
+
+				syncOperationsUiFromDoc();
+
+			});
+
+
+
+			// Mode (Fill/Line for Engrave; Line-only for Cut)
+
+			auto *modeCombo = new QComboBox(operationsTable_);
+
+			modeCombo->addItem(engraveModeToDisplayName(laserapp::EngraveMode::Fill));
+
+			modeCombo->addItem(engraveModeToDisplayName(laserapp::EngraveMode::Line));
+
+			modeCombo->setCurrentIndex(engraveModeToIndex(layer.engraveMode));
+
+			const bool modeEnabled = (layer.opType == laserapp::LayerOperationType::Engrave);
+
+			modeCombo->setEnabled(modeEnabled);
+
+			if (!modeEnabled) {
+
+				modeCombo->setCurrentIndex(engraveModeToIndex(laserapp::EngraveMode::Line));
+
+			}
+
+			operationsTable_->setCellWidget(i, 2, modeCombo);
+
+			connect(modeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this, i](int idx) {
+
+				if (syncingOperationsUi_) {
+
+					return;
+
+				}
+
+				if (!structuredDoc_.has_value()) {
+
+					return;
+
+				}
+
+				if (i < 0 || i >= structuredDoc_->layers.size()) {
+
+					return;
+
+				}
+
+				if (structuredDoc_->layers[i].opType != laserapp::LayerOperationType::Engrave) {
+
+					return;
+
+				}
+
+				structuredDoc_->layers[i].engraveMode = engraveModeFromIndex(idx);
+
+				applyDocument(*structuredDoc_, true);
+
+				syncOperationsUiFromDoc();
+
+			});
+
+
+
+			// Speed (mm/s)
+
+			auto *speedSpin = new QDoubleSpinBox(operationsTable_);
+
+			speedSpin->setDecimals(2);
+
+			speedSpin->setRange(0.01, 2000.0);
+
+			speedSpin->setSingleStep(1.0);
+
+			speedSpin->setKeyboardTracking(false);
+
+			speedSpin->setValue(std::max(0.0, layer.feedRateMmPerMin) / 60.0);
+
+			operationsTable_->setCellWidget(i, 3, speedSpin);
+
+			connect(speedSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this, i](double v) {
+
+				if (syncingOperationsUi_) {
+
+					return;
+
+				}
+
+				if (!structuredDoc_.has_value()) {
+
+					return;
+
+				}
+
+				if (i < 0 || i >= structuredDoc_->layers.size()) {
+
+					return;
+
+				}
+
+				structuredDoc_->layers[i].feedRateMmPerMin = std::max(0.01, v) * 60.0;
+
+				applyDocument(*structuredDoc_, true);
+
+			});
+
+
+
+			// Power (%) of max S (assume GRBL-style S max = 1000)
+
+			auto *powerSpin = new QDoubleSpinBox(operationsTable_);
+
+			powerSpin->setDecimals(1);
+
+			powerSpin->setRange(0.0, 100.0);
+
+			powerSpin->setSingleStep(1.0);
+
+			powerSpin->setSuffix(" %");
+
+			powerSpin->setKeyboardTracking(false);
+
+			powerSpin->setValue(std::clamp(double(layer.powerS) / 10.0, 0.0, 100.0));
+
+			operationsTable_->setCellWidget(i, 4, powerSpin);
+
+			connect(powerSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this, i](double v) {
+
+				if (syncingOperationsUi_) {
+
+					return;
+
+				}
+
+				if (!structuredDoc_.has_value()) {
+
+					return;
+
+				}
+
+				if (i < 0 || i >= structuredDoc_->layers.size()) {
+
+					return;
+
+				}
+
+				const int s = int(std::lround(std::clamp(v, 0.0, 100.0) * 10.0));
+
+				structuredDoc_->layers[i].powerS = std::clamp(s, 0, 1000);
+
+				applyDocument(*structuredDoc_, true);
+
+			});
+
+
+
+			// Passes
+
+			auto *passesSpin = new QSpinBox(operationsTable_);
+
+			passesSpin->setRange(1, 100);
+
+			passesSpin->setSingleStep(1);
+
+			passesSpin->setKeyboardTracking(false);
+
+			passesSpin->setValue(layer.passes);
+
+			operationsTable_->setCellWidget(i, 5, passesSpin);
+
+			connect(passesSpin, QOverload<int>::of(&QSpinBox::valueChanged), this, [this, i](int v) {
+
+				if (syncingOperationsUi_) {
+
+					return;
+
+				}
+
+				if (!structuredDoc_.has_value()) {
+
+					return;
+
+				}
+
+				if (i < 0 || i >= structuredDoc_->layers.size()) {
+
+					return;
+
+				}
+
+				structuredDoc_->layers[i].passes = v;
+
+				applyDocument(*structuredDoc_, true);
+
+			});
+
+		}
+
+
+
+		// Keep selection consistent with active layer.
+
+		const int row = qBound(0, activeLayerIndex_, structuredDoc_->layers.size() - 1);
+
+		operationsTable_->setCurrentCell(row, 0);
+
+
+
+		syncingOperationsUi_ = false;
+
+	}
+
+void MainWindow::smooshLayersIntoActiveLayer() {
+
+		if (!structuredDoc_.has_value() || structuredDoc_->layers.isEmpty()) {
+
+			return;
+
+		}
+
+		if (structuredDoc_->layers.size() < 2) {
+
+			statusBar()->showMessage("Already only one layer.", 2000);
+
+			return;
+
+		}
+
+		const auto before = *structuredDoc_;
+
+
+
+		auto groupIdForLayer = [](const laserapp::SvgLayer &layer) -> int {
+
+			// 0 = Cut, 1 = Engrave (Fill), 2 = Score (Line)
+
+			if (layer.opType == laserapp::LayerOperationType::Cut) {
+
+				return 0;
+
+			}
+
+			return (layer.engraveMode == laserapp::EngraveMode::Fill) ? 1 : 2;
+
+		};
+
+
+
+		int repOldLayerIndex[3] = {-1, -1, -1};
+
+		for (int i = 0; i < before.layers.size(); ++i) {
+
+			const int gid = groupIdForLayer(before.layers[i]);
+
+			if (gid >= 0 && gid < 3 && repOldLayerIndex[gid] < 0) {
+
+				repOldLayerIndex[gid] = i;
+
+			}
+
+		}
+
+
+
+		int groupIdToAfterIndex[3] = {-1, -1, -1};
+
+		auto after = before;
+
+		after.layers.clear();
+
+		after.layers.reserve(3);
+
+		{
+
+			int nextIdx = 0;
+
+			for (int gid = 0; gid < 3; ++gid) {
+
+				const int rep = repOldLayerIndex[gid];
+
+				if (rep < 0) {
+
+					continue;
+
+				}
+
+				laserapp::SvgLayer layer = before.layers[rep];
+
+				if (gid == 0) layer.name = QStringLiteral("Cut");
+
+				else if (gid == 1) layer.name = QStringLiteral("Engrave");
+
+				else layer.name = QStringLiteral("Score");
+
+				after.layers.push_back(std::move(layer));
+
+				groupIdToAfterIndex[gid] = nextIdx;
+
+				nextIdx += 1;
+
+			}
+
+		}
+
+		if (after.layers.isEmpty()) {
+
+			return;
+
+		}
+
+
+
+		for (auto &s : after.shapes) {
+
+			const int oldLayerIndex = qBound(0, s.layerIndex, before.layers.size() - 1);
+
+			const int gid = groupIdForLayer(before.layers[oldLayerIndex]);
+
+			const int newLayerIndex = (gid >= 0 && gid < 3 && groupIdToAfterIndex[gid] >= 0) ? groupIdToAfterIndex[gid] : 0;
+
+			s.layerIndex = newLayerIndex;
+
+			if (s.type != laserapp::SvgShapeType::Image) {
+
+				s.style.stroke = after.layers[newLayerIndex].color;
+
+			}
+
+		}
+
+
+
+		const int oldActive = qBound(0, activeLayerIndex_, before.layers.size() - 1);
+
+		const int activeGroup = groupIdForLayer(before.layers[oldActive]);
+
+		activeLayerIndex_ = (activeGroup >= 0 && activeGroup < 3 && groupIdToAfterIndex[activeGroup] >= 0) ? groupIdToAfterIndex[activeGroup] : 0;
+
+		activeLayerIndex_ = qBound(0, activeLayerIndex_, after.layers.size() - 1);
+
+
+
+		undoStack_.push(new ReplaceDocumentCommand(this, "Collapse Layers", before, after));
+
+	}
+
+void MainWindow::deleteActiveLayer() {
+
+		if (!structuredDoc_.has_value() || structuredDoc_->layers.isEmpty()) {
+
+			return;
+
+		}
+
+		if (structuredDoc_->layers.size() <= 1) {
+
+			statusBar()->showMessage("Can't delete the last layer.", 2000);
+
+			return;
+
+		}
+
+		const int del = qBound(0, activeLayerIndex_, structuredDoc_->layers.size() - 1);
+
+		const auto before = *structuredDoc_;
+
+
+
+		int shapesInLayer = 0;
+
+		for (const auto &s : before.shapes) {
+
+			if (s.layerIndex == del) {
+
+				shapesInLayer += 1;
+
+			}
+
+		}
+
+
+
+		enum class LayerDeleteShapeAction {
+
+			KeepByMoving,
+
+			DeleteShapes,
+
+			Cancel,
+
+		};
+
+		LayerDeleteShapeAction shapeAction = LayerDeleteShapeAction::KeepByMoving;
+
+		int targetOldLayerIndex = -1;
+
+
+
+		if (shapesInLayer > 0) {
+
+			const auto &layer = before.layers[del];
+
+			const QString layerName = layer.name.trimmed().isEmpty() ? QString("Layer %1").arg(del + 1) : layer.name;
+
+			QMessageBox msg(this);
+
+			msg.setIcon(QMessageBox::Question);
+
+			msg.setWindowTitle("Delete Layer");
+
+			msg.setText(QString("The layer '%1' contains %2 shape%3.")
+
+							 .arg(layerName)
+
+							 .arg(shapesInLayer)
+
+							 .arg(shapesInLayer == 1 ? "" : "s"));
+
+			msg.setInformativeText("Do you want to delete those shapes, or move them to another layer?");
+
+			auto *deleteBtn = msg.addButton("Delete Shapes", QMessageBox::DestructiveRole);
+
+			auto *moveBtn = msg.addButton("Move To...", QMessageBox::AcceptRole);
+
+			msg.addButton(QMessageBox::Cancel);
+
+			msg.setDefaultButton(moveBtn);
+
+			msg.exec();
+
+			if (msg.clickedButton() == deleteBtn) {
+
+				shapeAction = LayerDeleteShapeAction::DeleteShapes;
+
+			} else if (msg.clickedButton() == moveBtn) {
+
+				shapeAction = LayerDeleteShapeAction::KeepByMoving;
+
+			} else {
+
+				shapeAction = LayerDeleteShapeAction::Cancel;
+
+			}
+
+			if (shapeAction == LayerDeleteShapeAction::Cancel) {
+
+				return;
+
+			}
+
+			if (shapeAction == LayerDeleteShapeAction::KeepByMoving) {
+
+				QStringList items;
+
+				QVector<int> oldIndices;
+
+				items.reserve(before.layers.size() - 1);
+
+				oldIndices.reserve(before.layers.size() - 1);
+
+				for (int i = 0; i < before.layers.size(); ++i) {
+
+					if (i == del) continue;
+
+					const auto &l = before.layers[i];
+
+					const QString name = l.name.trimmed().isEmpty() ? QString("Layer %1").arg(i + 1) : l.name;
+
+					items.push_back(name);
+
+					oldIndices.push_back(i);
+
+				}
+
+				int defaultItem = 0;
+
+				// Prefer the next layer if possible, otherwise previous.
+
+				for (int k = 0; k < oldIndices.size(); ++k) {
+
+					if (oldIndices[k] == qMin(del + 1, before.layers.size() - 1)) {
+
+						defaultItem = k;
+
+						break;
+
+					}
+
+					if (oldIndices[k] == qMax(0, del - 1)) {
+
+						defaultItem = k;
+
+					}
+
+				}
+
+				bool ok = false;
+
+				const QString chosen = QInputDialog::getItem(this, "Move Shapes", "Move shapes to layer:", items, defaultItem, false, &ok);
+
+				if (!ok) {
+
+					return;
+
+				}
+
+				const int chosenIdx = items.indexOf(chosen);
+
+				if (chosenIdx < 0 || chosenIdx >= oldIndices.size()) {
+
+					return;
+
+				}
+
+				targetOldLayerIndex = oldIndices[chosenIdx];
+
+			}
+
+		}
+
+
+
+		auto after = before;
+
+		after.layers.removeAt(del);
+
+		const int newLayerCount = after.layers.size();
+
+		if (newLayerCount <= 0) {
+
+			return;
+
+		}
+
+
+
+		int targetAfterLayerIndex = qMin(del, newLayerCount - 1);
+
+		if (shapesInLayer > 0 && shapeAction == LayerDeleteShapeAction::KeepByMoving) {
+
+			if (targetOldLayerIndex < 0 || targetOldLayerIndex == del) {
+
+				return;
+
+			}
+
+			targetAfterLayerIndex = (targetOldLayerIndex > del) ? (targetOldLayerIndex - 1) : targetOldLayerIndex;
+
+			targetAfterLayerIndex = qBound(0, targetAfterLayerIndex, newLayerCount - 1);
+
+		}
+
+
+
+		after.shapes.clear();
+
+		after.shapes.reserve(before.shapes.size());
+
+		for (auto s : before.shapes) {
+
+			int newIdx = s.layerIndex;
+
+			if (newIdx == del) {
+
+				if (shapesInLayer > 0 && shapeAction == LayerDeleteShapeAction::DeleteShapes) {
+
+					continue;
+
+				}
+
+				newIdx = targetAfterLayerIndex;
+
+			} else if (newIdx > del) {
+
+				newIdx -= 1;
+
+			}
+
+			newIdx = qBound(0, newIdx, newLayerCount - 1);
+
+			s.layerIndex = newIdx;
+
+			if (s.type != laserapp::SvgShapeType::Image) {
+
+				s.style.stroke = after.layers[newIdx].color;
+
+			}
+
+			after.shapes.push_back(std::move(s));
+
+		}
+
+
+
+		if (activeLayerIndex_ == del) {
+
+			if (shapesInLayer > 0 && shapeAction == LayerDeleteShapeAction::KeepByMoving) {
+
+				activeLayerIndex_ = targetAfterLayerIndex;
+
+			} else {
+
+				activeLayerIndex_ = qMin(del, newLayerCount - 1);
+
+			}
+
+		} else if (activeLayerIndex_ > del) {
+
+			activeLayerIndex_ -= 1;
+
+		}
+
+		activeLayerIndex_ = qBound(0, activeLayerIndex_, newLayerCount - 1);
+
+
+
+		undoStack_.push(new ReplaceDocumentCommand(this, "Delete Layer", before, after));
+
+	}

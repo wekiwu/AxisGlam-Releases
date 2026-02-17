@@ -1,0 +1,1320 @@
+// UI creation and initialization functions for MainWindow
+// Extracted from main.cpp to improve compilation performance
+
+#include "mainwindow.h"
+#include "layer_toolbar_compartment.h"
+
+// Qt includes for UI creation
+#include <QStatusBar>
+#include <QLabel>
+#include <QString>
+#include <QFont>
+#include <QFontMetrics>
+#include <QWidget>
+#include <QSizePolicy>
+#include <QToolBar>
+
+// ============================================================
+// STATUS BAR CREATION
+// ============================================================
+
+void MainWindow::createStatusBar() {
+
+	auto *sb = statusBar();
+
+	sb->setSizeGripEnabled(true);
+
+	sb->setStyleSheet(
+
+		"QStatusBar { background: #0f141c; border-top: 1px solid rgba(255,255,255,0.06); }"
+
+	);
+
+#ifdef Q_OS_ANDROID
+	const bool compactPills = true;
+	const int chipFontSize = 9;
+	const int chipPadH = 4;
+	const int chipRadius = 8;
+#else
+	const bool compactPills = false;
+	const int chipFontSize = 11;
+	const int chipPadH = 8;
+	const int chipRadius = 10;
+#endif
+
+	auto makeChip = [this, compactPills, chipFontSize, chipPadH, chipRadius](const QString &text, const QString &tooltip, int charSlots = 14) {
+
+		auto *label = new QLabel(text, this);
+
+		label->setToolTip(tooltip);
+
+		label->setCursor(Qt::PointingHandCursor);
+
+		label->setAlignment(Qt::AlignCenter);
+
+		label->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+
+		// Scale width from font metrics so it adapts to DPI / resolution
+
+		QFont chipFont = label->font();
+		chipFont.setPixelSize(chipFontSize);
+		label->setFont(chipFont);
+
+		const QFontMetrics fm(chipFont);
+
+		const int charW = fm.averageCharWidth();
+
+		const int preferredW = charSlots * charW + chipPadH * 2 + 4;
+
+		label->setFixedWidth(preferredW);
+
+		label->setFixedHeight(fm.height() + 6);
+
+		label->setStyleSheet(
+
+			QString("QLabel {"
+
+			" color: #e6edf3;"
+
+			" background-color: rgba(30, 100, 200, 180);"
+
+			" border: 1px solid rgba(80, 160, 255, 0.35);"
+
+			" border-radius: %1px;"
+
+			" padding: 2px %2px;"
+
+			" font-size: %3px;"
+
+			" }").arg(chipRadius).arg(chipPadH).arg(chipFontSize)
+
+		);
+
+		return label;
+
+	};
+
+
+
+#ifdef Q_OS_ANDROID
+	// Android: only doc + zoom in status bar; other controls live in tool compartment
+	docStatusLabel_ = makeChip("-- x --", "Workspace dimensions", 16);
+	zoomStatusLabel_ = makeChip("100%", "Current zoom level", 8);
+	cursorStatusLabel_ = new QLabel(this);  // hidden, for state tracking only
+	cursorStatusLabel_->setVisible(false);
+	selectionStatusLabel_ = new QLabel(this);
+	selectionStatusLabel_->setVisible(false);
+	// These labels are hidden on Android – UI driven by tool compartment icons
+	snapStatusLabel_ = new QLabel(this);
+	snapStatusLabel_->setVisible(false);
+	gridStatusLabel_ = new QLabel(this);
+	gridStatusLabel_->setVisible(false);
+	canvasBackgroundStatusLabel_ = new QLabel(this);
+	canvasBackgroundStatusLabel_->setVisible(false);
+#else
+	docStatusLabel_ = makeChip("-- x --", "Workspace dimensions", 20);
+	docStatusLabel_->setMinimumWidth(120);
+	zoomStatusLabel_ = makeChip("Zoom: -", "Current zoom level (click for presets)", 11);
+	zoomStatusLabel_->setMinimumWidth(85);
+	cursorStatusLabel_ = makeChip("Cursor: -", "Cursor position on canvas", 22);
+	cursorStatusLabel_->setMinimumWidth(155);
+	selectionStatusLabel_ = makeChip("Selection: -", "Selection count and bounds", 28);
+	selectionStatusLabel_->setMinimumWidth(200);
+	selectionStatusLabel_->setToolTip("Click to fit selection to view\nShows selected object count and bounds");
+	snapStatusLabel_ = makeChip("Snap: -", "Toggle snap to grid/objects", 9);
+	snapStatusLabel_->setCursor(Qt::PointingHandCursor);
+	snapStatusLabel_->setToolTip("Click to cycle snap modes:\nOff → Grid → Objects → Off");
+	gridStatusLabel_ = makeChip("Grid: -", "Toggle grid visibility", 8);
+	canvasBackgroundStatusLabel_ = makeChip("Light", "Toggle between light and dark canvas background", 7);
+	canvasBackgroundStatusLabel_->setMinimumWidth(70);
+#endif
+
+#ifdef Q_OS_ANDROID
+	// Android: just doc + zoom, no scroll needed
+	sb->addPermanentWidget(docStatusLabel_);
+	sb->addPermanentWidget(zoomStatusLabel_);
+#else
+	sb->addWidget(canvasBackgroundStatusLabel_);
+
+	sb->addWidget(new QWidget());  // Spacer
+
+
+
+	sb->addPermanentWidget(docStatusLabel_);
+
+	sb->addPermanentWidget(zoomStatusLabel_);
+#endif
+
+	// Cursor and selection info moved to selection overlay
+	if (cursorStatusLabel_) {
+		cursorStatusLabel_->setVisible(false);
+		cursorStatusLabel_->setToolTip(QString());
+		cursorStatusLabel_->setAttribute(Qt::WA_TransparentForMouseEvents, true);
+	}
+	if (selectionStatusLabel_) {
+		selectionStatusLabel_->setVisible(false);
+		selectionStatusLabel_->setToolTip(QString());
+		selectionStatusLabel_->setAttribute(Qt::WA_TransparentForMouseEvents, true);
+	}
+
+#ifndef Q_OS_ANDROID
+	sb->addPermanentWidget(snapStatusLabel_);
+
+	sb->addPermanentWidget(gridStatusLabel_);
+#endif
+
+
+	// Machine status indicator
+
+#ifdef Q_OS_ANDROID
+	// Android: machine status pill visible in status bar
+	machineStatusLabel_ = makeChip("No CNC", "Click to change active machine", 16);
+	sb->addPermanentWidget(machineStatusLabel_);
+	materialLibraryStatusLabel_ = new QLabel(this);
+	materialLibraryStatusLabel_->setVisible(false);
+	cameraStatusChip_ = new QLabel(this);
+	cameraStatusChip_->setVisible(false);
+#else
+	// Machine status indicator
+	machineStatusLabel_ = makeChip("Machine: --", "Click to change active machine", 16);
+	machineStatusLabel_->setMinimumWidth(120);
+	sb->addPermanentWidget(machineStatusLabel_);
+
+
+
+	// Material library status pill
+
+	materialLibraryStatusLabel_ = makeChip("Material: --", "Active material library", 16);
+
+	setChipActive(materialLibraryStatusLabel_, false);
+
+	sb->addPermanentWidget(materialLibraryStatusLabel_);
+
+
+
+	// Raster tools status pill - REMOVED: now shown as tool compartment icon
+
+	// rasterToolsStatusLabel_ = makeChip("Raster: Off", "Image rasterization status", 12);
+
+	// setChipActive(rasterToolsStatusLabel_, false);
+
+	// sb->addPermanentWidget(rasterToolsStatusLabel_);
+
+
+
+	// Camera status pill
+
+	cameraStatusChip_ = makeChip("Camera: --", "Camera overlay status", 12);
+
+	setChipActive(cameraStatusChip_, false);
+
+	sb->addPermanentWidget(cameraStatusChip_);
+#endif
+
+
+
+	if (machineStatusLabel_) machineStatusLabel_->installEventFilter(this);
+
+	if (gridStatusLabel_) gridStatusLabel_->installEventFilter(this);
+
+	if (snapStatusLabel_) snapStatusLabel_->installEventFilter(this);
+
+	if (canvasBackgroundStatusLabel_) canvasBackgroundStatusLabel_->installEventFilter(this);
+
+	if (docStatusLabel_) docStatusLabel_->installEventFilter(this);
+
+	if (zoomStatusLabel_) zoomStatusLabel_->installEventFilter(this);
+
+	if (cursorStatusLabel_) cursorStatusLabel_->installEventFilter(this);
+
+	if (selectionStatusLabel_) selectionStatusLabel_->installEventFilter(this);
+
+	if (materialLibraryStatusLabel_) materialLibraryStatusLabel_->installEventFilter(this);
+
+	if (rasterToolsStatusLabel_) rasterToolsStatusLabel_->installEventFilter(this);
+
+	if (cameraStatusChip_) cameraStatusChip_->installEventFilter(this);
+
+
+
+	updateStatusStrip();
+
+}
+
+//============================================================
+// LAYER PALETTE BAR CREATION
+// ============================================================
+
+void MainWindow::createLayerPaletteBar() {
+
+	layerPaletteBar_ = new QToolBar("Layer Palette", this);
+
+	layerPaletteBar_->setObjectName(QStringLiteral("LayerPaletteBar"));
+
+	addToolBar(Qt::TopToolBarArea, layerPaletteBar_);
+
+}
+
+void MainWindow::updatePropertiesDockVisibility() {
+	// Properties dock is now completely hidden - all controls moved to toolbar
+	if (transformDock_) {
+		transformDock_->setVisible(false);
+	}
+}
+
+void MainWindow::setObjectPropertiesVisible(bool visible) {
+	if (objectPropsHeaderRow_) objectPropsHeaderRow_->setVisible(visible);
+	if (selectionOverlay_) selectionOverlay_->setVisible(visible);
+	if (objectSizePanel_) objectSizePanel_->setVisible(visible);
+	
+	if (objectAdvancedToggle_) {
+		objectAdvancedToggle_->setVisible(visible);
+		if (!visible) objectAdvancedToggle_->setChecked(false);
+	}
+	
+	if (objectAdvancedPanel_) {
+		const bool adv = visible && objectAdvancedToggle_ && objectAdvancedToggle_->isChecked();
+		objectAdvancedPanel_->setVisible(adv);
+	}
+}
+
+void MainWindow::setLayerPropertiesVisible(bool visible) {
+	layerPropsVisible_ = visible;
+	layerPropsCompartmentVisible_ = visible;
+
+	if (layerPropsHeaderRow_) layerPropsHeaderRow_->setVisible(false);
+	if (layerPropsBasicPanel_) layerPropsBasicPanel_->setVisible(false);
+	
+	if (layerPropsAdvancedToggle_) {
+		layerPropsAdvancedToggle_->setVisible(false);
+		layerPropsAdvancedToggle_->setChecked(false);
+	}
+	
+	if (layerPropsAdvancedPanel_) {
+		layerPropsAdvancedPanel_->setVisible(false);
+	}
+
+	// Show layer toolbar compartment instead of old toolbar (hidden)
+	if (layerPropsToolbar_) {
+		layerPropsToolbar_->setVisible(false);  // Hide old toolbar
+	}
+	
+	if (layerToolbarCompartment_) {
+		#ifdef Q_OS_ANDROID
+		layerToolbarCompartment_->setCompartmentVisible(visible);
+		if (!visible) {
+			// Explicitly hide — Android sometimes needs belt-and-suspenders
+			layerToolbarCompartment_->hide();
+			layerToolbarCompartment_->lower();
+		}
+		qWarning() << "[LayerProps] setLayerPropertiesVisible(" << visible << ") widget->isVisible()=" << layerToolbarCompartment_->isVisible();
+		#else
+		if (compartmentManager_) {
+			compartmentManager_->setCompartmentVisible("LayerToolbar", visible);
+		} else {
+			layerToolbarCompartment_->setCompartmentVisible(visible);
+		}
+		#endif
+
+		if (visible && canvasContainer_) {
+			const int margin = 12;
+			const int gap = 10;
+			const int w = layerToolbarCompartment_->width();
+			const int h = layerToolbarCompartment_->height();
+			int x = 0;
+			int y = 0;
+			QRectF pal;
+			#ifndef Q_OS_ANDROID
+			if (compartmentManager_) {
+				pal = compartmentManager_->compartmentSceneRect("LayerPalette");
+			}
+			#endif
+			if (pal.isValid() && !pal.isEmpty()) {
+				x = int(pal.left()) - gap - w;
+				y = int(pal.center().y()) - (h / 2);
+			} else if (layerPaletteOverlay_ && layerPaletteOverlay_->isVisible()) {
+				const QRect palRect = layerPaletteOverlay_->geometry();
+				x = palRect.left() - gap - w;
+				y = palRect.center().y() - (h / 2);
+			} else {
+				x = canvasContainer_->width() - w - margin;
+				y = (canvasContainer_->height() - h) / 2;
+			}
+			const int xMax = std::max(margin, canvasContainer_->width() - w - margin);
+			const int yMax = std::max(margin, canvasContainer_->height() - h - margin);
+			x = std::clamp(x, margin, xMax);
+			y = std::clamp(y, margin, yMax);
+			#ifndef Q_OS_ANDROID
+			if (compartmentManager_) {
+				compartmentManager_->setCompartmentDefaultPosition("LayerToolbar", QPointF(x, y));
+				compartmentManager_->setCompartmentPosition("LayerToolbar", QPointF(x, y));
+			} else {
+				layerToolbarCompartment_->move(x, y);
+			}
+			#else
+			layerToolbarCompartment_->move(x, y);
+			layerToolbarCompartment_->raise();
+			layerToolbarCompartment_->show();
+			#endif
+		}
+
+		if (visible && compartmentManager_) {
+			#ifndef Q_OS_ANDROID
+			compartmentManager_->raiseCompartment("LayerToolbar");
+			#endif
+		}
+	}
+
+	setObjectPropertiesVisible(!visible);
+	if (visible) {
+		syncBasicLayerPanelFromDoc();
+		syncLayerToolbarFromDoc();
+	}
+	updatePropertiesDockVisibility();
+}
+
+
+
+laserapp::LayerOperationType MainWindow::opTypeFromIndex(int index) const {
+
+	return index == 1 ? laserapp::LayerOperationType::Engrave : laserapp::LayerOperationType::Cut;
+
+}
+
+
+
+laserapp::EngraveMode MainWindow::engraveModeFromIndex(int idx) const {
+
+	return idx == 1 ? laserapp::EngraveMode::Line : laserapp::EngraveMode::Fill;
+
+}
+
+
+
+QString MainWindow::defaultSvgTemplate() {
+
+	return QString::fromUtf8(
+
+		"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"400mm\" height=\"400mm\" viewBox=\"0 0 400 400\">\n"
+
+		"</svg>\n");
+
+}
+
+
+
+void MainWindow::applyCompactValueInputs(QWidget *root) {
+
+	if (!root) return;
+
+	auto updateSpinWidth = [](QAbstractSpinBox *spin) {
+
+		if (!spin) return;
+
+		spin->setMinimumWidth(spin->sizeHint().width());
+
+		QSizePolicy policy = spin->sizePolicy();
+
+		policy.setHorizontalPolicy(QSizePolicy::Maximum);
+
+		spin->setSizePolicy(policy);
+
+	};
+
+	const auto spinBoxes = root->findChildren<QAbstractSpinBox *>();
+
+	for (auto *spin : spinBoxes) {
+
+		updateSpinWidth(spin);
+
+		if (auto *intSpin = qobject_cast<QSpinBox *>(spin)) {
+
+			QObject::connect(intSpin, QOverload<int>::of(&QSpinBox::valueChanged), spin, [intSpin, updateSpinWidth](int) {
+
+				updateSpinWidth(intSpin);
+
+			});
+
+		} else if (auto *dblSpin = qobject_cast<QDoubleSpinBox *>(spin)) {
+
+			QObject::connect(dblSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), spin, [dblSpin, updateSpinWidth](double) {
+
+				updateSpinWidth(dblSpin);
+
+			});
+
+		}
+
+	}
+
+	const auto combos = root->findChildren<QComboBox *>();
+
+	for (auto *combo : combos) {
+
+		combo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+
+		QSizePolicy policy = combo->sizePolicy();
+
+		policy.setHorizontalPolicy(QSizePolicy::Maximum);
+
+		combo->setSizePolicy(policy);
+
+	}
+
+	const auto edits = root->findChildren<QLineEdit *>();
+
+	for (auto *edit : edits) {
+
+		edit->setMinimumWidth(edit->sizeHint().width());
+
+		QSizePolicy policy = edit->sizePolicy();
+
+		policy.setHorizontalPolicy(QSizePolicy::Maximum);
+
+		edit->setSizePolicy(policy);
+
+		QObject::connect(edit, &QLineEdit::textChanged, edit, [edit](const QString &) {
+
+			edit->setMinimumWidth(edit->sizeHint().width());
+
+		});
+
+	}
+
+}
+
+
+
+void MainWindow::splitToTranslateAndAffine(const QTransform &m, QPointF &outTranslate, QTransform &outAffine) {
+
+	outTranslate = QPointF(m.dx(), m.dy());
+
+	outAffine = m;
+
+	outAffine.setMatrix(
+
+		outAffine.m11(), outAffine.m12(), outAffine.m13(),
+
+		outAffine.m21(), outAffine.m22(), outAffine.m23(),
+
+		0.0, 0.0, outAffine.m33());
+
+}
+
+
+
+int MainWindow::selectedImageShapeIndex() const {
+
+	if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
+
+		return -1;
+
+	}
+
+	const QVector<int> sel = preview_->selectedShapeIndices();
+
+	if (sel.size() != 1) return -1;
+
+	const int idx = sel.first();
+
+	if (idx < 0 || idx >= structuredDoc_->shapes.size()) return -1;
+
+	if (structuredDoc_->shapes[idx].type != laserapp::SvgShapeType::Image) return -1;
+
+	return idx;
+
+}
+
+
+
+void MainWindow::addShape(laserapp::SvgShape shape) {
+	if (!structuredDoc_.has_value()) return;
+	auto &doc = *structuredDoc_;
+	// Set shape's layer to the active layer
+	shape.layerIndex = activeLayerIndex_;
+	// Append shape to document
+	doc.shapes.append(shape);
+	// Regenerate SVG and update
+	const QString svgText = laserapp::documentToSvg(doc);
+	editor_->setPlainText(svgText);
+	showStructuredDoc(doc);
+	setDirty(true);
+}
+
+
+void MainWindow::installAdvanceOnEnter(QWidget *root) {
+
+	if (!root) return;
+
+	root->installEventFilter(this);
+
+	for (auto *w : root->findChildren<QWidget *>()) {
+
+		if (w) w->installEventFilter(this);
+
+	}
+
+}
+
+void MainWindow::applyModernPanelStyle(QWidget *root) {
+
+	if (!root) return;
+
+	root->setStyleSheet(QStringLiteral(
+
+		"QLabel { color: rgba(255,255,255,210); }"
+
+		"QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QPlainTextEdit, QTextEdit {"
+
+		" background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.16);"
+
+		" border-radius: 6px; padding: 3px 6px; }"
+
+		"QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus, QPlainTextEdit:focus, QTextEdit:focus {"
+
+		" border-color: rgba(64,180,255,0.7); }"
+
+		"QComboBox::drop-down { border: none; }"
+
+		"QCheckBox { spacing: 6px; }"
+
+		"QGroupBox { border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; margin-top: 8px; }"
+
+		"QGroupBox::title { subcontrol-origin: margin; left: 8px; padding: 0 4px; color: rgba(255,255,255,200); }"
+
+		"QTableWidget, QListWidget {"
+
+		" background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.08);"
+
+		" border-radius: 6px; }"
+
+		"QHeaderView::section { background: rgba(255,255,255,0.06); border: none; padding: 4px 6px; }"
+
+		"QToolButton { padding: 4px 8px; border-radius: 6px; }"
+
+		"QToolButton:hover { background: rgba(255,255,255,0.12); }"
+
+		"QToolButton:checked { background: rgba(64,180,255,0.22); border: 1px solid rgba(64,180,255,0.6); }"
+
+	));
+
+}
+
+QIcon MainWindow::neonIcon(QStyle::StandardPixmap sp, const QSize &size) const {
+
+	QPixmap base = style()->standardIcon(sp).pixmap(size);
+
+	QImage img = base.toImage().convertToFormat(QImage::Format_ARGB32_Premultiplied);
+
+	QImage tinted = img;
+
+	{
+
+		QPainter pt(&tinted);
+
+		pt.setCompositionMode(QPainter::CompositionMode_SourceIn);
+
+		pt.fillRect(tinted.rect(), QColor(64, 220, 255));
+
+	}
+
+	QImage glow(tinted.size(), QImage::Format_ARGB32_Premultiplied);
+
+	glow.fill(Qt::transparent);
+
+	{
+
+		QPainter pg(&glow);
+
+		pg.setOpacity(0.45);
+
+		for (int dx = -1; dx <= 1; ++dx) {
+
+			for (int dy = -1; dy <= 1; ++dy) {
+
+				if (dx == 0 && dy == 0) continue;
+
+				pg.drawImage(dx, dy, tinted);
+
+			}
+
+		}
+
+	}
+
+	QImage out(tinted.size(), QImage::Format_ARGB32_Premultiplied);
+
+	out.fill(Qt::transparent);
+
+	{
+
+		QPainter p(&out);
+
+		p.drawImage(0, 0, glow);
+
+		p.drawImage(0, 0, tinted);
+
+	}
+
+	return QIcon(QPixmap::fromImage(out));
+
+}
+
+void MainWindow::updateArrangeActionsEnabled() {
+
+	const bool canEdit = structuredDoc_.has_value() && preview_ && preview_->isStructuredMode();
+
+	const bool hasSelection = canEdit && !preview_->selectedShapeIndices().isEmpty();
+
+	if (bringForwardAction_) bringForwardAction_->setEnabled(hasSelection);
+
+	if (sendBackwardAction_) sendBackwardAction_->setEnabled(hasSelection);
+
+	if (bringToFrontAction_) bringToFrontAction_->setEnabled(hasSelection);
+
+	if (sendToBackAction_) sendToBackAction_->setEnabled(hasSelection);
+
+}
+
+void MainWindow::updateSelectionToolbarVisibility() {
+
+	if (!selectionToolbar_) {
+
+		return;
+
+	}
+
+	// Selection toolbar fully hidden - all controls moved to compartments
+	selectionToolbar_->setVisible(false);
+
+}
+
+void MainWindow::updateAlignDistributeActionsEnabled() {
+
+	const bool canEdit = structuredDoc_.has_value() && preview_ && preview_->isStructuredMode();
+
+	const int selCount = (canEdit && preview_) ? preview_->selectedShapeIndices().size() : 0;
+
+	const bool canAlign = canEdit && (selCount >= 2);
+
+	const bool canDistribute = canEdit && (selCount >= 3);
+
+
+
+	if (alignLeftAction_) alignLeftAction_->setEnabled(canAlign);
+
+	if (alignHCenterAction_) alignHCenterAction_->setEnabled(canAlign);
+
+	if (alignRightAction_) alignRightAction_->setEnabled(canAlign);
+
+	if (alignTopAction_) alignTopAction_->setEnabled(canAlign);
+
+	if (alignVCenterAction_) alignVCenterAction_->setEnabled(canAlign);
+
+	if (alignBottomAction_) alignBottomAction_->setEnabled(canAlign);
+
+	if (distributeHCentersAction_) distributeHCentersAction_->setEnabled(canDistribute);
+
+	if (distributeVCentersAction_) distributeVCentersAction_->setEnabled(canDistribute);
+
+	if (distributeHGapsAction_) distributeHGapsAction_->setEnabled(canDistribute);
+
+	if (distributeVGapsAction_) distributeVGapsAction_->setEnabled(canDistribute);
+
+	if (distributeHGapsAllAction_) distributeHGapsAllAction_->setEnabled(canDistribute);
+
+	if (distributeVGapsAllAction_) distributeVGapsAllAction_->setEnabled(canDistribute);
+
+}
+
+void MainWindow::updateLayerStackActionsEnabled() {
+
+	const bool canEdit = structuredDoc_.has_value() && preview_ && preview_->isStructuredMode();
+
+	const QVector<int> sel = (canEdit && preview_) ? preview_->selectedShapeIndices() : QVector<int>();
+
+	const bool hasSelection = canEdit && !sel.isEmpty();
+
+	const int nLayers = (structuredDoc_.has_value() ? structuredDoc_->layers.size() : 0);
+
+	bool canUp = false;
+
+	bool canDown = false;
+
+	if (hasSelection && nLayers > 1) {
+
+		for (int idx : sel) {
+
+			if (idx < 0 || idx >= structuredDoc_->shapes.size()) continue;
+
+			const int li = structuredDoc_->shapes[idx].layerIndex;
+
+			canUp = canUp || (li > 0);
+
+			canDown = canDown || (li < nLayers - 1);
+
+		}
+
+	}
+
+	if (moveSelectionUpLayerAction_) moveSelectionUpLayerAction_->setEnabled(canUp);
+
+	if (moveSelectionDownLayerAction_) moveSelectionDownLayerAction_->setEnabled(canDown);
+
+	if (moveSelectionNewLayerAction_) moveSelectionNewLayerAction_->setEnabled(hasSelection && canEdit);
+
+	if (maskSelectionAction_) maskSelectionAction_->setEnabled(hasSelection && canEdit);
+
+	if (layerUpAction_) layerUpAction_->setEnabled(canUp);
+
+	if (layerDownAction_) layerDownAction_->setEnabled(canDown);
+
+	if (layerNewAction_) layerNewAction_->setEnabled(hasSelection && canEdit);
+
+	if (layerMaskAction_) layerMaskAction_->setEnabled(hasSelection && canEdit);
+
+}
+
+void MainWindow::updateGroupActionsEnabled() {
+
+	const bool canEdit = structuredDoc_.has_value() && preview_ && preview_->isStructuredMode();
+
+	const QVector<int> sel = (canEdit && preview_) ? preview_->selectedShapeIndices() : QVector<int>();
+
+	const bool canGroup = canEdit && sel.size() >= 2;
+
+	bool canUngroup = false;
+
+	if (canEdit) {
+
+		QSet<int> groupIds;
+
+		for (int idx : sel) {
+
+			if (idx >= 0 && idx < structuredDoc_->shapes.size()) {
+
+				const int gid = structuredDoc_->shapes[idx].groupId;
+
+				if (gid > 0) groupIds.insert(gid);
+
+			}
+
+		}
+
+		canUngroup = !groupIds.isEmpty();
+
+	}
+
+	if (groupAction_) groupAction_->setEnabled(canGroup);
+
+	if (ungroupAction_) ungroupAction_->setEnabled(canUngroup);
+
+}
+
+void MainWindow::updateImageMaskActionsEnabled() {
+
+	const bool canEdit = structuredDoc_.has_value() && preview_ && preview_->isStructuredMode();
+
+	const QVector<int> sel = (canEdit && preview_) ? preview_->selectedShapeIndices() : QVector<int>();
+
+	int imgIdx = -1;
+
+	int imgCount = 0;
+
+	int nonImgCount = 0;
+
+	if (canEdit && structuredDoc_.has_value()) {
+
+		for (int idx : sel) {
+
+			if (idx < 0 || idx >= structuredDoc_->shapes.size()) continue;
+
+			if (structuredDoc_->shapes[idx].type == laserapp::SvgShapeType::Image) {
+
+				imgIdx = idx;
+
+				imgCount += 1;
+
+			} else {
+
+				nonImgCount += 1;
+
+			}
+
+		}
+
+	}
+
+	const bool canMask = canEdit && (imgCount == 1) && (nonImgCount >= 1);
+
+	const bool canClear = canEdit && (imgCount == 1) && structuredDoc_.has_value() && imgIdx >= 0
+		&& structuredDoc_->shapes[imgIdx].hasClipPath && !structuredDoc_->shapes[imgIdx].clipPath.isEmpty();
+
+	if (maskImageWithSelectionAction_) maskImageWithSelectionAction_->setEnabled(canMask);
+
+	if (maskImageWithSelectionEvenOddAction_) maskImageWithSelectionEvenOddAction_->setEnabled(canMask);
+
+	if (clearImageMaskAction_) clearImageMaskAction_->setEnabled(canClear);
+
+	const bool canAi = canEdit && (imgCount == 1) && (nonImgCount == 0);
+
+	if (aiRemoveBackgroundAction_) aiRemoveBackgroundAction_->setEnabled(canAi);
+
+	if (aiUpscaleImage2xAction_) aiUpscaleImage2xAction_->setEnabled(canAi);
+
+}
+
+void MainWindow::updateFlipPanelEnabled() {
+
+	const bool canEdit = structuredDoc_.has_value() && preview_ && preview_->isStructuredMode();
+
+	const QVector<int> sel = (canEdit && preview_) ? preview_->selectedShapeIndices() : QVector<int>();
+
+	QRectF b;
+
+	const bool hasBounds = canEdit && !sel.isEmpty() && selectionBounds(sel, b);
+
+	if (flipModeCombo_) flipModeCombo_->setEnabled(hasBounds);
+
+	if (flipPivotCombo_) flipPivotCombo_->setEnabled(hasBounds);
+
+	if (flipHorizontalAction_) flipHorizontalAction_->setEnabled(hasBounds);
+
+	if (flipVerticalAction_) flipVerticalAction_->setEnabled(hasBounds);
+
+}
+
+void MainWindow::updateTilePanelEnabled() {
+
+	const bool canEdit = structuredDoc_.has_value() && preview_ && preview_->isStructuredMode();
+
+	const QVector<int> sel = (canEdit && preview_) ? preview_->selectedShapeIndices() : QVector<int>();
+
+	if (arrayAction_) arrayAction_->setEnabled(canEdit && !sel.isEmpty());
+
+	if (autoArrangeAction_) autoArrangeAction_->setEnabled(canEdit && !sel.isEmpty());
+
+}
+
+void MainWindow::updateOutputEnabledUi(const QVector<int> &indices) {
+
+	const bool canEdit = structuredDoc_.has_value() && preview_ && preview_->isStructuredMode();
+
+	if (!outputEnabledCheck_) {
+
+		return;
+
+	}
+
+	outputEnabledCheck_->setVisible(canEdit && !indices.isEmpty());
+
+	if (!canEdit || indices.isEmpty() || !structuredDoc_.has_value()) {
+
+		return;
+
+	}
+
+	bool any = false;
+
+	bool allOn = true;
+
+	bool allOff = true;
+
+	for (int idx : indices) {
+
+		if (idx < 0 || idx >= structuredDoc_->shapes.size()) {
+
+			continue;
+
+		}
+
+		any = true;
+
+		const bool on = structuredDoc_->shapes[idx].outputEnabled;
+
+		allOn = allOn && on;
+
+		allOff = allOff && !on;
+
+	}
+
+	outputEnabledCheck_->setEnabled(any);
+
+	if (!any) {
+
+		return;
+
+	}
+
+	QSignalBlocker b(outputEnabledCheck_);
+
+	if (allOn) {
+
+		outputEnabledCheck_->setCheckState(Qt::Checked);
+
+	} else if (allOff) {
+
+		outputEnabledCheck_->setCheckState(Qt::Unchecked);
+
+	} else {
+
+		outputEnabledCheck_->setCheckState(Qt::PartiallyChecked);
+
+	}
+
+}
+
+void MainWindow::setOutputEnabledForSelection(const QVector<int> &indices, bool enabled) {
+
+	if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode() || indices.isEmpty()) {
+
+		return;
+
+	}
+
+	laserapp::SvgDocument before = *structuredDoc_;
+
+	laserapp::SvgDocument after = *structuredDoc_;
+
+	for (int idx : indices) {
+
+		if (idx < 0 || idx >= after.shapes.size()) {
+
+			continue;
+
+		}
+
+		after.shapes[idx].outputEnabled = enabled;
+
+	}
+
+	pendingReselectIndices_ = indices;
+
+	undoStack_.push(new ReplaceDocumentCommand(this, enabled ? "Enable Output" : "Disable Output", before, after));
+
+}
+
+void MainWindow::setToolActionsEnabled(bool enabled) {
+
+	if (toolRectAction_) toolRectAction_->setEnabled(enabled);
+
+	if (toolCircleAction_) toolCircleAction_->setEnabled(enabled);
+
+	if (toolLineAction_) toolLineAction_->setEnabled(enabled);
+
+	if (toolPencilAction_) toolPencilAction_->setEnabled(enabled);
+
+	if (toolBezierPenAction_) toolBezierPenAction_->setEnabled(enabled);
+
+	if (toolMeasureAction_) {
+
+		toolMeasureAction_->setEnabled(enabled);
+
+	}
+
+	if (toolEditNodesAction_) {
+
+		toolEditNodesAction_->setEnabled(false);
+
+	}
+
+	if (toolTextAction_) {
+
+		toolTextAction_->setEnabled(enabled);
+
+	}
+
+	if (generateGearAction_) generateGearAction_->setEnabled(enabled);
+
+	if (generateGearPairAction_) generateGearPairAction_->setEnabled(enabled);
+
+	if (generateRackPinionAction_) generateRackPinionAction_->setEnabled(enabled);
+
+	if (generateInternalGearPinionAction_) generateInternalGearPinionAction_->setEnabled(enabled);
+
+	if (generateGearPairSolveAction_) generateGearPairSolveAction_->setEnabled(enabled);
+
+	if (generatePlanetaryGearAction_) generatePlanetaryGearAction_->setEnabled(enabled);
+
+	if (showGearAnimatorAction_) showGearAnimatorAction_->setEnabled(enabled);
+
+	if (generateHelicalGearPairAction_) generateHelicalGearPairAction_->setEnabled(enabled);
+
+	if (generateBevelGearsAction_) generateBevelGearsAction_->setEnabled(enabled);
+
+	if (generateWormGearsAction_) generateWormGearsAction_->setEnabled(enabled);
+
+	if (generateGearTrainSolverAction_) generateGearTrainSolverAction_->setEnabled(enabled);
+
+	if (generateBearingAction_) generateBearingAction_->setEnabled(enabled);
+
+	if (generateShaftAction_) generateShaftAction_->setEnabled(enabled);
+
+	if (generateMountingPlateAction_) generateMountingPlateAction_->setEnabled(enabled);
+
+	if (generateBoxAction_) generateBoxAction_->setEnabled(enabled);
+
+	if (generateCardboardBoxAction_) generateCardboardBoxAction_->setEnabled(enabled);
+
+	if (generateMapSignAction_) generateMapSignAction_->setEnabled(enabled);
+
+	if (generateOrnamentAction_) generateOrnamentAction_->setEnabled(enabled);
+
+	if (generateKerfTestAction_) generateKerfTestAction_->setEnabled(enabled);
+
+	if (generate3dSlicesAction_) generate3dSlicesAction_->setEnabled(enabled);
+
+	if (generateQrCodeAction_) generateQrCodeAction_->setEnabled(enabled);
+
+	if (generateBarcodeAction_) generateBarcodeAction_->setEnabled(enabled);
+
+	if (generateDataMatrixAction_) generateDataMatrixAction_->setEnabled(enabled);
+
+	if (generateAztecAction_) generateAztecAction_->setEnabled(enabled);
+
+	if (generateMicroQrAction_) generateMicroQrAction_->setEnabled(enabled);
+
+	if (generatePuzzleAction_) generatePuzzleAction_->setEnabled(enabled);
+
+	if (generateMaterialTestAction_) generateMaterialTestAction_->setEnabled(enabled);
+	if (generateLivingHingeAction_) generateLivingHingeAction_->setEnabled(enabled);
+
+	if (addPolygonAction_) addPolygonAction_->setEnabled(enabled);
+
+	if (toolOffsetAction_) {
+
+		toolOffsetAction_->setEnabled(false);
+
+	}
+
+	if (toolTraceAction_) {
+
+		toolTraceAction_->setEnabled(false);
+
+	}
+
+	if (!enabled) {
+
+		toolSelectAction_->setChecked(true);
+
+		preview_->setTool(SvgView::Tool::Select);
+
+		if (measureStatusLabel_) measureStatusLabel_->setVisible(false);
+
+		if (editNodesStatusLabel_) editNodesStatusLabel_->setVisible(false);
+
+	}
+
+}
+
+
+
+// ============================================================
+// UI Helper Widgets (Extracted/Implemented)
+// ============================================================
+
+QWidget *MainWindow::createSliderSpinBox(QDoubleSpinBox *spin, double min, double max, double initial) {
+	auto *container = new QWidget();
+	auto *layout = new QHBoxLayout(container);
+	layout->setContentsMargins(0, 0, 0, 0);
+
+	auto *slider = new QSlider(Qt::Horizontal, container);
+	slider->setRange(int(min * 100), int(max * 100));
+	slider->setValue(int(initial * 100));
+
+	spin->setRange(min, max);
+	spin->setValue(initial);
+	spin->setDecimals(2);
+
+	connect(slider, &QSlider::valueChanged, [spin](int v) {
+		spin->setValue(v / 100.0);
+	});
+	connect(spin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), [slider](double v) {
+		slider->setValue(int(v * 100));
+	});
+
+	layout->addWidget(slider, 1);
+	layout->addWidget(spin);
+	return container;
+}
+
+bool MainWindow::tryParseViewBoxRect(const QString &viewBox, QRectF &outRect) {
+	// Parse SVG viewBox string "x y width height"
+	const QStringList parts = viewBox.simplified().split(' ', Qt::SkipEmptyParts);
+	if (parts.size() != 4) return false;
+	bool ok1, ok2, ok3, ok4;
+	double x = parts[0].toDouble(&ok1);
+	double y = parts[1].toDouble(&ok2);
+	double w = parts[2].toDouble(&ok3);
+	double h = parts[3].toDouble(&ok4);
+	if (!ok1 || !ok2 || !ok3 || !ok4) return false;
+	outRect = QRectF(x, y, w, h);
+	return true;
+}
+
+void MainWindow::syncImageToolbarFromDoc() {
+
+	if (!imagePropsToolbarMode_ || !imagePropsToolbarBrightness_ || !imagePropsToolbarContrast_ ||
+
+		!imagePropsToolbarSharpen_ || !imagePropsToolbarDpi_ || !imagePropsToolbarLevels_ ||
+
+		!imagePropsToolbarInvert_ || !imagePropsToolbarBidir_) {
+
+		return;
+
+	}
+
+	syncingRasterUi_ = true;
+
+	const int idx = selectedImageShapeIndex();
+
+	if (idx < 0 || !structuredDoc_.has_value() || idx >= structuredDoc_->shapes.size()) {
+
+		imagePropsToolbarMode_->setCurrentIndex(0);
+
+		imagePropsToolbarBrightness_->setValue(0);
+
+		imagePropsToolbarContrast_->setValue(0);
+
+		imagePropsToolbarSharpen_->setValue(0);
+
+		imagePropsToolbarDpi_->setValue(254);
+
+		imagePropsToolbarLevels_->setValue(256);
+
+		imagePropsToolbarInvert_->setChecked(false);
+
+		imagePropsToolbarBidir_->setChecked(false);
+
+		syncingRasterUi_ = false;
+
+		return;
+
+	}
+
+	const auto &shape = structuredDoc_->shapes[idx];
+
+	if (shape.type != laserapp::SvgShapeType::Image) {
+
+		syncingRasterUi_ = false;
+
+		return;
+
+	}
+
+	
+
+	// Set raster mode
+
+	if (shape.rasterOverridesEnabled && shape.rasterModeOverride >= 0) {
+
+		int modeIdx = 0;
+
+		for (int i = 0; i < imagePropsToolbarMode_->count(); ++i) {
+
+			if (imagePropsToolbarMode_->itemData(i).toInt() == shape.rasterModeOverride) {
+
+				modeIdx = i;
+
+				break;
+
+			}
+
+		}
+
+		imagePropsToolbarMode_->setCurrentIndex(modeIdx);
+
+	} else {
+
+		imagePropsToolbarMode_->setCurrentIndex(0); // None
+
+	}
+
+	
+
+	imagePropsToolbarBrightness_->setValue(shape.rasterBrightnessOverride);
+
+	imagePropsToolbarContrast_->setValue(shape.rasterContrastOverride);
+
+	imagePropsToolbarSharpen_->setValue(shape.rasterSharpenOverride);
+
+	imagePropsToolbarDpi_->setValue(shape.rasterDpiOverride > 0 ? shape.rasterDpiOverride : 254);
+
+	imagePropsToolbarLevels_->setValue(shape.rasterPowerLevelsOverride > 0 ? shape.rasterPowerLevelsOverride : 256);
+
+	imagePropsToolbarInvert_->setChecked(shape.rasterInvertOverride);
+
+	imagePropsToolbarBidir_->setChecked(shape.rasterBidirectionalOverride);
+
+	
+
+	syncingRasterUi_ = false;
+
+}
+void MainWindow::populateRasterModeCombo(QComboBox *combo, bool includeNone) {
+
+		if (!combo) return;
+
+		combo->clear();
+
+		if (includeNone) {
+
+			combo->addItem("None (use layer/default)", -1);
+
+		}
+
+		combo->addItem("Grayscale (variable power)", int(laserapp::RasterMode::GrayscalePower));
+
+		combo->addItem("Grayscale (fixed power)", int(laserapp::RasterMode::GrayscaleFixedPower));
+
+		combo->addItem("Jarvis (dither)", int(laserapp::RasterMode::JarvisDither));
+
+		combo->addItem("Floyd-Steinberg (dither)", int(laserapp::RasterMode::FloydSteinbergDither));
+
+		combo->addItem("Floyd-Steinberg (invert)", int(laserapp::RasterMode::InvertDither));
+
+		combo->addItem("Atkinson (dither)", int(laserapp::RasterMode::AtkinsonDither));
+
+		combo->addItem("Sierra (dither)", int(laserapp::RasterMode::SierraDither));
+
+		combo->addItem("Stucki (dither)", int(laserapp::RasterMode::StuckiDither));
+
+		combo->addItem("Burkes (dither)", int(laserapp::RasterMode::BurkesDither));
+
+		combo->addItem("Bayer 4x4 (halftone)", int(laserapp::RasterMode::Bayer4x4Halftone));
+
+		combo->addItem("Bayer 8x8 (halftone)", int(laserapp::RasterMode::Bayer8x8Halftone));
+
+		combo->addItem("Dot screen (halftone)", int(laserapp::RasterMode::DotScreenHalftone));
+
+		combo->addItem("Adaptive threshold", int(laserapp::RasterMode::AdaptiveThreshold));
+
+		combo->addItem("Edge detect", int(laserapp::RasterMode::EdgeDetect));
+
+		combo->addItem("Newsprint (halftone)", int(laserapp::RasterMode::NewsprintHalftone));
+
+		combo->addItem("Cross-hatch", int(laserapp::RasterMode::CrossHatch));
+
+		combo->addItem("Posterize", int(laserapp::RasterMode::Posterize));
+
+		combo->addItem("Sketch / Pencil", int(laserapp::RasterMode::Sketch));
+
+		combo->addItem("Line Art", int(laserapp::RasterMode::LineArt));
+
+		combo->addItem("Cartoon", int(laserapp::RasterMode::Cartoon));
+
+		combo->addItem("Bas-relief (height map)", int(laserapp::RasterMode::HeightMapRelief));
+
+		combo->setToolTip(
+
+			"Grayscale: Smooth tones using power variation or fixed power\n"
+
+			"Dither: Error-diffusion for best photo quality\n"
+
+			"Halftone: Dot or line patterns (Bayer, newsprint)\n"
+
+			"Edge/Line art: Bold outlines for sketches"
+
+		);
+
+	}

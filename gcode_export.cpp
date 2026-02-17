@@ -58,6 +58,9 @@ static ViewBox parseViewBox(const QString &viewBox) {
 	return vb;
 }
 
+} // anonymous namespace
+
+// Helper functions declared in header - must be outside anonymous namespace
 QPointF svgToMachine(const QPointF &pSvg, const ViewBox &vb, const GcodeSettings &s) {
 	QPointF p = pSvg;
 	// Invert around the viewBox vertical extent if present.
@@ -115,6 +118,8 @@ QString fmt(double v) {
 	// Keep output short but stable.
 	return QString::number(v, 'f', 3);
 }
+
+namespace {
 
 // Compute the point on a bounding rect corresponding to the JobOrigin setting.
 // Note: bounds is in machine space after Y inversion (if enabled).
@@ -219,11 +224,15 @@ static QRectF computeJobBoundsMm(const SvgDocument &doc, const ViewBox &vb, cons
 	return bounds;
 }
 
+} // anonymous namespace
+
 // Prefer filled-region polygons for OddEven-filled QPainterPath values.
 QList<QPolygonF> pathPolygonsPreferFill(const QPainterPath &p) {
 	if (p.fillRule() == Qt::OddEvenFill) return p.toFillPolygons();
 	return p.toSubpathPolygons();
 }
+
+namespace {
 
 static double dist2(const QPointF &a, const QPointF &b) {
 	const double dx = a.x() - b.x();
@@ -318,6 +327,9 @@ static QPolygonF offsetClosedPolygonMiter(const QPolygonF &inPolyClosed, double 
 	return result;
 }
 
+} // anonymous namespace
+
+// Helper functions declared in header - must be outside anonymous namespace
 void appendMove(QStringList &lines, QPointF &curMm, const QPointF &targetMm, double rapid, bool absolute) {
 	if (!absolute && g_relativeFirstMoveAnchored && !(*g_relativeFirstMoveAnchored)) {
 		curMm = targetMm;
@@ -440,9 +452,6 @@ void enforceMaxLaserOnIfNeeded(QStringList &lines, bool useM4, double &onAccumSe
 	lines.push_back(useM4 ? QString("M4 S0") : QString("M3 S0"));
 	onAccumSec = 0.0;
 }
-
-
-} // namespace
 
 GcodeResult generateGrblLaserGcode(const SvgDocument &doc, const GcodeSettings &settings) {
 	GcodeResult out;

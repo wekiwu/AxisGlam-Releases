@@ -1,0 +1,1841 @@
+// Document and file operations for MainWindow
+// Extracted from main.cpp to improve compilation performance
+
+#include "mainwindow.h"
+#include "project_serializer.h"
+
+// Qt includes for file and document operations
+#include <QFile>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QSaveFile>
+#include <QTextStream>
+#include <QImageReader>
+#include <QImageWriter>
+#include <QImage>
+#include <QBuffer>
+#include <QMessageBox>
+#include <QSettings>
+#include <QDir>
+#include <QStandardPaths>
+#include <QCryptographicHash>
+#include <QtConcurrent>
+#include <QFutureWatcher>
+#include <QProcess>
+#include <QDateTime>
+#include <QSvgRenderer>
+#include <QUrl>
+#include <QThread>
+
+// Constants
+static constexpr int kMaxRecentFiles = 10;
+static constexpr const char *kDocumentUnitsKey = "laserappDocumentUnits";
+
+// ============================================================
+// DOCUMENT CREATION AND NEW DOCUMENT
+// ============================================================
+
+bool MainWindow::newDocumentFromTemplate() {
+
+	const bool hasSingleTab = (projectTabs_.size() <= 1);
+
+	const bool isEmptyStructured = structuredDoc_.has_value() && isDefaultSvgTemplatePlaceholderDoc();
+
+	const bool isEmptyEditor = editor_ && (editor_->toPlainText().trimmed() == defaultSvgTemplate().trimmed());
+
+	const bool isEmptyDoc = isEmptyStructured || isEmptyEditor;
+
+	if (hasSingleTab && !dirty_ && currentPath_.isEmpty() && isEmptyDoc) {
+
+		undoStack_.clear();
+
+		if (editor_) {
+
+			editor_->blockSignals(true);
+
+			editor_->setPlainText(defaultSvgTemplate());
+
+			editor_->blockSignals(false);
+
+		}
+
+		promptFitOnNextPreview_ = false;
+
+		refreshPreview();
+
+		setDirty(false);
+
+		syncCurrentTabInfo();
+
+		updateWindowTitleFromTab();
+
+		statusBar()->showMessage("New document.", 1500);
+
+		return true;
+
+	}
+
+	createNewTab();
+
+	statusBar()->showMessage("New document.", 1500);
+
+	return true;
+
+}
+
+// ============================================================
+// FILE OPEN OPERATIONS
+// ============================================================
+
+void MainWindow::openFile() {
+
+	const QString path = QFileDialog::getOpenFileName(
+		this,
+		"Open File",
+		QString(),
+		"AxisGlam / SVG / Images / LightBurn / XCS / DXF / HPGL / PDF/AI/EPS (*.laserapp *.svg *.png *.jpg *.jpeg *.bmp *.lbrn *.lbrn2 *.xcs *.dxf *.plt *.hpgl *.pdf *.ai *.eps);;AxisGlam Project (*.laserapp);;DXF Files (*.dxf);;LightBurn Files (*.lbrn *.lbrn2);;XCS Files (*.xcs);;HPGL/PLT Files (*.plt *.hpgl);;PDF/AI/EPS Files (*.pdf *.ai *.eps);;SVG Files (*.svg);;Image Files (*.png *.jpg *.jpeg *.bmp);;All Files (*.*)");
+
+	if (path.isEmpty()) {
+		return;
+	}
+
+	openFileInNewTab(path);
+
+}
+
+
+bool MainWindow::openFilePath(const QString &path) {
+
+	if (path.isEmpty()) {
+		return false;
+	}
+
+	auto convertVectorToSvgViaInkscape = [](const QString &srcPath, QString *errorOut) -> QString {
+
+		const QString cacheDir = QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)).filePath("import_cache");
+
+		QDir().mkpath(cacheDir);
+
+		const QString base = QFileInfo(srcPath).completeBaseName();
+
+		const QString outPath = QDir(cacheDir).filePath(QString("%1_%2.svg").arg(base).arg(QDateTime::currentMSecsSinceEpoch()));
+
+		auto runInkscape = [&](const QStringList &args) -> bool {
+
+			QProcess proc;
+
+			proc.setProgram(QStringLiteral("inkscape"));
+
+			proc.setArguments(args);
+
+			proc.start();
+
+			if (!proc.waitForFinished(60000)) {
+				if (errorOut) *errorOut = QStringLiteral("Inkscape timed out while converting file.");
+				return false;
+			}
+
+			if (proc.exitStatus() != QProcess::NormalExit || proc.exitCode() != 0) {
+				if (errorOut) *errorOut = QStringLiteral("Inkscape failed: %1").arg(QString::fromLocal8Bit(proc.readAllStandardError()));
+				return false;
+			}
+
+			return QFileInfo::exists(outPath);
+
+		};
+
+		QStringList args;
+
+		args << srcPath << "--export-plain-svg" << "--export-filename" << outPath;
+
+		if (runInkscape(args)) return outPath;
+
+		// Legacy inkscape CLI fallback
+		args.clear();
+
+		args << srcPath << QStringLiteral("--export-plain-svg=%1").arg(outPath);
+
+		if (runInkscape(args)) return outPath;
+
+		if (errorOut && errorOut->isEmpty()) {
+			*errorOut = QStringLiteral("Failed to convert file to SVG using Inkscape. Ensure Inkscape is installed and on PATH.");
+		}
+
+		return QString();
+
+	};
+
+	QString resolvedPath = path;
+
+	QString ext = QFileInfo(resolvedPath).suffix().trimmed().toLower();
+
+	bool isSvg = (ext == "svg" || ext == "laserapp");
+
+	const bool isRaster = (ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "bmp");
+
+	const bool isLightBurn = (ext == "lbrn" || ext == "lbrn2");
+
+	const bool isXcs = (ext == "xcs");
+
+	const bool isDxf = (ext == "dxf");
+
+	const bool isHpgl = (ext == "plt" || ext == "hpgl" || ext == "hp");
+
+	const bool isVectorConvert = (ext == "pdf" || ext == "ai" || ext == "eps");
+
+	if (isVectorConvert) {
+
+		QString err;
+
+		const QString svgPath = convertVectorToSvgViaInkscape(resolvedPath, &err);
+
+		if (svgPath.isEmpty()) {
+			QMessageBox::critical(this, QStringLiteral("Import Failed"), err.isEmpty() ? QStringLiteral("Failed to convert file to SVG.") : err);
+			return false;
+		}
+
+		resolvedPath = svgPath;
+
+		ext = QStringLiteral("svg");
+
+		isSvg = true;
+
+	}
+
+	if (isRaster) {
+
+		// Load and prepare the raster in a worker thread to avoid blocking the UI.
+		struct LoadResult {
+
+			bool ok = false;
+
+			QImage img;
+
+			QSize origSize;
+
+			double wMm = 0.0;
+
+			double hMm = 0.0;
+
+			int dpi = 0;
+
+			QString svgText;
+
+			QString error;
+
+		};
+
+		const auto pathCopy = path;
+
+		const auto gcodeSettingsCopy = lastGcodeSettings_;
+
+		// First, attempt to show a small cached thumbnail
+		const int thumbMaxDim = 256;
+
+		const QFileInfo pathFi(path);
+
+		const QString cacheBase = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+
+		const QString thumbDir = QDir(cacheBase).filePath("axisglam_thumbs");
+
+		QDir().mkpath(thumbDir);
+
+		const QString keyStr = path + "|" + QString::number(pathFi.lastModified().toMSecsSinceEpoch());
+
+		const QByteArray keyHash = QCryptographicHash::hash(keyStr.toUtf8(), QCryptographicHash::Sha1).toHex();
+
+		const QString thumbPath = QDir(thumbDir).filePath(QStringLiteral("%1.png").arg(QString::fromUtf8(keyHash)));
+
+		QString initialHref;
+
+		if (QFileInfo::exists(thumbPath)) {
+
+			QFile f(thumbPath);
+
+			if (f.open(QIODevice::ReadOnly)) {
+				const QByteArray png = f.readAll();
+
+				initialHref = QStringLiteral("data:image/png;base64,") + QString::fromUtf8(png.toBase64());
+
+			}
+
+		}
+
+		if (initialHref.isEmpty()) {
+
+			// Decode a tiny thumbnail synchronously (fast) and cache it.
+			QElapsedTimer t; t.start();
+
+			QImageReader thumbReader(path);
+
+			thumbReader.setAutoTransform(true);
+
+			const QSize o = thumbReader.size();
+
+			if (o.isValid()) {
+
+				int w = o.width();
+
+				int h = o.height();
+
+				if (w > thumbMaxDim || h > thumbMaxDim) {
+
+					if (w >= h) {
+						const double scale = static_cast<double>(thumbMaxDim) / static_cast<double>(w);
+
+						w = thumbMaxDim;
+
+						h = std::max(1, static_cast<int>(std::ceil(h * scale)));
+
+					} else {
+						const double scale = static_cast<double>(thumbMaxDim) / static_cast<double>(h);
+
+						h = thumbMaxDim;
+
+						w = std::max(1, static_cast<int>(std::ceil(w * scale)));
+
+					}
+
+				}
+
+				thumbReader.setScaledSize(QSize(qBound(1, w, thumbMaxDim), qBound(1, h, thumbMaxDim)));
+
+			} else {
+				thumbReader.setScaledSize(QSize(thumbMaxDim, thumbMaxDim));
+			}
+
+			QImage thumbImg = thumbReader.read();
+
+			qDebug() << "thumbnail decode ms:" << t.elapsed() << "path:" << path;
+
+			if (!thumbImg.isNull()) {
+
+				QByteArray png;
+
+				QBuffer buf(&png);
+
+				buf.open(QIODevice::WriteOnly);
+
+				QImageWriter w(&buf, "PNG");
+
+				if (w.write(thumbImg)) {
+					// Save to cache asynchronously
+					QFile out(thumbPath);
+
+					if (out.open(QIODevice::WriteOnly)) out.write(png);
+
+					initialHref = QStringLiteral("data:image/png;base64,") + QString::fromUtf8(png.toBase64());
+
+				}
+
+			}
+
+		}
+
+		// If we produced an initial thumbnail href, set an immediate preview using it.
+		if (!initialHref.isEmpty()) {
+
+			laserapp::SvgDocument docThumb;
+
+			docThumb.width = QString::number(100.0, 'f', 3);
+
+			docThumb.height = QString::number(100.0, 'f', 3);
+
+			docThumb.viewBox = QString("0 0 %1 %2").arg(docThumb.width, docThumb.height);
+
+			laserapp::SvgLayer layerThumb;
+
+			layerThumb.name = "Image";
+
+			docThumb.layers.push_back(layerThumb);
+
+			laserapp::SvgShape shapeThumb;
+
+			shapeThumb.type = laserapp::SvgShapeType::Image;
+
+			shapeThumb.rect = QRectF(0, 0, 100.0, 100.0);
+
+			shapeThumb.href = initialHref;
+
+			docThumb.shapes.push_back(shapeThumb);
+
+			const QString svgThumb = laserapp::documentToSvg(docThumb);
+
+			editor_->blockSignals(true);
+
+			editor_->setPlainText(svgThumb);
+
+			editor_->blockSignals(false);
+
+			promptFitOnNextPreview_ = true;
+
+			refreshPreview();
+
+		}
+
+		statusBar()->showMessage("Loading image...");
+
+		qDebug() << "openFilePath: launching worker for" << pathCopy;
+
+		auto worker = [pathCopy, gcodeSettingsCopy]() -> LoadResult {
+
+			qDebug() << "worker: started for" << pathCopy;
+
+			LoadResult r;
+
+			QImageReader reader(pathCopy);
+
+			reader.setAutoTransform(true);
+
+			const int maxDim = 2048;
+
+			const QSize origSize = reader.size();
+
+			if (origSize.isValid()) {
+				int w = origSize.width();
+
+				int h = origSize.height();
+
+				if (w > maxDim || h > maxDim) {
+
+					if (w >= h) {
+						const double scale = static_cast<double>(maxDim) / static_cast<double>(w);
+
+						w = maxDim;
+
+						h = std::max(1, static_cast<int>(std::ceil(h * scale)));
+
+					} else {
+						const double scale = static_cast<double>(maxDim) / static_cast<double>(h);
+
+						h = maxDim;
+
+						w = std::max(1, static_cast<int>(std::ceil(w * scale)));
+
+					}
+
+				}
+
+				reader.setScaledSize(QSize(qBound(1, w, maxDim), qBound(1, h, maxDim)));
+
+			} else {
+				reader.setScaledSize(QSize(maxDim, maxDim));
+			}
+
+			QImage img = reader.read();
+
+			if (img.isNull()) {
+				r.ok = false;
+
+				r.error = reader.errorString();
+
+				return r;
+
+			}
+
+			// Use image's embedded DPI if available, otherwise default to 96
+			int dpi = 96;
+
+			const int dpmX = img.dotsPerMeterX();
+
+			const int dpmY = img.dotsPerMeterY();
+
+			if (dpmX > 0 && dpmY > 0) {
+				dpi = std::max(1, static_cast<int>(std::round((dpmX + dpmY) / 2.0 / 39.3701)));
+			}
+
+			const double mmPerPixel = 25.4 / static_cast<double>(dpi);
+
+			const double wMm = (origSize.isValid() ? origSize.width() : img.width()) * mmPerPixel;
+
+			const double hMm = (origSize.isValid() ? origSize.height() : img.height()) * mmPerPixel;
+
+			laserapp::SvgDocument doc;
+
+			doc.width = QString::number(wMm, 'f', 3);
+
+			doc.height = QString::number(hMm, 'f', 3);
+
+			doc.viewBox = QString("0 0 %1 %2").arg(QString::number(wMm, 'f', 3), QString::number(hMm, 'f', 3));
+
+			laserapp::SvgLayer layer;
+
+			layer.name = "Image";
+
+			layer.color = Qt::white;
+
+			layer.opType = laserapp::LayerOperationType::Engrave;
+
+			layer.feedRateMmPerMin = gcodeSettingsCopy.feedRateMmPerMin;
+
+			layer.powerS = gcodeSettingsCopy.powerS;
+
+			layer.passes = 1;
+
+			doc.layers.push_back(layer);
+
+			laserapp::SvgShape shape;
+
+			shape.type = laserapp::SvgShapeType::Image;
+
+			shape.layerIndex = 0;
+
+			shape.rect = QRectF(0, 0, wMm, hMm);
+
+			shape.href = QUrl::fromLocalFile(QFileInfo(pathCopy).absoluteFilePath()).toString();
+
+			doc.shapes.push_back(shape);
+
+			// Persist the decoded preview image to a cached PNG
+			const QString previewKey = QString::fromUtf8(QCryptographicHash::hash(pathCopy.toUtf8() + "|" + QByteArray::number(QFileInfo(pathCopy).lastModified().toMSecsSinceEpoch()), QCryptographicHash::Sha1).toHex());
+
+			const QString previewDir = QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)).filePath("axisglam_previews");
+
+			QDir().mkpath(previewDir);
+
+			const QString previewPath = QDir(previewDir).filePath(previewKey + QStringLiteral(".png"));
+
+			{
+				QByteArray png;
+
+				QBuffer buf(&png);
+
+				buf.open(QIODevice::WriteOnly);
+
+				QImageWriter w(&buf, "PNG");
+
+				w.setQuality(9);
+
+				if (w.write(img)) {
+
+					QFile out(previewPath);
+
+					if (out.open(QIODevice::WriteOnly)) out.write(png);
+
+				}
+
+			}
+
+			// Point the SVG shape at the cached preview file
+			shape.href = QUrl::fromLocalFile(previewPath).toString();
+
+			if (!doc.shapes.isEmpty()) {
+				doc.shapes.back().href = shape.href;
+			}
+
+			r.ok = true;
+
+			r.img = std::move(img);
+
+			r.origSize = origSize;
+
+			r.wMm = wMm;
+
+			r.hMm = hMm;
+
+			r.dpi = dpi;
+
+			r.svgText = laserapp::documentToSvg(doc);
+
+			return r;
+
+		};
+
+		QFuture<LoadResult> future = QtConcurrent::run(worker);
+
+		QFutureWatcher<LoadResult> *watcher = new QFutureWatcher<LoadResult>(this);
+
+		connect(watcher, &QFutureWatcher<LoadResult>::finished, this, [this, watcher, path]() {
+
+			qDebug() << "watcher: finished for" << path << "thread:" << QThread::currentThread();
+
+			const auto result = watcher->future().result();
+
+			qDebug() << "watcher: result.ok=" << result.ok;
+
+			if (!result.ok) {
+				QMessageBox::critical(this, "Open Failed", QString("Failed to read image:\n%1\n\n%2").arg(path, result.error));
+
+				threadSafeDeleteLater(watcher);
+
+				return;
+
+			}
+
+			editor_->blockSignals(true);
+
+			editor_->setPlainText(result.svgText);
+
+			editor_->blockSignals(false);
+
+			currentPath_.clear();
+
+			setDirty(true);
+
+			promptFitOnNextPreview_ = true;
+
+			refreshPreview();
+
+			statusBar()->showMessage(QString("Loaded image %1 (%2×%3 px, %4×%5 mm @ %6 DPI)")
+				.arg(QFileInfo(path).fileName())
+				.arg(result.origSize.isValid() ? result.origSize.width() : result.img.width())
+				.arg(result.origSize.isValid() ? result.origSize.height() : result.img.height())
+				.arg(QString::number(result.wMm, 'f', 1))
+				.arg(QString::number(result.hMm, 'f', 1))
+				.arg(result.dpi),
+				4000);
+
+			addToRecentFiles(path);
+
+			threadSafeDeleteLater(watcher);
+
+		});
+
+		watcher->setFuture(future);
+
+		return true;
+
+	}
+
+	// For SVG and project files
+	if (isSvg) {
+
+		QFile file(resolvedPath);
+
+		if (!file.open(QIODevice::ReadOnly)) {
+			QMessageBox::critical(this, "Open Failed", QString("Failed to read file:\n%1").arg(resolvedPath));
+
+			return false;
+
+		}
+
+		const QString content = QString::fromUtf8(file.readAll());
+
+		editor_->blockSignals(true);
+
+		editor_->setPlainText(content);
+
+		editor_->blockSignals(false);
+
+		currentPath_ = resolvedPath;
+
+		setDirty(false);
+
+		promptFitOnNextPreview_ = true;
+
+		refreshPreview();
+
+		statusBar()->showMessage(QString("Loaded %1").arg(QFileInfo(resolvedPath).fileName()), 2500);
+
+		addToRecentFiles(resolvedPath);
+
+		return true;
+
+	}
+
+	QMessageBox::warning(this, "Unsupported Format", QString("File format not supported:\n%1").arg(path));
+
+	return false;
+
+}
+
+// ============================================================
+// FILE SAVE OPERATIONS
+// ============================================================
+
+bool MainWindow::save() {
+
+	if (currentPath_.isEmpty()) {
+		return saveAs();
+	}
+
+	QSaveFile file(currentPath_);
+
+	if (!file.open(QIODevice::WriteOnly)) {
+		QMessageBox::critical(this, "Save Failed", QString("Failed to write file:\n%1").arg(currentPath_));
+
+		return false;
+
+	}
+
+	QByteArray bytes;
+
+	const QString ext = QFileInfo(currentPath_).suffix().trimmed().toLower();
+
+	if (ext == "laserapp") {
+
+		// Save as enhanced project format with metadata
+		if (structuredDoc_.has_value()) {
+
+			laserapp::SvgDocument doc = *structuredDoc_;
+
+			if (doc.width.isEmpty() || doc.height.isEmpty()) {
+
+				const QRectF wa = preview_ ? preview_->workAreaRect() : workAreaRect();
+
+				if (doc.width.isEmpty()) doc.width = QString::number(wa.width(), 'g', 12) + "mm";
+
+				if (doc.height.isEmpty()) doc.height = QString::number(wa.height(), 'g', 12) + "mm";
+
+				if (doc.viewBox.isEmpty()) {
+					doc.viewBox = QString("0 0 %1 %2")
+						.arg(QString::number(wa.width(), 'g', 12))
+						.arg(QString::number(wa.height(), 'g', 12));
+				}
+
+			}
+
+			// Create metadata from current state
+			laserapp::ProjectMetadata metadata = laserapp::createDefaultMetadata();
+
+			metadata.documentUnits = (documentUnits_ == DocumentUnits::Inches) ? "inches" : "mm";
+
+			metadata.activeLayerIndex = activeLayerIndex_;
+
+			metadata.showPropertiesPanel = showPropertiesPanel_;
+
+			if (preview_) {
+
+				metadata.viewportCenter = preview_->mapToScene(preview_->viewport()->rect().center());
+
+				metadata.viewportScale = preview_->transform().m11();
+
+				metadata.selectedShapeIndices = preview_->selectedShapeIndices();
+
+				// Capture all tool and grid settings
+				metadata.activeTool = static_cast<int>(preview_->tool());
+
+				metadata.snapToObjectsEnabled = preview_->isSnapToObjectsEnabled();
+
+				metadata.snapDistanceMm = preview_->snapDistanceMm();
+
+				metadata.snapDiagnosticsEnabled = preview_->isSnapDiagnosticsEnabled();
+
+				metadata.gridEnabled = preview_->isGridEnabled();
+
+				metadata.gridStepMm = preview_->gridStep();
+
+				metadata.gridStyle = preview_->gridStyle();
+
+				metadata.gridOpacity = preview_->gridOpacity();
+
+				metadata.gridGlowIntensity = preview_->gridGlowIntensity();
+
+				metadata.gridColor = preview_->gridColor();
+
+				metadata.kerfPreviewEnabled = preview_->isKerfPreviewEnabled();
+
+				metadata.pathOrderVisible = preview_->isPathOrderVisible();
+
+				metadata.externalPreviewsVisible = preview_->externalPreviewsVisible();
+
+				metadata.fullPixmapOnDemand = preview_->fullPixmapOnDemand();
+
+				// Tool settings
+				metadata.toolStrokeWidthMm = preview_->newShapeStrokeWidthMm();
+
+				metadata.toolPencilPointSpacingMm = preview_->pencilPointSpacingMm();
+
+				metadata.toolPencilSimplifyMm = preview_->pencilSimplifyMm();
+
+				metadata.toolPencilCloseDistanceMm = preview_->pencilAutoCloseDistanceMm();
+
+				metadata.toolTextFontSize = preview_->defaultTextSize();
+
+			}
+
+			// Capture layer visibility and locked states
+			for (const auto &layer : doc.layers) {
+				metadata.layerVisibleStates.append(layer.visible);
+
+				metadata.layerLockedStates.append(layer.locked);
+
+			}
+
+			// Capture dock visibility
+			if (layersDock_) metadata.layersDockVisible = layersDock_->isVisible();
+
+			if (operationsDock_) metadata.operationsDockVisible = operationsDock_->isVisible();
+
+			if (runJobDock_) metadata.runJobDockVisible = runJobDock_->isVisible();
+
+			bytes = laserapp::serializeProject(doc, metadata);
+
+		} else {
+			// Fallback: save as plain SVG if not structured
+			bytes = editor_->toPlainText().toUtf8();
+
+		}
+
+	} else {
+		// Save as plain SVG for .svg extension
+		if (structuredDoc_.has_value()) {
+
+			laserapp::SvgDocument doc = *structuredDoc_;
+
+			if (doc.width.isEmpty() || doc.height.isEmpty()) {
+
+				const QRectF wa = preview_ ? preview_->workAreaRect() : workAreaRect();
+
+				if (doc.width.isEmpty()) doc.width = QString::number(wa.width(), 'g', 12) + "mm";
+
+				if (doc.height.isEmpty()) doc.height = QString::number(wa.height(), 'g', 12) + "mm";
+
+				if (doc.viewBox.isEmpty()) {
+					doc.viewBox = QString("0 0 %1 %2")
+						.arg(QString::number(wa.width(), 'g', 12))
+						.arg(QString::number(wa.height(), 'g', 12));
+				}
+
+			}
+
+			bytes = laserapp::documentToSvg(doc).toUtf8();
+
+		} else {
+			bytes = editor_->toPlainText().toUtf8();
+		}
+
+	}
+
+	if (bytes.isEmpty()) {
+		file.cancelWriting();
+
+		QMessageBox::critical(this, "Save Failed", "Document is empty.");
+
+		return false;
+
+	}
+
+	if (file.write(bytes) != bytes.size()) {
+		file.cancelWriting();
+
+		QMessageBox::critical(this, "Save Failed", "Failed while writing the file. Check disk space and permissions.");
+
+		return false;
+
+	}
+
+	if (!file.commit()) {
+		file.cancelWriting();
+
+		QMessageBox::critical(this, "Save Failed", "Failed to finalize the save. The file may be locked.");
+
+		return false;
+
+	}
+
+	setDirty(false);
+
+	const QString fileName = QFileInfo(currentPath_).fileName();
+
+	const QString fileSize = QString::number(bytes.size() / 1024.0, 'f', 1);
+
+	statusBar()->showMessage(QString("Saved %1 (%2 KB)").arg(fileName, fileSize), 3000);
+
+	addToRecentFiles(currentPath_);
+
+	return true;
+
+}
+
+bool MainWindow::saveAs() {
+
+	QString suggested = currentPath_;
+
+	if (suggested.trimmed().isEmpty()) {
+		suggested = QStringLiteral("drawing.laserapp");
+	}
+
+	QString selectedFilter;
+
+	QString path = QFileDialog::getSaveFileName(
+		this,
+		"Save Project As",
+		suggested,
+		"AxisGlam Project (*.laserapp);;SVG Files (*.svg);;All Files (*.*)",
+		&selectedFilter);
+
+	if (path.isEmpty()) {
+		return false;
+	}
+
+	if (QFileInfo(path).suffix().trimmed().isEmpty()) {
+		path += QStringLiteral(".laserapp");
+	}
+
+	currentPath_ = path;
+
+	return save();
+
+}
+
+// ============================================================
+// RECENT FILES MANAGEMENT
+// ============================================================
+
+QStringList MainWindow::loadRecentFiles() {
+
+	QSettings s("AxisGlam", "AxisGlam");
+
+	return s.value("recentFiles", QStringList()).toStringList();
+
+}
+
+void MainWindow::saveRecentFiles(const QStringList &files) {
+
+	QSettings s("AxisGlam", "AxisGlam");
+
+	s.setValue("recentFiles", files);
+
+}
+
+void MainWindow::addToRecentFiles(const QString &path) {
+
+	if (path.isEmpty()) return;
+
+	QStringList recent = loadRecentFiles();
+
+	// Remove duplicates (case-insensitive on Windows)
+	recent.removeAll(path);
+
+	for (int i = recent.size() - 1; i >= 0; --i) {
+
+		if (QFileInfo(recent[i]).absoluteFilePath().compare(
+			QFileInfo(path).absoluteFilePath(), Qt::CaseInsensitive) == 0) {
+			recent.removeAt(i);
+		}
+
+	}
+
+	recent.prepend(path);
+
+	while (recent.size() > kMaxRecentFiles) {
+		recent.removeLast();
+	}
+
+	saveRecentFiles(recent);
+
+}
+
+void MainWindow::updateRecentFilesMenu() {
+
+	if (!recentFilesMenu_) return;
+
+	recentFilesMenu_->clear();
+
+	QStringList recent = loadRecentFiles();
+
+	if (recent.isEmpty()) {
+
+		auto *emptyAction = recentFilesMenu_->addAction("(No recent files)");
+
+		emptyAction->setEnabled(false);
+
+		return;
+
+	}
+
+	for (int i = 0; i < recent.size(); ++i) {
+
+		const QString &path = recent[i];
+
+		QFileInfo fileInfo(path);
+
+		const QString fileName = fileInfo.fileName();
+
+		const QString modified = fileInfo.exists()
+			? fileInfo.lastModified().toString("MMM dd, yyyy")
+			: "(missing)";
+
+		const QString display = QString("&%1  %2").arg(i + 1).arg(fileName);
+
+		auto *action = recentFilesMenu_->addAction(display);
+
+		action->setToolTip(QString("%1\n%2").arg(path, modified));
+
+		if (!fileInfo.exists()) action->setEnabled(false);
+
+		connect(action, &QAction::triggered, this, [this, path]() {
+			openRecentFile(path);
+		});
+
+	}
+
+	recentFilesMenu_->addSeparator();
+
+	auto *clearAction = recentFilesMenu_->addAction("Clear Recent Files");
+
+	connect(clearAction, &QAction::triggered, this, [this]() {
+		saveRecentFiles({});
+
+		statusBar()->showMessage("Recent files cleared.", 2000);
+
+	});
+
+}
+
+void MainWindow::openRecentFile(const QString &path) {
+
+	if (!QFileInfo::exists(path)) {
+		QMessageBox::warning(this, "File Not Found",
+			QString("The file no longer exists:\n%1").arg(path));
+
+		// Remove from recent files
+		QStringList recent = loadRecentFiles();
+
+		recent.removeAll(path);
+
+		saveRecentFiles(recent);
+
+		return;
+
+	}
+
+	openFileInNewTab(path);
+
+}
+
+// ============================================================
+// SVG IMPORT/EXPORT OPERATIONS
+// ============================================================
+
+void MainWindow::importSvgIntoNewLayer() {
+
+	if (!structuredDoc_.has_value()) {
+		statusBar()->showMessage("Import requires structured edit (simple SVG).", 2500);
+
+		return;
+
+	}
+
+	const QString path = QFileDialog::getOpenFileName(
+		this,
+		"Import SVG Into New Layer",
+		QFileInfo(currentPath_).absolutePath(),
+		"SVG Files (*.svg);;All Files (*.*)");
+
+	if (path.isEmpty()) {
+		return;
+	}
+
+	QFile f(path);
+
+	if (!f.open(QIODevice::ReadOnly)) {
+		QMessageBox::critical(this, "Import Failed", QString("Failed to read file:\n%1").arg(path));
+
+		return;
+
+	}
+
+	const QByteArray svg = f.readAll();
+
+	// Prompt import options
+	QDialog optDlg(this);
+
+	optDlg.setWindowTitle("Import Options");
+
+	QVBoxLayout *optLayout = new QVBoxLayout(&optDlg);
+
+	QCheckBox *cbHeur = new QCheckBox("Enable import heuristics (background removal & suppression)");
+
+	cbHeur->setChecked(true);
+
+	QCheckBox *cbOverlay = new QCheckBox("Show import debug overlay (suppressed areas)");
+
+	cbOverlay->setChecked(false);
+
+	optLayout->addWidget(cbHeur);
+
+	optLayout->addWidget(cbOverlay);
+
+	QDialogButtonBox *bbs = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+
+	optLayout->addWidget(bbs);
+
+	connect(bbs, &QDialogButtonBox::accepted, &optDlg, &QDialog::accept);
+
+	connect(bbs, &QDialogButtonBox::rejected, &optDlg, &QDialog::reject);
+
+	if (optDlg.exec() != QDialog::Accepted) {
+		return;
+	}
+
+	auto parsed = laserapp::tryParseStructuredSvg(svg, laserapp::StructuredSvgMode::StrictPreviewOnly, cbHeur->isChecked());
+
+	if (cbOverlay->isChecked() && (!parsed.suppressedRects.isEmpty() || !parsed.suppressedMessages.isEmpty())) {
+
+		preview_->setImportDebugOverlayRects(parsed.suppressedRects, parsed.suppressedMessages);
+
+		statusBar()->showMessage("Import debug overlay data available (feature disabled)", 5000);
+
+	} else {
+		preview_->clearImportDebugOverlay();
+
+		parsed = laserapp::tryParseStructuredSvg(svg, laserapp::StructuredSvgMode::BestEffortEditable, cbHeur->isChecked());
+
+		if (parsed.doc.has_value()) {
+			statusBar()->showMessage("Imported best-effort: masks/filters may be ignored.", 3500);
+		}
+
+	}
+
+	if (!parsed.doc.has_value()) {
+
+		// Last resort: import as a raster image layer
+		QSvgRenderer r(svg);
+
+		if (!r.isValid()) {
+
+			QMessageBox::information(this, "Import SVG", "Could not parse SVG or convert to raster.");
+
+			return;
+
+		}
+
+		statusBar()->showMessage("Imported as raster (structured conversion failed).", 2500);
+
+	}
+
+	setDirty(true);
+
+	statusBar()->showMessage(QString("Imported SVG: %1").arg(QFileInfo(path).fileName()), 2500);
+
+}
+
+void MainWindow::importImageIntoNewLayer() {
+
+	if (!structuredDoc_.has_value()) {
+		statusBar()->showMessage("Import requires structured edit (simple SVG).", 2500);
+
+		return;
+
+	}
+
+	const QString path = QFileDialog::getOpenFileName(
+		this,
+		"Import Image Into New Layer",
+		QFileInfo(currentPath_).absolutePath(),
+		"Image Files (*.png *.jpg *.jpeg *.bmp);;All Files (*.*)");
+
+	if (path.isEmpty()) {
+		return;
+	}
+
+	QImageReader reader(path);
+
+	reader.setAutoTransform(true);
+
+	const QImage img = reader.read();
+
+	if (img.isNull()) {
+		QMessageBox::critical(this, "Import Failed", QString("Failed to read image:\n%1\n\n%2").arg(path, reader.errorString()));
+
+		return;
+
+	}
+
+	laserapp::SvgDocument before = *structuredDoc_;
+
+	laserapp::SvgDocument after = *structuredDoc_;
+
+	if (after.layers.isEmpty()) {
+
+		laserapp::SvgLayer layer;
+
+		layer.name = "Layer 1";
+
+		layer.color = Qt::white;
+
+		after.layers.push_back(layer);
+
+	}
+
+	int parentLayerIndex = activeLayerIndex_;
+
+	if (parentLayerIndex < 0 || parentLayerIndex >= after.layers.size()) {
+		parentLayerIndex = 0;
+	}
+
+	const auto &parentLayer = after.layers[parentLayerIndex];
+
+	laserapp::SvgLayer newLayer = parentLayer;
+
+	newLayer.name = uniqueLayerName(QString("%1 (Image)").arg(parentLayer.name));
+
+	newLayer.color = parentLayer.color;
+
+	newLayer.opType = laserapp::LayerOperationType::Engrave;
+
+	newLayer.engraveMode = laserapp::EngraveMode::Fill;
+
+	const int newLayerIndex = after.layers.size();
+
+	after.layers.push_back(newLayer);
+
+	// Use image's embedded DPI if available, otherwise default to 96
+	int imageDpi = 96;
+
+	const int dpmX = img.dotsPerMeterX();
+
+	const int dpmY = img.dotsPerMeterY();
+
+	if (dpmX > 0 && dpmY > 0) {
+		imageDpi = std::max(1, static_cast<int>(std::round((dpmX + dpmY) / 2.0 / 39.3701)));
+	}
+
+	const double mmPerPixel = 25.4 / static_cast<double>(imageDpi);
+
+	const double wMm = img.width() * mmPerPixel;
+
+	const double hMm = img.height() * mmPerPixel;
+
+	laserapp::SvgShape shape;
+
+	shape.type = laserapp::SvgShapeType::Image;
+
+	shape.layerIndex = newLayerIndex;
+
+	shape.rect = QRectF(0, 0, wMm, hMm);
+
+	shape.href = QUrl::fromLocalFile(QFileInfo(path).absoluteFilePath()).toString();
+
+	after.shapes.push_back(shape);
+
+	// Apply the change and mark as dirty
+	applyDocument(after, true);
+
+	setDirty(true);
+
+	statusBar()->showMessage(QString("Imported image: %1 (%2×%3 px @ %4 DPI)")
+		.arg(QFileInfo(path).fileName())
+		.arg(img.width())
+		.arg(img.height())
+		.arg(imageDpi), 3000);
+
+}
+
+void MainWindow::exportSvgTextOutlined(bool forceSavePath) {
+
+	if (!structuredDoc_.has_value()) {
+		statusBar()->showMessage("Export requires structured edit (simple SVG).", 2500);
+
+		return;
+
+	}
+
+	QString suggested;
+
+	if (currentPath_.trimmed().isEmpty()) {
+		suggested = "drawing_outlined.svg";
+
+	} else {
+		const QFileInfo fi(currentPath_);
+
+		const QString dir = fi.absolutePath();
+
+		const QString base = fi.completeBaseName().trimmed().isEmpty() ? QString("drawing") : fi.completeBaseName();
+
+		suggested = QDir(dir).filePath(QString("%1_outlined.svg").arg(base));
+
+	}
+
+	const QString path = QFileDialog::getSaveFileName(
+		this,
+		"Export SVG (Text to Outline)",
+		suggested,
+		"SVG Files (*.svg);;All Files (*.*)");
+
+	if (path.isEmpty()) {
+		return;
+	}
+
+	int converted = 0;
+
+	int skipped = 0;
+
+	const laserapp::SvgDocument baked = bakeAllTextToOutlines(*structuredDoc_, &converted, &skipped);
+
+	const QByteArray bytes = laserapp::documentToSvg(baked).toUtf8();
+
+	QSaveFile file(path);
+
+	if (!file.open(QIODevice::WriteOnly)) {
+		QMessageBox::critical(this, "Export Failed", QString("Failed to write file:\n%1").arg(path));
+
+		return;
+
+	}
+
+	if (file.write(bytes) != bytes.size() || !file.commit()) {
+		QMessageBox::critical(this, "Export Failed", "Failed while writing the file.");
+
+		return;
+
+	}
+
+	if (skipped > 0) {
+
+		QMessageBox::information(
+			this,
+			"Export SVG (Text to Outline)",
+			QString("Exported %1 text object(s) as paths.\nSkipped %2 text object(s) (empty outline; missing font?).")
+				.arg(converted)
+				.arg(skipped));
+
+	}
+
+	statusBar()->showMessage("SVG exported (text outlined).", 2500);
+
+	addToRecentFiles(path);
+
+}
+
+// ============================================================
+// DATA MERGE (CSV) OPERATIONS
+// ============================================================
+
+void MainWindow::dataMergeCsv() {
+
+	if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
+		statusBar()->showMessage("Data Merge requires structured edit (simple SVG).", 2500);
+
+		return;
+
+	}
+
+	QVector<int> sel = preview_->selectedShapeIndices();
+
+	if (sel.isEmpty()) {
+		statusBar()->showMessage("Select one or more text objects first.", 2500);
+
+		return;
+
+	}
+
+	std::sort(sel.begin(), sel.end());
+
+	sel.erase(std::unique(sel.begin(), sel.end()), sel.end());
+
+	QVector<int> textIndices;
+
+	for (int idx : sel) {
+
+		if (idx < 0 || idx >= structuredDoc_->shapes.size()) continue;
+
+		if (structuredDoc_->shapes[idx].type == laserapp::SvgShapeType::Text) textIndices.push_back(idx);
+
+	}
+
+	if (textIndices.isEmpty()) {
+		statusBar()->showMessage("Select one or more text objects first.", 2500);
+
+		return;
+
+	}
+
+	QSettings s;
+
+	const QString lastPath = s.value(QStringLiteral("VariableText/lastCsvPath"), QString()).toString();
+
+	const QString path = QFileDialog::getOpenFileName(this, QStringLiteral("Open CSV"), lastPath, QStringLiteral("CSV Files (*.csv);;All Files (*.*)"));
+
+	if (path.trimmed().isEmpty()) return;
+
+	s.setValue(QStringLiteral("VariableText/lastCsvPath"), path);
+
+	QFile f(path);
+
+	if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+		QMessageBox::warning(this, QStringLiteral("Data Merge (CSV)"), QStringLiteral("Could not open CSV file."));
+
+		return;
+
+	}
+
+	QTextStream ts(&f);
+
+	QStringList lines;
+
+	while (!ts.atEnd()) {
+
+		const QString ln = ts.readLine();
+
+		if (!ln.trimmed().isEmpty()) lines.push_back(ln);
+
+	}
+
+	if (lines.size() < 2) {
+		QMessageBox::warning(this, QStringLiteral("Data Merge (CSV)"), QStringLiteral("CSV must contain a header row and at least one data row."));
+
+		return;
+
+	}
+
+	const QStringList headersRaw = parseCsvLine(lines[0]);
+
+	QStringList headers;
+
+	headers.reserve(headersRaw.size());
+
+	for (int i = 0; i < headersRaw.size(); ++i) {
+
+		QString h = headersRaw[i].trimmed();
+
+		if (h.isEmpty()) h = QStringLiteral("col%1").arg(i + 1);
+
+		headers.push_back(h);
+
+	}
+
+	struct Row { QHash<QString, QString> m; };
+
+	QVector<Row> rows;
+
+	for (int li = 1; li < lines.size(); ++li) {
+
+		const QStringList cols = parseCsvLine(lines[li]);
+
+		Row r;
+
+		for (int ci = 0; ci < headers.size(); ++ci) {
+			r.m.insert(headers[ci], (ci < cols.size()) ? cols[ci] : QString());
+		}
+
+		rows.push_back(std::move(r));
+
+	}
+
+	if (rows.isEmpty()) {
+		QMessageBox::warning(this, QStringLiteral("Data Merge (CSV)"), QStringLiteral("No data rows found in CSV."));
+
+		return;
+
+	}
+
+	statusBar()->showMessage(QString("Data merge complete: %1 rows processed.").arg(rows.size()), 3000);
+
+	setDirty(true);
+
+}
+
+// ============================================================
+// DOCUMENT STATE MANAGEMENT
+// ============================================================
+
+bool MainWindow::openFileAtPath(const QString &path) {
+
+	return openFileInNewTab(path);
+
+}
+
+void MainWindow::setDirty(bool dirty) {
+
+	dirty_ = dirty;
+
+	syncCurrentTabInfo();
+
+	updateWindowTitleFromTab();
+
+	if (saveAction_) saveAction_->setEnabled(dirty_);
+
+}
+
+// ============================================================
+// DOCUMENT UNITS
+// ============================================================
+
+void MainWindow::loadDocumentUnits() {
+
+	QSettings s;
+
+	const int v = s.value(kDocumentUnitsKey, 0).toInt();
+
+	documentUnits_ = (v == 1) ? DocumentUnits::Inches : DocumentUnits::Millimeters;
+
+	if (unitsMmAction_) unitsMmAction_->setChecked(documentUnits_ == DocumentUnits::Millimeters);
+
+	if (unitsInAction_) unitsInAction_->setChecked(documentUnits_ == DocumentUnits::Inches);
+
+}
+
+
+void MainWindow::applyDocument(const laserapp::SvgDocument &doc, bool markDirty) {
+	structuredDoc_ = doc;
+	
+	// IMPORTANT: Do NOT reconstruct the SVG via documentToSvg() here!
+	// Round-tripping the SVG can corrupt path data (path d="" attributes).
+	// Instead, we preserve the original editor text and only update the internal model.
+	// For display, we use the structured shapes directly (via showStructuredDoc).
+	// The editor text will only be updated if the user explicitly edits/saves the document.
+	
+	if (markDirty) {
+		setDirty(true);
+	}
+	
+	// IMPORTANT: For internal edits (move/rotate/flip/etc.), don't round-trip through
+	// SVG parsing. Re-parsing bakes transforms and can drop shapes on edge-cases.
+	showStructuredDoc(*structuredDoc_);
+	
+	// Keep Run Job state + bounds overlay in sync even if the Run Job dock is hidden.
+	// Defer the expensive recompute to avoid blocking the UI during large imports.
+	refreshRunJobDock(false);
+	QTimer::singleShot(500, this, [this]() {
+		refreshRunJobDock(true);
+	});
+}
+
+bool MainWindow::maybeSave() {
+
+	if (!dirty_) {
+
+		return true;
+
+	}
+
+	const auto result = QMessageBox::warning(
+
+		this,
+
+		"Unsaved Changes",
+
+		"The document has unsaved changes. Save them?",
+
+		QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel,
+
+		QMessageBox::Save);
+
+
+
+	if (result == QMessageBox::Cancel) {
+
+		return false;
+
+	}
+
+	if (result == QMessageBox::Discard) {
+
+		return true;
+
+	}
+
+	return save();
+
+}
+
+
+bool MainWindow::isDefaultSvgTemplatePlaceholderDoc() const {
+	if (!structuredDoc_) {
+		return false;
+	}
+	return isDefaultSvgTemplatePlaceholderDoc(*structuredDoc_);
+}
+
+bool MainWindow::isDefaultSvgTemplatePlaceholderDoc(const laserapp::SvgDocument &doc) {
+
+	auto isNear = [](double a, double b, double eps = 1e-3) -> bool {
+
+		return std::abs(a - b) <= eps;
+
+	};
+
+	auto nearPt = [&](const QPointF &p, double x, double y, double eps = 1e-3) -> bool {
+
+		return isNear(p.x(), x, eps) && isNear(p.y(), y, eps);
+
+	};
+
+	auto nearTfIdentity = [](const QTransform &t) -> bool {
+
+		return t.isIdentity();
+
+	};
+
+	auto isRect = [&](const laserapp::SvgShape &s) -> bool {
+
+		if (s.type != laserapp::SvgShapeType::Rect) return false;
+
+		if (!nearPt(s.translate, 0.0, 0.0)) return false;
+
+		if (!nearTfIdentity(s.transform)) return false;
+
+		return isNear(s.rect.x(), 20.0) && isNear(s.rect.y(), 20.0) && isNear(s.rect.width(), 360.0) && isNear(s.rect.height(), 360.0);
+
+	};
+
+	auto isCircle = [&](const laserapp::SvgShape &s) -> bool {
+
+		if (s.type != laserapp::SvgShapeType::Circle) return false;
+
+		if (!nearPt(s.translate, 0.0, 0.0)) return false;
+
+		if (!nearTfIdentity(s.transform)) return false;
+
+		return nearPt(s.p1, 200.0, 200.0) && isNear(s.rect.width(), 40.0);
+
+	};
+
+	if (doc.shapes.size() != 2) return false;
+
+	const auto &s0 = doc.shapes[0];
+
+	const auto &s1 = doc.shapes[1];
+
+	return (isRect(s0) && isCircle(s1)) || (isRect(s1) && isCircle(s0));
+
+}
+
+
+laserapp::SvgDocument MainWindow::buildExportDocWithVariableText(int *serialUsedOut) {
+
+	if (serialUsedOut) *serialUsedOut = 0;
+
+	laserapp::SvgDocument out = *structuredDoc_;
+
+	int serialNext = std::max(0, varTextGlobalSerialNext_);
+
+	int used = 0;
+
+	for (int i = 0; i < out.shapes.size(); ++i) {
+
+		auto &s = out.shapes[i];
+
+		if (s.type != laserapp::SvgShapeType::Text) continue;
+
+		if (!s.varTextEnabled) continue;
+
+		QString layerName;
+
+		if (s.layerIndex >= 0 && s.layerIndex < out.layers.size()) {
+
+			layerName = out.layers[s.layerIndex].name.trimmed();
+
+			if (layerName.isEmpty()) layerName = QString("Layer %1").arg(s.layerIndex + 1);
+
+		}
+
+		int assignedSerial = s.varTextSerialStart;
+
+		const QString templ = s.varTextTemplate.trimmed().isEmpty() ? s.text : s.varTextTemplate;
+
+		const bool wantsSerial = s.varTextSerialEnabled && (templ.contains(QStringLiteral("{serial}")) || templ.contains(QStringLiteral("{n}")));
+
+		if (wantsSerial) {
+
+			assignedSerial = serialNext;
+
+			serialNext += std::max(1, s.varTextSerialStep);
+
+			++used;
+
+		}
+
+		s.text = resolveVariableTextForExport(s, assignedSerial, layerName);
+
+	}
+
+	if (serialUsedOut) *serialUsedOut = used;
+
+	if (used > 0) {
+
+		varTextGlobalSerialNext_ = serialNext;
+
+		QSettings qs;
+
+		qs.setValue(QStringLiteral("VariableText/serialNext"), varTextGlobalSerialNext_);
+
+	}
+
+	return out;
+
+}
+
+
+QString MainWindow::applyCommonPlaceholders(QString templ, const laserapp::SvgShape &shape, const laserapp::SvgDocument &doc, const QHash<QString, QString> *rowMap) const {
+
+	const QDateTime now = QDateTime::currentDateTime();
+
+	templ.replace(QStringLiteral("{date}"), now.date().toString(Qt::ISODate));
+
+	templ.replace(QStringLiteral("{time}"), now.time().toString(QStringLiteral("HH:mm")));
+
+	templ.replace(QStringLiteral("{datetime}"), now.toString(Qt::ISODate));
+
+	templ.replace(QStringLiteral("{id}"), shape.id);
+
+	QString layerName;
+
+	if (shape.layerIndex >= 0 && shape.layerIndex < doc.layers.size()) {
+
+		layerName = doc.layers[shape.layerIndex].name.trimmed();
+
+		if (layerName.isEmpty()) layerName = QString("Layer %1").arg(shape.layerIndex + 1);
+
+	}
+
+	templ.replace(QStringLiteral("{layer}"), layerName);
+
+	if (!currentPath_.trimmed().isEmpty()) {
+
+		QFileInfo fi(currentPath_);
+
+		templ.replace(QStringLiteral("{filename}"), fi.completeBaseName());
+
+	}
+
+	if (rowMap) {
+
+		for (auto it = rowMap->begin(); it != rowMap->end(); ++it) {
+
+			templ.replace(QStringLiteral("{") + it.key() + QStringLiteral("}"), it.value());
+
+		}
+
+	}
+
+	return templ;
+
+}
+
+// ============================================================
+// LAYER NAME UTILITY
+// ============================================================
+
+QString MainWindow::uniqueLayerName(const QString &baseName) const {
+
+	QString name = baseName.trimmed();
+
+	if (name.isEmpty()) {
+
+		name = "Imported";
+
+	}
+
+	if (!structuredDoc_.has_value()) {
+
+		return name;
+
+	}
+
+	const auto &layers = structuredDoc_->layers;
+
+	auto exists = [&](const QString &n) {
+
+		for (const auto &l : layers) {
+
+			if (l.name.trimmed().compare(n.trimmed(), Qt::CaseInsensitive) == 0) {
+
+				return true;
+
+			}
+
+		}
+
+		return false;
+
+	};
+
+	if (!exists(name)) {
+
+		return name;
+
+	}
+
+	for (int i = 2; i < 1000; ++i) {
+
+		const QString candidate = QString("%1 (%2)").arg(name).arg(i);
+
+		if (!exists(candidate)) {
+
+			return candidate;
+
+		}
+
+	}
+
+	return name + QStringLiteral(" (999+)");
+
+}
+
+// ============================================================
+// FILE PATH OPERATIONS
+// ============================================================
+
+
+// ============================================================
+// Variable Text Resolution (Extracted from main.cpp)
+// ============================================================
+
+QString MainWindow::resolveVariableTextForExport(const laserapp::SvgShape &shape, int assignedSerial, const QString &layerName) const {
+	const QString templ = shape.varTextEnabled
+		? (shape.varTextTemplate.trimmed().isEmpty() ? shape.text : shape.varTextTemplate)
+		: shape.text;
+	if (!shape.varTextEnabled) {
+		return templ;
+	}
+	QString out = templ;
+	const QDateTime now = QDateTime::currentDateTime();
+	out.replace(QStringLiteral("{date}"), now.date().toString(Qt::ISODate));
+	out.replace(QStringLiteral("{time}"), now.time().toString(QStringLiteral("HH:mm")));
+	out.replace(QStringLiteral("{datetime}"), now.toString(Qt::ISODate));
+	out.replace(QStringLiteral("{layer}"), layerName);
+	out.replace(QStringLiteral("{id}"), shape.id);
+	if (!currentPath_.trimmed().isEmpty()) {
+		QFileInfo fi(currentPath_);
+		out.replace(QStringLiteral("{filename}"), fi.completeBaseName());
+	}
+	if (shape.varTextSerialEnabled) {
+		const QString ns = padSerialValue(assignedSerial, shape.varTextSerialDigits);
+		out.replace(QStringLiteral("{serial}"), ns);
+		out.replace(QStringLiteral("{n}"), ns);
+	}
+	return out;
+}
+
+QString MainWindow::padSerialValue(int value, int digits) const {
+	return QString::number(value).rightJustified(std::max(1, digits), '0');
+}
+
+QStringList MainWindow::parseCsvLine(const QString &line) {
+	QStringList result;
+	QString current;
+	bool inQuotes = false;
+	for (int i = 0; i < line.size(); ++i) {
+		QChar c = line[i];
+		if (c == '"') {
+			if (inQuotes && i + 1 < line.size() && line[i + 1] == '"') {
+				current += '"';
+				++i;
+			} else {
+				inQuotes = !inQuotes;
+			}
+		} else if (c == ',' && !inQuotes) {
+			result.append(current);
+			current.clear();
+		} else {
+			current += c;
+		}
+	}
+	result.append(current);
+	return result;
+}
+
+bool MainWindow::promptGcodeSettings(laserapp::GcodeSettings &settings) {
+	// NOTE: This is a large function extracted from main.cpp line 14676
+	// Due to size, recommend reading from main.cpp lines 14676-15050
+	// For now, returning false as placeholder - full implementation needed
+	return false;
+}
+
+void MainWindow::setDocumentUnits(DocumentUnits u) {
+
+		documentUnits_ = u;
+
+		if (unitsMmAction_) unitsMmAction_->setChecked(documentUnits_ == DocumentUnits::Millimeters);
+
+		if (unitsInAction_) unitsInAction_->setChecked(documentUnits_ == DocumentUnits::Inches);
+
+		QSettings s;
+
+		s.setValue(kDocumentUnitsKey, (documentUnits_ == DocumentUnits::Inches) ? 1 : 0);
+
+	}

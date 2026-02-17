@@ -1,0 +1,230 @@
+// ============================================================================
+// AxisGlam - Main Application Entry Point
+// ============================================================================
+// This file contains only the application entry point and initialization code.
+// The MainWindow class definition has been moved to mainwindow.h.
+
+// Prevent Windows min/max macros from interfering with std::min/std::max
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+
+// Standard library
+#include <exception>
+
+// Qt Core
+#include <QApplication>
+#include <QCoreApplication>
+#include <QGuiApplication>
+#include <QFile>
+#include <QDir>
+#include <QStandardPaths>
+#include <QSettings>
+#include <QMessageBox>
+#include <QTimer>
+#include <QFileInfo>
+#include <QDateTime>
+
+// Project headers - entry point dependencies
+#include "crash_handler.h"
+#include "autosave_helpers.h"
+#include "apply_futuristic_theme.h"
+#include "mainwindow.h"
+
+// QUndoCommand method bodies that call into MainWindow
+#include "commands_impl.h"
+
+// ============================================================================
+// Application Entry Point
+// ============================================================================
+
+int main(int argc, char **argv) {
+	// Install crash handler before anything else
+	installCrashHandler();
+
+	autosave_helpers::logAppEvent("AxisGlam starting");
+
+	try {
+		QCoreApplication::setAttribute(Qt::AA_DontCreateNativeWidgetSiblings);
+
+		// Only force software OpenGL when explicitly requested.
+		// Forcing it globally can break QOpenGLWindow (3D view) on some systems.
+		if (qEnvironmentVariableIsSet("LASERAPP_FORCE_SOFTWARE_GL")) {
+			QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
+		}
+
+		QApplication app(argc, argv);
+
+		app.setApplicationName("AxisGlam");
+		app.setOrganizationName("AxisGlam");
+		app.setApplicationVersion("1.0.0");
+
+		// App/taskbar icon (Windows/Linux): load from next-to-exe files if present.
+		// For Windows Explorer/pinned icon, also embed resources/windows/app_icon.ico via the .rc (see CMakeLists.txt).
+		{
+			QIcon appIcon;
+			const QString dir = QCoreApplication::applicationDirPath();
+			const QStringList candidates = {
+				dir + QStringLiteral("/app_icon.ico"),
+				dir + QStringLiteral("/app_icon.png"),
+				dir + QStringLiteral("/AxisGlam.ico"),
+				dir + QStringLiteral("/AxisGlam.png"),
+			};
+
+			for (const QString &p : candidates) {
+				if (!QFile::exists(p)) continue;
+				QIcon ic(p);
+				if (!ic.isNull()) { appIcon = ic; break; }
+			}
+
+			if (!appIcon.isNull()) {
+				QGuiApplication::setWindowIcon(appIcon);
+				app.setWindowIcon(appIcon);
+			}
+		}
+
+		// Ensure app data directory exists
+		const QString appDataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+		QDir().mkpath(appDataDir);
+
+		applyFuturisticThemeImpl(app);
+
+		// Initialize default compartment positions in QSettings (for first-time launch)
+		{
+			QSettings s("AxisGlam", "AxisGlam");
+
+			struct CompartmentDefault {
+				QString id;
+				int x, y;
+			};
+
+			const QVector<CompartmentDefault> defaults = {
+				{"LayerToolbar", 921, 24},
+				{"AdvancedLayerProperties", 632, 26},
+				{"MaterialsLibrary", 863, 18},
+				{"LayerPalette", 1212, 22},
+				{"DiscoveredMachines", 487, 190},
+			};
+
+			for (const auto &def : defaults) {
+				const QString key = QStringLiteral("ui/compartments/%1").arg(def.id);
+				if (!s.contains(key + "/x")) {  // Only set if not already saved
+					s.beginGroup(key);
+					s.setValue("x", def.x);
+					s.setValue("y", def.y);
+					s.endGroup();
+				}
+			}
+			s.sync();  // Ensure written to disk
+		}
+
+		MainWindow w;
+
+#if defined(__ANDROID__)
+		w.showFullScreen();
+#else
+		w.resize(1100, 700);
+		w.showMaximized();
+#endif
+
+		autosave_helpers::logAppEvent(QString("MainWindow shown. visible=%1, active=%2")
+			.arg(w.isVisible())
+			.arg(w.isActiveWindow()));
+
+		QObject::connect(&app, &QCoreApplication::aboutToQuit, []() {
+			autosave_helpers::logAppEvent("QCoreApplication aboutToQuit");
+		});
+
+		QObject::connect(&app, &QGuiApplication::lastWindowClosed, []() {
+			autosave_helpers::logAppEvent("QGuiApplication lastWindowClosed");
+		});
+
+		QObject::connect(&w, &QObject::destroyed, []() {
+			autosave_helpers::logAppEvent("MainWindow destroyed");
+		});
+
+		QTimer::singleShot(1000, &w, []() {
+			autosave_helpers::logAppEvent(QString("Top-level widgets: %1")
+				.arg(QApplication::topLevelWidgets().size()));
+		});
+
+		// Check for auto-save recovery
+		const QString autoSavePath = autosave_helpers::getAutoSavePath();
+
+		if (QFile::exists(autoSavePath)) {
+			QFileInfo fi(autoSavePath);
+			const QDateTime lastModified = fi.lastModified();
+			const qint64 ageMinutes = lastModified.secsTo(QDateTime::currentDateTime()) / 60;
+
+			// Only offer recovery if auto-save is recent (within 24 hours)
+			if (ageMinutes < 24 * 60) {
+				const int result = QMessageBox::question(
+					&w,
+					"Recover Auto-Saved Work",
+					QString("AxisGlam found an auto-saved document from %1.\n\n"
+							"Would you like to recover this work?\n\n"
+							"(If you click No, the auto-save will be discarded.)")
+						.arg(lastModified.toString("yyyy-MM-dd hh:mm")),
+					QMessageBox::Yes | QMessageBox::No,
+					QMessageBox::Yes);
+
+				if (result == QMessageBox::Yes) {
+					QTimer::singleShot(0, &w, [autoSavePath, &w]() {
+						w.openFileAtPath(autoSavePath);
+						w.setWindowTitle("AxisGlam - Recovered Document (unsaved)");
+						autosave_helpers::logAppEvent("Recovered auto-saved document");
+					});
+				} else {
+					// Move auto-save to backup instead of deleting
+					const QString backupPath = autosave_helpers::getAutoSaveBackupPath();
+					QFile::remove(backupPath);
+					QFile::rename(autoSavePath, backupPath);
+					autosave_helpers::logAppEvent("User declined auto-save recovery");
+				}
+			} else {
+				// Auto-save is old, clean it up
+				QFile::remove(autoSavePath);
+			}
+		}
+
+		// Handle command-line arguments
+		if (argc > 1 && argv[1] && QString::fromLocal8Bit(argv[1]).trimmed().size() > 0) {
+			const QString arg1 = QString::fromLocal8Bit(argv[1]).trimmed();
+
+			// Support: --import-image="path" or --import-image path
+			if (arg1.startsWith("--import-image=", Qt::CaseInsensitive)) {
+				const QString path = QDir::fromNativeSeparators(arg1.mid(QString("--import-image=").size()).trimmed());
+				QTimer::singleShot(0, &w, [path, &w]() { w.importImageAtPath(path); });
+			} else if (arg1.compare("--import-image", Qt::CaseInsensitive) == 0 && argc > 2 && argv[2]) {
+				const QString path = QDir::fromNativeSeparators(QString::fromLocal8Bit(argv[2]));
+				QTimer::singleShot(0, &w, [path, &w]() { w.importImageAtPath(path); });
+			} else {
+				const QString path = QDir::fromNativeSeparators(arg1);
+				QTimer::singleShot(0, &w, [path, &w]() { w.openFileAtPath(path); });
+			}
+		} else if (!QFile::exists(autoSavePath)) {
+			// Only show startup workflow if we didn't recover auto-save
+			QTimer::singleShot(0, &w, [&w]() {
+				w.showStartupWorkflowOnLaunch();
+			});
+		}
+
+		autosave_helpers::logAppEvent("AxisGlam main loop starting");
+		const int result = app.exec();
+		autosave_helpers::logAppEvent(QString("AxisGlam exiting with code %1").arg(result));
+
+		// Clean exit: remove auto-save file
+		QFile::remove(autosave_helpers::getAutoSavePath());
+
+		return result;
+
+	} catch (const std::exception &e) {
+		autosave_helpers::logAppEvent(QString("FATAL: Unhandled exception: %1").arg(e.what()));
+		qCritical() << "Unhandled exception:" << e.what();
+		return 1;
+	} catch (...) {
+		autosave_helpers::logAppEvent("FATAL: Unknown exception caught");
+		qCritical() << "Unknown exception caught";
+		return 1;
+	}
+}

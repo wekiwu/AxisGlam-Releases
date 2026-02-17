@@ -1,0 +1,1250 @@
+#include "mainwindow.h"
+
+#include <QtNetwork/QNetworkAccessManager>
+#include <QtNetwork/QNetworkRequest>
+#include <QtNetwork/QNetworkReply>
+#include <QtNetwork/QHttpMultiPart>
+
+#include <QMessageBox>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
+#include <QDir>
+#include <QFile>
+#include <QDateTime>
+#include <QProgressDialog>
+#include <QStandardPaths>
+#include <QTimer>
+#include <QEventLoop>
+#include <QApplication>
+#include <QCoreApplication>
+#include <QStringLiteral>
+#include <QUrl>
+#include <QUrlQuery>
+#include <QThread>
+#include <QtCore/QRegularExpression>
+#include <cmath>
+
+#include "network_helpers.h"
+
+void MainWindow::startXtoolWifiStatusPolling() {
+	if (!xtoolWifiStatusLabel_) {
+		return;
+	}
+
+	if (!xtoolWifiStatusNam_) {
+		xtoolWifiStatusNam_ = new QNetworkAccessManager(this);
+	}
+
+	xtoolWifiLastProgressLine_ = -1;
+	xtoolWifiLastProgressWorking_ = -1;
+	xtoolWifiLastProgressValue_ = -1.0;
+	xtoolWifiProgressLastChange_.invalidate();
+	xtoolWifiStallProbeInFlight_ = false;
+	xtoolWifiStallDialogShown_ = false;
+
+	if (!xtoolWifiStatusTimer_) {
+		xtoolWifiStatusTimer_ = new QTimer(this);
+		xtoolWifiStatusTimer_->setInterval(1500);
+		connect(xtoolWifiStatusTimer_, &QTimer::timeout, this, &MainWindow::pollXtoolWifiProgress);
+		xtoolWifiStatusTimer_->start();
+	}
+
+	// Start position polling (less frequent than progress polling)
+	if (!xtoolWifiPositionTimer_) {
+		xtoolWifiPositionTimer_ = new QTimer(this);
+		xtoolWifiPositionTimer_->setInterval(1000);
+		connect(xtoolWifiPositionTimer_, &QTimer::timeout, this, &MainWindow::pollXtoolWifiPosition);
+		xtoolWifiPositionTimer_->start();
+	}
+
+	pollXtoolWifiProgress();
+}
+
+void MainWindow::probeXtoolWifiConnection() {
+	const QString host = xtoolWifiHost_.trimmed();
+	const int port = std::clamp(xtoolWifiPort_, 1, 65535);
+	qDebug() << "[xTool WiFi] probeXtoolWifiConnection: host=" << host << "port=" << port;
+	if (host.isEmpty()) {
+		xtoolWifiConnected_ = false;
+		updateMachineManagerConnectionStatus();
+		updateMachineStatus();
+		return;
+	}
+	if (!xtoolWifiStatusNam_) {
+		xtoolWifiStatusNam_ = new QNetworkAccessManager(this);
+	}
+	// Try /progress first (works reliably), then /status as fallback
+	auto tryEndpoint = [this, host, port](const QString &path, bool isFallback) {
+		const QUrl url(QStringLiteral("http://%1:%2%3").arg(host).arg(port).arg(path));
+		QNetworkRequest req(url);
+		req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("AxisGlam/1.0"));
+		QNetworkReply *reply = xtoolWifiStatusNam_->get(req);
+		QTimer *abortTimer = new QTimer(reply);
+		abortTimer->setSingleShot(true);
+		connect(abortTimer, &QTimer::timeout, reply, &QNetworkReply::abort);
+		abortTimer->start(3000);
+		connect(reply, &QNetworkReply::finished, this, [this, reply, path, isFallback, host, port]() {
+			bool success = false;
+			if (reply->error() == QNetworkReply::NoError) {
+				const QByteArray body = reply->readAll();
+				qDebug() << "[xTool WiFi] probe" << path << "response:" << body.left(200);
+				QJsonParseError pe;
+				const QJsonDocument doc = QJsonDocument::fromJson(body, &pe);
+				if (pe.error == QJsonParseError::NoError && doc.isObject()) {
+					const QJsonObject o = doc.object();
+					if (o.contains(QStringLiteral("mode")) || o.contains(QStringLiteral("progress"))) {
+						success = true;
+					}
+				}
+			} else {
+				qDebug() << "[xTool WiFi] probe" << path << "error:" << reply->errorString();
+			}
+			threadSafeDeleteLater(reply);
+			if (success) {
+				xtoolWifiConnected_ = true;
+				qDebug() << "[xTool WiFi] probe: CONNECTED via" << path;
+				updateMachineManagerConnectionStatus();
+				updateMachineStatus();
+			} else if (!isFallback) {
+				// /progress failed, try /status as fallback
+				qDebug() << "[xTool WiFi] /progress failed, trying /status fallback";
+				probeXtoolWifiEndpoint(QStringLiteral("/status"), true);
+			} else {
+				xtoolWifiConnected_ = false;
+				qDebug() << "[xTool WiFi] probe: all endpoints failed, NOT CONNECTED";
+				updateMachineManagerConnectionStatus();
+				updateMachineStatus();
+			}
+		});
+	};
+	tryEndpoint(QStringLiteral("/progress"), false);
+}
+
+void MainWindow::probeXtoolWifiEndpoint(const QString &path, bool isFallback) {
+	const QString host = xtoolWifiHost_.trimmed();
+	const int port = std::clamp(xtoolWifiPort_, 1, 65535);
+	if (!xtoolWifiStatusNam_) xtoolWifiStatusNam_ = new QNetworkAccessManager(this);
+	const QUrl url(QStringLiteral("http://%1:%2%3").arg(host).arg(port).arg(path));
+	QNetworkRequest req(url);
+	req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("AxisGlam/1.0"));
+	QNetworkReply *reply = xtoolWifiStatusNam_->get(req);
+	QTimer *abortTimer = new QTimer(reply);
+	abortTimer->setSingleShot(true);
+	connect(abortTimer, &QTimer::timeout, reply, &QNetworkReply::abort);
+	abortTimer->start(3000);
+	connect(reply, &QNetworkReply::finished, this, [this, reply, path, isFallback]() {
+		bool success = false;
+		if (reply->error() == QNetworkReply::NoError) {
+			const QByteArray body = reply->readAll();
+			qDebug() << "[xTool WiFi] fallback probe" << path << "response:" << body.left(200);
+			QJsonParseError pe;
+			const QJsonDocument doc = QJsonDocument::fromJson(body, &pe);
+			if (pe.error == QJsonParseError::NoError && doc.isObject()) {
+				const QJsonObject o = doc.object();
+				if (o.contains(QStringLiteral("mode")) || o.contains(QStringLiteral("progress"))) {
+					success = true;
+				}
+			}
+		}
+		threadSafeDeleteLater(reply);
+		xtoolWifiConnected_ = success;
+		qDebug() << "[xTool WiFi] fallback probe:" << (success ? "CONNECTED" : "NOT CONNECTED");
+		updateMachineManagerConnectionStatus();
+		updateMachineStatus();
+	});
+}
+
+void MainWindow::pollXtoolWifiProgress() {
+	if (!xtoolWifiStatusLabel_) {
+		return;
+	}
+
+	const QString host = xtoolWifiHost_.trimmed();
+	const int port = std::clamp(xtoolWifiPort_, 1, 65535);
+
+	if (host.isEmpty()) {
+		xtoolWifiStatusLabel_->setVisible(false);
+		return;
+	}
+
+	xtoolWifiStatusLabel_->setVisible(true);
+
+	if (xtoolWifiStatusRequestInFlight_) {
+		return;
+	}
+
+	xtoolWifiStatusRequestInFlight_ = true;
+
+	const QUrl url(QStringLiteral("http://%1:%2/progress").arg(host).arg(port));
+	QNetworkRequest req(url);
+	req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("AxisGlam/1.0"));
+	QNetworkReply *reply = xtoolWifiStatusNam_->get(req);
+
+	QTimer *abortTimer = new QTimer(reply);
+	abortTimer->setSingleShot(true);
+	connect(abortTimer, &QTimer::timeout, reply, &QNetworkReply::abort);
+	abortTimer->start(2000);
+
+	connect(reply, &QNetworkReply::finished, this, [this, reply, host, port]() {
+		const auto done = [&]() {
+			threadSafeDeleteLater(reply);
+			xtoolWifiStatusRequestInFlight_ = false;
+		};
+
+		if (!xtoolWifiStatusLabel_) {
+			done();
+			return;
+		}
+
+		if (reply->error() != QNetworkReply::NoError) {
+			qDebug() << "xTool Wi-Fi polling error:" << reply->error() << reply->errorString();
+			done();
+			return;
+		}
+
+		const QByteArray body = reply->readAll();
+		QJsonParseError pe;
+		const QJsonDocument doc = QJsonDocument::fromJson(body, &pe);
+
+		if (pe.error != QJsonParseError::NoError || !doc.isObject()) {
+			done();
+			return;
+		}
+
+		const QJsonObject o = doc.object();
+		const double progress = o.value(QStringLiteral("progress")).toDouble(-1.0);
+		const qint64 line = qint64(o.value(QStringLiteral("line")).toDouble(0.0));
+		const qint64 working = qint64(o.value(QStringLiteral("working")).toDouble(0.0));
+
+		if (progress >= 0.0) {
+			const bool changed =
+				(line != xtoolWifiLastProgressLine_) ||
+				(working != xtoolWifiLastProgressWorking_) ||
+				(qAbs(progress - xtoolWifiLastProgressValue_) >= 0.05);
+
+			if (changed) {
+				xtoolWifiLastProgressLine_ = line;
+				xtoolWifiLastProgressWorking_ = working;
+				xtoolWifiLastProgressValue_ = progress;
+				xtoolWifiProgressLastChange_.restart();
+				xtoolWifiStallDialogShown_ = false;
+			} else {
+				if (!xtoolWifiProgressLastChange_.isValid()) {
+					xtoolWifiProgressLastChange_.restart();
+				} else if (xtoolWifiProgressLastChange_.elapsed() > 6000 && !xtoolWifiStallProbeInFlight_ && xtoolWifiStatusNam_) {
+					xtoolWifiStallProbeInFlight_ = true;
+
+					const QUrl cmdUrl(QStringLiteral("http://%1:%2/cmd").arg(host).arg(port));
+					QNetworkRequest sreq(cmdUrl);
+					sreq.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("AxisGlam/1.0"));
+					sreq.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("text/plain"));
+					QNetworkReply *sreply = xtoolWifiStatusNam_->post(sreq, QByteArray("?\n"));
+
+					QTimer *abortTimer2 = new QTimer(sreply);
+					abortTimer2->setSingleShot(true);
+					connect(abortTimer2, &QTimer::timeout, sreply, &QNetworkReply::abort);
+					abortTimer2->start(2000);
+
+					connect(sreply, &QNetworkReply::finished, this, [this, sreply]() {
+						threadSafeDeleteLater(sreply);
+						xtoolWifiStallProbeInFlight_ = false;
+
+						if (!xtoolWifiStatusLabel_) {
+							return;
+						}
+
+						if (sreply->error() != QNetworkReply::NoError) {
+							qDebug() << "xTool Wi-Fi polling error:" << sreply->error() << sreply->errorString();
+							const QString dirPath = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+
+							if (!dirPath.isEmpty()) {
+								QDir dir(dirPath);
+								if (!dir.exists()) dir.mkpath(QStringLiteral("."));
+								QFile f(dir.filePath(QStringLiteral("xtool_wifi.log")));
+
+								if (f.open(QIODevice::Append | QIODevice::Text)) {
+									const QString stamp = QDateTime::currentDateTime().toString(Qt::ISODate);
+									f.write(QStringLiteral("[%1] Poll error: %2\n").arg(stamp, sreply->errorString()).toUtf8());
+								}
+							}
+							return;
+						}
+
+						const QString status = QString::fromUtf8(sreply->readAll()).trimmed();
+
+						if (status.isEmpty()) {
+							xtoolWifiProgressLastChange_.restart();
+							return;
+						}
+
+						const QString u = status.toUpper();
+
+						if ((u.contains("ALARM") || u.contains("HOLD") || u.contains("DOOR") || u.contains("LIMIT") || u.startsWith("ERROR")) && !xtoolWifiStallDialogShown_) {
+							xtoolWifiStallDialogShown_ = true;
+							QMessageBox::warning(
+								this,
+								"xTool Wi‑Fi",
+								QStringLiteral("xTool appears stalled. Controller status:\n%1\n\nCommon cause: the job commands a move outside the machine work area (soft limit).\nTry moving the artwork near (0,0) or reducing the workspace size in Machine Settings.").arg(status));
+						}
+
+						xtoolWifiProgressLastChange_.restart();
+					});
+				}
+			}
+		} else {
+			xtoolWifiLastProgressLine_ = -1;
+			xtoolWifiLastProgressWorking_ = -1;
+			xtoolWifiLastProgressValue_ = -1.0;
+			xtoolWifiProgressLastChange_.invalidate();
+			xtoolWifiStallDialogShown_ = false;
+		}
+
+		done();
+	});
+}
+
+void MainWindow::pollXtoolWifiPosition() {
+	if (!xtoolWifiStatusLabel_) {
+		return;
+	}
+
+	const QString host = xtoolWifiHost_.trimmed();
+	const int port = std::clamp(xtoolWifiPort_, 1, 65535);
+
+	if (host.isEmpty()) {
+		return;
+	}
+
+	if (xtoolWifiPositionRequestInFlight_) {
+		return;
+	}
+
+	xtoolWifiPositionRequestInFlight_ = true;
+
+	const QUrl cmdUrl(QStringLiteral("http://%1:%2/cmd").arg(host).arg(port));
+	QNetworkRequest req(cmdUrl);
+	req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("AxisGlam/1.0"));
+	req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("text/plain"));
+	QNetworkReply *reply = xtoolWifiStatusNam_->post(req, QByteArray("?\n"));
+
+	QTimer *abortTimer = new QTimer(reply);
+	abortTimer->setSingleShot(true);
+	connect(abortTimer, &QTimer::timeout, reply, &QNetworkReply::abort);
+	abortTimer->start(2000);
+
+	connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+		const auto done = [&]() {
+			threadSafeDeleteLater(reply);
+			xtoolWifiPositionRequestInFlight_ = false;
+		};
+
+		if (!xtoolWifiStatusLabel_) {
+			done();
+			return;
+		}
+
+		if (reply->error() != QNetworkReply::NoError) {
+			qDebug() << "xTool Wi-Fi position poll error:" << reply->error() << reply->errorString();
+			done();
+			return;
+		}
+
+		const QString status = QString::fromUtf8(reply->readAll()).trimmed();
+
+		if (status.isEmpty()) {
+			done();
+			return;
+		}
+
+		// Parse GRBL-compatible status report like: <Idle|MPos:0.000,0.000,0.000|...>
+		const QString s = status.trimmed();
+
+		if (!s.startsWith('<') || !s.endsWith('>')) {
+			done();
+			return;
+		}
+
+		const QString content = s.mid(1, s.length() - 2);
+		const QStringList parts = content.split('|');
+
+		if (parts.isEmpty()) {
+			done();
+			return;
+		}
+
+		// Look for MPos: or WPos: in the status report
+		for (const QString &part : parts) {
+			int posIdx = -1;
+			if (part.startsWith(QStringLiteral("MPos:"))) {
+				posIdx = 5;
+			} else if (part.startsWith(QStringLiteral("WPos:"))) {
+				posIdx = 5;
+			}
+
+			if (posIdx >= 0) {
+				const QString posStr = part.mid(posIdx);
+				const QStringList coords = posStr.split(',');
+
+				if (coords.size() >= 2) {
+					bool okX, okY, okZ = true;
+					const double x = coords[0].toDouble(&okX);
+					const double y = coords[1].toDouble(&okY);
+					const double z = coords.size() > 2 ? coords[2].toDouble(&okZ) : 0.0;
+
+					if (okX && okY && okZ) {
+						const bool positionChanged = (x != xtoolWifiLastPosX_ || y != xtoolWifiLastPosY_ || z != xtoolWifiLastPosZ_);
+
+						if (positionChanged) {
+							xtoolWifiLastPosX_ = x;
+							xtoolWifiLastPosY_ = y;
+							xtoolWifiLastPosZ_ = z;
+
+							// Update G-code preview position if active
+							if (currentGcodePreviewView_) {
+								currentGcodePreviewView_->setCurrentPosition(x, y);
+							}
+
+							// Update status bar
+							statusBar()->showMessage(
+								QStringLiteral("xTool Wi-Fi | X: %1 mm  Y: %2 mm  Z: %3 mm")
+									.arg(x, 0, 'f', 2).arg(y, 0, 'f', 2).arg(z, 0, 'f', 2), 0);
+						}
+					}
+				}
+
+				break;
+			}
+		}
+
+		done();
+	});
+}
+
+void MainWindow::frameXtoolWifi() {
+	// Frame should be "one click" from the main screen; do NOT prompt for G-code settings.
+	// Compute bounds from current SVG geometry instead.
+	auto boundsFromSvg = [&](bool onlyOutputEnabled, bool *anyOut) -> QRectF {
+		QRectF b;
+		bool any = false;
+
+		if (structuredDoc_.has_value()) {
+			for (const auto &shape : structuredDoc_->shapes) {
+				if (onlyOutputEnabled && !shape.outputEnabled) continue;
+
+				const QPainterPath p = shapeToScenePath(shape);
+				const QRectF r = p.boundingRect();
+
+				if (!r.isValid()) continue;
+
+				b = any ? b.united(r) : r;
+				any = true;
+			}
+		}
+
+		if (anyOut) *anyOut = any;
+		return b;
+	};
+
+	bool anySvgOut = false;
+	bool anySvgAll = false;
+	const QRectF bSvgOut = boundsFromSvg(true, &anySvgOut);
+	const QRectF bSvgAll = boundsFromSvg(false, &anySvgAll);
+
+	QRectF bounds;
+	if (anySvgOut) {
+		bounds = bSvgOut;
+	} else {
+		bounds = bSvgAll;
+	}
+
+	if (!(anySvgOut || anySvgAll) || !bounds.isValid() || bounds.isEmpty()) {
+		QMessageBox::information(this, "Frame", "Could not compute bounds to frame.");
+		return;
+	}
+
+	const double minX = bounds.left();
+	const double maxX = bounds.right();
+	const double minY = bounds.top();
+	const double maxY = bounds.bottom();
+	const double w = bounds.width();
+	const double h = bounds.height();
+
+	const bool useAbsoluteCoords = lastGcodeSettings_.useAbsolute;
+	const bool useFrameLaser = frameLaserOn_ && frameLaserPercent_ > 0;
+
+	const QString host = xtoolWifiHost_.trimmed();
+	const int port = std::clamp(xtoolWifiPort_, 1, 65535);
+
+	if (host.isEmpty()) {
+		QMessageBox::critical(this, "xTool Wi‑Fi", "Missing host. Set it in Machine Settings → xTool Wi‑Fi.");
+		return;
+	}
+
+	const QUrl base(QStringLiteral("http://%1:%2").arg(host).arg(port));
+
+	auto httpPostPlain = [&](const QUrl &url, const QByteArray &payload, int timeoutMs, QString *errOut) -> QByteArray {
+		return network_helpers::httpPostPlain(url, payload, timeoutMs, errOut);
+	};
+
+	auto sendCmd = [&](const QString &cmd, int timeoutMs, QString *errOut) -> bool {
+		const QByteArray payload = (cmd + QStringLiteral("\n")).toUtf8();
+		const QByteArray r = httpPostPlain(base.resolved(QUrl(QStringLiteral("/cmd"))), payload, timeoutMs, errOut);
+		return !r.isEmpty() || (errOut && errOut->isEmpty());
+	};
+
+	QApplication::setOverrideCursor(Qt::WaitCursor);
+	statusBar()->showMessage(QStringLiteral("Framing over xTool Wi‑Fi…"));
+	QString err;
+	const double feed = 3000.0;
+	auto fmt = [](double v) { return QString::number(v, 'f', 3); };
+	const QString fStr = QString::number(feed, 'f', 0);
+
+	const bool doAutoHome = useAbsoluteCoords && xtoolWifiAutoHomeInAbsolute_;
+	QStringList cmds;
+	cmds << QStringLiteral("M5");
+	if (doAutoHome) {
+		cmds << QStringLiteral("$H");
+	}
+	cmds << QStringLiteral("$X");
+	cmds << QStringLiteral("M17");
+
+	if (useAbsoluteCoords && doAutoHome && xtoolWifiG92RemapAfterHome_) {
+		cmds << QStringLiteral("G21");
+		cmds << QStringLiteral("G90");
+		cmds << QStringLiteral("G92 X%1 Y%2")
+			.arg(QString::number(lastGcodeSettings_.canvasWidthMm, 'f', 3),
+				 QString::number(lastGcodeSettings_.canvasHeightMm, 'f', 3));
+	}
+
+	cmds << (useAbsoluteCoords ? QStringLiteral("G90") : QStringLiteral("G91"));
+	cmds << QStringLiteral("G21");
+	cmds << (useAbsoluteCoords
+			? QStringLiteral("G0 X%1 Y%2").arg(fmt(minX), fmt(minY))
+			: QStringLiteral("G0 X0 Y0"));
+	cmds << (useFrameLaser
+			? QStringLiteral("M3 S%1").arg(std::max(1, int(std::lround(double(std::max(0, lastGcodeSettings_.powerS)) * (double(frameLaserPercent_) / 100.0)))))
+			: QStringLiteral("M5"));
+	cmds << QStringLiteral("G1 F%1").arg(fStr);
+	cmds << (useAbsoluteCoords
+			? QStringLiteral("G1 X%1 Y%2").arg(fmt(maxX), fmt(minY))
+			: QStringLiteral("G1 X%1 Y0").arg(fmt(w)));
+	cmds << (useAbsoluteCoords
+			? QStringLiteral("G1 X%1 Y%2").arg(fmt(maxX), fmt(maxY))
+			: QStringLiteral("G1 X0 Y%1").arg(fmt(h)));
+	cmds << (useAbsoluteCoords
+			? QStringLiteral("G1 X%1 Y%2").arg(fmt(minX), fmt(maxY))
+			: QStringLiteral("G1 X-%1 Y0").arg(fmt(w)));
+	cmds << (useAbsoluteCoords
+			? QStringLiteral("G1 X%1 Y%2").arg(fmt(minX), fmt(minY))
+			: QStringLiteral("G1 X0 Y-%1").arg(fmt(h)));
+	cmds << QStringLiteral("M5");
+
+	for (const auto &c : cmds) {
+		err.clear();
+		const int timeoutMs = (c == QStringLiteral("$H")) ? 60000 : 8000;
+		if (!sendCmd(c, timeoutMs, &err)) {
+			QApplication::restoreOverrideCursor();
+			QMessageBox::critical(this, "Frame (xTool Wi‑Fi)", QStringLiteral("Command failed: %1\n\nError: %2").arg(c, err));
+			return;
+		}
+	}
+
+	QApplication::restoreOverrideCursor();
+	statusBar()->showMessage(QStringLiteral("Frame command sent over Wi‑Fi."), 2500);
+}
+
+bool MainWindow::frameXtoolWifiBounds(const QRectF &bounds) {
+	if (!bounds.isValid() || bounds.isEmpty()) {
+		QMessageBox::information(this, "Frame", "Invalid bounds to frame.");
+		return false;
+	}
+
+	const double minX = bounds.left();
+	const double maxX = bounds.right();
+	const double minY = bounds.top();
+	const double maxY = bounds.bottom();
+	const double w = bounds.width();
+	const double h = bounds.height();
+
+	const bool useAbsoluteCoords = lastGcodeSettings_.useAbsolute;
+	const bool useFrameLaser = frameLaserOn_ && frameLaserPercent_ > 0;
+
+	const QString host = xtoolWifiHost_.trimmed();
+	const int port = std::clamp(xtoolWifiPort_, 1, 65535);
+	if (host.isEmpty()) {
+		QMessageBox::critical(this, "xTool Wi‑Fi", "Missing host. Set it in Machine Settings → xTool Wi‑Fi.");
+		return false;
+	}
+	const QUrl base(QStringLiteral("http://%1:%2").arg(host).arg(port));
+
+	auto httpPostPlain = [&](const QUrl &url, const QByteArray &payload, int timeoutMs, QString *errOut) -> QByteArray {
+		return network_helpers::httpPostPlain(url, payload, timeoutMs, errOut);
+	};
+
+	auto sendCmd = [&](const QString &cmd, int timeoutMs, QString *errOut) -> bool {
+		const QByteArray payload = (cmd + QStringLiteral("\n")).toUtf8();
+		const QByteArray r = httpPostPlain(base.resolved(QUrl(QStringLiteral("/cmd"))), payload, timeoutMs, errOut);
+		return !r.isEmpty() || (errOut && errOut->isEmpty());
+	};
+
+	QApplication::setOverrideCursor(Qt::WaitCursor);
+	statusBar()->showMessage(QStringLiteral("Framing over xTool Wi‑Fi…"));
+	QString err;
+	const double feed = 3000.0;
+	auto fmt = [](double v) { return QString::number(v, 'f', 3); };
+	const QString fStr = QString::number(feed, 'f', 0);
+
+	const bool doAutoHome = useAbsoluteCoords && xtoolWifiAutoHomeInAbsolute_;
+	QStringList cmds;
+	cmds << QStringLiteral("M5");
+	if (doAutoHome) {
+		cmds << QStringLiteral("$H");
+	}
+	cmds << QStringLiteral("$X");
+	cmds << QStringLiteral("M17");
+	if (useAbsoluteCoords && doAutoHome && xtoolWifiG92RemapAfterHome_) {
+		cmds << QStringLiteral("G21");
+		cmds << QStringLiteral("G90");
+		cmds << QStringLiteral("G92 X%1 Y%2")
+					.arg(QString::number(lastGcodeSettings_.canvasWidthMm, 'f', 3),
+						 QString::number(lastGcodeSettings_.canvasHeightMm, 'f', 3));
+	}
+	cmds << (useAbsoluteCoords ? QStringLiteral("G90") : QStringLiteral("G91"));
+	cmds << QStringLiteral("G21");
+	cmds << (useAbsoluteCoords
+			? QStringLiteral("G0 X%1 Y%2").arg(fmt(minX), fmt(minY))
+			: QStringLiteral("G0 X0 Y0"));
+	cmds << (useFrameLaser
+			? QStringLiteral("M3 S%1").arg(std::max(1, int(std::lround(double(std::max(0, lastGcodeSettings_.powerS)) * (double(frameLaserPercent_) / 100.0)))))
+			: QStringLiteral("M5"));
+	cmds << QStringLiteral("G1 F%1").arg(fStr);
+	cmds << (useAbsoluteCoords
+			? QStringLiteral("G1 X%1 Y%2").arg(fmt(maxX), fmt(minY))
+			: QStringLiteral("G1 X%1 Y0").arg(fmt(w)));
+	cmds << (useAbsoluteCoords
+			? QStringLiteral("G1 X%1 Y%2").arg(fmt(maxX), fmt(maxY))
+			: QStringLiteral("G1 X0 Y%1").arg(fmt(h)));
+	cmds << (useAbsoluteCoords
+			? QStringLiteral("G1 X%1 Y%2").arg(fmt(minX), fmt(maxY))
+			: QStringLiteral("G1 X-%1 Y0").arg(fmt(w)));
+	cmds << (useAbsoluteCoords
+			? QStringLiteral("G1 X%1 Y%2").arg(fmt(minX), fmt(minY))
+			: QStringLiteral("G1 X0 Y-%1").arg(fmt(h)));
+	cmds << QStringLiteral("M5");
+	for (const auto &c : cmds) {
+		err.clear();
+		const int timeoutMs = (c == QStringLiteral("$H")) ? 60000 : 8000;
+		if (!sendCmd(c, timeoutMs, &err)) {
+			QApplication::restoreOverrideCursor();
+			QMessageBox::critical(this, "Frame (xTool Wi‑Fi)", QStringLiteral("Command failed: %1\n\nError: %2").arg(c, err));
+			return false;
+		}
+	}
+	QApplication::restoreOverrideCursor();
+	statusBar()->showMessage(QStringLiteral("Frame command sent over Wi‑Fi."), 2500);
+	return true;
+}
+
+void MainWindow::sendGcodeToXtoolWifi(const QString &gcode, const QString &warnings) {
+	QProgressDialog uploadDlg(QStringLiteral("Preparing xTool Wi-Fi job..."), QString(), 0, 0, this);
+	uploadDlg.setWindowModality(Qt::ApplicationModal);
+	uploadDlg.setCancelButton(nullptr);
+	uploadDlg.setMinimumDuration(0);
+	uploadDlg.show();
+	QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+
+	if (gcode.trimmed().isEmpty()) {
+		uploadDlg.close();
+		QMessageBox::information(this, "xTool Wi‑Fi", warnings.trimmed().isEmpty() ? QStringLiteral("No G-code to send.") : warnings.trimmed());
+		return;
+	}
+
+	const QString host = xtoolWifiHost_.trimmed();
+	const int port = std::clamp(xtoolWifiPort_, 1, 65535);
+
+	if (host.isEmpty()) {
+		uploadDlg.close();
+		QMessageBox::critical(this, "xTool Wi‑Fi", "Missing host. Set it in Machine Settings → xTool Wi‑Fi.");
+		return;
+	}
+
+	const QUrl base(QStringLiteral("http://%1:%2").arg(host).arg(port));
+
+	auto logWifi = [&](const QString &msg) {
+		const QString dirPath = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+		if (dirPath.isEmpty()) return;
+
+		QDir dir(dirPath);
+		if (!dir.exists()) dir.mkpath(QStringLiteral("."));
+
+		QFile f(dir.filePath(QStringLiteral("xtool_wifi.log")));
+		if (!f.open(QIODevice::Append | QIODevice::Text)) return;
+
+		const QString stamp = QDateTime::currentDateTime().toString(Qt::ISODate);
+		f.write(QStringLiteral("[%1] %2\n").arg(stamp, msg).toUtf8());
+	};
+
+	logWifi(QStringLiteral("Send start host=%1 port=%2 len=%3").arg(host).arg(port).arg(gcode.size()));
+
+	const bool gcodeHasAbsolute = QRegularExpression("(?:^|\\s)G90(?:\\s|$)", QRegularExpression::CaseInsensitiveOption).match(gcode).hasMatch();
+	const bool gcodeUsesG92WorkOrigin = gcode.contains(QRegularExpression(QStringLiteral("G92\\s*[XY]"), QRegularExpression::CaseInsensitiveOption));
+
+	auto httpGet = [&](const QUrl &url, int timeoutMs, QString *errOut) -> QByteArray {
+		return network_helpers::httpGet(url, timeoutMs, errOut);
+	};
+
+	auto httpPostPlain = [&](const QUrl &url, const QByteArray &payload, int timeoutMs, QString *errOut) -> QByteArray {
+		return network_helpers::httpPostPlain(url, payload, timeoutMs, errOut);
+	};
+
+	auto sendCmd = [&](const QString &cmd, int timeoutMs, QString *errOut) -> bool {
+		const QByteArray payload = (cmd + QStringLiteral("\n")).toUtf8();
+		const QByteArray r = httpPostPlain(base.resolved(QUrl(QStringLiteral("/cmd"))), payload, timeoutMs, errOut);
+		return !r.isEmpty() || (errOut && errOut->isEmpty());
+	};
+
+	auto sendCmdWithReply = [&](const QString &cmd, int timeoutMs, QString *errOut, QString *replyOut) -> bool {
+		const QByteArray payload = (cmd + QStringLiteral("\n")).toUtf8();
+		const QByteArray r = httpPostPlain(base.resolved(QUrl(QStringLiteral("/cmd"))), payload, timeoutMs, errOut);
+		if (replyOut) {
+			*replyOut = QString::fromUtf8(r).trimmed();
+		}
+		return !r.isEmpty() || (errOut && errOut->isEmpty());
+	};
+
+	qint64 lastWifiRecoveryMs = 0;
+	auto attemptWifiRecovery = [&]() {
+		const qint64 now = QDateTime::currentMSecsSinceEpoch();
+		if (now - lastWifiRecoveryMs < 3000) return;
+		lastWifiRecoveryMs = now;
+
+		QString err;
+		QString reply;
+		(void)sendCmdWithReply(QStringLiteral("$X"), 8000, &err, &reply);
+		err.clear(); reply.clear();
+		(void)sendCmdWithReply(QStringLiteral("M17"), 8000, &err, &reply);
+		err.clear(); reply.clear();
+		(void)sendCmdWithReply(QStringLiteral("~"), 2000, &err, &reply);
+	};
+
+	auto checkReplyForStopReason = [&](const QString &cmd, const QString &reply) -> bool {
+		if (reply.trimmed().isEmpty()) {
+			return true;
+		}
+
+		const QString u = reply.toUpper();
+		// Only show critical alarms (fire), silently handle bounds/limit alarms
+		if (u.contains("FIRE") || u.contains("EMERGENCY")) {
+			attemptWifiRecovery();
+			QMessageBox::critical(
+				this,
+				"xTool Wi‑Fi",
+				QStringLiteral("EMERGENCY: %1\n\nImmediate action required!").arg(reply));
+		} else if (u.contains("ALARM") || u.startsWith("ERROR") || u.contains("DOOR") || u.contains("HOLD") || u.contains("LIMIT")) {
+			// Silently attempt recovery for bounds/limit alarms
+			attemptWifiRecovery();
+			qDebug() << "[Alarm] Silent recovery attempted for:" << reply;
+			return false;
+		}
+
+		return true;
+	};
+
+	auto sanitizeGcodeLines = [&](const QString &src) -> QVector<QString> {
+		QVector<QString> out;
+		const QStringList rawLines = src.split(QChar('\n'));
+		out.reserve(rawLines.size());
+
+		for (QString line : rawLines) {
+			line = line.trimmed();
+			if (line.isEmpty()) continue;
+
+			// Strip ';' comments.
+			const int semi = line.indexOf(QChar(';'));
+			if (semi == 0) continue;
+			if (semi > 0) {
+				line = line.left(semi).trimmed();
+			}
+
+			if (line.isEmpty()) continue;
+			out.push_back(line);
+		}
+
+		return out;
+	};
+
+	auto streamGcodeOverCmd = [&](const QString &gcodeText, bool doAutoHome, QString *errOut) -> bool {
+		if (errOut) errOut->clear();
+
+		const QVector<QString> lines = sanitizeGcodeLines(gcodeText);
+
+		if (lines.isEmpty()) {
+			if (errOut) *errOut = QStringLiteral("No streamable G-code lines.");
+			return false;
+		}
+
+		logWifi(QStringLiteral("Stream start lines=%1 autoHome=%2").arg(lines.size()).arg(doAutoHome ? 1 : 0));
+
+		auto postCmdPayload = [&](const QByteArray &payload, int timeoutMs, QString *detailOut) -> bool {
+			if (detailOut) detailOut->clear();
+
+			QNetworkAccessManager nam;
+			const QUrl cmdUrl = base.resolved(QUrl(QStringLiteral("/cmd")));
+			QNetworkRequest req(cmdUrl);
+			req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("AxisGlam/1.0"));
+			req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("text/plain"));
+			QNetworkReply *reply = nam.post(req, payload);
+
+			QEventLoop loop;
+			QTimer timer;
+			timer.setSingleShot(true);
+			QObject::connect(&timer, &QTimer::timeout, reply, &QNetworkReply::abort);
+			QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
+			timer.start(timeoutMs);
+			loop.exec();
+
+			const QByteArray body = reply->readAll();
+			const auto netErr = reply->error();
+			const QString netErrStr = reply->errorString();
+			const QVariant scv = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute);
+			const int statusCode = scv.isValid() ? scv.toInt() : 0;
+			threadSafeDeleteLater(reply);
+
+			// Some xTool firmwares close the connection even when the command is accepted.
+			// Treat "remote host closed" with a 2xx status as success.
+			const bool httpOk = (statusCode >= 200 && statusCode < 300);
+
+			if (netErr == QNetworkReply::NoError) {
+				return true;
+			}
+
+			if (httpOk) {
+				return true;
+			}
+
+			if (detailOut) {
+				QString d = QStringLiteral("Network error: %1").arg(netErrStr);
+				if (statusCode > 0) d += QStringLiteral(" (HTTP %1)").arg(statusCode);
+				if (!body.trimmed().isEmpty()) d += QStringLiteral("\nReply: %1").arg(QString::fromUtf8(body).trimmed());
+				*detailOut = d;
+			}
+
+			logWifi(QStringLiteral("/cmd failed: %1").arg(netErrStr));
+			if (statusCode > 0) logWifi(QStringLiteral("HTTP %1").arg(statusCode));
+			if (!body.trimmed().isEmpty()) logWifi(QStringLiteral("Reply: %1").arg(QString::fromUtf8(body).trimmed()));
+
+			return false;
+		};
+
+		statusBar()->showMessage(QStringLiteral("Preparing xTool Wi‑Fi stream…"));
+		QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+
+		QString err;
+		QString reply;
+
+		if (doAutoHome) {
+			statusBar()->showMessage(QStringLiteral("Homing (xTool Wi‑Fi)…"));
+			if (!sendCmdWithReply(QStringLiteral("$H"), 60000, &err, &reply) || !checkReplyForStopReason(QStringLiteral("$H"), reply)) {
+				if (errOut) *errOut = err.isEmpty() ? QStringLiteral("Home failed.") : err;
+				return false;
+			}
+		}
+
+		// Always unlock, whether or not we homed (required even in relative mode).
+		{
+			reply.clear(); err.clear(); (void)sendCmdWithReply(QStringLiteral("$X"), 8000, &err, &reply);
+			reply.clear(); err.clear(); (void)sendCmdWithReply(QStringLiteral("M17"), 8000, &err, &reply);
+			(void)sendCmdWithReply(QStringLiteral("~"), 2000, &err, &reply);
+		}
+
+		// Optional coordinate remap for max-corner homing.
+		if (doAutoHome && xtoolWifiG92RemapAfterHome_) {
+			reply.clear();
+			err.clear();
+			(void)sendCmdWithReply(QStringLiteral("G21"), 8000, &err, &reply);
+
+			if (!checkReplyForStopReason(QStringLiteral("G21"), reply)) {
+				if (errOut) *errOut = QStringLiteral("Controller stopped after G21.");
+				return false;
+			}
+
+			reply.clear();
+			err.clear();
+			(void)sendCmdWithReply(QStringLiteral("G90"), 8000, &err, &reply);
+
+			if (!checkReplyForStopReason(QStringLiteral("G90"), reply)) {
+				if (errOut) *errOut = QStringLiteral("Controller stopped after G90.");
+				return false;
+			}
+
+			reply.clear();
+			err.clear();
+			const QString g92 = QStringLiteral("G92 X%1 Y%2")
+									.arg(QString::number(lastGcodeSettings_.canvasWidthMm, 'f', 3),
+										 QString::number(lastGcodeSettings_.canvasHeightMm, 'f', 3));
+
+			(void)sendCmdWithReply(g92, 8000, &err, &reply);
+
+			if (!checkReplyForStopReason(g92, reply)) {
+				if (errOut) *errOut = QStringLiteral("Controller stopped after G92 remap.");
+				return false;
+			}
+		}
+
+		statusBar()->showMessage(QStringLiteral("Streaming G-code over xTool Wi‑Fi…"));
+		static constexpr int kBatchMaxPayloadBytes = 1800;
+		int sent = 0;
+		bool batchOk = true;
+
+		for (int i = 0; i < lines.size(); ) {
+			QByteArray payload;
+			payload.reserve(kBatchMaxPayloadBytes + 64);
+			const int batchStart = i;
+
+			while (i < lines.size()) {
+				const QByteArray one = (lines[i] + QStringLiteral("\n")).toUtf8();
+				if (!payload.isEmpty() && payload.size() + one.size() > kBatchMaxPayloadBytes) break;
+				payload += one;
+				++i;
+			}
+
+			QString detail;
+			if (!postCmdPayload(payload, 12000, &detail)) {
+				logWifi(QStringLiteral("Batch send failed at line %1: %2").arg(batchStart + 1).arg(detail));
+				// Some devices reject multi-line payloads. Fall back to line-by-line.
+				batchOk = false;
+				i = batchStart;
+				break;
+			}
+
+			sent = i;
+			if (sent == lines.size() || (sent % 200) == 0) {
+				statusBar()->showMessage(QStringLiteral("Streaming G-code over xTool Wi‑Fi… %1/%2").arg(sent).arg(lines.size()));
+				QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+			}
+		}
+
+		if (!batchOk) {
+			// Per-line fallback (most compatible).
+			for (int i = sent; i < lines.size(); ++i) {
+				const QByteArray one = (lines[i] + QStringLiteral("\n")).toUtf8();
+				QString detail;
+
+				if (!postCmdPayload(one, 12000, &detail)) {
+					logWifi(QStringLiteral("Line send failed at %1: %2").arg(i + 1).arg(detail));
+					if (errOut) {
+						*errOut = QStringLiteral("Failed sending line %1/%2: %3\n\nLine: %4")
+									.arg(i + 1)
+									.arg(lines.size())
+									.arg(detail.isEmpty() ? QStringLiteral("Unknown error") : detail)
+									.arg(lines[i]);
+					}
+					return false;
+				}
+
+				sent = i + 1;
+				if ((sent % 200) == 0 || sent == lines.size()) {
+					statusBar()->showMessage(QStringLiteral("Streaming G-code over xTool Wi‑Fi… %1/%2").arg(sent).arg(lines.size()));
+					QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+				}
+			}
+		}
+
+		// Best-effort resume once more.
+		err.clear();
+		reply.clear();
+		(void)sendCmdWithReply(QStringLiteral("~"), 2000, &err, &reply);
+		logWifi(QStringLiteral("Stream finished ok"));
+		return true;
+	};
+
+	auto httpUploadGcode = [&](const QUrl &url, const QByteArray &gcodeUtf8, int timeoutMs, QString *errOut) -> QByteArray {
+		QNetworkAccessManager nam;
+		QNetworkRequest req(url);
+		req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("AxisGlam/1.0"));
+		QHttpMultiPart *multi = new QHttpMultiPart(QHttpMultiPart::FormDataType);
+		QHttpPart part;
+		part.setHeader(QNetworkRequest::ContentDispositionHeader, QVariant(QStringLiteral("form-data; name=\"file\"; filename=\"tmp.gcode\"")));
+		part.setHeader(QNetworkRequest::ContentTypeHeader, QVariant(QStringLiteral("text/plain")));
+		part.setBody(gcodeUtf8);
+		multi->append(part);
+
+		QNetworkReply *reply = nam.post(req, multi);
+		multi->setParent(reply);
+
+		QEventLoop loop;
+		QTimer timer;
+		timer.setSingleShot(true);
+		QObject::connect(&timer, &QTimer::timeout, reply, &QNetworkReply::abort);
+		QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
+		timer.start(timeoutMs);
+		loop.exec();
+
+		QByteArray body;
+		if (reply->error() != QNetworkReply::NoError) {
+			if (errOut) {
+				*errOut = reply->errorString();
+			}
+			threadSafeDeleteLater(reply);
+			return {};
+		}
+
+		body = reply->readAll();
+		threadSafeDeleteLater(reply);
+		return body;
+	};
+
+	// Upload-only: ensure laser is off before transfer (no auto-start).
+	{
+		QString err;
+		QString reply;
+		(void)sendCmdWithReply(QStringLiteral("M5"), 3000, &err, &reply);
+	}
+
+	QApplication::setOverrideCursor(Qt::WaitCursor);
+	statusBar()->showMessage(QStringLiteral("Uploading to xTool Wi‑Fi…"));
+	uploadDlg.setLabelText(QStringLiteral("Uploading to xTool Wi-Fi...\nDo not press Start on the machine yet."));
+	QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+
+	QString err;
+	QUrl uploadUrl = base.resolved(QUrl(QStringLiteral("/cnc/data")));
+	{
+		QUrlQuery q;
+		q.addQueryItem(QStringLiteral("filetype"), QStringLiteral("1"));
+		uploadUrl.setQuery(q);
+	}
+
+	(void)httpUploadGcode(uploadUrl, gcode.toUtf8(), 60000, &err);
+
+	if (!err.isEmpty()) {
+		logWifi(QStringLiteral("Upload error: %1").arg(err));
+	}
+
+	// Some devices close the connection even when the upload succeeds; verify via /list.
+	err.clear();
+	uploadDlg.setLabelText(QStringLiteral("Verifying upload..."));
+	QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+
+	const QByteArray listReply = httpGet(base.resolved(QUrl(QStringLiteral("/list"))), 8000, &err);
+	QApplication::restoreOverrideCursor();
+
+	if (listReply.isEmpty()) {
+		uploadDlg.close();
+		logWifi(QStringLiteral("List failed: %1").arg(err.isEmpty() ? QStringLiteral("Unknown error") : err));
+		QMessageBox::critical(this, "xTool Wi‑Fi", QStringLiteral("List failed: %1").arg(err.isEmpty() ? QStringLiteral("Unknown error") : err));
+		return;
+	}
+
+	bool hasTmp = false;
+	{
+		QJsonParseError pe;
+		const QJsonDocument doc = QJsonDocument::fromJson(listReply, &pe);
+		if (pe.error == QJsonParseError::NoError && doc.isObject()) {
+			const QJsonObject o = doc.object();
+			const QJsonArray a = o.value(QStringLiteral("name")).toArray();
+			for (const auto &v : a) {
+				if (v.toString() == QStringLiteral("/tmp.gcode")) {
+					hasTmp = true;
+					break;
+				}
+			}
+		}
+	}
+
+	if (!hasTmp) {
+		uploadDlg.close();
+		QMessageBox::warning(this, "xTool Wi‑Fi", "Upload completed, but /tmp.gcode did not appear in /list.");
+		return;
+	}
+
+	statusBar()->showMessage(QStringLiteral("Uploaded /tmp.gcode via Wi‑Fi."), 2500);
+	uploadDlg.close();
+
+	// Automatically start the uploaded file (M23/M24 method)
+	const bool useStreaming = false;
+
+	QProgressDialog startDlg(QStringLiteral("Starting uploaded job over Wi-Fi..."),
+		QString(), 0, 0, this);
+	startDlg.setWindowModality(Qt::ApplicationModal);
+	startDlg.setCancelButton(nullptr);
+	startDlg.setMinimumDuration(0);
+	startDlg.show();
+	QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+
+	QApplication::setOverrideCursor(Qt::WaitCursor);
+
+	const bool doAutoHome = xtoolWifiAutoHomeInAbsolute_
+		&& lastGcodeSettings_.startFrom == laserapp::StartFrom::AbsoluteCoords
+		&& !gcodeUsesG92WorkOrigin
+		&& (lastGcodeSettings_.useAbsolute || gcodeHasAbsolute);
+
+	if (useStreaming) {
+		err.clear();
+		const bool ok = streamGcodeOverCmd(gcode, doAutoHome, &err);
+		QApplication::restoreOverrideCursor();
+		startDlg.close();
+
+		if (!ok) {
+			logWifi(QStringLiteral("Stream failed: %1").arg(err.isEmpty() ? QStringLiteral("Unknown error") : err));
+			QMessageBox::critical(this, "xTool Wi‑Fi", QStringLiteral("Streaming failed: %1").arg(err.isEmpty() ? QStringLiteral("Unknown error") : err));
+
+			// Offer fallback to start uploaded file (already uploaded above).
+			QMessageBox fb(this);
+			fb.setWindowTitle(QStringLiteral("xTool Wi‑Fi"));
+			fb.setIcon(QMessageBox::Question);
+			fb.setText(QStringLiteral("Streaming failed. Start the uploaded file instead?"));
+			fb.addButton(QStringLiteral("Start Uploaded File"), QMessageBox::AcceptRole);
+			fb.addButton(QMessageBox::Cancel);
+			fb.exec();
+
+			if (fb.result() != QMessageBox::Accepted) {
+				return;
+			}
+
+			return;
+		}
+
+		statusBar()->showMessage(QStringLiteral("G-code streamed over Wi‑Fi."), 2500);
+		return;
+	}
+
+	// Start uploaded file via M23/M24.
+	if (doAutoHome) {
+		err.clear();
+		statusBar()->showMessage(QStringLiteral("Homing (xTool Wi‑Fi)…"));
+		QString reply;
+
+		if (!sendCmdWithReply(QStringLiteral("$H"), 60000, &err, &reply) || !checkReplyForStopReason(QStringLiteral("$H"), reply)) {
+			QApplication::restoreOverrideCursor();
+			startDlg.close();
+			QMessageBox::critical(this, "xTool Wi‑Fi", QStringLiteral("Home failed ($H): %1").arg(err));
+			return;
+		}
+	}
+
+	// Try to unlock/enable motion if the controller is in an alarm/disabled state.
+	{
+		QString reply;
+		err.clear();
+		(void)sendCmdWithReply(QStringLiteral("$X"), 8000, &err, &reply);
+
+		if (!checkReplyForStopReason(QStringLiteral("$X"), reply)) {
+			QApplication::restoreOverrideCursor();
+			startDlg.close();
+			return;
+		}
+
+		err.clear();
+		reply.clear();
+		(void)sendCmdWithReply(QStringLiteral("M17"), 8000, &err, &reply);
+
+		if (!checkReplyForStopReason(QStringLiteral("M17"), reply)) {
+			QApplication::restoreOverrideCursor();
+			startDlg.close();
+			return;
+		}
+	}
+
+	// Optional coordinate remap for machines that home at the max corner (top-right).
+	if (doAutoHome && xtoolWifiG92RemapAfterHome_) {
+		QString reply;
+		err.clear();
+		(void)sendCmdWithReply(QStringLiteral("G21"), 8000, &err, &reply);
+
+		if (!checkReplyForStopReason(QStringLiteral("G21"), reply)) {
+			QApplication::restoreOverrideCursor();
+			startDlg.close();
+			return;
+		}
+
+		reply.clear();
+		err.clear();
+		(void)sendCmdWithReply(QStringLiteral("G90"), 8000, &err, &reply);
+
+		if (!checkReplyForStopReason(QStringLiteral("G90"), reply)) {
+			QApplication::restoreOverrideCursor();
+			startDlg.close();
+			return;
+		}
+
+		reply.clear();
+		err.clear();
+		const QString g92 = QStringLiteral("G92 X%1 Y%2")
+							.arg(QString::number(lastGcodeSettings_.canvasWidthMm, 'f', 3),
+								 QString::number(lastGcodeSettings_.canvasHeightMm, 'f', 3));
+
+		(void)sendCmdWithReply(g92, 8000, &err, &reply);
+
+		if (!checkReplyForStopReason(g92, reply)) {
+			QApplication::restoreOverrideCursor();
+			startDlg.close();
+			return;
+		}
+	}
+
+	err.clear();
+	{
+		QString reply;
+		if (!sendCmdWithReply(QStringLiteral("M23 tmp.gcode"), 8000, &err, &reply) || !checkReplyForStopReason(QStringLiteral("M23 tmp.gcode"), reply)) {
+			QApplication::restoreOverrideCursor();
+			startDlg.close();
+			QMessageBox::critical(this, "xTool Wi‑Fi", QStringLiteral("Start failed (M23): %1").arg(err));
+			return;
+		}
+	}
+
+	err.clear();
+	{
+		QString reply;
+		if (!sendCmdWithReply(QStringLiteral("M24"), 8000, &err, &reply) || !checkReplyForStopReason(QStringLiteral("M24"), reply)) {
+			QApplication::restoreOverrideCursor();
+			startDlg.close();
+			QMessageBox::critical(this, "xTool Wi‑Fi", QStringLiteral("Start failed (M24): %1").arg(err));
+			return;
+		}
+	}
+
+	// GRBL real-time "cycle start" (resume).
+	{
+		QString reply;
+		err.clear();
+		(void)sendCmdWithReply(QStringLiteral("~"), 2000, &err, &reply);
+	}
+
+	// Query status once (best-effort; some firmwares always return {"result":"ok"}).
+	{
+		QString reply;
+		err.clear();
+		(void)sendCmdWithReply(QStringLiteral("?"), 2000, &err, &reply);
+		(void)checkReplyForStopReason(QStringLiteral("?"), reply);
+	}
+
+	// Give controller time to start processing the file before closing the dialog
+	startDlg.setLabelText(QStringLiteral("Job starting...\nWait for laser to begin moving before pressing any buttons."));
+	QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+	QThread::msleep(3000);
+	QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+
+	QApplication::restoreOverrideCursor();
+	startDlg.close();
+
+	statusBar()->showMessage(QStringLiteral("Start command sent over Wi‑Fi."), 2500);
+}
+
+void MainWindow::sendToXtoolWifi() {
+	QProgressDialog prepDlg(QStringLiteral("Preparing Wi-Fi job..."), QString(), 0, 0, this);
+	prepDlg.setWindowModality(Qt::ApplicationModal);
+	prepDlg.setCancelButton(nullptr);
+	prepDlg.setMinimumDuration(0);
+	prepDlg.show();
+	QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+
+	QString warnings;
+	const QString gcode = generateGcodeOrWarn(&warnings);
+	prepDlg.setLabelText(QStringLiteral("Opening Wi-Fi options..."));
+	QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+	prepDlg.close();
+	sendGcodeToXtoolWifi(gcode, warnings);
+}

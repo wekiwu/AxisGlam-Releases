@@ -22,7 +22,7 @@
 
 #include <QtCore/QMap>
 #include <QtCore/QPointF>
-#include <QtCore/QPolygonF>
+#include <QtGui/QPolygonF>
 #include <QtCore/QVector>
 
 #include "gcode_export.h"

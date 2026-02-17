@@ -1,0 +1,2944 @@
+#include "mainwindow.h"
+
+#include <QFile>
+#include <QTextStream>
+#include <QDockWidget>
+#include <QWidget>
+#include <QVBoxLayout>
+#include <QHBoxLayout>
+#include <QFormLayout>
+#include <QGridLayout>
+#include <QLabel>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDoubleSpinBox>
+#include <QSpinBox>
+#include <QLineEdit>
+#include <QToolButton>
+#include <QPushButton>
+#include <QSlider>
+#include <QGroupBox>
+#include <QScrollArea>
+#include <QFrame>
+#include <QGraphicsDropShadowEffect>
+#include <QSizePolicy>
+#include <QSettings>
+#include <QPropertyAnimation>
+#include <QEasingCurve>
+#include <QAbstractAnimation>
+#include <QMenu>
+#include <QAction>
+#include <QPoint>
+#include <QString>
+#include <QStringLiteral>
+#include <QTransform>
+#include <QAbstractSpinBox>
+#include <QStyle>
+#include <QColor>
+#include <QSignalBlocker>
+#include <functional>
+#include <cmath>
+#include <algorithm>
+
+void MainWindow::createTransformDock() {
+
+	transformDock_ = new QDockWidget("Properties", this);
+
+	auto *container = new QWidget(transformDock_);
+
+	transformDock_->setWidget(container);
+
+	auto *layout = new QVBoxLayout(container);
+
+	layout->setContentsMargins(6, 6, 6, 6);
+
+	layout->setSpacing(6);
+
+	applyModernPanelStyle(container);
+
+	installAdvanceOnEnter(container);
+
+
+
+	objectPropsHeaderRow_ = new QWidget(container);
+
+	auto *headerLayout = new QHBoxLayout(objectPropsHeaderRow_);
+
+	headerLayout->setContentsMargins(0, 0, 0, 0);
+
+	headerLayout->setSpacing(6);
+
+	outputEnabledCheck_ = new QCheckBox("Output", container);
+
+	outputEnabledCheck_->setTristate(true);
+
+	outputEnabledCheck_->setVisible(false);
+
+	headerLayout->addWidget(outputEnabledCheck_, 0, Qt::AlignRight);
+
+	layout->addWidget(objectPropsHeaderRow_);
+
+	connect(outputEnabledCheck_, &QCheckBox::stateChanged, this, [this](int state) {
+
+		if (state == Qt::PartiallyChecked) {
+
+			return;
+
+		}
+
+		if (!preview_) return;
+
+		const QVector<int> sel = preview_->selectedShapeIndices();
+
+		if (sel.isEmpty()) return;
+
+		setOutputEnabledForSelection(sel, state == Qt::Checked);
+
+	});
+
+
+
+	layerPropsHeaderRow_ = new QWidget(container);
+
+	auto *layerHeaderLayout = new QHBoxLayout(layerPropsHeaderRow_);
+
+	layerHeaderLayout->setContentsMargins(0, 0, 0, 0);
+
+	layerHeaderLayout->setSpacing(6);
+
+	auto *layerHeaderLabel = new QLabel("Layer Properties", container);
+
+	layerHeaderLabel->setStyleSheet("font-weight: 600;");
+
+	layerHeaderLayout->addWidget(layerHeaderLabel, 1);
+
+	layerPropsAdvancedToggle_ = new QToolButton(container);
+
+	layerPropsAdvancedToggle_->setAutoRaise(true);
+
+	layerPropsAdvancedToggle_->setCheckable(true);
+
+	layerPropsAdvancedToggle_->setIcon(neonIcon(QStyle::SP_FileDialogDetailedView));
+
+	layerPropsAdvancedToggle_->setToolTip("Advanced layer properties");
+
+	layerPropsActiveBadge_ = new QLabel("ACTIVE", container);
+
+	layerPropsActiveBadge_->setStyleSheet("color: rgba(64,180,255,0.9); font-weight: 600;");
+
+	layerHeaderLayout->addWidget(layerPropsAdvancedToggle_, 0, Qt::AlignRight);
+
+	layerHeaderLayout->addWidget(layerPropsActiveBadge_, 0, Qt::AlignRight);
+
+	layout->addWidget(layerPropsHeaderRow_);
+
+
+
+	layerPropsBasicPanel_ = new QWidget(container);
+
+	auto *layerBasicLayout = new QFormLayout(layerPropsBasicPanel_);
+
+	layerBasicLayout->setContentsMargins(0, 0, 0, 0);
+
+	layerBasicLayout->setSpacing(6);
+
+
+
+	layerPropsInfoLabel_ = new QLabel(layerPropsBasicPanel_);
+
+	layerPropsInfoLabel_->setStyleSheet("color: rgba(255,255,255,175); font-size: 11px;");
+
+	layerBasicLayout->addRow("Layer", layerPropsInfoLabel_);
+
+
+
+	auto *layerFlagsRow = new QWidget(layerPropsBasicPanel_);
+
+	auto *layerFlagsLayout = new QHBoxLayout(layerFlagsRow);
+
+	layerFlagsLayout->setContentsMargins(0, 0, 0, 0);
+
+	layerFlagsLayout->setSpacing(8);
+
+	layerPropsVisibleCheck_ = new QCheckBox("Visible", layerFlagsRow);
+
+	layerPropsLockedCheck_ = new QCheckBox("Locked", layerFlagsRow);
+
+	layerFlagsLayout->addWidget(layerPropsVisibleCheck_);
+
+	layerFlagsLayout->addWidget(layerPropsLockedCheck_);
+
+	layerFlagsLayout->addStretch(1);
+
+	layerBasicLayout->addRow("Flags", layerFlagsRow);
+
+
+
+	layerBasicNameEdit_ = new QLineEdit(layerPropsBasicPanel_);
+
+	layerBasicNameEdit_->setPlaceholderText("Layer name");
+
+	layerBasicLayout->addRow("Name", layerBasicNameEdit_);
+
+
+
+	layerBasicTypeCombo_ = new QComboBox(layerPropsBasicPanel_);
+
+	layerBasicTypeCombo_->addItem(opTypeToDisplayName(laserapp::LayerOperationType::Cut));
+
+	layerBasicTypeCombo_->addItem(opTypeToDisplayName(laserapp::LayerOperationType::Engrave));
+
+	layerBasicLayout->addRow("Type", layerBasicTypeCombo_);
+
+
+
+	layerBasicModeCombo_ = new QComboBox(layerPropsBasicPanel_);
+
+	layerBasicModeCombo_->addItem(engraveModeToDisplayName(laserapp::EngraveMode::Fill));
+
+	layerBasicModeCombo_->addItem(engraveModeToDisplayName(laserapp::EngraveMode::Line));
+
+	layerBasicLayout->addRow("Mode", layerBasicModeCombo_);
+
+
+
+	layerBasicSpeedSpin_ = new QDoubleSpinBox(layerPropsBasicPanel_);
+
+	layerBasicSpeedSpin_->setDecimals(2);
+
+	layerBasicSpeedSpin_->setRange(0.01, 2000.0);
+
+	layerBasicSpeedSpin_->setSingleStep(1.0);
+
+	layerBasicSpeedSpin_->setSuffix(" mm/s");
+
+	layerBasicLayout->addRow("Speed", layerBasicSpeedSpin_);
+
+
+
+	layerBasicPowerSpin_ = new QDoubleSpinBox(layerPropsBasicPanel_);
+
+	layerBasicPowerSpin_->setDecimals(1);
+
+	layerBasicPowerSpin_->setRange(0.0, 100.0);
+
+	layerBasicPowerSpin_->setSingleStep(1.0);
+
+	layerBasicPowerSpin_->setSuffix(" %");
+
+	layerBasicLayout->addRow("Power", layerBasicPowerSpin_);
+
+
+
+	layerBasicPassesSpin_ = new QSpinBox(layerPropsBasicPanel_);
+
+	layerBasicPassesSpin_->setRange(1, 100);
+
+	layerBasicPassesSpin_->setSingleStep(1);
+
+	layerBasicLayout->addRow("Passes", layerBasicPassesSpin_);
+
+
+
+	layout->addWidget(layerPropsBasicPanel_);
+
+
+
+	layerPropsAdvancedPanel_ = new QWidget(container);
+
+	auto *layerAdvancedLayout = new QFormLayout(layerPropsAdvancedPanel_);
+
+	layerAdvancedLayout->setContentsMargins(0, 0, 0, 0);
+
+	layerAdvancedLayout->setSpacing(6);
+
+	layerPropsAdvancedPanel_->setVisible(false);
+
+
+
+	layerAdvancedIntervalSpin_ = new QDoubleSpinBox(layerPropsAdvancedPanel_);
+
+	layerAdvancedIntervalSpin_->setDecimals(3);
+
+	layerAdvancedIntervalSpin_->setRange(0.0, 50.0);
+
+	layerAdvancedIntervalSpin_->setSingleStep(0.05);
+
+	layerAdvancedIntervalSpin_->setToolTip("Fill interval (mm). 0 uses beam width.");
+
+	layerAdvancedLayout->addRow("Fill interval", layerAdvancedIntervalSpin_);
+
+
+
+	layerAdvancedLeadInSpin_ = new QDoubleSpinBox(layerPropsAdvancedPanel_);
+
+	layerAdvancedLeadInSpin_->setDecimals(2);
+
+	layerAdvancedLeadInSpin_->setRange(0.0, 100.0);
+
+	layerAdvancedLeadInSpin_->setSingleStep(0.1);
+
+	layerAdvancedLeadInSpin_->setToolTip("Lead-in length (mm) for line/cut paths.");
+
+	layerAdvancedLayout->addRow("Lead-in", layerAdvancedLeadInSpin_);
+
+
+
+	layerAdvancedLeadOutSpin_ = new QDoubleSpinBox(layerPropsAdvancedPanel_);
+
+	layerAdvancedLeadOutSpin_->setDecimals(2);
+
+	layerAdvancedLeadOutSpin_->setRange(0.0, 100.0);
+
+	layerAdvancedLeadOutSpin_->setSingleStep(0.1);
+
+	layerAdvancedLeadOutSpin_->setToolTip("Lead-out length (mm) for line/cut paths.");
+
+	layerAdvancedLayout->addRow("Lead-out", layerAdvancedLeadOutSpin_);
+
+
+
+	layerAdvancedDashOnSpin_ = new QDoubleSpinBox(layerPropsAdvancedPanel_);
+
+	layerAdvancedDashOnSpin_->setDecimals(2);
+
+	layerAdvancedDashOnSpin_->setRange(0.0, 100.0);
+
+	layerAdvancedDashOnSpin_->setSingleStep(0.1);
+
+	layerAdvancedDashOnSpin_->setToolTip("Perforation on-length (mm). 0 disables.");
+
+	layerAdvancedLayout->addRow("Dash on", layerAdvancedDashOnSpin_);
+
+
+
+	layerAdvancedDashOffSpin_ = new QDoubleSpinBox(layerPropsAdvancedPanel_);
+
+	layerAdvancedDashOffSpin_->setDecimals(2);
+
+	layerAdvancedDashOffSpin_->setRange(0.0, 100.0);
+
+	layerAdvancedDashOffSpin_->setSingleStep(0.1);
+
+	layerAdvancedDashOffSpin_->setToolTip("Perforation off-length (mm). 0 disables.");
+
+	layerAdvancedLayout->addRow("Dash off", layerAdvancedDashOffSpin_);
+
+
+
+	layerAdvancedPassOffsetSpin_ = new QDoubleSpinBox(layerPropsAdvancedPanel_);
+
+	layerAdvancedPassOffsetSpin_->setDecimals(3);
+
+	layerAdvancedPassOffsetSpin_->setRange(-5.0, 5.0);
+
+	layerAdvancedPassOffsetSpin_->setSingleStep(0.05);
+
+	layerAdvancedPassOffsetSpin_->setToolTip("Per-pass offset (mm) for multi-pass cutting.");
+
+	layerAdvancedLayout->addRow("Pass offset", layerAdvancedPassOffsetSpin_);
+
+
+
+	layerAdvancedZOffsetSpin_ = new QDoubleSpinBox(layerPropsAdvancedPanel_);
+
+	layerAdvancedZOffsetSpin_->setDecimals(3);
+
+	layerAdvancedZOffsetSpin_->setRange(-50.0, 50.0);
+
+	layerAdvancedZOffsetSpin_->setSingleStep(0.1);
+
+	layerAdvancedZOffsetSpin_->setToolTip("Per-layer Z offset (mm). 0 disables.");
+
+	layerAdvancedLayout->addRow("Z offset", layerAdvancedZOffsetSpin_);
+
+
+
+	layerAdvancedMinPowerSpin_ = new QSpinBox(layerPropsAdvancedPanel_);
+
+	layerAdvancedMinPowerSpin_->setRange(-1, 1000);
+
+	layerAdvancedMinPowerSpin_->setToolTip("Minimum power S (use -1 to disable clamp)");
+
+	layerAdvancedLayout->addRow("Min power S", layerAdvancedMinPowerSpin_);
+
+
+
+	layerAdvancedMaxPowerSpin_ = new QSpinBox(layerPropsAdvancedPanel_);
+
+	layerAdvancedMaxPowerSpin_->setRange(-1, 1000);
+
+	layerAdvancedMaxPowerSpin_->setToolTip("Maximum power S (use -1 to disable clamp)");
+
+	layerAdvancedLayout->addRow("Max power S", layerAdvancedMaxPowerSpin_);
+
+
+
+	layerAdvancedGradientCheck_ = new QCheckBox("Gradient fill (engrave)", layerPropsAdvancedPanel_);
+
+	layerAdvancedGradientCheck_->setToolTip("Enable power gradient across fill scanlines.");
+
+	layerAdvancedLayout->addRow("Gradient", layerAdvancedGradientCheck_);
+
+
+
+	layerAdvancedGradientStartSpin_ = new QSpinBox(layerPropsAdvancedPanel_);
+
+	layerAdvancedGradientStartSpin_->setRange(0, 1000);
+
+	layerAdvancedLayout->addRow("Gradient start S", layerAdvancedGradientStartSpin_);
+
+
+
+	layerAdvancedGradientEndSpin_ = new QSpinBox(layerPropsAdvancedPanel_);
+
+	layerAdvancedGradientEndSpin_->setRange(0, 1000);
+
+	layerAdvancedLayout->addRow("Gradient end S", layerAdvancedGradientEndSpin_);
+
+
+
+	layerAdvancedCornerRampSpin_ = new QDoubleSpinBox(layerPropsAdvancedPanel_);
+
+	layerAdvancedCornerRampSpin_->setDecimals(2);
+
+	layerAdvancedCornerRampSpin_->setRange(0.0, 50.0);
+
+	layerAdvancedCornerRampSpin_->setSingleStep(0.1);
+
+	layerAdvancedCornerRampSpin_->setToolTip("Corner ramp length (mm). 0 disables.");
+
+	layerAdvancedLayout->addRow("Corner ramp", layerAdvancedCornerRampSpin_);
+
+
+
+	layerAdvancedCornerPowerSpin_ = new QSpinBox(layerPropsAdvancedPanel_);
+
+	layerAdvancedCornerPowerSpin_->setRange(-1, 1000);
+
+	layerAdvancedCornerPowerSpin_->setToolTip("Corner power S (-1 uses layer power). Only for laser mode.");
+
+	layerAdvancedLayout->addRow("Corner power S", layerAdvancedCornerPowerSpin_);
+
+
+
+	layerAdvancedCornerFeedSpin_ = new QDoubleSpinBox(layerPropsAdvancedPanel_);
+
+	layerAdvancedCornerFeedSpin_->setDecimals(2);
+
+	layerAdvancedCornerFeedSpin_->setRange(0.05, 1.0);
+
+	layerAdvancedCornerFeedSpin_->setSingleStep(0.05);
+
+	layerAdvancedCornerFeedSpin_->setToolTip("Corner feed scale (0.05-1.0). 1.0 disables.");
+
+	layerAdvancedLayout->addRow("Corner feed scale", layerAdvancedCornerFeedSpin_);
+
+
+
+	layout->addWidget(layerPropsAdvancedPanel_);
+
+	connect(layerPropsAdvancedToggle_, &QToolButton::toggled, this, [this](bool on) {
+
+		if (layerPropsAdvancedPanel_) {
+
+			layerPropsAdvancedPanel_->setVisible(on && layerPropsVisible_);
+
+		}
+
+	});
+
+	if (layerPropsVisibleCheck_) {
+
+		connect(layerPropsVisibleCheck_, &QCheckBox::toggled, this, [this](bool on) {
+
+			if (syncingLayerBasicUi_) return;
+
+			if (!structuredDoc_.has_value() || structuredDoc_->layers.isEmpty()) return;
+
+			const int idx = qBound(0, activeLayerIndex_, structuredDoc_->layers.size() - 1);
+
+			setLayerVisibility(idx, on);
+
+		});
+
+	}
+
+	if (layerPropsLockedCheck_) {
+
+		connect(layerPropsLockedCheck_, &QCheckBox::toggled, this, [this](bool on) {
+
+			if (syncingLayerBasicUi_) return;
+
+			if (!structuredDoc_.has_value() || structuredDoc_->layers.isEmpty()) return;
+
+			const int idx = qBound(0, activeLayerIndex_, structuredDoc_->layers.size() - 1);
+
+			setLayerLocked(idx, on);
+
+		});
+
+	}
+
+
+
+	// Hidden by default; shown only when layer swatch is clicked.
+
+	if (layerPropsHeaderRow_) layerPropsHeaderRow_->setVisible(false);
+
+	if (layerPropsBasicPanel_) layerPropsBasicPanel_->setVisible(false);
+
+	if (layerPropsAdvancedPanel_) layerPropsAdvancedPanel_->setVisible(false);
+
+	if (layerPropsActiveBadge_) layerPropsActiveBadge_->setVisible(false);
+
+	setObjectPropertiesVisible(false);
+
+
+
+	objectAdvancedPanel_ = new QWidget(container);
+
+	auto *advancedLayout = new QVBoxLayout(objectAdvancedPanel_);
+
+	advancedLayout->setContentsMargins(0, 0, 0, 0);
+
+	advancedLayout->setSpacing(6);
+
+	objectAdvancedPanel_->setVisible(false);
+
+
+
+	flipModeCombo_ = new QComboBox(container);
+
+	flipModeCombo_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+
+	flipModeCombo_->addItem("Mode: Stable (bake)", int(FlipMode::BakeVectors));
+
+	flipModeCombo_->addItem("Mode: Keep types", int(FlipMode::Transform));
+
+	flipModeCombo_->setCurrentIndex(0);
+
+	flipModeCombo_->setVisible(false);
+
+
+
+	flipPivotCombo_ = new QComboBox(container);
+
+	flipPivotCombo_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+
+	flipPivotCombo_->addItem("Pivot: Center", int(PivotPoint::Center));
+
+	flipPivotCombo_->addItem("Pivot: Top Left", int(PivotPoint::TopLeft));
+
+	flipPivotCombo_->addItem("Pivot: Top", int(PivotPoint::Top));
+
+	flipPivotCombo_->addItem("Pivot: Top Right", int(PivotPoint::TopRight));
+
+	flipPivotCombo_->addItem("Pivot: Left", int(PivotPoint::Left));
+
+	flipPivotCombo_->addItem("Pivot: Right", int(PivotPoint::Right));
+
+	flipPivotCombo_->addItem("Pivot: Bottom Left", int(PivotPoint::BottomLeft));
+
+	flipPivotCombo_->addItem("Pivot: Bottom", int(PivotPoint::Bottom));
+
+	flipPivotCombo_->addItem("Pivot: Bottom Right", int(PivotPoint::BottomRight));
+
+	flipPivotCombo_->setCurrentIndex(0);
+
+	flipPivotCombo_->setVisible(false);
+
+
+
+	objectSizePanel_ = new QWidget(container);
+
+	auto *sizeLayout = new QVBoxLayout(objectSizePanel_);
+
+	sizeLayout->setContentsMargins(0, 0, 0, 0);
+
+	sizeLayout->setSpacing(6);
+
+	auto *form = new QFormLayout();
+
+	form->setContentsMargins(0, 0, 0, 0);
+
+	form->setSpacing(6);
+
+
+
+	selWidthSpin_ = new QDoubleSpinBox(container);
+
+	selWidthSpin_->setDecimals(3);
+
+	selWidthSpin_->setRange(0.001, 100000.0);
+
+	selWidthSpin_->setSuffix(" mm");
+
+	selWidthSpin_->setKeyboardTracking(false);
+
+	selWidthSpin_->setEnabled(false);
+
+	selWidthSpin_->setFixedWidth(130);
+
+	form->addRow("Width:", selWidthSpin_);
+
+
+
+	selHeightSpin_ = new QDoubleSpinBox(container);
+
+	selHeightSpin_->setDecimals(3);
+
+	selHeightSpin_->setRange(0.001, 100000.0);
+
+	selHeightSpin_->setSuffix(" mm");
+
+	selHeightSpin_->setKeyboardTracking(false);
+
+	selHeightSpin_->setEnabled(false);
+
+	selHeightSpin_->setFixedWidth(130);
+
+	form->addRow("Height:", selHeightSpin_);
+
+
+
+	lockAspectCheck_ = new QCheckBox("Lock aspect", container);
+	lockAspectCheck_->setChecked(initialLockAspectEnabled_);
+	lockAspectCheck_->setEnabled(false);
+
+
+
+	sizeLayout->addLayout(form);
+
+	sizeLayout->addWidget(lockAspectCheck_);
+
+
+
+	objectAdvancedToggle_ = new QToolButton(container);
+
+	objectAdvancedToggle_->setText(QStringLiteral("Advanced"));
+
+	objectAdvancedToggle_->setCheckable(true);
+
+	objectAdvancedToggle_->setToolTip(QStringLiteral("Show advanced tools and image controls"));
+
+	layout->addWidget(objectAdvancedToggle_);
+
+	layout->addWidget(objectAdvancedPanel_);
+
+	connect(objectAdvancedToggle_, &QToolButton::toggled, this, [this](bool on) {
+
+		if (objectAdvancedPanel_) {
+
+			objectAdvancedPanel_->setVisible(on && (!layerPropsVisible_));
+
+		}
+
+	});
+
+
+
+	const int kOverlayMaxHeight = 580;
+
+	selectionOverlay_ = new QWidget(canvasContainer_);
+	selectionOverlay_->setObjectName(QStringLiteral("SelectionOverlay"));
+	selectionOverlay_->setAttribute(Qt::WA_StyledBackground, true);
+	selectionOverlay_->setFixedWidth(200);
+	selectionOverlay_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+	selectionOverlay_->setStyleSheet(
+		"QWidget#SelectionOverlay {"
+		"  background: qlineargradient(x1:0, y1:0, x2:0.3, y2:1,"
+		"    stop:0 rgba(16,20,30,0.96), stop:1 rgba(10,14,22,0.93));"
+		"  border: 1px solid rgba(64,180,255,0.22);"
+		"  border-radius: 10px;"
+		"}"
+		"QDoubleSpinBox {"
+		"  background: rgba(255,255,255,0.04);"
+		"  color: rgba(200,225,255,0.95);"
+		"  border: 1px solid rgba(64,180,255,0.15);"
+		"  border-radius: 4px;"
+		"  padding: 2px 4px;"
+		"  font-size: 11px; font-weight: 500;"
+		"  font-family: 'Segoe UI', 'Consolas', monospace;"
+		"}"
+		"QDoubleSpinBox:focus {"
+		"  border: 1px solid rgba(64,180,255,0.55);"
+		"  background: rgba(64,180,255,0.06);"
+		"}"
+		"QDoubleSpinBox::up-button, QDoubleSpinBox::down-button { width: 0; height: 0; border: none; }"
+		"QLabel { background: transparent; border: none; }"
+		"QCheckBox { background: transparent; border: none;"
+		"  color: rgba(160,200,240,0.6); font-size: 9px; }"
+		"QCheckBox::indicator { width: 12px; height: 12px; border-radius: 3px;"
+		"  border: 1px solid rgba(64,180,255,0.3); background: rgba(255,255,255,0.03); }"
+		"QCheckBox::indicator:checked { background: rgba(64,180,255,0.35);"
+		"  border: 1px solid rgba(64,180,255,0.6); }"
+	);
+	{
+		auto *shadow = new QGraphicsDropShadowEffect(selectionOverlay_);
+		shadow->setBlurRadius(16);
+		shadow->setColor(QColor(30, 120, 220, 80));
+		shadow->setOffset(0, 4);
+		selectionOverlay_->setGraphicsEffect(shadow);
+	}
+
+	auto *selRoot = new QVBoxLayout(selectionOverlay_);
+	selRoot->setContentsMargins(8, 5, 8, 5);
+	selRoot->setSpacing(4);
+
+	// Row 1: OUT pill (left) + lock aspect (right)
+	auto *topRow = new QHBoxLayout();
+	topRow->setContentsMargins(0, 0, 0, 0);
+	topRow->setSpacing(4);
+
+	compartmentOutputPill_ = new QLabel("OUT", selectionOverlay_);
+	compartmentOutputPill_->setAlignment(Qt::AlignCenter);
+	compartmentOutputPill_->setFixedSize(36, 18);
+	compartmentOutputPill_->setCursor(Qt::PointingHandCursor);
+	compartmentOutputPill_->setToolTip("Toggle output for selection");
+	compartmentOutputPill_->installEventFilter(this);
+	compartmentOutputState_ = true;
+	setCompartmentPillLit(compartmentOutputPill_, true);
+	topRow->addWidget(compartmentOutputPill_);
+
+	topRow->addStretch();
+
+	lockAspectCheck_->setParent(selectionOverlay_);
+	lockAspectCheck_->setText(QString::fromUtf8("\xf0\x9f\x94\x97")); // 🔗
+	lockAspectCheck_->setToolTip("Lock aspect ratio (draw + resize)\nShift: temporary constraint");
+	lockAspectCheck_->setStyleSheet(
+		"QCheckBox { color: rgba(140,190,240,0.6); font-size: 14px; spacing: 0; }"
+		"QCheckBox:hover { color: rgba(140,190,240,0.85); }"
+		"QCheckBox::indicator { width: 0; height: 0; border: none; background: none; }"
+		"QCheckBox[checked=\"true\"] { color: rgba(64,180,255,1.0); }"
+	);
+	// Use dynamic property for styling
+	auto syncLockStyle = [this]() {
+		lockAspectCheck_->setProperty("checked", lockAspectCheck_->isChecked());
+		lockAspectCheck_->style()->unpolish(lockAspectCheck_);
+		lockAspectCheck_->style()->polish(lockAspectCheck_);
+	};
+	connect(lockAspectCheck_, &QCheckBox::toggled, this, syncLockStyle);
+	auto updateLockAspectTooltip = [this](bool enabled) {
+		const QString status = enabled ? QStringLiteral("Status: On") : QStringLiteral("Status: Off");
+		const QString tip = QStringLiteral("Lock aspect ratio (draw + resize)\nShift: temporary constraint\n%1").arg(status);
+		if (lockAspectCheck_) lockAspectCheck_->setToolTip(tip);
+		if (lockAspectRatioBtn_) lockAspectRatioBtn_->setToolTip(tip);
+	};
+	auto pulseLockAspect = [this]() {
+		if (!lockAspectRatioBtn_) return;
+		const QSize baseSize = lockAspectRatioBtn_->iconSize();
+		auto *pulseUp = new QPropertyAnimation(lockAspectRatioBtn_, "iconSize", lockAspectRatioBtn_);
+		pulseUp->setDuration(140);
+		pulseUp->setStartValue(baseSize);
+		pulseUp->setEndValue(QSize(baseSize.width() + 4, baseSize.height() + 4));
+		pulseUp->setEasingCurve(QEasingCurve::OutCubic);
+		auto *pulseDown = new QPropertyAnimation(lockAspectRatioBtn_, "iconSize", lockAspectRatioBtn_);
+		pulseDown->setDuration(160);
+		pulseDown->setStartValue(QSize(baseSize.width() + 4, baseSize.height() + 4));
+		pulseDown->setEndValue(baseSize);
+		pulseDown->setEasingCurve(QEasingCurve::InCubic);
+		connect(pulseUp, &QPropertyAnimation::finished, pulseDown, [pulseDown]() {
+			pulseDown->start(QAbstractAnimation::DeleteWhenStopped);
+		});
+		pulseUp->start(QAbstractAnimation::DeleteWhenStopped);
+	};
+	connect(lockAspectCheck_, &QCheckBox::toggled, this, [this, updateLockAspectTooltip, pulseLockAspect](bool enabled) {
+		if (preview_) {
+			preview_->setDrawAspectLocked(enabled);
+		}
+		QSettings s("AxisGlam", "AxisGlam");
+		s.setValue("view/lockAspectEnabled", enabled);
+		updateLockAspectTooltip(enabled);
+		pulseLockAspect();
+	});
+	syncLockStyle();
+	updateLockAspectTooltip(lockAspectCheck_->isChecked());
+
+	// Sync with the left compartment lock aspect button
+	if (lockAspectRatioBtn_) {
+		connect(lockAspectRatioBtn_, &QToolButton::toggled, lockAspectCheck_, &QCheckBox::setChecked);
+		connect(lockAspectCheck_, &QCheckBox::toggled, lockAspectRatioBtn_, &QToolButton::setChecked);
+		// Sync initial state
+		lockAspectCheck_->setChecked(lockAspectRatioBtn_->isChecked());
+	}
+	if (preview_) {
+		preview_->setDrawAspectLocked(lockAspectCheck_->isChecked());
+	}
+
+	topRow->addWidget(lockAspectCheck_);
+
+	selRoot->addLayout(topRow);
+
+	// Row 2: W [value] × H [value]
+	auto *dimRow = new QHBoxLayout();
+	dimRow->setContentsMargins(0, 0, 0, 0);
+	dimRow->setSpacing(3);
+
+	auto *wLabel = new QLabel("W", selectionOverlay_);
+	wLabel->setStyleSheet("color: rgba(64,180,255,0.6); font-size: 9px; font-weight: 700;");
+	wLabel->setFixedWidth(10);
+	dimRow->addWidget(wLabel);
+
+	selWidthSpin_->setParent(selectionOverlay_);
+	selWidthSpin_->setDecimals(1);
+	selWidthSpin_->setButtonSymbols(QAbstractSpinBox::NoButtons);
+	selWidthSpin_->setFixedHeight(22);
+	selWidthSpin_->setMinimumWidth(60);
+	selWidthSpin_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+	dimRow->addWidget(selWidthSpin_);
+
+	auto *xLabel = new QLabel(QString::fromUtf8("\xc3\x97"), selectionOverlay_); // ×
+	xLabel->setStyleSheet("color: rgba(64,180,255,0.3); font-size: 10px;");
+	xLabel->setFixedWidth(10);
+	xLabel->setAlignment(Qt::AlignCenter);
+	dimRow->addWidget(xLabel);
+
+	auto *hLabel = new QLabel("H", selectionOverlay_);
+	hLabel->setStyleSheet("color: rgba(64,180,255,0.6); font-size: 9px; font-weight: 700;");
+	hLabel->setFixedWidth(10);
+	dimRow->addWidget(hLabel);
+
+	selHeightSpin_->setParent(selectionOverlay_);
+	selHeightSpin_->setDecimals(1);
+	selHeightSpin_->setButtonSymbols(QAbstractSpinBox::NoButtons);
+	selHeightSpin_->setFixedHeight(22);
+	selHeightSpin_->setMinimumWidth(60);
+	selHeightSpin_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+	dimRow->addWidget(selHeightSpin_);
+
+	selRoot->addLayout(dimRow);
+
+	installAdvanceOnEnter(selectionOverlay_);
+
+	if (auto *cGrid = qobject_cast<QGridLayout*>(canvasContainer_->layout())) {
+		cGrid->addWidget(selectionOverlay_, 1, 1, Qt::AlignBottom | Qt::AlignRight);
+	}
+	selectionOverlay_->setVisible(false);
+
+	const int kOverlayWidth = 260;
+	const auto rasterContainerStyle = QStringLiteral(
+		"background: qlineargradient(x1:0, y1:0, x2:0, y2:1, "
+		"stop:0 rgba(18,22,32,0.95), stop:0.5 rgba(12,16,24,0.93), "
+		"stop:1 rgba(8,10,18,0.90)); "
+		"border: 1px solid rgba(64,180,255,0.18); "
+		"border-top: 1px solid rgba(100,200,255,0.25); border-radius: 12px;");
+	const auto rasterSectionLabelStyle = QStringLiteral(
+		"QLabel { color: rgba(64,180,255,0.85); font-size: 9px; font-weight: 700; "
+		"letter-spacing: 1.5px; background: transparent; border: none; }");
+
+	rasterOverridesOverlay_ = new QWidget(canvasContainer_);
+	rasterOverridesOverlay_->setObjectName(QStringLiteral("RasterOverridesOverlay"));
+	rasterOverridesOverlay_->setAttribute(Qt::WA_StyledBackground, true);
+	rasterOverridesOverlay_->setStyleSheet("QWidget#RasterOverridesOverlay { background: transparent; }");
+	rasterOverridesOverlay_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Maximum);
+	rasterOverridesOverlay_->setFixedWidth(kOverlayWidth);
+
+	auto *rasterOverlayLayout = new QVBoxLayout(rasterOverridesOverlay_);
+	rasterOverlayLayout->setContentsMargins(0, 0, 0, 0);
+	rasterOverlayLayout->setSpacing(0);
+
+	rasterOverridesBox_ = new QWidget(rasterOverridesOverlay_);
+	rasterOverridesBox_->setAttribute(Qt::WA_StyledBackground, true);
+	rasterOverridesBox_->setStyleSheet(rasterContainerStyle);
+	rasterOverridesBox_->setVisible(false);
+	rasterOverridesBox_->setFixedWidth(kOverlayWidth);
+	{
+		auto *shadow = new QGraphicsDropShadowEffect(rasterOverridesBox_);
+		shadow->setBlurRadius(20);
+		shadow->setColor(QColor(40, 150, 255, 120));
+		shadow->setOffset(0, 6);
+		rasterOverridesBox_->setGraphicsEffect(shadow);
+	}
+
+	auto *rasterBoxLayout = new QVBoxLayout(rasterOverridesBox_);
+	rasterBoxLayout->setContentsMargins(8, 6, 8, 6);
+	rasterBoxLayout->setSpacing(6);
+
+	auto *rasterTitle = new QLabel("RASTER", rasterOverridesBox_);
+	rasterTitle->setStyleSheet(rasterSectionLabelStyle);
+	rasterBoxLayout->addWidget(rasterTitle);
+
+	rasterOverridesPanel_ = new QWidget(rasterOverridesBox_);
+	rasterOverridesPanel_->setVisible(true);
+	rasterOverridesBox_->setVisible(false);
+
+	auto *rasterLayout = new QVBoxLayout(rasterOverridesPanel_);
+
+	rasterLayout->setContentsMargins(0, 0, 0, 0);
+
+	rasterLayout->setSpacing(8);
+
+
+
+	// === Basic Settings Form ===
+
+	auto *rasterForm = new QFormLayout();
+
+	rasterForm->setContentsMargins(0, 0, 0, 0);
+
+	rasterForm->setSpacing(6);
+	rasterForm->setLabelAlignment(Qt::AlignLeft);
+	rasterForm->setFormAlignment(Qt::AlignLeft | Qt::AlignTop);
+
+
+
+	// Crop controls
+
+	imageCropCombo_ = new QComboBox(rasterOverridesPanel_);
+
+	imageCropCombo_->addItem("No crop", 0);
+
+	imageCropCombo_->addItem("Square (1:1)", 1);
+
+	imageCropCombo_->addItem("4:3", 2);
+
+	imageCropCombo_->addItem("3:2", 3);
+
+	imageCropCombo_->addItem("16:9", 4);
+
+	imageCropCombo_->addItem("Custom", 99);
+
+	imageCropCombo_->setToolTip("Crop presets set the aspect. Use the Crop tool to adjust (handles + mouse wheel). ");
+
+	applyCropButton_ = new QToolButton(rasterOverridesPanel_);
+
+	applyCropButton_->setAutoRaise(true);
+
+	applyCropButton_->setToolButtonStyle(Qt::ToolButtonTextOnly);
+
+	applyCropButton_->setText("Apply");
+
+	applyCropButton_->setToolTip("Bake the crop: shrink the image bounds and permanently crop pixels");
+
+	applyCropButton_->setEnabled(false);
+
+	auto *cropRow = new QWidget(rasterOverridesPanel_);
+
+	auto *cropRowLayout = new QHBoxLayout(cropRow);
+
+	cropRowLayout->setContentsMargins(0, 0, 0, 0);
+
+	cropRowLayout->setSpacing(6);
+
+	cropRowLayout->addWidget(imageCropCombo_, 1);
+
+	cropRowLayout->addWidget(applyCropButton_, 0);
+
+	rasterForm->addRow("Crop", cropRow);
+
+
+
+	rasterModeCombo_ = new QComboBox(rasterOverridesPanel_);
+
+	populateRasterModeCombo(rasterModeCombo_, true);
+
+	rasterForm->addRow("Mode", rasterModeCombo_);
+
+
+
+	// === Basic Image Adjustments with Sliders ===
+
+	// Brightness row (slider + spinbox)
+
+	auto *brightnessRow = new QWidget(rasterOverridesPanel_);
+
+	auto *brightnessLayout = new QHBoxLayout(brightnessRow);
+
+	brightnessLayout->setContentsMargins(0, 0, 0, 0);
+
+	brightnessLayout->setSpacing(4);
+
+	rasterBrightnessSlider_ = new QSlider(Qt::Horizontal, brightnessRow);
+
+	rasterBrightnessSlider_->setRange(-100, 100);
+
+	rasterBrightnessSlider_->setToolTip("Adjust overall brightness (-100 dark...0 normal...+100 bright)");
+
+	rasterBrightnessSpin_ = new QSpinBox(brightnessRow);
+
+	rasterBrightnessSpin_->setRange(-100, 100);
+
+	rasterBrightnessSpin_->setFixedWidth(55);
+
+	rasterBrightnessSpin_->setKeyboardTracking(false);
+
+	brightnessLayout->addWidget(rasterBrightnessSlider_, 1);
+
+	brightnessLayout->addWidget(rasterBrightnessSpin_, 0);
+
+	rasterForm->addRow("Brightness", brightnessRow);
+
+
+
+	// Contrast row (slider + spinbox)
+
+	auto *contrastRow = new QWidget(rasterOverridesPanel_);
+
+	auto *contrastLayout = new QHBoxLayout(contrastRow);
+
+	contrastLayout->setContentsMargins(0, 0, 0, 0);
+
+	contrastLayout->setSpacing(4);
+
+	rasterContrastSlider_ = new QSlider(Qt::Horizontal, contrastRow);
+
+	rasterContrastSlider_->setRange(-100, 100);
+
+	rasterContrastSlider_->setToolTip("Adjust contrast (-100 flatten...0 normal...+100 increase)");
+
+	rasterContrastSpin_ = new QSpinBox(contrastRow);
+
+	rasterContrastSpin_->setRange(-100, 100);
+
+	rasterContrastSpin_->setFixedWidth(55);
+
+	rasterContrastSpin_->setKeyboardTracking(false);
+
+	contrastLayout->addWidget(rasterContrastSlider_, 1);
+
+	contrastLayout->addWidget(rasterContrastSpin_, 0);
+
+	rasterForm->addRow("Contrast", contrastRow);
+
+
+
+	// Sharpen row (slider + spinbox)
+
+	auto *sharpenRow = new QWidget(rasterOverridesPanel_);
+
+	auto *sharpenLayout = new QHBoxLayout(sharpenRow);
+
+	sharpenLayout->setContentsMargins(0, 0, 0, 0);
+
+	sharpenLayout->setSpacing(4);
+
+	rasterSharpenSlider_ = new QSlider(Qt::Horizontal, sharpenRow);
+
+	rasterSharpenSlider_->setRange(0, 100);
+
+	rasterSharpenSlider_->setToolTip("Sharpen edges for crisper detail (0 = off, 100 = maximum)");
+
+	rasterSharpenSpin_ = new QSpinBox(sharpenRow);
+
+	rasterSharpenSpin_->setRange(0, 100);
+
+	rasterSharpenSpin_->setFixedWidth(55);
+
+	rasterSharpenSpin_->setKeyboardTracking(false);
+
+	sharpenLayout->addWidget(rasterSharpenSlider_, 1);
+
+	sharpenLayout->addWidget(rasterSharpenSpin_, 0);
+
+	rasterForm->addRow("Sharpen", sharpenRow);
+
+
+
+	rasterInvertCheck_ = new QCheckBox("Invert", rasterOverridesPanel_);
+
+	rasterInvertCheck_->setToolTip("Invert colors: white becomes black and vice versa");
+
+	rasterForm->addRow(QString(), rasterInvertCheck_);
+
+
+
+	// Reset button
+
+	rasterResetButton_ = new QPushButton("Reset All", rasterOverridesPanel_);
+
+	rasterResetButton_->setToolTip("Reset all image adjustments to defaults");
+
+	rasterResetButton_->setMaximumWidth(80);
+
+	rasterForm->addRow(QString(), rasterResetButton_);
+
+
+
+	rasterLayout->addLayout(rasterForm);
+
+
+
+	// === Advanced Settings (Collapsible) ===
+
+	rasterAdvancedGroup_ = new QGroupBox("Advanced Settings", rasterOverridesPanel_);
+
+	rasterAdvancedGroup_->setCheckable(true);
+
+	rasterAdvancedGroup_->setChecked(false);
+
+	auto *advForm = new QFormLayout(rasterAdvancedGroup_);
+
+	advForm->setContentsMargins(6, 6, 6, 6);
+
+	advForm->setSpacing(4);
+
+
+
+	rasterDpiPresetCombo_ = new QComboBox(rasterAdvancedGroup_);
+
+	rasterDpiPresetCombo_->addItem("Preset: 127 DPI (0.20 mm/px)", 127);
+
+	rasterDpiPresetCombo_->addItem("Preset: 254 DPI (0.10 mm/px)", 254);
+
+	rasterDpiPresetCombo_->addItem("Preset: 508 DPI (0.05 mm/px)", 508);
+
+	rasterDpiPresetCombo_->addItem("Preset: 1016 DPI (0.025 mm/px)", 1016);
+
+	rasterDpiPresetCombo_->setToolTip("Quick presets for common scanning resolutions");
+
+	advForm->addRow("DPI preset", rasterDpiPresetCombo_);
+
+
+
+	rasterDpiSpin_ = new QSpinBox(rasterAdvancedGroup_);
+
+	rasterDpiSpin_->setRange(50, 20000);
+
+	rasterDpiSpin_->setSuffix(" DPI");
+
+	rasterDpiSpin_->setKeyboardTracking(false);
+
+	rasterDpiSpin_->setToolTip("Resolution: higher = finer detail but slower engraving");
+
+	advForm->addRow("DPI", rasterDpiSpin_);
+
+
+
+	rasterLevelsSpin_ = new QSpinBox(rasterAdvancedGroup_);
+
+	rasterLevelsSpin_->setRange(2, 256);
+
+	rasterLevelsSpin_->setKeyboardTracking(false);
+
+	rasterLevelsSpin_->setToolTip("Number of brightness levels (2-256). Higher = smoother gradients");
+
+	advForm->addRow("Power levels", rasterLevelsSpin_);
+
+
+
+	rasterMinPowerSpin_ = new QSpinBox(rasterAdvancedGroup_);
+
+	rasterMinPowerSpin_->setRange(0, 100000);
+
+	rasterMinPowerSpin_->setKeyboardTracking(false);
+
+	rasterMinPowerSpin_->setToolTip("Minimum laser power S value for non-white pixels");
+
+	advForm->addRow("Min power (S)", rasterMinPowerSpin_);
+
+
+
+	rasterThresholdEnabledCheck_ = new QCheckBox("Threshold (B/W)", rasterAdvancedGroup_);
+
+	rasterThresholdEnabledCheck_->setToolTip("Convert image to pure black & white using threshold");
+
+	advForm->addRow(QString(), rasterThresholdEnabledCheck_);
+
+
+
+	auto *thrRow = new QWidget(rasterAdvancedGroup_);
+
+	auto *thrLayout = new QHBoxLayout(thrRow);
+
+	thrLayout->setContentsMargins(0, 0, 0, 0);
+
+	thrLayout->setSpacing(6);
+
+	rasterThresholdAutoCheck_ = new QCheckBox("Auto", thrRow);
+
+	rasterThresholdAutoCheck_->setToolTip("Use Otsu automatic threshold detection");
+
+	rasterThresholdSlider_ = new QSlider(Qt::Horizontal, thrRow);
+
+	rasterThresholdSlider_->setRange(0, 255);
+
+	rasterThresholdSlider_->setValue(128);
+
+	rasterThresholdSlider_->setToolTip("Set threshold: pixels below = black, above = white (0-255)");
+
+	rasterThresholdSpin_ = new QSpinBox(thrRow);
+
+	rasterThresholdSpin_->setRange(0, 255);
+
+	rasterThresholdSpin_->setValue(128);
+
+	rasterThresholdSpin_->setFixedWidth(55);
+
+	rasterThresholdSpin_->setKeyboardTracking(false);
+
+	thrLayout->addWidget(rasterThresholdAutoCheck_);
+
+	thrLayout->addWidget(rasterThresholdSlider_, 1);
+
+	thrLayout->addWidget(rasterThresholdSpin_, 0);
+
+	advForm->addRow("Value", thrRow);
+
+
+
+	rasterToneEnabledCheck_ = new QCheckBox("Levels (black/white/gamma)", rasterAdvancedGroup_);
+
+	rasterToneEnabledCheck_->setToolTip("Adjust tonal range and gamma curve for custom tone mapping");
+
+	advForm->addRow(QString(), rasterToneEnabledCheck_);
+
+
+
+	auto *toneBWRow = new QWidget(rasterAdvancedGroup_);
+
+	auto *toneBWLayout = new QHBoxLayout(toneBWRow);
+
+	toneBWLayout->setContentsMargins(0, 0, 0, 0);
+
+	toneBWLayout->setSpacing(6);
+
+	rasterToneBlackSpin_ = new QSpinBox(toneBWRow);
+
+	rasterToneBlackSpin_->setRange(0, 255);
+
+	rasterToneBlackSpin_->setKeyboardTracking(false);
+
+	rasterToneBlackSpin_->setToolTip("Tone mapping: input level that becomes pure black");
+
+	rasterToneWhiteSpin_ = new QSpinBox(toneBWRow);
+
+	rasterToneWhiteSpin_->setRange(0, 255);
+
+	rasterToneWhiteSpin_->setKeyboardTracking(false);
+
+	rasterToneWhiteSpin_->setToolTip("Tone mapping: input level that becomes pure white");
+
+	toneBWLayout->addWidget(new QLabel("Black", toneBWRow));
+
+	toneBWLayout->addWidget(rasterToneBlackSpin_);
+
+	toneBWLayout->addSpacing(6);
+
+	toneBWLayout->addWidget(new QLabel("White", toneBWRow));
+
+	toneBWLayout->addWidget(rasterToneWhiteSpin_);
+
+	toneBWLayout->addStretch(1);
+
+	advForm->addRow("Levels", toneBWRow);
+
+
+
+	rasterToneGammaSpin_ = new QDoubleSpinBox(rasterAdvancedGroup_);
+
+	rasterToneGammaSpin_->setDecimals(2);
+
+	rasterToneGammaSpin_->setRange(0.10, 5.00);
+
+	rasterToneGammaSpin_->setSingleStep(0.05);
+
+	rasterToneGammaSpin_->setKeyboardTracking(false);
+
+	rasterToneGammaSpin_->setToolTip("Gamma correction (0.1=dark, 1.0=linear, 5.0=bright)");
+
+	advForm->addRow("Gamma", rasterToneGammaSpin_);
+
+
+
+	rasterAutoLevelCheck_ = new QCheckBox("Auto-level", rasterAdvancedGroup_);
+
+	rasterAutoLevelCheck_->setToolTip("Automatically stretch tonal range to full 0-255");
+
+	advForm->addRow(QString(), rasterAutoLevelCheck_);
+
+
+
+	rasterDespeckleSpin_ = new QSpinBox(rasterAdvancedGroup_);
+
+	rasterDespeckleSpin_->setRange(0, 8);
+
+	rasterDespeckleSpin_->setKeyboardTracking(false);
+
+	rasterDespeckleSpin_->setToolTip("Remove small isolated spots (0=off, higher=more aggressive)");
+
+	advForm->addRow("Despeckle", rasterDespeckleSpin_);
+
+
+
+	rasterBidirCheck_ = new QCheckBox("Bidirectional scan", rasterAdvancedGroup_);
+
+	rasterBidirCheck_->setToolTip("Alternate scan direction for faster engraving (may reduce quality)");
+
+	advForm->addRow(QString(), rasterBidirCheck_);
+
+
+
+	rasterLayout->addWidget(rasterAdvancedGroup_);
+
+
+
+	// === Image Tools panel (trace + split) ===
+
+	auto *imageToolsGroup = new QGroupBox("Image Tools", rasterOverridesPanel_);
+
+	auto *imageToolsLayout = new QVBoxLayout(imageToolsGroup);
+
+	imageToolsLayout->setContentsMargins(8, 8, 8, 8);
+
+	imageToolsLayout->setSpacing(6);
+
+
+
+	// Trace Bitmap Button
+
+	auto *traceRow = new QWidget(imageToolsGroup);
+
+	auto *traceLayout = new QHBoxLayout(traceRow);
+
+	traceLayout->setContentsMargins(0, 0, 0, 0);
+
+	traceLayout->setSpacing(6);
+
+	auto *traceBitmapButton = new QPushButton("Trace Bitmap", traceRow);
+
+	traceBitmapButton->setToolTip("Vectorize the image using current crop + raster preprocess settings");
+
+	traceLayout->addWidget(traceBitmapButton);
+
+	traceLayout->addStretch(1);
+
+	imageToolsLayout->addWidget(traceRow);
+
+
+
+	// Hue band + split controls (works independently of raster overrides)
+
+	hueBandPanel_ = new QWidget(imageToolsGroup);
+
+	auto *hueLayout = new QVBoxLayout(hueBandPanel_);
+
+	hueLayout->setContentsMargins(0, 0, 0, 0);
+
+	hueLayout->setSpacing(6);
+
+	hueBandEnabledCheck_ = new QCheckBox("Hue band filter", hueBandPanel_);
+
+	hueLayout->addWidget(hueBandEnabledCheck_);
+
+	auto *hueForm = new QFormLayout();
+
+	hueForm->setContentsMargins(0, 0, 0, 0);
+
+	hueForm->setSpacing(6);
+
+	auto mkHueRow = [&](const QString &label, QSlider *&slOut, QSpinBox *&spOut, int lo, int hi, const QString &suffix) {
+
+		auto *row = new QWidget(hueBandPanel_);
+
+		auto *rowLayout = new QHBoxLayout(row);
+
+		rowLayout->setContentsMargins(0, 0, 0, 0);
+
+		rowLayout->setSpacing(6);
+
+		slOut = new QSlider(Qt::Horizontal, row);
+
+		slOut->setRange(lo, hi);
+
+		spOut = new QSpinBox(row);
+
+		spOut->setRange(lo, hi);
+
+		if (!suffix.isEmpty()) spOut->setSuffix(suffix);
+
+		spOut->setKeyboardTracking(false);
+
+		rowLayout->addWidget(slOut, 1);
+
+		rowLayout->addWidget(spOut, 0);
+
+		hueForm->addRow(label, row);
+
+	};
+
+	mkHueRow("Hue start", hueStartSlider_, hueStartSpin_, 0, 359, "°");
+
+	mkHueRow("Hue end", hueEndSlider_, hueEndSpin_, 0, 359, "°");
+
+	mkHueRow("Overlap", hueOverlapSlider_, hueOverlapSpin_, 0, 180, "°");
+
+	mkHueRow("Neutral alpha", hueNeutralAlphaSlider_, hueNeutralAlphaSpin_, 0, 255, "");
+
+	hueLayout->addLayout(hueForm);
+
+
+
+	auto *splitRow = new QWidget(hueBandPanel_);
+
+	auto *splitLayout = new QHBoxLayout(splitRow);
+
+	splitLayout->setContentsMargins(0, 0, 0, 0);
+
+	splitLayout->setSpacing(6);
+
+	hueSplitLayersSpin_ = new QSpinBox(splitRow);
+
+	hueSplitLayersSpin_->setRange(2, 64);
+
+	hueSplitLayersSpin_->setValue(8);
+
+	hueSplitLayersSpin_->setKeyboardTracking(false);
+
+	hueSplitModeCombo_ = new QComboBox(splitRow);
+
+	hueSplitModeCombo_->addItem("Clean bands", 0);
+
+	hueSplitModeCombo_->addItem("Overlap bands", 1);
+
+	hueSplitApplyButton_ = new QPushButton("Split into layers", splitRow);
+
+	splitLayout->addWidget(new QLabel("Layers", splitRow));
+
+	splitLayout->addWidget(hueSplitLayersSpin_);
+
+	splitLayout->addWidget(hueSplitModeCombo_, 1);
+
+	splitLayout->addWidget(hueSplitApplyButton_);
+
+	hueLayout->addWidget(splitRow);
+
+	imageToolsLayout->addWidget(hueBandPanel_);
+
+
+
+	rasterLayout->addWidget(imageToolsGroup);
+
+	rasterBoxLayout->addWidget(rasterOverridesPanel_);
+
+	auto *rasterScroll = new QScrollArea(rasterOverridesOverlay_);
+	rasterScroll->setWidgetResizable(true);
+	rasterScroll->setFrameShape(QFrame::NoFrame);
+	rasterScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+	rasterScroll->setWidget(rasterOverridesBox_);
+	rasterScroll->setFixedWidth(kOverlayWidth);
+	rasterScroll->setMaximumHeight(kOverlayMaxHeight);
+	rasterOverlayLayout->addWidget(rasterScroll);
+	if (auto *cGrid = qobject_cast<QGridLayout*>(canvasContainer_->layout())) {
+		cGrid->addWidget(rasterOverridesOverlay_, 1, 1, Qt::AlignBottom | Qt::AlignRight);
+	}
+	rasterOverridesOverlay_->setVisible(false);
+	applyCompactValueInputs(rasterOverridesBox_);
+
+	traceSelectedImageButton_ = new QPushButton("Image Tools…", container);
+
+	traceSelectedImageButton_->setVisible(false);
+
+	traceSelectedImageButton_->setToolTip("Trace or split the selected image");
+
+	layout->addWidget(traceSelectedImageButton_);
+
+	leftToolCompartmentStack_->addWidget(defaultCompartment_);
+
+
+
+	auto *scroll = new QScrollArea(transformDock_);
+
+	scroll->setWidgetResizable(true);
+
+	scroll->setFrameShape(QFrame::NoFrame);
+
+	scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+
+	scroll->setWidget(container);
+
+	transformDock_->setWidget(scroll);
+
+	addDockWidget(Qt::RightDockWidgetArea, transformDock_);
+
+	transformDock_->setVisible(false);
+
+	updateFlipPanelEnabled();
+
+	updateTilePanelEnabled();
+
+	if (togglePropertiesDockAction_) {
+
+		QSignalBlocker b(togglePropertiesDockAction_);
+
+		togglePropertiesDockAction_->setChecked(showPropertiesPanel_);
+
+	}
+
+	if (traceSelectedImageButton_) {
+
+		connect(traceSelectedImageButton_, &QPushButton::clicked, this, [this] {
+
+			QMenu menu;
+
+			QAction *traceAct = menu.addAction("Trace Image…");
+
+			QAction *autoSplitAct = menu.addAction("Auto-split image (preview)…");
+
+			QAction *hueSplitAct = menu.addAction("Split into hue layers");
+
+			const bool hasImageSelection = (selectedImageShapeIndex() >= 0);
+
+			traceAct->setEnabled(hasImageSelection);
+
+			autoSplitAct->setEnabled(hasImageSelection);
+
+			hueSplitAct->setEnabled(hasImageSelection);
+
+			connect(traceAct, &QAction::triggered, this, [this] {
+
+				traceSelectedImage();
+
+			});
+
+			connect(autoSplitAct, &QAction::triggered, this, [this] {
+
+				autoSplitSelectedImagePreview();
+
+			});
+
+			connect(hueSplitAct, &QAction::triggered, this, [this] {
+
+				splitSelectedImageIntoHueLayers();
+
+			});
+
+			menu.exec(traceSelectedImageButton_->mapToGlobal(QPoint(0, traceSelectedImageButton_->height())));
+
+		});
+
+	}
+
+	// Checkbox removed - raster overrides are auto-enabled when a mode is selected
+
+	if (rasterModeCombo_) {
+
+		connect(rasterModeCombo_, &QComboBox::activated, this, [this](int) {
+
+			if (syncingRasterUi_) return;
+
+			const int mode = rasterModeCombo_->currentData().toInt();
+
+			if (mode < 0) {
+
+				setRasterOverridesEnabledForSelectedImage(false);
+
+				return;
+
+			}
+
+			setRasterOverridesEnabledForSelectedImage(true);
+
+			setRasterOverrideFieldForSelectedImage("Raster Mode", [this, mode](laserapp::SvgShape &s) {
+
+				s.rasterModeOverride = mode;
+
+			});
+
+			// Sync the raster bar mode combo
+			if (rasterBarModeCombo_) {
+				syncingRasterUi_ = true;
+				const int idx = rasterBarModeCombo_->findData(mode);
+				if (idx >= 0) rasterBarModeCombo_->setCurrentIndex(idx);
+				syncingRasterUi_ = false;
+			}
+
+		});
+
+	}
+
+	// Sync brightness slider and spinbox
+
+	if (rasterBrightnessSlider_ && rasterBrightnessSpin_) {
+
+		connect(rasterBrightnessSlider_, &QSlider::valueChanged, this, [this](int val) {
+
+			if (syncingRasterUi_) return;
+
+			syncingRasterUi_ = true;
+
+			rasterBrightnessSpin_->setValue(val);
+
+			syncingRasterUi_ = false;
+
+		});
+
+		connect(rasterBrightnessSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int val) {
+
+			if (syncingRasterUi_) return;
+
+			syncingRasterUi_ = true;
+
+			rasterBrightnessSlider_->setValue(val);
+
+			syncingRasterUi_ = false;
+
+		});
+
+	}
+
+	// Sync contrast slider and spinbox
+
+	if (rasterContrastSlider_ && rasterContrastSpin_) {
+
+		connect(rasterContrastSlider_, &QSlider::valueChanged, this, [this](int val) {
+
+			if (syncingRasterUi_) return;
+
+			syncingRasterUi_ = true;
+
+			rasterContrastSpin_->setValue(val);
+
+			syncingRasterUi_ = false;
+
+		});
+
+		connect(rasterContrastSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int val) {
+
+			if (syncingRasterUi_) return;
+
+			syncingRasterUi_ = true;
+
+			rasterContrastSlider_->setValue(val);
+
+			syncingRasterUi_ = false;
+
+		});
+
+	}
+
+	// Sync sharpen slider and spinbox
+
+	if (rasterSharpenSlider_ && rasterSharpenSpin_) {
+
+		connect(rasterSharpenSlider_, &QSlider::valueChanged, this, [this](int val) {
+
+			if (syncingRasterUi_) return;
+
+			syncingRasterUi_ = true;
+
+			rasterSharpenSpin_->setValue(val);
+
+			syncingRasterUi_ = false;
+
+		});
+
+		connect(rasterSharpenSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int val) {
+
+			if (syncingRasterUi_) return;
+
+			syncingRasterUi_ = true;
+
+			rasterSharpenSlider_->setValue(val);
+
+			syncingRasterUi_ = false;
+
+		});
+
+	}
+
+	if (imageCropCombo_) {
+
+		connect(imageCropCombo_, &QComboBox::activated, this, [this](int) {
+
+			if (syncingCropUi_) return;
+
+			const int preset = imageCropCombo_->currentData().toInt();
+
+			setImageCropPresetForSelectedImage(preset);
+
+		});
+
+	}
+
+	if (applyCropButton_) {
+
+		connect(applyCropButton_, &QToolButton::clicked, this, [this] {
+
+			applyCropToSelectedImage();
+
+		});
+
+	}
+
+	if (rasterDpiPresetCombo_ && rasterDpiSpin_) {
+
+		connect(rasterDpiPresetCombo_, &QComboBox::activated, this, [this](int idx) {
+
+			if (syncingRasterUi_) return;
+
+			const int v = rasterDpiPresetCombo_->itemData(idx).toInt();
+
+			if (v > 0) {
+
+				syncingRasterUi_ = true;
+
+				rasterDpiSpin_->setValue(v);
+
+				syncingRasterUi_ = false;
+
+				setRasterOverrideFieldForSelectedImage("Raster DPI", [this](laserapp::SvgShape &s) {
+
+					s.rasterDpiOverride = rasterDpiSpin_->value();
+
+				});
+
+			}
+
+		});
+
+	}
+
+	if (rasterDpiSpin_) {
+
+		connect(rasterDpiSpin_, &QSpinBox::editingFinished, this, [this] {
+
+			if (syncingRasterUi_) return;
+
+			setRasterOverrideFieldForSelectedImage("Raster DPI", [this](laserapp::SvgShape &s) {
+
+				s.rasterDpiOverride = rasterDpiSpin_->value();
+
+			});
+
+		});
+
+	}
+
+	if (rasterLevelsSpin_) {
+
+		connect(rasterLevelsSpin_, &QSpinBox::editingFinished, this, [this] {
+
+			if (syncingRasterUi_) return;
+
+			setRasterOverrideFieldForSelectedImage("Raster Power Levels", [this](laserapp::SvgShape &s) {
+
+				s.rasterPowerLevelsOverride = rasterLevelsSpin_->value();
+
+			});
+
+		});
+
+	}
+
+	if (rasterMinPowerSpin_) {
+
+		connect(rasterMinPowerSpin_, &QSpinBox::editingFinished, this, [this] {
+
+			if (syncingRasterUi_) return;
+
+			setRasterOverrideFieldForSelectedImage("Raster Min Power", [this](laserapp::SvgShape &s) {
+
+				s.rasterMinPowerSOverride = rasterMinPowerSpin_->value();
+
+			});
+
+		});
+
+	}
+
+	if (rasterInvertCheck_) {
+
+		connect(rasterInvertCheck_, &QCheckBox::stateChanged, this, [this](int state) {
+
+			if (syncingRasterUi_) return;
+
+			if (state == Qt::PartiallyChecked) return;
+
+			setRasterOverrideFieldForSelectedImage("Raster Invert", [this, state](laserapp::SvgShape &s) {
+
+				s.rasterInvertOverride = (state == Qt::Checked);
+
+			});
+
+		});
+
+	}
+
+	if (rasterThresholdEnabledCheck_) {
+
+		connect(rasterThresholdEnabledCheck_, &QCheckBox::stateChanged, this, [this](int state) {
+
+			if (syncingRasterUi_) return;
+
+			if (state == Qt::PartiallyChecked) return;
+
+			setRasterOverrideFieldForSelectedImage("Raster Threshold Enabled", [state](laserapp::SvgShape &s) {
+
+				s.rasterThresholdEnabled = (state == Qt::Checked);
+
+			});
+
+		});
+
+	}
+
+	if (rasterThresholdAutoCheck_) {
+
+		connect(rasterThresholdAutoCheck_, &QCheckBox::stateChanged, this, [this](int state) {
+
+			if (syncingRasterUi_) return;
+
+			if (state == Qt::PartiallyChecked) return;
+
+			setRasterOverrideFieldForSelectedImage("Raster Threshold Auto", [state](laserapp::SvgShape &s) {
+
+				s.rasterThresholdAuto = (state == Qt::Checked);
+
+			});
+
+		});
+
+	}
+
+	// Sync threshold slider and spinbox
+
+	if (rasterThresholdSlider_ && rasterThresholdSpin_) {
+
+		connect(rasterThresholdSlider_, &QSlider::valueChanged, this, [this](int val) {
+
+			if (syncingRasterUi_) return;
+
+			syncingRasterUi_ = true;
+
+			rasterThresholdSpin_->setValue(val);
+
+			syncingRasterUi_ = false;
+
+		});
+
+		connect(rasterThresholdSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int val) {
+
+			if (syncingRasterUi_) return;
+
+			syncingRasterUi_ = true;
+
+			rasterThresholdSlider_->setValue(val);
+
+			syncingRasterUi_ = false;
+
+		});
+
+	}
+
+	if (rasterThresholdSlider_) {
+
+		connect(rasterThresholdSlider_, &QSlider::sliderReleased, this, [this] {
+
+			if (syncingRasterUi_) return;
+
+			setRasterOverrideFieldForSelectedImage("Raster Threshold", [this](laserapp::SvgShape &s) {
+
+				s.rasterThresholdValue = std::clamp(rasterThresholdSlider_->value(), 0, 255);
+
+			});
+
+		});
+
+	}
+
+	if (rasterThresholdSpin_) {
+
+		connect(rasterThresholdSpin_, &QSpinBox::editingFinished, this, [this] {
+
+			if (syncingRasterUi_) return;
+
+			setRasterOverrideFieldForSelectedImage("Raster Threshold", [this](laserapp::SvgShape &s) {
+
+				s.rasterThresholdValue = std::clamp(rasterThresholdSpin_->value(), 0, 255);
+
+			});
+
+		});
+
+	}
+
+	if (rasterToneEnabledCheck_) {
+
+		connect(rasterToneEnabledCheck_, &QCheckBox::stateChanged, this, [this](int state) {
+
+			if (syncingRasterUi_) return;
+
+			if (state == Qt::PartiallyChecked) return;
+
+			setRasterOverrideFieldForSelectedImage("Raster Tone Enabled", [state](laserapp::SvgShape &s) {
+
+				s.rasterToneEnabled = (state == Qt::Checked);
+
+			});
+
+		});
+
+	}
+
+	if (rasterToneBlackSpin_) {
+
+		connect(rasterToneBlackSpin_, &QSpinBox::editingFinished, this, [this] {
+
+			if (syncingRasterUi_) return;
+
+			setRasterOverrideFieldForSelectedImage("Raster Tone Black", [this](laserapp::SvgShape &s) {
+
+				s.rasterToneBlack = std::clamp(rasterToneBlackSpin_->value(), 0, 255);
+
+				if (s.rasterToneWhite <= s.rasterToneBlack) {
+
+					s.rasterToneWhite = std::clamp(s.rasterToneBlack + 1, 0, 255);
+
+				}
+
+			});
+
+		});
+
+	}
+
+	if (rasterToneWhiteSpin_) {
+
+		connect(rasterToneWhiteSpin_, &QSpinBox::editingFinished, this, [this] {
+
+			if (syncingRasterUi_) return;
+
+			setRasterOverrideFieldForSelectedImage("Raster Tone White", [this](laserapp::SvgShape &s) {
+
+				s.rasterToneWhite = std::clamp(rasterToneWhiteSpin_->value(), 0, 255);
+
+				if (s.rasterToneWhite <= s.rasterToneBlack) {
+
+					s.rasterToneBlack = std::clamp(s.rasterToneWhite - 1, 0, 255);
+
+				}
+
+			});
+
+		});
+
+	}
+
+	if (rasterToneGammaSpin_) {
+
+		connect(rasterToneGammaSpin_, &QDoubleSpinBox::editingFinished, this, [this] {
+
+			if (syncingRasterUi_) return;
+
+			setRasterOverrideFieldForSelectedImage("Raster Tone Gamma", [this](laserapp::SvgShape &s) {
+
+				const double g = std::clamp(rasterToneGammaSpin_->value(), 0.10, 5.00);
+
+				s.rasterToneGamma100 = std::clamp(int(std::lround(g * 100.0)), 10, 500);
+
+			});
+
+		});
+
+	}
+
+	if (rasterAutoLevelCheck_) {
+
+		connect(rasterAutoLevelCheck_, &QCheckBox::stateChanged, this, [this](int state) {
+
+			if (syncingRasterUi_) return;
+
+			if (state == Qt::PartiallyChecked) return;
+
+			setRasterOverrideFieldForSelectedImage("Raster Auto-level", [this, state](laserapp::SvgShape &s) {
+
+				s.rasterAutoLevelOverride = (state == Qt::Checked);
+
+			});
+
+		});
+
+	}
+
+	if (rasterContrastSpin_) {
+
+		connect(rasterContrastSpin_, &QSpinBox::editingFinished, this, [this] {
+
+			if (syncingRasterUi_) return;
+
+			setRasterOverrideFieldForSelectedImage("Raster Contrast", [this](laserapp::SvgShape &s) {
+
+				s.rasterContrastOverride = rasterContrastSpin_->value();
+
+			});
+
+		});
+
+	}
+
+	// Sync contrast slider <-> spinbox
+
+	if (rasterContrastSlider_ && rasterContrastSpin_) {
+
+		connect(rasterContrastSlider_, &QSlider::valueChanged, this, [this](int v) {
+
+			if (syncingRasterUi_) return;
+
+			rasterContrastSpin_->setValue(v);
+
+		});
+
+		connect(rasterContrastSlider_, &QSlider::sliderReleased, this, [this] {
+
+			if (syncingRasterUi_) return;
+
+			setRasterOverrideFieldForSelectedImage("Raster Contrast", [this](laserapp::SvgShape &s) {
+
+				s.rasterContrastOverride = rasterContrastSlider_->value();
+
+			});
+
+		});
+
+		connect(rasterContrastSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int v) {
+
+			if (syncingRasterUi_) return;
+
+			rasterContrastSlider_->setValue(v);
+
+		});
+
+	}
+
+	if (rasterBrightnessSpin_) {
+
+		connect(rasterBrightnessSpin_, &QSpinBox::editingFinished, this, [this] {
+
+			if (syncingRasterUi_) return;
+
+			setRasterOverrideFieldForSelectedImage("Raster Brightness", [this](laserapp::SvgShape &s) {
+
+				s.rasterBrightnessOverride = rasterBrightnessSpin_->value();
+
+			});
+
+		});
+
+	}
+
+	// Sync brightness slider <-> spinbox
+
+	if (rasterBrightnessSlider_ && rasterBrightnessSpin_) {
+
+		connect(rasterBrightnessSlider_, &QSlider::valueChanged, this, [this](int v) {
+
+			if (syncingRasterUi_) return;
+
+			rasterBrightnessSpin_->setValue(v);
+
+		});
+
+		connect(rasterBrightnessSlider_, &QSlider::sliderReleased, this, [this] {
+
+			if (syncingRasterUi_) return;
+
+			setRasterOverrideFieldForSelectedImage("Raster Brightness", [this](laserapp::SvgShape &s) {
+
+				s.rasterBrightnessOverride = rasterBrightnessSlider_->value();
+
+			});
+
+		});
+
+		connect(rasterBrightnessSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int v) {
+
+			if (syncingRasterUi_) return;
+
+			rasterBrightnessSlider_->setValue(v);
+
+		});
+
+	}
+
+	if (rasterSharpenSpin_) {
+
+		connect(rasterSharpenSpin_, &QSpinBox::editingFinished, this, [this] {
+
+			if (syncingRasterUi_) return;
+
+			setRasterOverrideFieldForSelectedImage("Raster Sharpen", [this](laserapp::SvgShape &s) {
+
+				s.rasterSharpenOverride = rasterSharpenSpin_->value();
+
+			});
+
+		});
+
+	}
+
+	// Sync sharpen slider <-> spinbox
+
+	if (rasterSharpenSlider_ && rasterSharpenSpin_) {
+
+		connect(rasterSharpenSlider_, &QSlider::valueChanged, this, [this](int v) {
+
+			if (syncingRasterUi_) return;
+
+			rasterSharpenSpin_->setValue(v);
+
+		});
+
+		connect(rasterSharpenSlider_, &QSlider::sliderReleased, this, [this] {
+
+			if (syncingRasterUi_) return;
+
+			setRasterOverrideFieldForSelectedImage("Raster Sharpen", [this](laserapp::SvgShape &s) {
+
+				s.rasterSharpenOverride = rasterSharpenSlider_->value();
+
+			});
+
+		});
+
+		connect(rasterSharpenSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int v) {
+
+			if (syncingRasterUi_) return;
+
+			rasterSharpenSlider_->setValue(v);
+
+		});
+
+	}
+
+	if (rasterResetButton_) {
+
+		connect(rasterResetButton_, &QPushButton::clicked, this, [this] {
+
+			const int idx = selectedImageShapeIndex();
+
+			if (idx < 0 || !structuredDoc_.has_value()) return;
+
+			laserapp::SvgDocument before = *structuredDoc_;
+
+			laserapp::SvgDocument after = *structuredDoc_;
+
+			auto &s = after.shapes[idx];
+
+			if (s.type != laserapp::SvgShapeType::Image) return;
+
+			// Reset all raster settings to defaults
+
+			s.rasterModeOverride = -1;
+
+			s.rasterBrightnessOverride = 0;
+
+			s.rasterContrastOverride = 0;
+
+			s.rasterSharpenOverride = 0;
+
+			s.rasterInvertOverride = false;
+
+			s.rasterAutoLevelOverride = true;
+
+			s.rasterDespeckleOverride = 0;
+
+			s.rasterThresholdEnabled = false;
+
+			s.rasterThresholdAuto = true;
+
+			s.rasterThresholdValue = 128;
+
+			s.rasterToneEnabled = false;
+
+			s.rasterToneBlack = 0;
+
+			s.rasterToneWhite = 255;
+
+			s.rasterToneGamma100 = 100;
+
+			s.rasterDpiOverride = 254;
+
+			s.rasterPowerLevelsOverride = 256;
+
+			s.rasterMinPowerSOverride = 0;
+
+			s.rasterBidirectionalOverride = true;
+
+			pendingReselectIndices_ = QVector<int>{idx};
+
+			undoStack_.push(new ReplaceDocumentCommand(this, "Reset Image Settings", before, after));
+
+			updateImageRasterOverrideUi(QVector<int>{idx});
+
+			statusBar()->showMessage("Image settings reset to defaults", 2000);
+
+		});
+
+	}
+
+	if (rasterAdvancedGroup_) {
+
+		// Show/hide advanced options based on group box state
+
+		connect(rasterAdvancedGroup_, &QGroupBox::toggled, this, [this](bool checked) {
+
+			// When collapsed, the contents are hidden automatically by QGroupBox
+
+			// We just need to update the UI layout
+
+			if (rasterOverridesPanel_) {
+
+				rasterOverridesPanel_->updateGeometry();
+
+			}
+
+		});
+
+	}
+
+	if (rasterDespeckleSpin_) {
+
+		connect(rasterDespeckleSpin_, &QSpinBox::editingFinished, this, [this] {
+
+			if (syncingRasterUi_) return;
+
+			setRasterOverrideFieldForSelectedImage("Raster Despeckle", [this](laserapp::SvgShape &s) {
+
+				s.rasterDespeckleOverride = rasterDespeckleSpin_->value();
+
+			});
+
+		});
+
+	}
+
+	if (rasterBidirCheck_) {
+
+		connect(rasterBidirCheck_, &QCheckBox::stateChanged, this, [this](int state) {
+
+			if (syncingRasterUi_) return;
+
+			if (state == Qt::PartiallyChecked) return;
+
+			setRasterOverrideFieldForSelectedImage("Raster Bidirectional", [this, state](laserapp::SvgShape &s) {
+
+				s.rasterBidirectionalOverride = (state == Qt::Checked);
+
+			});
+
+		});
+
+	}
+
+	QObject::connect(traceBitmapButton, &QPushButton::clicked, this, [this] {
+
+		traceSelectedImageBitmapQuick();
+
+	});
+
+
+
+	if (hueBandEnabledCheck_) {
+
+		connect(hueBandEnabledCheck_, &QCheckBox::stateChanged, this, [this](int state) {
+
+			if (syncingHueUi_) return;
+
+			if (state == Qt::PartiallyChecked) return;
+
+			setHueBandEnabledForSelectedImage(state == Qt::Checked);
+
+		});
+
+	}
+
+	auto linkHue = [&](QSlider *sl, QSpinBox *sp, const QString &label, std::function<void(laserapp::SvgShape &, int)> setter) {
+
+		if (sl && sp) {
+
+			connect(sl, &QSlider::valueChanged, this, [this, sp](int v) {
+
+				if (syncingHueUi_) return;
+
+				syncingHueUi_ = true;
+
+				sp->setValue(v);
+
+				syncingHueUi_ = false;
+
+			});
+
+			connect(sp, &QSpinBox::valueChanged, this, [this, sl](int v) {
+
+				if (syncingHueUi_) return;
+
+				syncingHueUi_ = true;
+
+				sl->setValue(v);
+
+				syncingHueUi_ = false;
+
+			});
+
+			connect(sp, &QSpinBox::editingFinished, this, [this, sp, label, setter] {
+
+				if (syncingHueUi_) return;
+
+				setHueBandFieldForSelectedImage(label, [sp, setter](laserapp::SvgShape &s) {
+
+					setter(s, sp->value());
+
+				});
+
+			});
+
+		}
+
+	};
+
+	linkHue(hueStartSlider_, hueStartSpin_, "Hue Start", [](laserapp::SvgShape &s, int v) { s.hueStartDeg = std::clamp(v, 0, 359); });
+
+	linkHue(hueEndSlider_, hueEndSpin_, "Hue End", [](laserapp::SvgShape &s, int v) { s.hueEndDeg = std::clamp(v, 0, 359); });
+
+	linkHue(hueOverlapSlider_, hueOverlapSpin_, "Hue Overlap", [](laserapp::SvgShape &s, int v) { s.hueOverlapDeg = std::clamp(v, 0, 180); });
+
+	linkHue(hueNeutralAlphaSlider_, hueNeutralAlphaSpin_, "Hue Neutral Alpha", [](laserapp::SvgShape &s, int v) { s.hueNeutralAlpha = std::clamp(v, 0, 255); });
+
+
+
+	if (hueSplitModeCombo_ && hueOverlapSlider_ && hueOverlapSpin_) {
+
+		connect(hueSplitModeCombo_, &QComboBox::activated, this, [this](int) {
+
+			if (!hueOverlapSlider_ || !hueOverlapSpin_) return;
+
+			const bool overlap = (hueSplitModeCombo_->currentData().toInt() == 1);
+
+			hueOverlapSlider_->setEnabled(overlap && (hueBandEnabledCheck_ ? hueBandEnabledCheck_->isChecked() : true));
+
+			hueOverlapSpin_->setEnabled(overlap && (hueBandEnabledCheck_ ? hueBandEnabledCheck_->isChecked() : true));
+
+		});
+
+	}
+
+	if (hueSplitApplyButton_) {
+
+		connect(hueSplitApplyButton_, &QPushButton::clicked, this, [this] {
+
+			splitSelectedImageIntoHueLayers();
+
+		});
+
+	}
+
+
+
+	auto applySize = [this](bool editedWidth) {
+
+		if (syncingTransformUi_) return;
+
+		if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) return;
+
+		if (lastSelectionIndices_.isEmpty()) return;
+
+		const double oldW = lastSelectionBounds_.width();
+
+		const double oldH = lastSelectionBounds_.height();
+
+		if (!(oldW > 1e-9 && oldH > 1e-9)) {
+
+			statusBar()->showMessage("Selection has zero size; can't set dimensions.", 2500);
+
+			return;
+
+		}
+
+
+
+		double newW = selWidthSpin_->value();
+
+		double newH = selHeightSpin_->value();
+
+		if (lockAspectCheck_ && lockAspectCheck_->isChecked()) {
+
+			const double aspect = oldW / oldH;
+
+			if (editedWidth) {
+
+				newH = newW / aspect;
+
+				syncingTransformUi_ = true;
+
+				selHeightSpin_->setValue(newH);
+
+				syncingTransformUi_ = false;
+
+			} else {
+
+				newW = newH * aspect;
+
+				syncingTransformUi_ = true;
+
+				selWidthSpin_->setValue(newW);
+
+				syncingTransformUi_ = false;
+
+			}
+
+		}
+
+
+
+		const double sx = newW / oldW;
+
+		const double sy = newH / oldH;
+
+		if (!(std::isfinite(sx) && std::isfinite(sy)) || (std::abs(sx - 1.0) < 1e-12 && std::abs(sy - 1.0) < 1e-12)) {
+
+			return;
+
+		}
+
+
+
+		const QPointF c = lastSelectionBounds_.center();
+
+		QTransform t;
+
+		t.translate(c.x(), c.y());
+
+		t.scale(sx, sy);
+
+		t.translate(-c.x(), -c.y());
+
+		commitSelectionTransform(lastSelectionIndices_, t, "Set Size");
+
+	};
+
+
+
+	connect(selWidthSpin_, &QDoubleSpinBox::editingFinished, this, [applySize] { applySize(true); });
+
+	connect(selHeightSpin_, &QDoubleSpinBox::editingFinished, this, [applySize] { applySize(false); });
+
+}
+void MainWindow::updateImageRasterOverrideUi(const QVector<int> &indices) {
+
+		const bool canEdit = structuredDoc_.has_value() && preview_ && preview_->isStructuredMode();
+
+		bool show = false;
+
+		int idx = -1;
+
+		
+
+		// Debug logging for crash investigation
+
+		{
+
+			QFile debugFile("ai_debug.txt");
+
+			if (debugFile.open(QIODevice::Append | QIODevice::Text)) {
+
+				QTextStream out(&debugFile);
+
+				out << "updateImageRasterOverrideUi called - canEdit:" << canEdit 
+
+					<< " indices.size():" << indices.size()
+
+					<< " structuredDoc_.has_value():" << structuredDoc_.has_value() << "\n";
+
+				if (structuredDoc_.has_value() && !indices.isEmpty()) {
+
+					int testIdx = indices.first();
+
+					out << "  testIdx:" << testIdx << " shapes.size():" << structuredDoc_->shapes.size() << "\n";
+
+					if (testIdx >= 0 && testIdx < structuredDoc_->shapes.size()) {
+
+						out << "  shape.type:" << int(structuredDoc_->shapes[testIdx].type) << " (Image=8)\n";
+
+					}
+
+				}
+
+				debugFile.close();
+
+			}
+
+		}
+
+		
+
+		if (canEdit && indices.size() == 1 && structuredDoc_.has_value()) {
+
+			idx = indices.first();
+
+			if (idx >= 0 && idx < structuredDoc_->shapes.size()) {
+
+				show = (structuredDoc_->shapes[idx].type == laserapp::SvgShapeType::Image);
+
+			}
+
+		}
+
+		if (!show || idx < 0 || !structuredDoc_.has_value()) {
+			if (rasterOverridesOverlay_) rasterOverridesOverlay_->setVisible(false);
+			if (rasterOverridesBox_) rasterOverridesBox_->setVisible(false);
+
+			if (rasterQuickModeCombo_) {
+
+				rasterQuickModeCombo_->setCurrentIndex(rasterQuickModeCombo_->findData(-1));
+
+				rasterQuickModeCombo_->setEnabled(false);
+
+			}
+
+			if (rasterQuickDpiSpin_) rasterQuickDpiSpin_->setEnabled(false);
+
+			if (rasterQuickLevelsSpin_) rasterQuickLevelsSpin_->setEnabled(false);
+
+			if (rasterQuickInvertCheck_) rasterQuickInvertCheck_->setEnabled(false);
+
+			if (rasterQuickBidirCheck_) rasterQuickBidirCheck_->setEnabled(false);
+
+			updateRasterSummaryStripFromUi();
+
+			return;
+
+		}
+
+		const auto &s = structuredDoc_->shapes[idx];
+
+		syncingRasterUi_ = true;
+
+		// Checkbox removed - raster overrides are auto-enabled
+
+		const bool en = s.rasterOverridesEnabled;
+
+		if (rasterModeCombo_) {
+
+			const int mi = en ? rasterModeCombo_->findData(s.rasterModeOverride)
+
+				: rasterModeCombo_->findData(-1);
+
+			rasterModeCombo_->setCurrentIndex(mi >= 0 ? mi : 0);
+
+			rasterModeCombo_->setEnabled(true);
+
+		}
+
+		// Also sync the raster bar mode combo
+		if (rasterBarModeCombo_) {
+			const int bmi = en ? rasterBarModeCombo_->findData(s.rasterModeOverride)
+				: rasterBarModeCombo_->findData(-1);
+			rasterBarModeCombo_->setCurrentIndex(bmi >= 0 ? bmi : 0);
+		}
+
+		if (rasterDpiSpin_) {
+
+			rasterDpiSpin_->setValue(std::max(1, s.rasterDpiOverride));
+
+			rasterDpiSpin_->setEnabled(en);
+
+		}
+
+		if (rasterDpiPresetCombo_) {
+
+			const int pi = rasterDpiPresetCombo_->findData(std::max(1, s.rasterDpiOverride));
+
+			rasterDpiPresetCombo_->setCurrentIndex(pi);
+
+			rasterDpiPresetCombo_->setEnabled(en);
+
+		}
+
+		if (rasterLevelsSpin_) {
+
+			rasterLevelsSpin_->setValue(std::clamp(s.rasterPowerLevelsOverride, 2, 256));
+
+			rasterLevelsSpin_->setEnabled(en);
+
+		}
+
+		if (rasterMinPowerSpin_) {
+
+			rasterMinPowerSpin_->setValue(std::max(0, s.rasterMinPowerSOverride));
+
+			rasterMinPowerSpin_->setEnabled(en);
+
+		}
+
+		if (rasterInvertCheck_) {
+
+			rasterInvertCheck_->setChecked(s.rasterInvertOverride);
+
+			rasterInvertCheck_->setEnabled(en);
+
+		}
+
+		if (rasterThresholdEnabledCheck_) {
+
+			rasterThresholdEnabledCheck_->setChecked(s.rasterThresholdEnabled);
+
+			rasterThresholdEnabledCheck_->setEnabled(en);
+
+		}
+
+		if (rasterThresholdAutoCheck_) {
+
+			rasterThresholdAutoCheck_->setChecked(s.rasterThresholdAuto);
+
+			rasterThresholdAutoCheck_->setEnabled(en && s.rasterThresholdEnabled);
+
+		}
+
+		if (rasterThresholdSlider_) {
+
+			syncingRasterUi_ = true;
+
+			rasterThresholdSlider_->setValue(std::clamp(s.rasterThresholdValue, 0, 255));
+
+			rasterThresholdSlider_->setEnabled(en && s.rasterThresholdEnabled && !s.rasterThresholdAuto);
+
+			syncingRasterUi_ = false;
+
+		}
+
+		if (rasterThresholdSpin_) {
+
+			syncingRasterUi_ = true;
+
+			rasterThresholdSpin_->setValue(std::clamp(s.rasterThresholdValue, 0, 255));
+
+			rasterThresholdSpin_->setEnabled(en && s.rasterThresholdEnabled && !s.rasterThresholdAuto);
+
+			syncingRasterUi_ = false;
+
+		}
+
+		if (rasterToneEnabledCheck_) {
+
+			rasterToneEnabledCheck_->setChecked(s.rasterToneEnabled);
+
+			rasterToneEnabledCheck_->setEnabled(en);
+
+		}
+
+		if (rasterToneBlackSpin_) {
+
+			rasterToneBlackSpin_->setValue(std::clamp(s.rasterToneBlack, 0, 255));
+
+			rasterToneBlackSpin_->setEnabled(en && s.rasterToneEnabled);
+
+		}
+
+		if (rasterToneWhiteSpin_) {
+
+			rasterToneWhiteSpin_->setValue(std::clamp(s.rasterToneWhite, 0, 255));
+
+			rasterToneWhiteSpin_->setEnabled(en && s.rasterToneEnabled);
+
+		}
+
+		if (rasterToneGammaSpin_) {
+
+			rasterToneGammaSpin_->setValue(std::clamp(double(s.rasterToneGamma100) / 100.0, 0.10, 5.00));
+
+			rasterToneGammaSpin_->setEnabled(en && s.rasterToneEnabled);
+
+		}
+
+		if (rasterAutoLevelCheck_) {
+
+			rasterAutoLevelCheck_->setChecked(s.rasterAutoLevelOverride);
+
+			rasterAutoLevelCheck_->setEnabled(en);
+
+		}
+
+		if (rasterContrastSpin_) {
+
+			rasterContrastSpin_->setValue(std::clamp(s.rasterContrastOverride, -100, 100));
+
+			rasterContrastSpin_->setEnabled(en);
+
+		}
+
+		if (rasterContrastSlider_) {
+
+			rasterContrastSlider_->setValue(std::clamp(s.rasterContrastOverride, -100, 100));
+
+			rasterContrastSlider_->setEnabled(en);
+
+		}
+
+		if (rasterBrightnessSpin_) {
+
+			rasterBrightnessSpin_->setValue(std::clamp(s.rasterBrightnessOverride, -100, 100));
+
+			rasterBrightnessSpin_->setEnabled(en);
+
+		}
+
+		if (rasterBrightnessSlider_) {
+
+			rasterBrightnessSlider_->setValue(std::clamp(s.rasterBrightnessOverride, -100, 100));
+
+			rasterBrightnessSlider_->setEnabled(en);
+
+		}
+
+		if (rasterSharpenSpin_) {
+
+			rasterSharpenSpin_->setValue(std::clamp(s.rasterSharpenOverride, 0, 100));
+
+			rasterSharpenSpin_->setEnabled(en);
+
+		}
+
+		if (rasterSharpenSlider_) {
+
+			rasterSharpenSlider_->setValue(std::clamp(s.rasterSharpenOverride, 0, 100));
+
+			rasterSharpenSlider_->setEnabled(en);
+
+		}
+
+		if (rasterDespeckleSpin_) {
+
+			rasterDespeckleSpin_->setValue(std::clamp(s.rasterDespeckleOverride, 0, 8));
+
+			rasterDespeckleSpin_->setEnabled(en);
+
+		}
+
+		if (rasterBidirCheck_) {
+
+			rasterBidirCheck_->setChecked(s.rasterBidirectionalOverride);
+
+			rasterBidirCheck_->setEnabled(en);
+
+		}
+
+		if (rasterQuickModeCombo_) {
+
+			const int mi = en ? rasterQuickModeCombo_->findData(s.rasterModeOverride)
+
+				: rasterQuickModeCombo_->findData(-1);
+
+			rasterQuickModeCombo_->setCurrentIndex(mi >= 0 ? mi : 0);
+
+			rasterQuickModeCombo_->setEnabled(true);
+
+			updateRasterQuickModePanel(en ? s.rasterModeOverride : -1);
+
+		}
+
+		if (rasterQuickDpiSpin_) {
+
+			rasterQuickDpiSpin_->setValue(std::max(1, s.rasterDpiOverride));
+
+			rasterQuickDpiSpin_->setEnabled(en);
+
+		}
+
+		if (rasterQuickLevelsSpin_) {
+
+			rasterQuickLevelsSpin_->setValue(std::clamp(s.rasterPowerLevelsOverride, 2, 256));
+
+			rasterQuickLevelsSpin_->setEnabled(en);
+
+		}
+
+		if (rasterQuickInvertCheck_) {
+
+			rasterQuickInvertCheck_->setChecked(s.rasterInvertOverride);
+
+			rasterQuickInvertCheck_->setEnabled(en);
+
+		}
+
+		if (rasterQuickBidirCheck_) {
+
+			rasterQuickBidirCheck_->setChecked(s.rasterBidirectionalOverride);
+
+			rasterQuickBidirCheck_->setEnabled(en);
+
+		}
+
+		if (rasterQuickThresholdAutoCheck_) {
+
+			rasterQuickThresholdAutoCheck_->setChecked(s.rasterThresholdAuto);
+
+			rasterQuickThresholdAutoCheck_->setEnabled(en && s.rasterThresholdEnabled);
+
+		}
+
+		if (rasterQuickThresholdSlider_) {
+
+			syncingRasterUi_ = true;
+
+			rasterQuickThresholdSlider_->setValue(std::clamp(s.rasterThresholdValue, 0, 255));
+
+			rasterQuickThresholdSlider_->setEnabled(en && s.rasterThresholdEnabled && !s.rasterThresholdAuto);
+
+			syncingRasterUi_ = false;
+
+		}
+
+		if (rasterQuickThresholdSpin_) {
+
+			syncingRasterUi_ = true;
+
+			rasterQuickThresholdSpin_->setValue(std::clamp(s.rasterThresholdValue, 0, 255));
+
+			rasterQuickThresholdSpin_->setEnabled(en && s.rasterThresholdEnabled && !s.rasterThresholdAuto);
+
+			syncingRasterUi_ = false;
+
+		}
+
+		if (rasterQuickMinPowerSpin_) {
+
+			rasterQuickMinPowerSpin_->setValue(std::max(0, s.rasterMinPowerSOverride));
+
+			rasterQuickMinPowerSpin_->setEnabled(en);
+
+		}
+
+		if (rasterQuickHeightMapStepsSpin_) {
+
+			rasterQuickHeightMapStepsSpin_->setValue(std::clamp(s.rasterHeightMapStepsOverride, 2, 64));
+
+			rasterQuickHeightMapStepsSpin_->setEnabled(en);
+
+		}
+
+		// Crop UI (independent of raster overrides)
+
+		syncingCropUi_ = true;
+
+		if (imageCropCombo_) {
+
+			int preset = 0;
+
+			if (s.cropEnabled) {
+
+				preset = (s.cropPreset != 0) ? s.cropPreset : 99;
+
+			}
+
+			const int ci = imageCropCombo_->findData(preset);
+
+			imageCropCombo_->setCurrentIndex(ci >= 0 ? ci : 0);
+
+			imageCropCombo_->setEnabled(true);
+
+		}
+
+		if (applyCropButton_) {
+
+			const QRectF cr = s.cropRect01.normalized();
+
+			const bool hasCrop = s.cropEnabled && (std::abs(cr.x()) > 1e-6 || std::abs(cr.y()) > 1e-6 || std::abs(cr.width() - 1.0) > 1e-6 || std::abs(cr.height() - 1.0) > 1e-6);
+
+			applyCropButton_->setEnabled(hasCrop);
+
+		}
+
+		syncingCropUi_ = false;
+
+		syncingRasterUi_ = false;
+
+		// Update Raster status pill
+
+		if (rasterToolsStatusLabel_) {
+
+			const bool en = s.rasterOverridesEnabled && s.rasterModeOverride >= 0;
+
+			if (en && rasterModeCombo_) {
+
+				const int ci = rasterModeCombo_->findData(s.rasterModeOverride);
+
+				const QString modeName = ci >= 0 ? rasterModeCombo_->itemText(ci).section('(', 0, 0).trimmed() : QStringLiteral("Active");
+
+				rasterToolsStatusLabel_->setText(QStringLiteral("Raster: %1").arg(modeName));
+
+				setChipActive(rasterToolsStatusLabel_, true);
+
+			} else {
+
+				rasterToolsStatusLabel_->setText(QStringLiteral("Raster: Off"));
+
+				setChipActive(rasterToolsStatusLabel_, false);
+
+			}
+
+		}
+
+
+
+		// Hue band UI
+
+		syncingHueUi_ = true;
+
+		if (hueBandEnabledCheck_) {
+
+			hueBandEnabledCheck_->setChecked(s.hueBandEnabled);
+
+		}
+
+		const bool hen = s.hueBandEnabled;
+
+		auto setHue = [&](QSlider *sl, QSpinBox *sp, int v, int lo, int hi) {
+
+			if (sl) {
+
+				QSignalBlocker b(sl);
+
+				sl->setRange(lo, hi);
+
+				sl->setValue(std::clamp(v, lo, hi));
+
+				sl->setEnabled(hen);
+
+			}
+
+			if (sp) {
+
+				QSignalBlocker b2(sp);
+
+				sp->setRange(lo, hi);
+
+				sp->setValue(std::clamp(v, lo, hi));
+
+				sp->setEnabled(hen);
+
+			}
+
+		};
+
+		setHue(hueStartSlider_, hueStartSpin_, s.hueStartDeg, 0, 359);
+
+		setHue(hueEndSlider_, hueEndSpin_, s.hueEndDeg, 0, 359);
+
+		setHue(hueOverlapSlider_, hueOverlapSpin_, s.hueOverlapDeg, 0, 180);
+
+		setHue(hueNeutralAlphaSlider_, hueNeutralAlphaSpin_, s.hueNeutralAlpha, 0, 255);
+
+		if (hueSplitLayersSpin_) {
+
+			hueSplitLayersSpin_->setEnabled(true);
+
+		}
+
+		if (hueSplitModeCombo_) {
+
+			hueSplitModeCombo_->setEnabled(true);
+
+		}
+
+		if (hueSplitApplyButton_) {
+
+			hueSplitApplyButton_->setEnabled(true);
+
+		}
+
+		syncingHueUi_ = false;
+
+		updateRasterSummaryStripFromUi();
+
+	}

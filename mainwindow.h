@@ -1,0 +1,1788 @@
+#ifndef MAINWINDOW_H
+#define MAINWINDOW_H
+
+// Qt Core
+#include <QMainWindow>
+#include <QString>
+#include <QVector>
+#include <QHash>
+#include <QSet>
+#include <QByteArray>
+#include <QRectF>
+#include <QPointF>
+#include <QTransform>
+#include <QTimer>
+#include <QUndoStack>
+#include <QElapsedTimer>
+#include <QColor>
+#include <QSharedPointer>
+#include <QStatusBar>
+#include <QDockWidget>
+#include <QStackedWidget>
+#include <QFuture>
+#include <optional>
+#include <functional>
+
+// Project headers for complete types
+#include "svg_structured.h"
+#include "gcode_export.h"
+#include "gcode_preview_view.h"
+#include "sleep_guard.h"
+#include "fiducial_detector.h"
+#include "mainwindow_helper_widgets.h"
+#include "ai/ai_tools_panel.h"
+#include "commands.h"
+#include "svg_view.h"
+#include "tool_icon_for.h"
+#include "ruler_widget.h"
+#include "canvas_compartment_manager.h"
+#include "machine_library_compartment.h"
+#include "materials_library_compartment.h"
+#include "gear_animator_dialog.h"
+
+// Qt Widgets includes
+#include <QTextEdit>
+
+// Qt Widgets
+class QTextEdit;
+class QStackedWidget;
+class QWidget;
+class QLabel;
+class QAction;
+class QMenu;
+class QToolBar;
+class QToolButton;
+class QCheckBox;
+class QComboBox;
+class QDoubleSpinBox;
+class QSpinBox;
+class QSlider;
+class QPushButton;
+class QLineEdit;
+class QDockWidget;
+class QListWidget;
+class QTableWidget;
+class QAbstractButton;
+class QGroupBox;
+class QTabWidget;
+class QStackedLayout;
+class QPropertyAnimation;
+class QActionGroup;
+class QTabBar;
+class QTextBrowser;
+class QNetworkAccessManager;
+class QWizard;
+class QStatusBar;
+class QDir;
+class QFormLayout;
+
+// Qt Multimedia
+#if defined(LASERAPP_USE_QT_MULTIMEDIA)
+class QCamera;
+class QMediaCaptureSession;
+class QVideoSink;
+#endif
+
+// Qt Gui
+#include <QPainterPath>
+class QImage;
+class QIcon;
+class QKeyEvent;
+class QCloseEvent;
+class QResizeEvent;
+class QDragEnterEvent;
+class QDragMoveEvent;
+class QDropEvent;
+class QEvent;
+class QMovie;
+class QWizard;
+
+// Forward declarations
+class SvgView;
+class RulerWidget;
+class ToolPaletteWidget;
+class GrblAutoDetector;
+class GcodePreviewView;
+class MaterialsLibraryCompartment;
+class CanvasCompartmentManager;
+class LayerToolbarCompartment;
+class AdvancedLayerPropertiesCompartment;
+class MachineManagerCompartment;
+class MachineLIbraryCompartment;
+class DiscoveredMachinesCompartment;
+class MachineEditorCompartment;
+class AiToolsCompartment;
+
+namespace laserapp {
+	class GrblController;
+	class LaserController;
+	class RuidaController;
+	class SmoothieController;
+	class GalvoController;
+	class IndustrialController;
+	class RuidaEmulator;
+	class Gl3DPreviewWindow;
+	class MaterialPreview3DWidget;
+	class SleepGuard;
+	enum class MachineType;
+	enum class LayerOperationType;
+	enum class EngraveMode;
+	enum class SvgShapeType;
+	enum class MaterialType;
+	struct SvgShape;
+	struct SvgDocument;
+	struct GcodeSettings;
+	struct PathOptimizationStats;
+	struct TriangleMesh;
+	struct ProjectMetadata;
+	struct ShapeAsset;
+	namespace ai {
+		class AiToolsPanel;
+		struct BackgroundRemovalParams;
+	}
+}
+
+struct GcodeEstimate;
+struct LaserAppDetectedFiducial;
+enum class MachineSurfaceMode;
+enum class EasySetOpKind;
+
+// Document units enum
+enum class DocumentUnits {
+	Millimeters = 0,
+	Inches = 1,
+};
+
+// QR Code error correction level
+enum class QrEccLevel { L = 0, M = 1, Q = 2, H = 3 };
+
+class MainWindow final : public QMainWindow {
+
+	// Friend declarations for commands that need access to private members
+	friend class MoveShapeCommand;
+	friend class BooleanCommand;
+	friend class TransformShapeCommand;
+	friend class ImageHrefCommand;
+	friend class ReplaceDocumentCommand;
+
+public:
+	// Public methods
+	void importImageAtPath(const QString &path);
+	void generateQrCode();
+	void generateBarcode(int presetTypeIndex = -1);
+	void showRotarySetupWizard();
+	void showGrblSettingsViewer();
+	void showFirmwareUpdateDialog();
+
+	// Nested structures
+	struct GrblJob {
+		QString id;
+		QString name;
+		QString gcodePath;
+		int totalLines = 0;
+		int resumeLine = 0;
+	};
+
+	struct CustomMaterialEntry {
+		QString name;
+		QString imagePath;
+	};
+
+	struct ProjectTabState {
+		QString title;
+		QString path;
+		bool dirty = false;
+		QByteArray payload;
+		bool payloadIsProject = false;
+		laserapp::GcodeSettings gcodeSettings{};
+		laserapp::MachineType machineType;
+		QString activeMachine;
+		QString activeMaterial;
+	};
+
+	struct GrblSession {
+		int id = 0;
+		QString label;
+		QSharedPointer<laserapp::GrblController> controller;
+		QVector<GrblJob> queue;
+		int activeJobIndex = -1;
+		bool isQueueRunning = false;
+		QString lastPortName;
+		int lastBaudRate = 115200;
+		bool autoReconnectEnabled = true;
+		int autoReconnectAttempts = 0;
+		QTimer *autoReconnectTimer = nullptr;
+		bool logEnabled = false;
+		QString logPath;
+		QString firmwareKey;
+		QString portName;
+		int baudRate = 115200;
+	};
+
+	// Public enums
+	enum class PivotPoint {
+		TopLeft,
+		Top,
+		TopRight,
+		Left,
+		Center,
+		Right,
+		BottomLeft,
+		Bottom,
+		BottomRight,
+	};
+
+	enum class FlipMode {
+		BakeVectors = 0,
+		Transform = 1,
+	};
+
+	enum class QrEccLevel { L = 0, M = 1, Q = 2, H = 3 };
+
+	// Public member variables
+	QLabel *docStatusLabel_ = nullptr;
+	QLabel *zoomStatusLabel_ = nullptr;
+	QLabel *cursorStatusLabel_ = nullptr;
+	QLabel *selectionStatusLabel_ = nullptr;
+	QString lastCursorPos_;
+	QString lastSelectionInfo_;
+	QLabel *snapStatusLabel_ = nullptr;
+	QLabel *gridStatusLabel_ = nullptr;
+	QLabel *canvasBackgroundStatusLabel_ = nullptr;
+
+	// Constructor
+	MainWindow();
+
+	// Public helper methods
+	void setupAutoSave();
+	void performAutoSave();
+	void clearAutoSave();
+	void startXtoolWifiStatusPolling();
+	void probeXtoolWifiConnection();
+	void probeXtoolWifiEndpoint(const QString &path, bool isFallback);
+	void pollXtoolWifiProgress();
+	void pollXtoolWifiPosition();
+	bool openFileAtPath(const QString &path);
+	void openGcodeAndProcess();
+	void showStartupWorkflowOnLaunch();
+
+protected:
+	// Event handlers
+	bool eventFilter(QObject *obj, QEvent *event) override;
+	void closeEvent(QCloseEvent *event) override;
+	void resizeEvent(QResizeEvent *event) override;
+	void changeEvent(QEvent *event) override;
+	void dragEnterEvent(QDragEnterEvent *event) override;
+	void dragMoveEvent(QDragMoveEvent *event) override;
+	void dropEvent(QDropEvent *event) override;
+	void keyPressEvent(QKeyEvent *event) override;
+
+private:
+	// Document management
+	void applyDocument(const laserapp::SvgDocument &doc, bool markDirty);
+	void setDirty(bool dirty);
+	bool maybeSave();
+	bool maybeSaveAllTabs();
+	void syncCurrentTabInfo();
+	void updateWindowTitleFromTab();
+
+	// Tab management
+	void switchToTab(int index);
+	ProjectTabState buildCurrentTabState() const;
+	void storeCurrentTabState();
+	QString tabTitleForState(const ProjectTabState &state) const;
+	void ensurePlusTab();
+	int plusTabIndex() const;
+	bool isPlusTabIndex(int idx) const;
+	laserapp::ProjectMetadata buildProjectMetadataForCurrent(const laserapp::SvgDocument &doc) const;
+	void applyProjectMetadataToCurrent(const laserapp::ProjectMetadata &metadata);
+	bool applyTabState(const ProjectTabState &state);
+	int createNewTab(const QString &titleHint = QString());
+	void closeTab(int index, bool forceDiscard = false);
+	void initProjectTabs();
+
+	// File operations
+	void openFile();
+	bool openFilePath(const QString &path);
+	bool openFileInNewTab(const QString &path);
+	bool save();
+	bool saveAs();
+	void importSvgIntoNewLayer();  // Prompts for file
+	void importSvgIntoNewLayer(const QString &path, bool heuristics = false);
+	void importImageIntoNewLayer();  // Prompts for file
+	void importImageIntoNewLayer(const QString &path);
+	void exportGcode();
+	void exportBatchGcodeCsv();
+	void exportSvgTextOutlined(bool forceSavePath = false);
+	bool newDocumentFromTemplate();
+
+	// Job operations
+	void processJob(bool pauseAtEnd = false);
+	void showDspUploadDialog();
+	void frameActiveMachine();
+
+	// Session management
+	GrblSession &createGrblSession(const QString &name = QString());
+
+	// UI update methods
+	void updateZoomStatus();
+	void updateWorkspaceStatus();
+	void updateSelectionStatus(const QVector<int> &indices, const QRectF &bounds);
+	void updateAiToolsPanelForSelection();
+	void updateToolCompartmentForSelection();
+	void switchToCompartment(int compartmentIndex);
+	void setLayerPropertiesVisible(bool visible);
+	void setObjectPropertiesVisible(bool visible);
+	void installAdvanceOnEnter(QWidget *root);
+	void syncLayerPaletteUiFromDoc();
+	void pulseLayerPreview(int layerIndex);
+	void updatePropertiesDockVisibility();
+	void syncImageToolbarFromDoc();
+	void loadDocumentUnits();
+	void updateMachineStatus();
+	void refreshRunJobDock(bool recompute);
+	void updateGrblQueueUi();
+	void updateStatusStrip();
+	void updateCursorStatus(const QPointF &scenePos, bool valid);
+	void showLayerHoverPreview(int layerIndex);
+	void clearLayerHoverPreview();
+	int computeLayerReorderTargetIndex(const QPoint &globalPos);
+	void reorderLayersByMove(int fromIndex, int toIndex);
+	QColor nextLayerColor(int index) const;
+	void updateSnapGridStatus();
+	void updateSelectionOverlayInfo();
+	void setChipActive(QLabel *label, bool active, const QColor &accent = QColor(34, 197, 94));
+	QString statusUnitSuffix() const;
+	double toDocumentUnits(double mm) const;
+
+	// Helper methods
+	QIcon neonIcon(QStyle::StandardPixmap sp, const QSize &size = QSize(20, 20)) const;
+
+	// UI creation methods
+	void createStatusBar();
+	void createLayerPaletteBar();
+	void createGrblDock();
+	void createRunJobDock();
+	void createToolCompartments();
+	void createToolBar();
+	void createLeftToolBar();
+	void createTransformDock();
+	void createRasterSettingsDock();
+	void createLayerToolbarCompartment();
+	void createAdvancedLayerPropertiesCompartment();
+	void createMaterialsLibraryCompartment();
+	void createMachineManagerCompartment();
+	void createMachineLibraryCompartment();
+	void createDiscoveredMachinesCompartment();
+	void createMachineEditorCompartment();
+	void createAiToolsCompartment();
+	void createCameraDock();
+	void createAiToolsDock();
+	void createShapeLibraryDock();
+
+	// Workflow and initialization
+	void showStartupWorkflow(bool onLaunch);
+	void syncMaterialsUiFromProfiles();
+
+	// Helper functions
+	laserapp::LayerOperationType opTypeFromIndex(int idx) const;
+	laserapp::EngraveMode engraveModeFromIndex(int idx) const;
+
+	// Layer operations
+	void moveSelectionToRelativeLayer(int delta);
+	void moveSelectionToNewLayer();
+	void createMaskForSelection();
+
+	// Document settings
+	void setDocumentUnits(DocumentUnits u);
+
+	// Generator functions
+	void generateBox();
+	void generateCardboardBox();
+	void generateMapSign();
+	void generateOrnament();
+	void generateOrnamentShapes(bool sendToMachine);
+	void generateKerfTest();
+	void generatePuzzle();
+	void generate3dSlices();
+	void generateMaterialTest();
+	void generateLivingHingePattern();
+	void generateBearing();
+	void generateShaftCrossSection();
+	void generateMountingPlate();
+	void showGearAnimator();
+	void generatePlanetaryGears();
+	void generateGearTrainSolver();
+
+	// Machine control
+	void toggleRuidaEmulator(bool on);
+
+	// Nested enums
+	enum class Main3DContentMode {
+		None,
+		Flat2D,
+		MeshSlices,
+	};
+
+	enum ToolCompartment { Default = 0, AI = 1 };
+
+	struct CompartmentToolBtn {
+		QToolButton *btn = nullptr;
+		QAction *action = nullptr;
+	};
+
+	enum class BooleanOp {
+		Union,
+		Subtract,
+		Intersect,
+	};
+
+	enum class ArrangeOp {
+		BringForward,
+		SendBackward,
+		BringToFront,
+		SendToBack,
+	};
+
+	enum class CenterAxis {
+		X,
+		Y,
+		Both,
+	};
+
+	enum class AlignOp {
+		Left,
+		HCenter,
+		Right,
+		Top,
+		VCenter,
+		Bottom,
+	};
+
+	enum class DistributeOp {
+		HCenters,
+		VCenters,
+		HGaps,
+		VGaps,
+		HGapsAll,
+		VGapsAll,
+	};
+
+	enum class SendMethod {
+		GrblSerial,
+		XtoolWifi,
+		Ruida,
+		Unsupported
+	};
+
+	enum class BoreShape {
+		Round = 0,
+		DFlat = 1,
+	};
+	enum class BoxJointMode {
+		TabsOnly = 0,
+		SlotsOnly = 1,
+		TabsAndSlots = 2
+	};
+
+	// Private helper methods
+	laserapp::GrblController *activeGrbl();
+	GrblSession &activeGrblSession();
+	laserapp::LaserController *getActiveController() const;
+	SendMethod activeMachinePreferredSendMethod() const;
+	bool activeMachinePrefersWifiSend() const;
+	void showFrameSettingsDialog();
+	void enqueueFrameSelectionJob();
+	void enqueueFrameRectJob();
+	QString buildFrameGcodeForSelection(bool boundingRect, QString *warningsOut = nullptr);
+	QString buildFrameOutlineGcode(QString *warningsOut = nullptr);
+	QString buildFrameGcodeForBoundsMm(const QRectF &boundsMm, QString *warningsOut = nullptr);
+	laserapp::GcodeSettings makeFrameSettings() const;
+	laserapp::SvgLayer makeFrameLayer(const laserapp::GcodeSettings &s) const;
+	void insertShapeFromAsset(const laserapp::ShapeAsset &asset);
+	void refreshMachineManagerCompartment();
+	void createDefaultCompartment();
+	void createRasterCompartment();
+	void setCompartmentPillLit(QLabel *pill, bool lit);
+	static void setGroupBoxIcon(QGroupBox *groupBox, const QString &iconPath, const QString &text);
+	QString grblJobsDirPath() const;
+	QStringList cleanGcodeLinesForQueue(const QString &gcode);
+	void saveGrblQueueCheckpoint();
+	void flushGrblQueueCheckpoint();
+	static QString grblQueueCheckpointPath(int sessionIndex);
+	void saveGrblQueueCheckpointNow();
+	void loadGrblQueueCheckpoint();
+	void attemptGrblReconnect(int sessionIndex);
+	QStringList parseCsvLine(const QString &line);
+	QString padSerialValue(int value, int digits) const;
+	bool isDefaultSvgTemplatePlaceholderDoc() const;
+	static bool isDefaultSvgTemplatePlaceholderDoc(const laserapp::SvgDocument &doc);
+	QString uniqueLayerName(const QString &baseName) const;
+	static QString uniqueLayerName(const QVector<laserapp::SvgLayer> &layers, const QString &baseName);
+	QVector<int> ensureGeneratorLayers(laserapp::SvgDocument &doc, int count, const QString &baseName);
+	laserapp::SvgDocument makeGeneratorBaseDocument() const;
+	QVector<laserapp::SvgShape> makeBoxPanelShapes(double w, double h, double d, double thickness, double fingerSizeOverride, double kerfMm, BoxJointMode mode, bool includeTopBottom) const;
+	static QPainterPath makePuzzleGrid(int cols, int rows, double pieceW, double pieceH, double tabSize, double tabNeck, unsigned int seed);
+	QVector<laserapp::SvgShape> makeOrnamentShapes(int typeIndex, double widthMm, double heightMm, double holeDiameterMm, double holeInsetFromTopMm) const;
+	QVector<laserapp::SvgShape> makeGearShapes(int teeth, double moduleMm, double pressureAngleDeg, double boreDiameterMm, double backlashMm, double clearanceMm) const;
+	QVector<QPointF> makeInvoluteGearOutlinePoints(int teeth, double moduleMm, double pressureAngleDeg, double backlashMm, double clearanceMm, double *outRootRadius = nullptr, double *outOuterRadius = nullptr) const;
+	static void rotateShapes(QVector<laserapp::SvgShape> &shapes, double deg);
+	static double halfPitchDeg(int teeth);
+	static QPointF polarPoint(double r, double aRad);
+	static double involuteInv(double aRad);
+	static double thetaAtRadius(double r, double rb, double thetaPitchHalf, double invAtPitch);
+	static laserapp::SvgShape makeCircleShape(double radiusMm);
+	static laserapp::SvgShape combineContoursIntoSinglePath(const QVector<laserapp::SvgShape> &shapes);
+	QVector<laserapp::SvgShape> makeTreeOrnamentShapes(double widthMm, double heightMm, double holeDiameterMm, double holeInsetFromTopMm) const;
+	QVector<laserapp::SvgShape> makeRoundOrnamentShapes(double widthMm, double heightMm, double holeDiameterMm, double holeInsetFromTopMm) const;
+	QVector<laserapp::SvgShape> makeBulbOrnamentShapes(double widthMm, double heightMm, double holeDiameterMm, double holeInsetFromTopMm) const;
+	QVector<laserapp::SvgShape> makeSnowGlobeOrnamentShapes(double widthMm, double heightMm, double holeDiameterMm, double holeInsetFromTopMm) const;
+	static laserapp::SvgShape makePolygonShape(const QVector<QPointF> &pts);
+	QVector<QPointF> makeInternalGearInnerOutlinePoints(int teeth, double moduleMm, double pressureAngleDeg, double backlashMm, double clearanceMm, double *outTipRadius = nullptr, double *outRootRadius = nullptr) const;
+	QVector<laserapp::SvgShape> makeInternalGearRingShapes(int teeth, double moduleMm, double pressureAngleDeg, double backlashMm, double clearanceMm, double rimMm) const;
+	void applyGearAnimatorToCanvas(GearAnimatorDialog::GeneratorTarget target, const QVariantMap &payload);
+	static void applyBoreShapeToGear(QVector<laserapp::SvgShape> &shapes, double boreDiameterMm, BoreShape boreShape, double flatOffsetMm);
+	static void appendGearKeyway(QVector<laserapp::SvgShape> &shapes, int teeth, double moduleMm, double boreDiameterMm, double clearanceMm, double keyWidthMm, double keyDepthMm, double angleDeg);
+	static void appendGearHubCircle(QVector<laserapp::SvgShape> &shapes, int teeth, double moduleMm, double boreDiameterMm, double clearanceMm, double hubOuterDiameterMm);
+	static void appendGearLighteningHoles(QVector<laserapp::SvgShape> &shapes, int teeth, double moduleMm, double boreDiameterMm, double clearanceMm, int holeCount, double boltCircleDiameterMm, double holeDiameterMm);
+	QVector<laserapp::SvgShape> makeRackShapes(double lengthMm, double moduleMm, double pressureAngleDeg, double backlashMm, double clearanceMm, double rackHeightMm) const;
+	void showLayerShapeDialog(int layerIndex);
+	static QVector<QRectF> makeSlotRects(double w, double h, double thickness, double fingerSizeOverride, double kerfMm, bool slotTop, bool slotRight, bool slotBottom, bool slotLeft);
+	static QPainterPath makePuzzleEdge(double length, bool hasTab, bool tabOut, double tabSize, double tabNeck);
+	static QPainterPath makeTabbedRectPath(double w, double h, double thickness, double fingerSizeOverride, bool tabTop, bool tabRight, bool tabBottom, bool tabLeft);
+	static int fingerCountForEdge(double edgeLen, double thickness, double fingerSizeOverride);
+	static QFormLayout *createScrollableGeneratorForm(QDialog &dlg, QVBoxLayout **outOuterLayout);
+	double mmPerDocumentUnit() const;
+	QStringList loadRecentFiles();
+	QString grblSessionDisplayName(const GrblSession &s) const;
+	void rebuildGrblControllerCombo();
+	void handleGrblConnectionChanged(int sessionIndex, bool connected, bool updateUi);
+	void setActiveGrblIndex(int idx);
+
+	// Window state management
+	void saveWindowStateToSettings();
+	bool restoreWindowStateFromSettings();
+	void clearWindowStateInSettings(bool clearGeometry, bool clearDockState);
+	void forceHideMaterialsDock();
+	void showMaterialsLibrary(bool visible);
+	void syncDockToggleActionsFromVisibility();
+	void applyDefaultDockLayout();
+	void ensurePanelsVisible();
+	void restoreWindowStateOrDefault();
+	void normalizeTopToolbars();
+
+	// UI Helper methods
+	void createMaterialsDock();
+	void createLayersDock();
+	void createOperationsDock();
+	void syncLayersUiFromDoc();
+	void syncLayerToolbarFromDoc();
+	void setToolActionsEnabled(bool enabled);
+	void showEstimateLayerDetails();
+	bool centerJobInWorkspace(QString *outReason);
+	void enqueueFrameJobBounds();
+	void enqueueFrameOutline();
+	bool enqueueGrblGcodeJob(const QString &name, const QString &gcode, bool startNow = false);
+	void enqueueCurrentDocumentAsGrblJob(bool startNow = false);
+	void startNextGrblJobIfAny();
+	void cancelActiveGrblJob();
+	QString makeDryRunGcodeLaserOff(const QString &gcode, QString *notesOut = nullptr) const;
+	void populateRasterModeCombo(QComboBox *combo, bool includeHeightMap);
+	void updateRasterQuickModePanel(int mode);
+	void applyModernPanelStyle(QWidget *panel);
+	void setLayerVisibility(int layerIndex, bool visible);
+	void setLayerLocked(int layerIndex, bool locked);
+	void setCompartmentPillLit(QWidget *widget, bool lit);
+	void selectAllShapesInLayer(int layerIndex);
+	void addLayer();
+	void moveSelectionToLayer(int targetLayerIndex);
+	void moveSelectionToNextLayer();
+	void smooshLayersIntoActiveLayer();
+	void deleteActiveLayer();
+	void renameActiveLayer();
+	void duplicateActiveLayer();
+	void duplicateActiveLayerWithOffsets();
+	void setOutputEnabledForLayer(int layerIndex, bool enabled);
+	void rebuildLayerPaletteBarBase();
+	void setLayersUiEnabled(bool enabled);
+	void onLayerVisibilityToggled(int layerIndex);
+	void onLayerLockToggled(int layerIndex);
+	void ensureStructuredForGenerator();
+	void syncOperationsUiFromDoc();
+	void syncBasicLayerPanelFromDoc();
+	void setOperationsUiEnabled(bool enabled);
+	static bool editMaterialDialog(QWidget *parent, ProfilesManager::MaterialProfile &m);
+	static void easySetTryImportMaterialParaIntoLibrary(QWidget *parent, int materialId);
+	QString easySetPreferredDeviceModeCode() const;
+	void applyTransformToShape(laserapp::SvgShape &shape, const QTransform &t);
+	void threadSafeDeleteLater(QObject *obj);
+	void updateMachineManagerConnectionStatus();
+	bool tryParseViewBoxRect(const QString &viewBox, QRectF &outRect);
+	QImage loadImageFromHref(const QString &href);
+	QString imageToPngDataUrl(const QImage &img);
+
+	// Document operations
+	void addShape(laserapp::SvgShape shape);
+	void refreshPreview();
+	void showStructuredDoc(const laserapp::SvgDocument &doc);
+	QPainterPath shapeToScenePath(const laserapp::SvgShape &shape) const;
+	static bool deserializeShapesFromClipboard(const QByteArray &bytes, QVector<laserapp::SvgShape> &outShapes);
+	void updateClipboardActionEnabled();
+	void copySelectionToClipboard();
+	void pasteFromClipboard();
+	QStringList loadRecentFiles() const;
+	void saveRecentFiles(const QStringList &files);
+	void addToRecentFiles(const QString &path);
+	void updateRecentFilesMenu();
+	void openRecentFile(const QString &path);
+
+	// Shape operations
+	void arrayCopySelection();
+	void autoArrangeSelection();
+	void updateArrangeActionsEnabled();
+	void updateSelectionToolbarVisibility();
+	void updateAlignDistributeActionsEnabled();
+	void updateLayerStackActionsEnabled();
+	void updateGroupActionsEnabled();
+	void updateImageMaskActionsEnabled();
+	void updateFlipPanelEnabled();
+	void updateTilePanelEnabled();
+	FlipMode currentFlipMode() const;
+	void updateOutputEnabledUi(const QVector<int> &indices);
+	void setOutputEnabledForSelection(const QVector<int> &indices, bool enabled);
+	int selectedImageShapeIndex() const;
+	void updateRasterSummaryStripFromUi();
+	void updateImageRasterOverrideUi(const QVector<int> &indices);
+
+	// Image operations
+	static QRectF makeCenterCropRect01(int imgW, int imgH, double desiredAspect);
+	void setImageCropPresetForSelectedImage(int preset);
+	void applyCropToSelectedImage();
+	void aiRemoveBackgroundFromSelectedImage();
+	void aiRemoveBackgroundFromSelectedImage(const laserapp::ai::BackgroundRemovalParams &params);
+	void aiUpscaleSelectedImage2x();
+	void aiRemoveBackgroundWithPanelSettings();
+	void aiUpscaleWithPanelSettings();
+	void aiGenerateLivePreview(laserapp::ai::AiToolsPanel::Operation op);
+	void aiGeneratePreviewForPanel(laserapp::ai::AiToolsPanel::Operation op);
+	void aiStartPreviewWatcher(const QFuture<QImage> &future, int idx);
+	void aiApplyPreviewToCanvas(int idx, const QImage &result);
+	void aiRefreshStructuredDoc();
+	void aiShowLoadingOverlay(bool show);
+	void aiCancelPreview();
+	QImage applyImageCropIfEnabled(QImage &&src, laserapp::SvgShape &shape);
+	void maskSelectedImageWithSelection();
+	void maskSelectedImageWithSelection(Qt::FillRule fillRule);
+	void clearMaskForSelectedImage();
+	template<typename Fn> void setHueBandFieldForSelectedImage(const QString &label, Fn mutator) {
+		const int idx = selectedImageShapeIndex();
+		if (idx < 0 || !structuredDoc_.has_value()) return;
+		laserapp::SvgDocument before = *structuredDoc_;
+		laserapp::SvgDocument after = *structuredDoc_;
+		if (idx < 0 || idx >= after.shapes.size()) return;
+		auto &s = after.shapes[idx];
+		if (s.type != laserapp::SvgShapeType::Image) return;
+		if (!s.hueBandEnabled) return;
+		mutator(s);
+		pendingReselectIndices_ = QVector<int>{idx};
+		undoStack_.push(new ReplaceDocumentCommand(this, label, before, after));
+	}
+	void setHueBandEnabledForSelectedImage(bool enabled);
+	void splitSelectedImageIntoHueLayers();
+	void showImagePropertiesDialog();
+	void autoSplitSelectedImagePreview();
+	template<typename Fn> void setRasterOverrideFieldForSelectedImage(const QString &label, Fn mutator) {
+		const int idx = selectedImageShapeIndex();
+		if (idx < 0 || !structuredDoc_.has_value()) return;
+		laserapp::SvgDocument before = *structuredDoc_;
+		laserapp::SvgDocument after = *structuredDoc_;
+		if (idx < 0 || idx >= after.shapes.size()) return;
+		auto &s = after.shapes[idx];
+		if (!s.rasterOverridesEnabled) return;
+		mutator(s);
+		pendingReselectIndices_ = QVector<int>{idx};
+		undoStack_.push(new ReplaceDocumentCommand(this, label, before, after));
+	}
+	void setRasterOverridesEnabledForSelectedImage(bool enabled);
+	PivotPoint currentFlipPivot() const;
+
+	// Selection operations
+	void groupSelection();
+	void ungroupSelection();
+	void arrangeSelection(ArrangeOp op);
+	void updateBooleanPanelVisibility(const QVector<int> &indices);
+	void updateCenterPanelVisibility(const QVector<int> &indices);
+	void centerTwoSelected(CenterAxis axis);
+	void alignSelection(AlignOp op);
+	void distributeSelection(DistributeOp op);
+	void updateBooleanPreview(BooleanOp op);
+
+	// Document helpers
+	static QString defaultSvgTemplate();
+	QRectF workAreaRect() const;
+	void applyCompactValueInputs(QWidget *root);
+	QRectF documentBoundsInScene(const laserapp::SvgDocument &doc) const;
+	static void splitToTranslateAndAffine(const QTransform &m, QPointF &outTranslate, QTransform &outAffine);
+	void applyGlobalTransformToDocument(laserapp::SvgDocument &doc, const QTransform &t);
+	bool maybePromptScaleToFitWorkspace(laserapp::SvgDocument &doc, const QString &title);
+	QPointF clampTranslateToWorkspace(int shapeIndex, const QPointF &desired) const;
+
+	// Machine operations
+	void applyMachinePreset(laserapp::MachineType t);
+	void updateMachineUi();
+	void saveMachineType();
+	void loadMachineType();
+	void selectMachineType(bool forceDialog);
+	void connectRuidaController();
+	void connectSmoothieController();
+	void connectGalvoController();
+	void connectIndustrialController();
+	bool promptGcodeSettings(laserapp::GcodeSettings &settings);
+
+	// Transform operations
+	void resizeSelection(const QVector<int> &indices, double newW, double newH);
+	void commitSelectionTransform(const QVector<int> &indices, const QTransform &t, const QString &label);
+	void commitTextBend(int shapeIndex, QPointF baseline, bool hasCenter, QPointF center, double arcRadius, const QString &label);
+	void deleteSelection();
+	bool selectionBounds(const QVector<int> &selected, QRectF &outBounds) const;
+	void resizeSelection();
+	void resizeDocument();
+	void rotateSelection();
+	void rotateSelectionByDegrees(double degrees, const QString &label);
+	void flipSelection(bool horizontal, const QString &label);
+	void tileAndRepeatSelection();
+	void createTestGridSelection();
+
+	// Variable text and data merge
+	QString resolveVariableTextForExport(const laserapp::SvgShape &shape, int assignedSerial, const QString &layerName) const;
+	laserapp::SvgDocument buildExportDocWithVariableText(int *serialUsedOut);
+	void editVariableTextForSelection();
+	QString applyCommonPlaceholders(QString templ, const laserapp::SvgShape &shape, const laserapp::SvgDocument &doc, const QHash<QString, QString> *rowMap) const;
+	void dataMergeCsv();
+
+	// Path operations
+	void weldJoinSelection();
+	void weldMergeOverlapsSelection();
+	void weldCloseOpenPathsSelection();
+	void weldUnionCloseGaps();
+
+	// G-code generation and sending
+	QString generateGcodeOrWarn(QString *warningsOut = nullptr, laserapp::PathOptimizationStats *statsOut = nullptr);
+	void frameXtoolWifi();
+	bool frameXtoolWifiBounds(const QRectF &bounds);
+	void sendGcodeToXtoolWifi(const QString &gcode, const QString &warnings);
+	void sendToXtoolWifi();
+
+	// Path conversion
+	QPainterPath shapeToLocalPath(const laserapp::SvgShape &shape) const;
+
+	// Document management
+	void doBoolean(BooleanOp op);
+	void releaseSelection();
+	void reverseSelectedPaths();
+
+	// Text operations
+	QPainterPath textToPathOnScenePath(const laserapp::SvgShape &textShape, const QPainterPath &guideScenePath) const;
+	void textOnPath();
+	QPainterPath textShapeToOutlineLocalPath(const laserapp::SvgShape &shape) const;
+	laserapp::SvgDocument bakeAllTextToOutlines(const laserapp::SvgDocument &doc, int *converted, int *skipped) const;
+	void textToOutline();
+
+	// UI creation
+	void createActions();
+	void createMenus();
+
+	// Material operations
+	static laserapp::MaterialType guessMaterialTypeFromName(const QString &name);
+	static QString guessMaterialCategoryFromName(const QString &name);
+	static QStringList defaultMaterialCategories();
+	static QString findTextureByTokens(const QDir &dir, const QStringList &tokens);
+	static QImage loadAmbientCgBaseImage(const QString &folder, QString *outName);
+	static QString materialLibraryRoot();
+	static bool isMaterialLibraryPath(const QString &path);
+	static QString sanitizeFileName(QString name);
+	static QString makeUniqueMaterialName(const QString &baseName);
+	static bool extractZipToDir(const QString &zipPath, const QString &dstDir, QString *outError);
+	void rebuildCustomMaterialsFromProfiles();
+	void rebuildMain3dMaterialLibraryEntries();
+	static QString saveTextureToLibrary(const QString &nameHint, const QImage &img);
+	static QString importTextureToLibrary(const QString &srcPath, const QString &nameHint);
+	QString addImportedMaterialFromImage(const QString &name, const QImage &img, bool setActive = true);
+	bool applyLibraryMaterialSelection(const QString &name);
+	bool importPbrFromFolder(const QString &folder, QString *outName, const QString &nameOverride = QString());
+	bool importPbrFromZip(const QString &zipPath, QString *outName, QString *outError, const QString &nameOverride = QString());
+	static QImage applyTint(QImage img, const QColor &tint, double strength);
+	static QImage applyGrayscale(QImage img, double mix);
+	static QImage generateMaterialPresetTexture(const QString &presetId, int size);
+
+	// Layer UI helpers
+	static QString opTypeToDisplayName(laserapp::LayerOperationType t);
+	static QString engraveModeToDisplayName(laserapp::EngraveMode m);
+
+	// 3D preview operations
+	static laserapp::TriangleMesh buildExtrudedWorkpieceMesh(const QPainterPath &shapePath, const QRectF &fallbackRect, double thickness);
+	bool setWorkpieceFromSelection(const QVector<int> &indices);
+	void updateMain3DViewFrom2D();
+
+	// Material profile operations
+	static QString materialSetKindKey(EasySetOpKind kind);
+	static bool materialSetLookup(const ProfilesManager::MaterialProfile &m, EasySetOpKind kind, double *outSpeedMmPerMin, int *outPowerPercent);
+	static QJsonObject buildMaterialSetFromDocLayers(const laserapp::SvgDocument &doc);
+	void applyMachineProfileToCurrentSettings(const QString &profileName);
+	laserapp::SvgDocument makeQuickStartTestCardDoc() const;
+	void applyMaterialProfileToAllLayers(laserapp::SvgDocument &doc, const ProfilesManager::MaterialProfile &mat) const;
+	int autoAssignLayerOpsFromShapes(laserapp::SvgDocument &doc, QStringList *outNotes, QStringList *outWarnings) const;
+	void applyDarkThemeToWizard(QWizard &wiz) const;
+	void showQuickStartWizard();
+
+	// Image tracing
+	int ensureTraceLayerInDoc(laserapp::SvgDocument &doc, int baseLayerIndex, const QString &traceName, const QColor &layerColor);
+	void traceSelectedImageBitmapQuick();
+	void traceSelectedImage();
+
+	// Path offset and tabs
+	void offsetSelection();
+	void addTabsToSelection();
+
+	// Shape generation
+	void addPolygon();
+
+	// Generator UI helpers
+	QColor generatorAccent(int hueOffsetDeg = 0, double neutralMix = 0.15) const;
+	QColor generatorNeutral(double mix = 0.5) const;
+	QColor generatorBestInkOnWindow(std::initializer_list<QColor> options) const;
+	void positionGeneratorDialog(QWidget *dlg);
+	QWidget *createSliderSpinBox(QDoubleSpinBox *spin, double min, double max, double initial);
+	bool encodeBarcodeBits(int symbology, const QString &text, QString &outBits, QString &outHuman, QString &outError);
+	bool ensureStructuredForGenerator(const QString &label);
+	static bool generateQrMatrix(const QString &text, QrEccLevel ecc, int minVersion, int maxVersion, bool boostEcl,
+	                               QVector<QVector<bool>> &outMatrix, QVector<QVector<bool>> *outFunctionMask,
+	                               int *outVersion, int *outMask, QString *outEccUsed, QString &outError);
+
+	// Icon generation helpers
+	static QIcon makeAlignIcon(AlignOp op, const QColor &accent, const QColor &stroke);
+	static QIcon makeDistributeIcon(DistributeOp op, const QColor &accent, const QColor &stroke);
+	static QIcon makeCenterIcon(CenterAxis axis, const QColor &accent, const QColor &stroke);
+	static QIcon makeGroupIcon(bool ungroup, const QColor &accent, const QColor &stroke);
+	static QPointF pivotPointForRect(const QRectF &r, PivotPoint p);
+	static QIcon makeFlipIcon(bool horizontal, const QColor &accent, const QColor &stroke);
+	static QIcon makeArrangeIcon(ArrangeOp op, const QColor &accent, const QColor &stroke);
+	static QIcon makeBooleanIcon(BooleanOp op, const QColor &accent, const QColor &stroke);
+
+	// Constants
+	static constexpr int kGrblMaxReconnectAttempts = 5;
+	static constexpr int kAutoSaveIntervalMs = 60000;
+
+	// Private member variables
+	Main3DContentMode main3dMode_ = Main3DContentMode::None;
+	int varTextGlobalSerialNext_ = 1;
+
+	// UI widgets - Core
+	QTextEdit *editor_ = nullptr;
+	QStackedWidget *centralStack_ = nullptr;
+	SvgView *preview_ = nullptr;
+	QWidget *canvasContainer_ = nullptr;
+	QWidget *glMainContainer_ = nullptr;
+	laserapp::Gl3DPreviewWindow *glMainWindow_ = nullptr;
+
+	// UI widgets - 3D controls
+	QCheckBox *main3dShowMaterialCheck_ = nullptr;
+	QCheckBox *main3dUseProfileCheck_ = nullptr;
+	QCheckBox *main3dUseDocumentSizeCheck_ = nullptr;
+	QDoubleSpinBox *main3dWorkpieceWidthSpin_ = nullptr;
+	QDoubleSpinBox *main3dWorkpieceHeightSpin_ = nullptr;
+	QPushButton *main3dBaseImageButton_ = nullptr;
+	QPushButton *main3dClearBaseImageButton_ = nullptr;
+	QPushButton *main3dImportPbrButton_ = nullptr;
+	QImage main3dBaseImage_;
+	QString main3dBaseImageName_;
+	QCheckBox *main3dUseWorkpieceShapeCheck_ = nullptr;
+	QPushButton *main3dUseSelectionButton_ = nullptr;
+	QPushButton *main3dClearWorkpieceButton_ = nullptr;
+	bool main3dHasWorkpieceShape_ = false;
+	QRectF main3dWorkpieceRect_;
+	QPainterPath main3dWorkpiecePath_;
+	QComboBox *main3dMaterialTypeCombo_ = nullptr;
+	QDoubleSpinBox *main3dThicknessSpin_ = nullptr;
+	QCheckBox *main3dShowThicknessCheck_ = nullptr;
+	QSlider *main3dBurnSlider_ = nullptr;
+	QPushButton *main3dRefreshButton_ = nullptr;
+	QPushButton *main3dResetViewButton_ = nullptr;
+	QCheckBox *main3dShowGcodePreviewCheck_ = nullptr;
+	QVector<CustomMaterialEntry> customMaterials_;
+
+	// Project tabs
+	QTabBar *projectTabsBar_ = nullptr;
+	QVector<ProjectTabState> projectTabs_;
+	int currentTabIndex_ = -1;
+	int untitledCounter_ = 0;
+	bool switchingTabs_ = false;
+
+	// Document state
+	QString currentPath_;
+	bool dirty_ = false;
+	bool promptFitOnNextPreview_ = false;
+	bool fitSelectionOnNextStructuredShow_ = false;
+
+	// Actions - File
+	QAction *openAction_ = nullptr;
+	QAction *openGcodeProcessAction_ = nullptr;
+	QAction *newAction_ = nullptr;
+	QAction *importIntoLayerAction_ = nullptr;
+	QAction *importImageIntoLayerAction_ = nullptr;
+	QAction *saveAction_ = nullptr;
+	QAction *saveAsAction_ = nullptr;
+	QAction *exportSvgTextOutlinedAction_ = nullptr;
+	QAction *exportDspInterchangeAction_ = nullptr;
+	QAction *uploadDspAction_ = nullptr;
+	QAction *exportGcodeAction_ = nullptr;
+	QAction *exportBatchGcodeCsvAction_ = nullptr;
+	QAction *processJobAction_ = nullptr;
+	QAction *frameXtoolWifiAction_ = nullptr;
+	QPushButton *runJobFrameOutlineBtn_ = nullptr;
+	QAction *selectMachineAction_ = nullptr;
+	QAction *manageMachinesAction_ = nullptr;
+	QAction *firmwareUpdateAction_ = nullptr;
+	QAction *quickStartAction_ = nullptr;
+	QMenu *recentFilesMenu_ = nullptr;
+
+	// Actions - Edit
+	QAction *arrayCopyAction_ = nullptr;
+	QAction *zoomInAction_ = nullptr;
+	QAction *zoomOutAction_ = nullptr;
+	QAction *zoomResetAction_ = nullptr;
+	QAction *zoomFitAction_ = nullptr;
+	QAction *toggle3dViewAction_ = nullptr;
+	QAction *undoAction_ = nullptr;
+	QAction *redoAction_ = nullptr;
+	QAction *undoHistoryAction_ = nullptr;
+	QAction *copyAction_ = nullptr;
+	QAction *pasteAction_ = nullptr;
+	QAction *groupAction_ = nullptr;
+	QAction *ungroupAction_ = nullptr;
+	QAction *deleteSelectionAction_ = nullptr;
+
+	// Actions - Arrange
+	QAction *bringForwardAction_ = nullptr;
+	QAction *sendBackwardAction_ = nullptr;
+	QAction *bringToFrontAction_ = nullptr;
+	QAction *sendToBackAction_ = nullptr;
+	QAction *moveSelectionUpLayerAction_ = nullptr;
+	QAction *moveSelectionDownLayerAction_ = nullptr;
+	QAction *moveSelectionNewLayerAction_ = nullptr;
+	QAction *maskSelectionAction_ = nullptr;
+
+	// Actions - Image
+	QAction *traceImageAction_ = nullptr;
+	QAction *maskImageWithSelectionAction_ = nullptr;
+	QAction *maskImageWithSelectionEvenOddAction_ = nullptr;
+	QAction *clearImageMaskAction_ = nullptr;
+	QAction *aiRemoveBackgroundAction_ = nullptr;
+	QAction *aiUpscaleImage2xAction_ = nullptr;
+
+	// Actions - Path
+	QAction *offsetSelectionAction_ = nullptr;
+	QAction *addPolygonAction_ = nullptr;
+	QAction *addTabsAction_ = nullptr;
+
+	// Actions - Generate
+	QAction *generateGearAction_ = nullptr;
+	QAction *generateGearPairAction_ = nullptr;
+	QAction *generateRackPinionAction_ = nullptr;
+	QAction *generateInternalGearPinionAction_ = nullptr;
+	QAction *generateGearPairSolveAction_ = nullptr;
+	QAction *generatePlanetaryGearAction_ = nullptr;
+	QAction *showGearAnimatorAction_ = nullptr;
+	QAction *generateHelicalGearPairAction_ = nullptr;
+	QAction *generateBevelGearsAction_ = nullptr;
+	QAction *generateWormGearsAction_ = nullptr;
+	QAction *generateGearTrainSolverAction_ = nullptr;
+	QAction *generateBearingAction_ = nullptr;
+	QAction *generateShaftAction_ = nullptr;
+	QAction *generateMountingPlateAction_ = nullptr;
+	QAction *generateBoxAction_ = nullptr;
+	QAction *generateCardboardBoxAction_ = nullptr;
+	QAction *generateMapSignAction_ = nullptr;
+	QAction *generateOrnamentAction_ = nullptr;
+	QAction *generateKerfTestAction_ = nullptr;
+	QAction *generate3dSlicesAction_ = nullptr;
+	QAction *generateQrCodeAction_ = nullptr;
+	QAction *generateBarcodeAction_ = nullptr;
+	QAction *generateDataMatrixAction_ = nullptr;
+	QAction *generateAztecAction_ = nullptr;
+	QAction *generateMicroQrAction_ = nullptr;
+	QAction *generatePuzzleAction_ = nullptr;
+	QAction *generateMaterialTestAction_ = nullptr;
+	QAction *generateLivingHingeAction_ = nullptr;
+	QAction *toggleRuidaEmulatorAction_ = nullptr;
+
+	// Actions - Tools
+	QAction *rotarySetupWizardAction_ = nullptr;
+	QAction *grblSettingsViewerAction_ = nullptr;
+	QAction *unitsMmAction_ = nullptr;
+	QAction *unitsInAction_ = nullptr;
+	QAction *textOnPathAction_ = nullptr;
+	QAction *textToOutlineAction_ = nullptr;
+	QAction *variableTextAction_ = nullptr;
+	QAction *dataMergeCsvAction_ = nullptr;
+	QAction *weldJoinAction_ = nullptr;
+	QAction *weldUnionCloseGapsAction_ = nullptr;
+	QAction *weldMergeOverlapsAction_ = nullptr;
+	QAction *weldCloseOpenPathsAction_ = nullptr;
+
+	// Actions - View
+	QAction *snapAction_ = nullptr;
+	QAction *snapToObjectsAction_ = nullptr;
+	QAction *useCairoRendererAction_ = nullptr;
+	QAction *snapDistanceAction_ = nullptr;
+	QAction *snapDiagnosticsAction_ = nullptr;
+	QAction *showGridAction_ = nullptr;
+	QAction *showRulersAction_ = nullptr;
+	QAction *showGuidesAction_ = nullptr;
+	QAction *clearGuidesAction_ = nullptr;
+	QAction *showKerfPreviewAction_ = nullptr;
+	QAction *showPathOrderAction_ = nullptr;
+	QAction *lighterCanvasAction_ = nullptr;
+	QAction *showExternalPreviewsAction_ = nullptr;
+	QAction *clearExternalPreviewsAction_ = nullptr;
+	QAction *gridSettingsAction_ = nullptr;
+	QAction *preferencesAction_ = nullptr;
+	QAction *aboutAction_ = nullptr;
+	QAction *resetPanelsLayoutAction_ = nullptr;
+	QAction *resetCanvasCompartmentsAction_ = nullptr;
+
+	// Actions - Window toggles
+	QAction *toggleToolsBarAction_ = nullptr;
+	QAction *toggleLayersDockAction_ = nullptr;
+	QAction *toggleOperationsDockAction_ = nullptr;
+	QAction *toggleMaterialsDockAction_ = nullptr;
+	QAction *togglePropertiesDockAction_ = nullptr;
+	QAction *toggleGrblConnectionDockAction_ = nullptr;
+	QAction *toggleGrblMovementDockAction_ = nullptr;
+	QAction *toggleGrblQueueDockAction_ = nullptr;
+	QAction *toggleGrblConsoleDockAction_ = nullptr;
+	QAction *toggleRunJobDockAction_ = nullptr;
+	QAction *toggleCameraDockAction_ = nullptr;
+	QAction *toggle3dControlsDockAction_ = nullptr;
+	QAction *toggleMaterialPreviewDockAction_ = nullptr;
+	QAction *toggleAiToolsDockAction_ = nullptr;
+	QAction *toggleShapeLibraryDockAction_ = nullptr;
+
+	QDockWidget *shapeLibraryDock_ = nullptr;
+	QAction *showStartScreenAction_ = nullptr;
+	QAction *defaultNewDocOnStartupAction_ = nullptr;
+
+	// Actions - Boolean operations
+	QAction *boolUnionAction_ = nullptr;
+	QAction *boolSubtractAction_ = nullptr;
+	QAction *boolIntersectAction_ = nullptr;
+
+	// Actions - Center operations
+	QAction *centerXAction_ = nullptr;
+	QAction *centerYAction_ = nullptr;
+	QAction *centerBothAction_ = nullptr;
+
+	// Actions - Layer operations
+	QAction *layerUpAction_ = nullptr;
+	QAction *layerDownAction_ = nullptr;
+	QAction *layerNewAction_ = nullptr;
+	QAction *layerMaskAction_ = nullptr;
+
+	// Actions - Array and arrange
+	QAction *arrayAction_ = nullptr;
+	QAction *autoArrangeAction_ = nullptr;
+	QAction *releasePathAction_ = nullptr;
+	QAction *breakApartPathAction_ = nullptr;
+	QAction *reversePathAction_ = nullptr;
+	QAction *joinPathsAction_ = nullptr;
+
+	// Actions - Align
+	QAction *alignLeftAction_ = nullptr;
+	QAction *alignHCenterAction_ = nullptr;
+	QAction *alignRightAction_ = nullptr;
+	QAction *alignTopAction_ = nullptr;
+	QAction *alignVCenterAction_ = nullptr;
+	QAction *alignBottomAction_ = nullptr;
+
+	// Actions - Distribute
+	QAction *distributeHCentersAction_ = nullptr;
+	QAction *distributeVCentersAction_ = nullptr;
+	QAction *distributeHGapsAction_ = nullptr;
+	QAction *distributeVGapsAction_ = nullptr;
+	QAction *distributeHGapsAllAction_ = nullptr;
+	QAction *distributeVGapsAllAction_ = nullptr;
+
+	// Actions - Transform
+	QAction *resizeSelectionAction_ = nullptr;
+	QAction *resizeDocumentAction_ = nullptr;
+	QAction *rotateSelectionAction_ = nullptr;
+	QAction *rotate90CwAction_ = nullptr;
+	QAction *rotate90CcwAction_ = nullptr;
+	QAction *flipHorizontalAction_ = nullptr;
+	QAction *flipVerticalAction_ = nullptr;
+
+	// Actions - Tools
+	QAction *toolSelectAction_ = nullptr;
+	QAction *toolEditNodesAction_ = nullptr;
+	QAction *toolCropAction_ = nullptr;
+	QAction *toolMeasureAction_ = nullptr;
+	QAction *toolRectAction_ = nullptr;
+	QAction *toolCircleAction_ = nullptr;
+	QAction *toolLineAction_ = nullptr;
+	QAction *toolPencilAction_ = nullptr;
+	QAction *toolBezierPenAction_ = nullptr;
+	QAction *toolTextAction_ = nullptr;
+	QAction *toolOffsetAction_ = nullptr;
+	QAction *toolTraceAction_ = nullptr;
+	QAction *toolImageToolsAction_ = nullptr;
+
+	// Toolbars
+	QToolBar *mainToolbar_ = nullptr;
+	QToolBar *machineToolbar_ = nullptr;
+	QToolBar *tabsToolbar_ = nullptr;
+	QToolBar *editToolbar_ = nullptr;
+	QToolBar *viewToolbar_ = nullptr;
+	QToolButton *materialProfileButton_ = nullptr;
+	QToolButton *machineProfileButton_ = nullptr;
+	QToolBar *leftToolsBar_ = nullptr;
+	ToolPaletteWidget *toolPalette_ = nullptr;
+
+	// Status labels
+	QLabel *machineStatusLabel_ = nullptr;
+	QLabel *materialLibraryStatusLabel_ = nullptr;
+	QLabel *rasterToolsStatusLabel_ = nullptr;
+	QLabel *cameraStatusChip_ = nullptr;
+
+	// Tool compartment system
+	QWidget *leftToolCompartmentContainer_ = nullptr;
+	QStackedWidget *leftToolCompartmentStack_ = nullptr;
+	QWidget *defaultCompartment_ = nullptr;
+	QWidget *rasterCompartment_ = nullptr;
+	QPropertyAnimation *compartmentSlideAnim_ = nullptr;
+	int currentCompartmentIndex_ = 0;
+	QVector<CompartmentToolBtn> compartmentToolButtons_;
+	QLabel *compartmentOutputPill_ = nullptr;
+	bool compartmentOutputState_ = true;
+	QStackedLayout *toolGroupStack_ = nullptr;
+	QWidget *mainToolsGroup_ = nullptr;
+	QWidget *shapeToolsGroup_ = nullptr;
+	QWidget *imageToolsGroup_ = nullptr;
+
+	// Tool buttons
+	QToolButton *boolUnionBtn_ = nullptr;
+	QToolButton *boolSubtractBtn_ = nullptr;
+	QToolButton *boolIntersectBtn_ = nullptr;
+	QToolButton *reversePathBtn_ = nullptr;
+	QToolButton *releasePathBtn_ = nullptr;
+	QToolButton *rasterSettingsBtn_ = nullptr;
+	QToolButton *cropBtn_ = nullptr;
+	QToolButton *traceBtn_ = nullptr;
+	QToolButton *maskBtn_ = nullptr;
+	QToolButton *aiToolsBtn_ = nullptr;
+	QToolButton *snapToggleBtn_ = nullptr;
+	QToolButton *gridToggleBtn_ = nullptr;
+	QToolButton *bgToggleBtn_ = nullptr;
+	QToolButton *machineToggleBtn_ = nullptr;
+	QToolButton *materialToggleBtn_ = nullptr;
+
+	// Canvas compartment management
+	CanvasCompartmentManager *compartmentManager_ = nullptr;
+	LayerToolbarCompartment *layerToolbarCompartment_ = nullptr;
+	AdvancedLayerPropertiesCompartment *advancedLayerPropertiesCompartment_ = nullptr;
+	MachineManagerCompartment *machineManagerCompartment_ = nullptr;
+	MachineLIbraryCompartment *machineLibraryCompartment_ = nullptr;
+	DiscoveredMachinesCompartment *discoveredMachinesCompartment_ = nullptr;
+	MachineEditorCompartment *machineEditorCompartment_ = nullptr;
+	AiToolsCompartment *aiToolsCompartment_ = nullptr;
+	QWidget *fileOpsCompartment_ = nullptr;
+	QWidget *profilesCompartment_ = nullptr;
+
+	// Selection toolbar
+	QToolBar *selectionToolbar_ = nullptr;
+	QCheckBox *selectionOutputCheck_ = nullptr;
+	QDoubleSpinBox *selectionWidthSpin_ = nullptr;
+	QDoubleSpinBox *selectionHeightSpin_ = nullptr;
+	QCheckBox *selectionLockAspectCheck_ = nullptr;
+	QToolButton *imageToolsButton_ = nullptr;
+	bool syncingSelectionSizeUi_ = false;
+	double selectionAspectRatio_ = 0.0;
+
+	// Layer properties toolbar
+	QToolBar *layerPropsToolbar_ = nullptr;
+	QLineEdit *layerPropsToolbarName_ = nullptr;
+	QComboBox *layerPropsToolbarType_ = nullptr;
+	QComboBox *layerPropsToolbarMode_ = nullptr;
+	QDoubleSpinBox *layerPropsToolbarSpeed_ = nullptr;
+	QDoubleSpinBox *layerPropsToolbarPower_ = nullptr;
+	QSpinBox *layerPropsToolbarPasses_ = nullptr;
+	QCheckBox *layerPropsToolbarWobble_ = nullptr;
+	QComboBox *layerPropsToolbarWobblePattern_ = nullptr;
+	QComboBox *layerPropsToolbarFillStrategy_ = nullptr;
+	QComboBox *layerPropsToolbarPenbox_ = nullptr;
+	QCheckBox *layerPropsToolbarVisible_ = nullptr;
+	QCheckBox *layerPropsToolbarLocked_ = nullptr;
+
+	// Image properties toolbar
+	QToolBar *imagePropsToolbar_ = nullptr;
+	QComboBox *imagePropsToolbarMode_ = nullptr;
+	QSpinBox *imagePropsToolbarBrightness_ = nullptr;
+	QSpinBox *imagePropsToolbarContrast_ = nullptr;
+	QSpinBox *imagePropsToolbarSharpen_ = nullptr;
+	QSpinBox *imagePropsToolbarDpi_ = nullptr;
+	QSpinBox *imagePropsToolbarLevels_ = nullptr;
+	QCheckBox *imagePropsToolbarInvert_ = nullptr;
+	QCheckBox *imagePropsToolbarBidir_ = nullptr;
+
+	// Status labels
+	QLabel *measureStatusLabel_ = nullptr;
+	QLabel *editNodesStatusLabel_ = nullptr;
+	QLabel *xtoolWifiStatusLabel_ = nullptr;
+
+	// xTool Wi-Fi
+	QNetworkAccessManager *xtoolWifiStatusNam_ = nullptr;
+	QTimer *xtoolWifiStatusTimer_ = nullptr;
+	bool xtoolWifiStatusRequestInFlight_ = false;
+	qint64 xtoolWifiLastProgressLine_ = -1;
+	qint64 xtoolWifiLastProgressWorking_ = -1;
+	double xtoolWifiLastProgressValue_ = -1.0;
+	QElapsedTimer xtoolWifiProgressLastChange_;
+	bool xtoolWifiStallProbeInFlight_ = false;
+	bool xtoolWifiStallDialogShown_ = false;
+	bool xtoolWifiConnected_ = false;
+
+	// Properties panels
+	QDockWidget *transformDock_ = nullptr;
+	QWidget *rasterSettingsDock_ = nullptr;
+	QWidget *selectionOverlay_ = nullptr;
+	QWidget *rasterOverridesOverlay_ = nullptr;
+	QLabel *selectionInfoLabel_ = nullptr;
+	QCheckBox *outputEnabledCheck_ = nullptr;
+	QWidget *objectPropsHeaderRow_ = nullptr;
+	QWidget *objectSizePanel_ = nullptr;
+	QToolButton *objectAdvancedToggle_ = nullptr;
+	QWidget *objectAdvancedPanel_ = nullptr;
+
+	// Raster quick settings
+	QComboBox *rasterQuickModeCombo_ = nullptr;
+	QSpinBox *rasterQuickDpiSpin_ = nullptr;
+	QSpinBox *rasterQuickLevelsSpin_ = nullptr;
+	QCheckBox *rasterQuickInvertCheck_ = nullptr;
+	QCheckBox *rasterQuickBidirCheck_ = nullptr;
+	QWidget *rasterQuickModeBox_ = nullptr;
+	QGroupBox *rasterQuickModeGroup_ = nullptr;
+	QLabel *rasterQuickThresholdLabel_ = nullptr;
+	QLabel *rasterQuickMinPowerLabel_ = nullptr;
+	QLabel *rasterQuickHeightMapLabel_ = nullptr;
+	QCheckBox *rasterQuickThresholdAutoCheck_ = nullptr;
+	QSlider *rasterQuickThresholdSlider_ = nullptr;
+	QSpinBox *rasterQuickThresholdSpin_ = nullptr;
+	QSpinBox *rasterQuickMinPowerSpin_ = nullptr;
+	QSpinBox *rasterQuickHeightMapStepsSpin_ = nullptr;
+
+	// Operation panels
+	QWidget *booleanPanel_ = nullptr;
+	QToolButton *boolUnionButton_ = nullptr;
+	QToolButton *boolSubtractButton_ = nullptr;
+	QToolButton *boolIntersectButton_ = nullptr;
+
+	QWidget *centerPanel_ = nullptr;
+	QToolButton *centerXButton_ = nullptr;
+	QToolButton *centerYButton_ = nullptr;
+	QToolButton *centerBothButton_ = nullptr;
+
+	QWidget *alignPanel_ = nullptr;
+	QToolButton *alignLeftButton_ = nullptr;
+	QToolButton *alignHCenterButton_ = nullptr;
+	QToolButton *alignRightButton_ = nullptr;
+	QToolButton *alignTopButton_ = nullptr;
+	QToolButton *alignVCenterButton_ = nullptr;
+	QToolButton *alignBottomButton_ = nullptr;
+
+	QWidget *distributePanel_ = nullptr;
+	QToolButton *distributeHCentersButton_ = nullptr;
+	QToolButton *distributeVCentersButton_ = nullptr;
+	QToolButton *distributeHGapsButton_ = nullptr;
+	QToolButton *distributeVGapsButton_ = nullptr;
+	QToolButton *distributeHGapsAllButton_ = nullptr;
+	QToolButton *distributeVGapsAllButton_ = nullptr;
+
+	QWidget *groupPanel_ = nullptr;
+	QToolButton *groupButton_ = nullptr;
+	QToolButton *ungroupButton_ = nullptr;
+
+	QWidget *flipPanel_ = nullptr;
+	QComboBox *flipModeCombo_ = nullptr;
+	QComboBox *flipPivotCombo_ = nullptr;
+	QToolButton *flipHButton_ = nullptr;
+	QToolButton *flipVButton_ = nullptr;
+
+	QWidget *tilePanel_ = nullptr;
+	QToolButton *tileRepeatButton_ = nullptr;
+	QToolButton *testGridButton_ = nullptr;
+
+	QWidget *arrangePanel_ = nullptr;
+	QToolButton *arrangeForwardButton_ = nullptr;
+	QToolButton *arrangeBackwardButton_ = nullptr;
+	QToolButton *arrangeToFrontButton_ = nullptr;
+	QToolButton *arrangeToBackButton_ = nullptr;
+
+	QWidget *layerStackPanel_ = nullptr;
+	QToolButton *layerUpButton_ = nullptr;
+	QToolButton *layerDownButton_ = nullptr;
+	QToolButton *layerNewButton_ = nullptr;
+	QToolButton *layerMaskButton_ = nullptr;
+
+	QPushButton *traceSelectedImageButton_ = nullptr;
+
+	// Raster override panels
+	QWidget *rasterOverridesPanel_ = nullptr;
+	QWidget *rasterOverridesBox_ = nullptr;
+	QTabWidget *rasterOverridesTabs_ = nullptr;
+	QWidget *rasterBasicTab_ = nullptr;
+	QWidget *rasterAdjustTab_ = nullptr;
+	QWidget *rasterAdvancedTab_ = nullptr;
+	QWidget *rasterToolsTab_ = nullptr;
+	QLabel *rasterSummaryModeLabel_ = nullptr;
+	QLabel *rasterSummaryDpiLabel_ = nullptr;
+	QLabel *rasterSummaryLevelsLabel_ = nullptr;
+	QLabel *rasterSummaryInvertLabel_ = nullptr;
+	QToolButton *rasterAdvancedToggle_ = nullptr;
+	QWidget *rasterAdvancedPanel_ = nullptr;
+
+	// Raster settings
+	QComboBox *rasterModeCombo_ = nullptr;
+	QComboBox *rasterBarModeCombo_ = nullptr;
+	QComboBox *rasterDpiPresetCombo_ = nullptr;
+	QSpinBox *rasterDpiSpin_ = nullptr;
+	QSpinBox *rasterLevelsSpin_ = nullptr;
+	QSpinBox *rasterMinPowerSpin_ = nullptr;
+	QCheckBox *rasterInvertCheck_ = nullptr;
+	QCheckBox *rasterThresholdEnabledCheck_ = nullptr;
+	QCheckBox *rasterThresholdAutoCheck_ = nullptr;
+	QSlider *rasterThresholdSlider_ = nullptr;
+	QSpinBox *rasterThresholdSpin_ = nullptr;
+	QCheckBox *rasterToneEnabledCheck_ = nullptr;
+	QSpinBox *rasterToneBlackSpin_ = nullptr;
+	QSpinBox *rasterToneWhiteSpin_ = nullptr;
+	QDoubleSpinBox *rasterToneGammaSpin_ = nullptr;
+	QCheckBox *rasterAutoLevelCheck_ = nullptr;
+	QSpinBox *rasterContrastSpin_ = nullptr;
+	QSlider *rasterContrastSlider_ = nullptr;
+	QSpinBox *rasterBrightnessSpin_ = nullptr;
+	QSlider *rasterBrightnessSlider_ = nullptr;
+	QSpinBox *rasterSharpenSpin_ = nullptr;
+	QSlider *rasterSharpenSlider_ = nullptr;
+	QSpinBox *rasterDespeckleSpin_ = nullptr;
+	QCheckBox *rasterBidirCheck_ = nullptr;
+	QPushButton *rasterResetButton_ = nullptr;
+	QGroupBox *rasterAdvancedGroup_ = nullptr;
+
+	// Image crop
+	QComboBox *imageCropCombo_ = nullptr;
+	QToolButton *applyCropButton_ = nullptr;
+
+	// Hue band
+	QWidget *hueBandPanel_ = nullptr;
+	QCheckBox *hueBandEnabledCheck_ = nullptr;
+	QSlider *hueStartSlider_ = nullptr;
+	QSpinBox *hueStartSpin_ = nullptr;
+	QSlider *hueEndSlider_ = nullptr;
+	QSpinBox *hueEndSpin_ = nullptr;
+	QSlider *hueOverlapSlider_ = nullptr;
+	QSpinBox *hueOverlapSpin_ = nullptr;
+	QSlider *hueNeutralAlphaSlider_ = nullptr;
+	QSpinBox *hueNeutralAlphaSpin_ = nullptr;
+	QSpinBox *hueSplitLayersSpin_ = nullptr;
+	QComboBox *hueSplitModeCombo_ = nullptr;
+	QPushButton *hueSplitApplyButton_ = nullptr;
+
+	bool showPropertiesPanel_ = true;
+	QDoubleSpinBox *selWidthSpin_ = nullptr;
+	QDoubleSpinBox *selHeightSpin_ = nullptr;
+	QCheckBox *lockAspectCheck_ = nullptr;
+	QToolButton *lockAspectRatioBtn_ = nullptr;
+
+	bool syncingTransformUi_ = false;
+	bool syncingRasterUi_ = false;
+	bool syncingHueUi_ = false;
+	bool syncingCropUi_ = false;
+
+	QVector<int> lastSelectionIndices_;
+	QRectF lastSelectionBounds_;
+
+	// Layers dock
+	QWidget *layersDock_ = nullptr;
+	QListWidget *layersList_ = nullptr;
+	QTableWidget *layersTable_ = nullptr;
+	QAbstractButton *addLayerButton_ = nullptr;
+	QAbstractButton *deleteLayerButton_ = nullptr;
+	QAbstractButton *moveToLayerButton_ = nullptr;
+	QAbstractButton *moveToNextLayerButton_ = nullptr;
+	QAbstractButton *smooshLayersButton_ = nullptr;
+	int activeLayerIndex_ = 0;
+	int layerPropsCompartmentLayerIndex_ = -1;
+	bool layerPropsCompartmentVisible_ = false;
+
+	// Operations dock
+	QDockWidget *operationsDock_ = nullptr;
+	QTableWidget *operationsTable_ = nullptr;
+
+	// Layer basic properties
+	QLineEdit *layerBasicNameEdit_ = nullptr;
+	QComboBox *layerBasicTypeCombo_ = nullptr;
+	QComboBox *layerBasicModeCombo_ = nullptr;
+	QDoubleSpinBox *layerBasicSpeedSpin_ = nullptr;
+	QDoubleSpinBox *layerBasicPowerSpin_ = nullptr;
+	QSpinBox *layerBasicPassesSpin_ = nullptr;
+
+	// Layer advanced properties
+	QDoubleSpinBox *layerAdvancedIntervalSpin_ = nullptr;
+	QDoubleSpinBox *layerAdvancedLeadInSpin_ = nullptr;
+	QDoubleSpinBox *layerAdvancedLeadOutSpin_ = nullptr;
+	QDoubleSpinBox *layerAdvancedDashOnSpin_ = nullptr;
+	QDoubleSpinBox *layerAdvancedDashOffSpin_ = nullptr;
+	QDoubleSpinBox *layerAdvancedPassOffsetSpin_ = nullptr;
+	QDoubleSpinBox *layerAdvancedZOffsetSpin_ = nullptr;
+	QSpinBox *layerAdvancedMinPowerSpin_ = nullptr;
+	QSpinBox *layerAdvancedMaxPowerSpin_ = nullptr;
+	QCheckBox *layerAdvancedGradientCheck_ = nullptr;
+	QSpinBox *layerAdvancedGradientStartSpin_ = nullptr;
+	QSpinBox *layerAdvancedGradientEndSpin_ = nullptr;
+	QDoubleSpinBox *layerAdvancedCornerRampSpin_ = nullptr;
+	QSpinBox *layerAdvancedCornerPowerSpin_ = nullptr;
+	QDoubleSpinBox *layerAdvancedCornerFeedSpin_ = nullptr;
+
+	// Layer properties panel
+	QLabel *layerPropsInfoLabel_ = nullptr;
+	QCheckBox *layerPropsVisibleCheck_ = nullptr;
+	QCheckBox *layerPropsLockedCheck_ = nullptr;
+	QLabel *layerPropsActiveBadge_ = nullptr;
+	QWidget *layerPropsHeaderRow_ = nullptr;
+	QWidget *layerPropsBasicPanel_ = nullptr;
+	QWidget *layerPropsAdvancedPanel_ = nullptr;
+	QToolButton *layerPropsAdvancedToggle_ = nullptr;
+	bool layerPropsVisible_ = false;
+	bool keepLayerPropsOnSelectionChange_ = false;
+
+	// Layer palette
+	QLabel *layerPaletteHintLabel_ = nullptr;
+	QLabel *layerPaletteCountLabel_ = nullptr;
+	QLabel *layerPaletteLegendLabel_ = nullptr;
+	QHash<QObject*, int> layerSwatchHoverMap_;
+	QHash<QObject*, QTimer*> layerSwatchLongPressTimers_;
+	QSet<QObject*> layerSwatchLongPressTriggered_;
+	int layerSwatchDragIndex_ = -1;
+	QPoint layerSwatchDragStartPos_;
+	bool layerSwatchDragging_ = false;
+	QLabel *layerSwatchDragHint_ = nullptr;
+	int hoverPreviewLayerIndex_ = -1;
+	int lastActiveLayerIndex_ = -1;
+	laserapp::LayerOperationType defaultLayerOpType_;
+	laserapp::EngraveMode defaultLayerEngraveMode_;
+	bool layerHoverPreviewEnabled_ = true;
+	bool layerPaletteCompactMode_ = false;
+	bool syncingOperationsUi_ = false;
+	bool syncingLayerBasicUi_ = false;
+
+	// Materials library
+	MaterialsLibraryCompartment *materialsLibraryCompartment_ = nullptr;
+	QDockWidget *materialsDock_ = nullptr;
+	QListWidget *materialsList_ = nullptr;
+	QLineEdit *materialsSearchEdit_ = nullptr;
+	QComboBox *materialsCategoryCombo_ = nullptr;
+	QToolButton *materialsClearFilterButton_ = nullptr;
+	QAbstractButton *addMaterialButton_ = nullptr;
+	QAbstractButton *editMaterialButton_ = nullptr;
+	QAbstractButton *deleteMaterialButton_ = nullptr;
+	QAbstractButton *importEasySetButton_ = nullptr;
+	QAbstractButton *applyMaterialButton_ = nullptr;
+	QAbstractButton *applyMaterialToAllLayersButton_ = nullptr;
+	QAbstractButton *autoMapAndApplyMaterialButton_ = nullptr;
+	QAbstractButton *autoMapSettingsButton_ = nullptr;
+	QToolBar *layerPaletteBar_ = nullptr;
+	QWidget *layerPaletteOverlay_ = nullptr;
+	QActionGroup *layerPaletteGroup_ = nullptr;
+	QVector<QAction *> layerPaletteActions_;
+	QAction *layerPaletteSpacerAction_ = nullptr;
+	QWidget *materialsPanelWidget_ = nullptr;
+	bool syncingLayerPaletteUi_ = false;
+
+	// GRBL docks
+	QDockWidget *grblConnectionDock_ = nullptr;
+	QDockWidget *grblMovementDock_ = nullptr;
+	QDockWidget *grblQueueDock_ = nullptr;
+	QDockWidget *grblConsoleDock_ = nullptr;
+	QDockWidget *runJobDock_ = nullptr;
+	QWidget *cameraDock_ = nullptr;
+	QDockWidget *main3dControlsDock_ = nullptr;
+	QDockWidget *materialPreviewDock_ = nullptr;
+	QDockWidget *aiToolsDock_ = nullptr;
+
+	// Rulers
+	RulerWidget *hRuler_ = nullptr;
+	RulerWidget *vRuler_ = nullptr;
+
+	// 3D preview widgets
+	laserapp::MaterialPreview3DWidget *materialPreviewWidget_ = nullptr;
+	laserapp::ai::AiToolsPanel *aiToolsPanel_ = nullptr;
+
+	// AI preview state
+	int aiPreviewShapeIndex_ = -1;
+	QString aiPreviewOriginalHref_;
+	QRectF aiPreviewOriginalRect_;
+	bool aiPreviewActive_ = false;
+	bool aiProcessingInProgress_ = false;
+	QLabel *aiLoadingOverlay_ = nullptr;
+	QMovie *aiLoadingSpinner_ = nullptr;
+
+	// Material preview
+	QComboBox *materialPreviewTypeCombo_ = nullptr;
+	QSlider *materialPreviewBurnSlider_ = nullptr;
+
+	// Run job panel
+	QLabel *runJobSummaryLabel_ = nullptr;
+	QLabel *runJobSetupLabel_ = nullptr;
+	QLabel *runJobEstimateLabel_ = nullptr;
+	QLabel *runJobBoundsLabel_ = nullptr;
+	QGroupBox *runJobSetupBox_ = nullptr;
+	QPushButton *runJobDetailsButton_ = nullptr;
+	QTextBrowser *runJobIssuesBox_ = nullptr;
+	QPushButton *runJobUpdateBtn_ = nullptr;
+	QPushButton *runJobFixNextBtn_ = nullptr;
+	QPushButton *runJobProcessBtn_ = nullptr;
+	QPushButton *runJobSelectMachineBtn_ = nullptr;
+	QPushButton *runJobFrameBtn_ = nullptr;
+	QPushButton *runJobLoadGcodeBtn_ = nullptr;
+	QPushButton *runJobEditSettingsBtn_ = nullptr;
+	QToolButton *runJobSettingsMenuBtn_ = nullptr;
+	QToolButton *runJobAdvancedToggle_ = nullptr;
+	QWidget *runJobAdvancedPanel_ = nullptr;
+	QAbstractButton *runJobQueueBtn_ = nullptr;
+	QAction *runJobSendGrblAction_ = nullptr;
+	QAction *runJobQueueGrblAction_ = nullptr;
+	QAction *runJobSendWifiAction_ = nullptr;
+	QPushButton *runJobCenterBtn_ = nullptr;
+	QPushButton *runJobFrameBoundsBtn_ = nullptr;
+	QPushButton *runJobDryRunBtn_ = nullptr;
+
+	QString runJobNextActionId_;
+	QString runJobLastAutoOpenedActionId_;
+	QString runJobLastGcode_;
+	QString runJobLastWarnings_;
+	QString externalProcessGcode_;
+	QString externalProcessWarnings_;
+	bool runJobLastHasEstimate_ = false;
+	bool runJobLastHasBounds_ = false;
+	GcodeEstimate runJobLastEstimate_;
+	QRectF runJobLastBounds_;
+
+	// GRBL connection panel
+	QComboBox *grblPortCombo_ = nullptr;
+	QComboBox *grblBaudCombo_ = nullptr;
+	QComboBox *grblFirmwareCombo_ = nullptr;
+	QCheckBox *grblAssertDtrCheck_ = nullptr;
+	QCheckBox *grblUseJJogCheck_ = nullptr;
+	QCheckBox *grblFileLogCheck_ = nullptr;
+	QLineEdit *grblFileLogPathEdit_ = nullptr;
+	QPushButton *grblFileLogBrowseButton_ = nullptr;
+	QLabel *grblFileLogHint_ = nullptr;
+	QCheckBox *grblAutoUnlockRelativeCheck_ = nullptr;
+	QCheckBox *grblAirAssistCheck_ = nullptr;
+	QPushButton *grblRefreshPortsButton_ = nullptr;
+	QPushButton *grblAutoDetectButton_ = nullptr;
+	QPushButton *grblStopDetectButton_ = nullptr;
+	QPushButton *grblConnectButton_ = nullptr;
+	QPushButton *grblDisconnectButton_ = nullptr;
+	QPushButton *grblUnlockButton_ = nullptr;
+	QPushButton *grblHomeButton_ = nullptr;
+	QPushButton *grblInfoButton_ = nullptr;
+	QPushButton *grblSendDocButton_ = nullptr;
+	QPushButton *grblQueueCurrentButton_ = nullptr;
+	QPushButton *grblStartQueueButton_ = nullptr;
+	QPushButton *grblPauseButton_ = nullptr;
+	QPushButton *grblResumeButton_ = nullptr;
+	QPushButton *grblFrameSelectionButton_ = nullptr;
+	QPushButton *grblFrameRectButton_ = nullptr;
+	QPushButton *grblCancelSendButton_ = nullptr;
+
+	// GRBL jog panel
+	QComboBox *grblJogStepCombo_ = nullptr;
+	QSpinBox *grblJogFeedSpin_ = nullptr;
+	QPushButton *grblJogXNegButton_ = nullptr;
+	QPushButton *grblJogXPosButton_ = nullptr;
+	QPushButton *grblJogYNegButton_ = nullptr;
+	QPushButton *grblJogYPosButton_ = nullptr;
+	QPushButton *grblJogZNegButton_ = nullptr;
+	QPushButton *grblJogZPosButton_ = nullptr;
+
+	// GRBL status and log
+	QLabel *grblProgressLabel_ = nullptr;
+	QLabel *grblDetectStatusLabel_ = nullptr;
+	QTextBrowser *grblLog_ = nullptr;
+	QTextBrowser *grblConsoleLogMini_ = nullptr;
+	QLineEdit *grblConsoleInput_ = nullptr;
+
+	// GRBL queue
+	QListWidget *grblQueueList_ = nullptr;
+	QComboBox *grblControllerCombo_ = nullptr;
+	QPushButton *grblNewControllerButton_ = nullptr;
+	QPushButton *grblCloneControllerButton_ = nullptr;
+	QLabel *grblQueueControllerLabel_ = nullptr;
+	QGroupBox *grblQueueGroup_ = nullptr;
+	GrblAutoDetector *grblAutoDetector_ = nullptr;
+	QPushButton *grblSettingsButton_ = nullptr;
+	QTimer *grblCheckpointTimer_ = nullptr;
+
+	// GRBL sessions
+	QVector<QSharedPointer<GrblSession>> grblSessions_;
+	int grblActiveIndex_ = -1;
+	int grblNextId_ = 1;
+	std::function<void()> bindActiveGrblCallbacks_;
+	QString grblLastPortName_;
+	int grblLastBaudRate_ = 115200;
+	int grblAutoReconnectAttempts_ = 0;
+	bool grblAutoReconnectEnabled_ = false;
+	QTimer *grblAutoReconnectTimer_ = nullptr;
+
+#if defined(LASERAPP_USE_QT_MULTIMEDIA)
+	// Camera widgets
+	QComboBox *cameraDeviceCombo_ = nullptr;
+	QPushButton *cameraStartButton_ = nullptr;
+	QPushButton *cameraStopButton_ = nullptr;
+	QPushButton *cameraCaptureButton_ = nullptr;
+	QPushButton *cameraDetectButton_ = nullptr;
+	QPushButton *cameraDetectMaterialButton_ = nullptr;
+	QPushButton *cameraRegisterButton_ = nullptr;
+	QPushButton *cameraClearOverlayButton_ = nullptr;
+	QPushButton *cameraClearRegistrationButton_ = nullptr;
+	QPushButton *cameraCalibrationWizardButton_ = nullptr;
+	QPushButton *cameraMoveToClickButton_ = nullptr;
+	QCheckBox *cameraOverlayCheck_ = nullptr;
+	QCheckBox *cameraOverlayEditCheck_ = nullptr;
+	QCheckBox *cameraMoveToClickCheck_ = nullptr;
+	QSlider *cameraOpacitySlider_ = nullptr;
+	QLabel *cameraStatusLabel_ = nullptr;
+	QLabel *cameraViewLabel_ = nullptr;
+	QCamera *camera_ = nullptr;
+	QMediaCaptureSession *cameraCaptureSession_ = nullptr;
+	QVideoSink *cameraVideoSink_ = nullptr;
+	QImage cameraLastFrame_;
+	QImage cameraFrozenFrame_;
+	QVector<LaserAppDetectedFiducial> cameraDetectedFiducials_;
+	QTransform cameraImageToScene_;
+	bool cameraHasRegistration_ = false;
+	bool cameraMoveToClickMode_ = false;
+#endif
+
+	// Machine configuration
+	laserapp::MachineType machineType_;
+	bool machineTypeWasLoaded_ = true;
+	int machineLaserWatts_ = 10;
+	QString controllerType_;
+
+	// Controller instances
+	laserapp::RuidaController *ruidaController_ = nullptr;
+	laserapp::SmoothieController *smoothieController_ = nullptr;
+	laserapp::GalvoController *galvoController_ = nullptr;
+	laserapp::IndustrialController *industrialController_ = nullptr;
+	laserapp::SleepGuard sleepGuard_;
+	laserapp::RuidaEmulator *ruidaEmulator_ = nullptr;
+
+	// Machine surface mode
+	MachineSurfaceMode machineSurfaceMode_;
+
+	// Rotary axis settings
+	double rotaryRollerDiameterMm_ = 17.0;
+	double rotaryObjectDiameterMm_ = 50.0;
+	double rotaryStepsPerRev_ = 360.0;
+	bool rotaryIsChuck_ = false;
+	bool rotaryMirrorOutput_ = false;
+	int rotaryAxis_ = 1;
+
+	// Cylinder correction
+	bool cylinderCorrectionEnabled_ = false;
+	double cylinderCorrectionDiameterMm_ = 50.0;
+	bool cylinderCorrectionXAxis_ = true;
+
+	// Frame settings
+	bool frameLaserOn_ = true;
+	int frameLaserPercent_ = 1;
+	double grblFrameSpeedMmPerMin_ = 6000.0;
+	int grblFramePowerS_ = 50;
+
+	// GRBL settings
+	bool grblAutoHomeInAbsolute_ = true;
+	bool grblAutoUnlockAfterHome_ = true;
+	bool grblAutoUnlockInRelative_ = false;
+	bool grblAirAssistM8_ = false;
+
+	// xTool Wi-Fi settings
+	QString xtoolWifiHost_;
+	bool xtoolWifiHostConfigured_ = false;
+	int xtoolWifiPort_ = 8080;
+	bool xtoolWifiAutoHomeInAbsolute_ = true;
+	bool xtoolWifiG92RemapAfterHome_ = false;
+	int xtoolWifiStartMode_ = 0;
+
+	// xTool Wi-Fi position polling
+	QTimer *xtoolWifiPositionTimer_ = nullptr;
+	bool xtoolWifiPositionRequestInFlight_ = false;
+	double xtoolWifiLastPosX_ = 0.0;
+	double xtoolWifiLastPosY_ = 0.0;
+	double xtoolWifiLastPosZ_ = 0.0;
+
+	// G-code settings
+	laserapp::GcodeSettings lastGcodeSettings_;
+
+	// G-code preview
+	GcodePreviewView *currentGcodePreviewView_ = nullptr;
+	bool suppressJobBoundsOverlay_ = false;
+
+	// Undo/redo
+	QUndoStack undoStack_;
+	std::optional<laserapp::SvgDocument> structuredDoc_;
+	bool applyingText_ = false;
+
+	// Snap settings
+	bool snapEnabled_ = false;
+	bool snapToObjectsEnabled_ = false;
+	qreal snapDistanceMm_ = 0.5;
+	bool snapDiagnosticsEnabled_ = false;
+
+	// Auto-save
+	QTimer *autoSaveTimer_ = nullptr;
+	int autoSaveUndoIndex_ = 0;
+
+	// Initial view settings
+	bool initialGridVisible_ = true;
+	qreal initialGridStep_ = 1.0;
+	int initialGridStyle_ = 0;
+	int initialGridOpacity_ = 40;
+	int initialGridGlow_ = 0;
+	QColor initialGridColor_;
+	bool initialKerfPreview_ = false;
+	bool initialPathOrderVisible_ = false;
+	bool initialGuidesEnabled_ = true;
+	bool initialRulersVisible_ = true;
+	bool initialFullPixmapOnDemand_ = true;
+	bool initialExternalPreviewsVisible_ = true;
+	bool initialLockAspectEnabled_ = true;
+
+	// Clipboard
+	QByteArray lastClipboardPayload_;
+	int pasteSerial_ = 0;
+	QVector<int> pendingReselectIndices_;
+
+	// Document units
+	DocumentUnits documentUnits_;
+};
+
+// Active controller accessor macro (maps grbl_ usages to the active controller instance).
+// This must be defined after the class to avoid conflicts with other classes that
+// have grbl_ member variables (like GrblAutoDetector).
+#define grbl_ (*activeGrbl())
+#define grblQueue_ (activeGrblSession().queue)
+#define grblActiveJobIndex_ (activeGrblSession().activeJobIndex)
+#define grblIsQueueRunning_ (activeGrblSession().isQueueRunning)
+
+#endif // MAINWINDOW_H

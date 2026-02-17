@@ -57,7 +57,7 @@ private:
 		QByteArray rx;
 	};
 
-	laserapp::GrblController *grbl_ = nullptr;
+	laserapp::GrblController *grbl_;
 	Ui ui_;
 	ApplyFirmwareToControllerFn applyFirmwareToController_;
 

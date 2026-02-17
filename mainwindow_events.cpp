@@ -1,0 +1,1184 @@
+#include "mainwindow.h"
+#include "shortcut_overlay.h"
+#include "autosave_helpers.h"
+
+// Qt Gui for event handling
+#include <QEvent>
+#include <QCloseEvent>
+#include <QResizeEvent>
+#include <QDragEnterEvent>
+#include <QDragMoveEvent>
+#include <QDropEvent>
+#include <QKeyEvent>
+#include <QMouseEvent>
+
+// Qt Core
+#include <QSettings>
+#include <QTimer>
+#include <QUrl>
+#include <QMimeData>
+#include <QDebug>
+
+// Qt Widgets
+#include <QMainWindow>
+#include <QDockWidget>
+#include <QWidget>
+#include <QAbstractItemView>
+#include <QTextEdit>
+#include <QCheckBox>
+#include <QPlainTextEdit>
+#include <QTextBrowser>
+#include <QMenu>
+#include <QCursor>
+#include <QToolTip>
+#include <QSignalBlocker>
+#include <QToolBar>
+#include <QScreen>
+#include <QGuiApplication>
+
+// Project includes (forward declarations are in mainwindow.h)
+
+
+// ============================================================================
+// EVENT FILTER - Central event dispatcher for all widget interactions
+// ============================================================================
+
+bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
+
+	// Handle output pill click in selection compartment
+	if (obj == compartmentOutputPill_ && event->type() == QEvent::MouseButtonRelease) {
+		auto *me = static_cast<QMouseEvent *>(event);
+		if (me->button() == Qt::LeftButton) {
+			compartmentOutputState_ = !compartmentOutputState_;
+			setCompartmentPillLit(compartmentOutputPill_, compartmentOutputState_);
+			compartmentOutputPill_->setText(compartmentOutputState_ ? "OUT" : "OFF");
+			if (preview_) {
+				const QVector<int> sel = preview_->selectedShapeIndices();
+				if (!sel.isEmpty()) {
+					setOutputEnabledForSelection(sel, compartmentOutputState_);
+					// Also sync the toolbar checkbox
+					if (selectionOutputCheck_) {
+						QSignalBlocker b(selectionOutputCheck_);
+						selectionOutputCheck_->setCheckState(compartmentOutputState_ ? Qt::Checked : Qt::Unchecked);
+					}
+				}
+			}
+			return true;
+		}
+	}
+
+	// Enter/Return advances to next field in dock panels (like Tab).
+	if (event && event->type() == QEvent::KeyPress) {
+
+		auto *ke = static_cast<QKeyEvent *>(event);
+
+		// Show keyboard shortcuts overlay with ? key
+		if (ke && ke->key() == Qt::Key_Question && ke->modifiers() == Qt::NoModifier) {
+
+			ShortcutOverlay overlay(this);
+			overlay.exec();
+			return true;
+		}
+
+		if (ke && (ke->key() == Qt::Key_Return || ke->key() == Qt::Key_Enter) && ke->modifiers() == Qt::NoModifier) {
+
+			auto *w = qobject_cast<QWidget *>(obj);
+
+			if (w && w->isVisible()) {
+
+				if (qobject_cast<QTextEdit *>(w) || qobject_cast<QPlainTextEdit *>(w) || qobject_cast<QTextBrowser *>(w)) {
+					// Allow Enter in multi-line controls.
+					return false;
+				}
+
+				if (qobject_cast<QAbstractItemView *>(w)) {
+					// Don't hijack Enter in tables/lists.
+					return false;
+				}
+
+				auto isInPanel = [this, w]() {
+
+					QWidget *panels[] = {
+						layersDock_, rasterSettingsDock_, cameraDock_, operationsDock_, materialsDock_,
+						transformDock_, grblConnectionDock_, grblMovementDock_, grblQueueDock_,
+						grblConsoleDock_, runJobDock_, materialPreviewDock_, aiToolsDock_,
+						main3dControlsDock_
+					};
+
+					for (QWidget *panel : panels) {
+						if (panel && panel->isAncestorOf(w)) return true;
+					}
+
+					return false;
+				};
+
+				if (isInPanel()) {
+					focusNextChild();
+					return true;
+				}
+			}
+		}
+	}
+
+	// Handle machine status label click (toggle machine library compartment)
+	if (obj == machineStatusLabel_ && event && event->type() == QEvent::MouseButtonPress) {
+
+		auto *me = static_cast<QMouseEvent *>(event);
+
+		if (me->button() == Qt::LeftButton && machineLibraryCompartment_) {
+			// Toggle machine library compartment visibility
+			const bool isVisible = machineLibraryCompartment_->isVisible();
+			machineLibraryCompartment_->setVisible(!isVisible);
+			if (!isVisible) {
+				machineLibraryCompartment_->raise();
+			}
+			return true;
+		}
+	}
+
+	// Handle snap status label click
+	if (obj == snapStatusLabel_ && event && event->type() == QEvent::MouseButtonPress) {
+
+		auto *me = static_cast<QMouseEvent *>(event);
+
+		if (me->button() == Qt::LeftButton) {
+
+			const bool snapGrid = snapEnabled_;
+			const bool snapObj = snapToObjectsEnabled_;
+
+			if (!snapGrid && !snapObj) {
+				if (snapAction_) snapAction_->setChecked(true);
+			} else if (snapGrid && !snapObj) {
+				if (snapAction_) snapAction_->setChecked(false);
+				if (snapToObjectsAction_) snapToObjectsAction_->setChecked(true);
+			} else {
+				if (snapToObjectsAction_) snapToObjectsAction_->setChecked(false);
+				if (snapAction_) snapAction_->setChecked(false);
+			}
+
+			return true;
+		}
+
+		if (me->button() == Qt::RightButton) {
+
+			QMenu menu(this);
+
+			if (snapAction_) menu.addAction(snapAction_);
+			if (snapToObjectsAction_) menu.addAction(snapToObjectsAction_);
+			if (snapDistanceAction_) menu.addAction(snapDistanceAction_);
+			if (snapDiagnosticsAction_) menu.addAction(snapDiagnosticsAction_);
+
+			menu.exec(QCursor::pos());
+			return true;
+		}
+	}
+
+	// Handle grid status label click
+	if (obj == gridStatusLabel_ && event && event->type() == QEvent::MouseButtonPress) {
+
+		auto *me = static_cast<QMouseEvent *>(event);
+
+		if (me->button() == Qt::LeftButton && preview_) {
+			preview_->setGridEnabled(!preview_->isGridEnabled());
+			updateSnapGridStatus();
+			return true;
+		}
+	}
+
+	// Handle canvas background status label click
+	if (obj == canvasBackgroundStatusLabel_ && event && event->type() == QEvent::MouseButtonPress) {
+
+		auto *me = static_cast<QMouseEvent *>(event);
+
+		if (me->button() == Qt::LeftButton && preview_) {
+
+			const bool newState = !preview_->isCanvasBackgroundLight();
+			preview_->setCanvasBackgroundLight(newState);
+
+			// Convert layer colors and shape stroke colors for better visibility
+			if (structuredDoc_.has_value()) {
+				for (auto &layer : structuredDoc_->layers) {
+					if (newState) {
+						// Switching to light mode: convert white to black
+						if (layer.color == QColor(Qt::white)) {
+							layer.color = QColor(Qt::black);
+						}
+					} else {
+						// Switching to dark mode: convert black to white
+						if (layer.color == QColor(Qt::black)) {
+							layer.color = QColor(Qt::white);
+						}
+					}
+				}
+
+				// Also convert shape stroke colors
+				for (auto &shape : structuredDoc_->shapes) {
+					if (newState) {
+						// Switching to light mode: convert white strokes to black
+						if (shape.style.stroke == QColor(Qt::white)) {
+							shape.style.stroke = QColor(Qt::black);
+						}
+					} else {
+						// Switching to dark mode: convert black strokes to white
+						if (shape.style.stroke == QColor(Qt::black)) {
+							shape.style.stroke = QColor(Qt::white);
+						}
+					}
+				}
+
+				// Apply the updated document to refresh the preview and UI
+				applyDocument(*structuredDoc_, false);
+			}
+
+			QSettings s("AxisGlam", "AxisGlam");
+			s.setValue("view/canvasBackgroundLight", newState);
+			updateStatusStrip();
+			return true;
+		}
+	}
+
+	// --- Status pill click handlers: open corresponding dock/panel ---
+	auto chipClicked = [&](QLabel *chip, QDockWidget *dock) -> bool {
+
+		if (obj == chip && event && event->type() == QEvent::MouseButtonPress) {
+
+			auto *me = static_cast<QMouseEvent *>(event);
+
+			if (me->button() == Qt::LeftButton && dock) {
+
+				const bool show = !dock->isVisible();
+
+				if (show) {
+
+					// Ensure dock content is attached (materials panel is lazy)
+					if (dock == materialsDock_ && materialsPanelWidget_ && !dock->widget()) {
+						materialsPanelWidget_->setParent(dock);
+						dock->setWidget(materialsPanelWidget_);
+					}
+
+					// Only resize side docks; avoid resizing bottom docks that could push window offscreen
+					const auto area = dockWidgetArea(dock);
+
+					if (area != Qt::BottomDockWidgetArea && dock->width() < 280)
+						dock->resize(280, dock->height());
+
+					dock->setVisible(true);
+					dock->raise();
+
+				} else {
+
+					dock->setVisible(false);
+				}
+
+				return true;
+			}
+		}
+
+		return false;
+	};
+
+	// Material library status label handler
+	if (obj == materialLibraryStatusLabel_ && event && event->type() == QEvent::MouseButtonPress) {
+		auto *me = static_cast<QMouseEvent *>(event);
+		if (me->button() == Qt::LeftButton) {
+			const bool isVisible = materialsLibraryCompartment_ && materialsLibraryCompartment_->isVisible();
+			showMaterialsLibrary(!isVisible);
+			return true;
+		}
+	}
+
+	// Camera overlay panel toggle via chip click
+	if (obj == cameraStatusChip_ && event && event->type() == QEvent::MouseButtonPress) {
+		auto *me = static_cast<QMouseEvent *>(event);
+		if (me->button() == Qt::LeftButton && cameraDock_) {
+			cameraDock_->setVisible(!cameraDock_->isVisible());
+			if (toggleCameraDockAction_) {
+				QSignalBlocker b(toggleCameraDockAction_);
+				toggleCameraDockAction_->setChecked(cameraDock_->isVisible());
+			}
+			return true;
+		}
+	}
+
+	// Raster tools status label handler
+	if (obj == rasterToolsStatusLabel_ && event && event->type() == QEvent::MouseButtonPress) {
+
+		auto *me = static_cast<QMouseEvent *>(event);
+
+		if (me->button() == Qt::LeftButton) {
+
+			if (rasterOverridesOverlay_) {
+				rasterOverridesOverlay_->setVisible(true);
+				rasterOverridesOverlay_->raise();
+			}
+			if (rasterOverridesPanel_) rasterOverridesPanel_->setVisible(true);
+			if (rasterOverridesBox_) rasterOverridesBox_->setVisible(true);
+
+			return true;
+		}
+	}
+
+	// Document status label handler
+	if (obj == docStatusLabel_ && event && event->type() == QEvent::MouseButtonPress) {
+
+		auto *me = static_cast<QMouseEvent *>(event);
+
+		if (me->button() == Qt::LeftButton) {
+
+			if (zoomFitAction_) zoomFitAction_->trigger();
+
+			return true;
+		}
+	}
+
+	// Zoom status label handler
+	if (obj == zoomStatusLabel_ && event && event->type() == QEvent::MouseButtonPress) {
+
+		auto *me = static_cast<QMouseEvent *>(event);
+
+		if (me->button() == Qt::LeftButton) {
+
+			QMenu zoomMenu(this);
+
+			zoomMenu.addAction("Fit to View", this, [this]{ if (zoomFitAction_) zoomFitAction_->trigger(); });
+			zoomMenu.addSeparator();
+
+			for (int pct : {25, 50, 100, 200, 400}) {
+				zoomMenu.addAction(QString("%1%").arg(pct), this, [this, pct]{ if (preview_) preview_->zoomToPercent(pct); });
+			}
+
+			zoomMenu.addSeparator();
+			zoomMenu.addAction("Reset (100%)", this, [this]{ if (zoomResetAction_) zoomResetAction_->trigger(); });
+
+			zoomMenu.exec(zoomStatusLabel_->mapToGlobal(QPoint(0, -zoomMenu.sizeHint().height())));
+
+			return true;
+		}
+	}
+
+	// Cursor status label handler (toggle unit display)
+	if (obj == cursorStatusLabel_ && event && event->type() == QEvent::MouseButtonPress) {
+
+		auto *me = static_cast<QMouseEvent *>(event);
+
+		if (me->button() == Qt::LeftButton) {
+
+			// Toggle unit display
+			setDocumentUnits((documentUnits_ == DocumentUnits::Millimeters) ? DocumentUnits::Inches : DocumentUnits::Millimeters);
+
+			return true;
+		}
+	}
+
+	// Selection status label handler
+	if (obj == selectionStatusLabel_ && event && event->type() == QEvent::MouseButtonPress) {
+
+		auto *me = static_cast<QMouseEvent *>(event);
+
+		if (me->button() == Qt::LeftButton) {
+
+			if (zoomFitAction_) zoomFitAction_->trigger();
+
+			return true;
+		}
+	}
+
+	// Selection status label tooltip handler
+	if (obj == selectionStatusLabel_ && event && event->type() == QEvent::ToolTip) {
+		const QPoint gp = selectionStatusLabel_->mapToGlobal(QPoint(0, selectionStatusLabel_->height() + 6));
+		QToolTip::showText(gp, selectionStatusLabel_->toolTip(), selectionStatusLabel_);
+		return true;
+	}
+
+	// Ruler update: resize, zoom (wheel), and any repaint that may come from transform changes.
+	const bool isViewportObj = (preview_ && obj == preview_->viewport());
+	const bool isViewObj = (preview_ && obj == preview_);
+	const QEvent::Type t = event ? event->type() : QEvent::None;
+
+	const bool wantRulerUpdate =
+		(isViewportObj && (t == QEvent::Resize || t == QEvent::Paint || t == QEvent::Wheel)) ||
+		(isViewObj && (t == QEvent::Wheel));
+
+	if (preview_ && wantRulerUpdate) {
+
+		auto hRuler = findChild<RulerWidget*>("hRuler");
+		auto vRuler = findChild<RulerWidget*>("vRuler");
+
+		if (hRuler && vRuler) {
+
+			const QTransform vt = preview_->viewportTransform();
+			double pxPerMmX = std::abs(vt.m11());
+			double pxPerMmY = std::abs(vt.m22());
+
+			QPointF sceneAtTopLeft = preview_->mapToScene(QPoint(0,0));
+			double gridStep = preview_->gridStep();
+
+			double unitToMm = 1.0;
+			QString unitName = "mm";
+
+			if (documentUnits_ == DocumentUnits::Inches) {
+				unitToMm = 25.4;
+				unitName = "in";
+			}
+
+			double pxPerUnitX = pxPerMmX * unitToMm;
+			double pxPerUnitY = pxPerMmY * unitToMm;
+
+			hRuler->setProperty("sceneAtTopLeft", sceneAtTopLeft.x() / unitToMm);
+			vRuler->setProperty("sceneAtTopLeft", sceneAtTopLeft.y() / unitToMm);
+
+			hRuler->setProperty("gridStep", gridStep / unitToMm);
+			vRuler->setProperty("gridStep", gridStep / unitToMm);
+
+			hRuler->setProperty("unitName", unitName);
+			vRuler->setProperty("unitName", unitName);
+
+			hRuler->setTransform(vt);
+			vRuler->setTransform(vt);
+
+			hRuler->setScale(pxPerUnitX);
+			vRuler->setScale(pxPerUnitY);
+
+			hRuler->setOrigin(0);
+			vRuler->setOrigin(0);
+
+			hRuler->setLength(preview_->viewport()->width());
+			vRuler->setLength(preview_->viewport()->height());
+		}
+	}
+
+	// Update cursor position display while mouse moves over viewport
+	if (preview_ && isViewportObj) {
+
+		if (t == QEvent::MouseMove) {
+
+			auto *me = static_cast<QMouseEvent *>(event);
+			updateCursorStatus(preview_->mapToScene(me->pos()), true);
+
+		} else if (t == QEvent::Leave) {
+
+			updateCursorStatus(QPointF(), false);
+		}
+	}
+
+	// Boolean preview event handling
+	const bool isBoolButton = (obj == boolUnionButton_ || obj == boolSubtractButton_ || obj == boolIntersectButton_);
+
+	if (isBoolButton) {
+
+		if (event->type() == QEvent::Enter || event->type() == QEvent::HoverEnter || event->type() == QEvent::HoverMove) {
+
+			if (obj == boolUnionButton_) {
+				updateBooleanPreview(BooleanOp::Union);
+			} else if (obj == boolSubtractButton_) {
+				updateBooleanPreview(BooleanOp::Subtract);
+			} else if (obj == boolIntersectButton_) {
+				updateBooleanPreview(BooleanOp::Intersect);
+			}
+
+		} else if (event->type() == QEvent::Leave || event->type() == QEvent::HoverLeave) {
+
+			if (preview_) {
+				preview_->clearExternalPreview(nullptr, QStringLiteral("boolean"));
+			}
+		}
+	}
+
+	// Layer swatch hover preview and drag/reorder handling
+	if (layerSwatchHoverMap_.contains(obj)) {
+
+		const int idx = layerSwatchHoverMap_.value(obj, -1);
+
+		if (event->type() == QEvent::Enter || event->type() == QEvent::HoverEnter || event->type() == QEvent::HoverMove) {
+
+			if (idx >= 0) {
+				showLayerHoverPreview(idx);
+			}
+
+		} else if (event->type() == QEvent::Leave || event->type() == QEvent::HoverLeave) {
+
+			clearLayerHoverPreview();
+		}
+
+		// Drag reorder + long press handling
+		if (event->type() == QEvent::MouseButtonPress) {
+
+			auto *me = static_cast<QMouseEvent *>(event);
+
+			if (me->button() == Qt::LeftButton) {
+
+				layerSwatchDragStartPos_ = me->globalPosition().toPoint();
+				layerSwatchDragIndex_ = idx;
+				layerSwatchDragging_ = false;
+				layerSwatchLongPressTriggered_.remove(obj);
+
+				QTimer *t = layerSwatchLongPressTimers_.value(obj, nullptr);
+
+				if (!t) {
+
+					t = new QTimer(this);
+					t->setSingleShot(true);
+					layerSwatchLongPressTimers_.insert(obj, t);
+				}
+
+				t->stop();
+
+				connect(t, &QTimer::timeout, this, [this, obj, idx] {
+
+					if (idx < 0) return;
+					if (!structuredDoc_.has_value() || idx >= structuredDoc_->layers.size()) return;
+					if (layerSwatchDragging_) return;
+
+					layerSwatchLongPressTriggered_.insert(obj);
+
+					QMenu menu(this);
+
+					auto *visAct = menu.addAction("Visible");
+					visAct->setCheckable(true);
+					visAct->setChecked(structuredDoc_->layers[idx].visible);
+
+					auto *lockAct = menu.addAction("Locked");
+					lockAct->setCheckable(true);
+					lockAct->setChecked(structuredDoc_->layers[idx].locked);
+
+					QAction *chosen = menu.exec(QCursor::pos());
+
+					if (!chosen) return;
+
+					if (chosen == visAct) setLayerVisibility(idx, visAct->isChecked());
+					if (chosen == lockAct) setLayerLocked(idx, lockAct->isChecked());
+				});
+
+				t->start(500);
+			}
+		}
+
+		// Drag motion and release
+		if (event->type() == QEvent::MouseMove) {
+
+			auto *me = static_cast<QMouseEvent *>(event);
+
+			if (me->buttons() & Qt::LeftButton) {
+
+				const int dragDistance = (me->globalPosition().toPoint() - layerSwatchDragStartPos_).manhattanLength();
+
+				if (dragDistance > 12 && !layerSwatchLongPressTriggered_.contains(obj)) {
+
+					layerSwatchDragging_ = true;
+
+					// UI feedback for drag
+					if (layerSwatchDragHint_) {
+						layerSwatchDragHint_->setText(QString("Reorder to position..."));
+						layerSwatchDragHint_->move(QCursor::pos() + QPoint(10, 10));
+						layerSwatchDragHint_->show();
+						layerSwatchDragHint_->raise();
+					}
+				}
+			}
+		}
+
+		if (event->type() == QEvent::MouseButtonRelease) {
+
+			auto *me = static_cast<QMouseEvent *>(event);
+
+			if (me->button() == Qt::LeftButton) {
+
+				if (layerSwatchDragging_) {
+
+					// Compute target position based on cursor
+					int targetIdx = computeLayerReorderTargetIndex(me->globalPosition().toPoint());
+
+					if (targetIdx >= 0 && targetIdx != layerSwatchDragIndex_) {
+						reorderLayersByMove(layerSwatchDragIndex_, targetIdx);
+					}
+				}
+
+				if (layerSwatchDragHint_) {
+					layerSwatchDragHint_->hide();
+				}
+
+#ifdef Q_OS_ANDROID
+				// On Android, handle ALL simple taps here and consume the event.
+				if (!layerSwatchDragging_) {
+					const bool panelUp = (layerToolbarCompartment_ && layerToolbarCompartment_->isVisible()) || layerPropsCompartmentVisible_;
+					if (idx == activeLayerIndex_ && panelUp) {
+						// Same swatch, panel open → close
+						setLayerPropertiesVisible(false);
+						layerPropsCompartmentLayerIndex_ = -1;
+					} else {
+						// Different swatch or panel closed → open
+						activeLayerIndex_ = idx;
+						layerPropsCompartmentLayerIndex_ = idx;
+						setLayerPropertiesVisible(true);
+						if (operationsTable_) {
+							const QSignalBlocker tb(operationsTable_);
+							operationsTable_->setCurrentCell(idx, 0);
+						}
+						keepLayerPropsOnSelectionChange_ = true;
+						selectAllShapesInLayer(idx);
+						// Update checked state visually
+						for (int ai = 0; ai < layerPaletteActions_.size(); ++ai) {
+							layerPaletteActions_[ai]->setChecked(ai == idx);
+						}
+					}
+					layerSwatchDragIndex_ = -1;
+					layerSwatchDragging_ = false;
+					return true;  // Consume
+				}
+#endif
+
+				layerSwatchDragIndex_ = -1;
+				layerSwatchDragging_ = false;
+			}
+		}
+	}
+
+	// Hint label for layer toolbar buttons
+	if (layerPaletteHintLabel_) {
+
+		auto setHint = [this](const QString &text) {
+
+			if (!layerPaletteHintLabel_) return;
+
+			layerPaletteHintLabel_->setText(text);
+			layerPaletteHintLabel_->setVisible(!text.isEmpty());
+		};
+
+		if (obj == addLayerButton_) {
+
+			if (event->type() == QEvent::Enter || event->type() == QEvent::HoverEnter) setHint("Add layer");
+			if (event->type() == QEvent::Leave || event->type() == QEvent::HoverLeave) setHint(QString());
+		}
+
+		if (obj == deleteLayerButton_) {
+
+			if (event->type() == QEvent::Enter || event->type() == QEvent::HoverEnter) setHint("Delete layer");
+			if (event->type() == QEvent::Leave || event->type() == QEvent::HoverLeave) setHint(QString());
+		}
+
+		if (auto *btn = qobject_cast<QToolButton *>(obj)) {
+
+			if (btn->toolTip().contains("Layer actions")) {
+
+				if (event->type() == QEvent::Enter || event->type() == QEvent::HoverEnter) setHint("Layer actions");
+				if (event->type() == QEvent::Leave || event->type() == QEvent::HoverLeave) setHint(QString());
+			}
+		}
+	}
+
+	return QMainWindow::eventFilter(obj, event);
+}
+
+
+// ============================================================================
+// WINDOW EVENT HANDLERS
+// ============================================================================
+
+void MainWindow::closeEvent(QCloseEvent *event) {
+
+	autosave_helpers::logAppEvent("MainWindow closeEvent triggered");
+
+	if (!maybeSaveAllTabs()) {
+
+		autosave_helpers::logAppEvent("MainWindow closeEvent ignored (unsaved changes)");
+		event->ignore();
+		return;
+	}
+
+	saveWindowStateToSettings();
+
+	autosave_helpers::logAppEvent("MainWindow closeEvent accepted");
+	event->accept();
+}
+
+
+void MainWindow::resizeEvent(QResizeEvent *event) {
+
+	QMainWindow::resizeEvent(event);
+
+	QTimer::singleShot(0, this, [this]() {
+		ensurePanelsVisible();
+	});
+}
+
+
+void MainWindow::changeEvent(QEvent *event) {
+
+	QMainWindow::changeEvent(event);
+
+	if (event && event->type() == QEvent::WindowStateChange) {
+
+		QTimer::singleShot(0, this, [this]() {
+			ensurePanelsVisible();
+		});
+	}
+}
+
+
+void MainWindow::dragEnterEvent(QDragEnterEvent *event) {
+
+	// Accept image files dragged onto the window
+	if (event->mimeData()->hasUrls() || event->mimeData()->hasFormat("image/png") || event->mimeData()->hasFormat("image/jpeg")) {
+		event->acceptProposedAction();
+	} else if (event->mimeData()->hasText()) {
+		event->acceptProposedAction();
+	}
+}
+
+
+void MainWindow::dragMoveEvent(QDragMoveEvent *event) {
+
+	event->acceptProposedAction();
+}
+
+
+void MainWindow::dropEvent(QDropEvent *event) {
+
+	// Handle dropped images and files
+	const auto mimeData = event->mimeData();
+
+	// Check for file URLs
+	if (mimeData->hasUrls()) {
+		for (const QUrl &url : mimeData->urls()) {
+			QString filePath = url.toLocalFile();
+			if (!filePath.isEmpty()) {
+				qDebug() << "[DragDrop] Image dropped:" << filePath;
+				// Import the image file
+				importImageAtPath(filePath);
+			}
+		}
+		event->acceptProposedAction();
+	}
+}
+
+
+void MainWindow::keyPressEvent(QKeyEvent *event) {
+
+	if (event->key() == Qt::Key_Escape) {
+
+		// Close layer properties compartment on ESC
+		if (layerPropsCompartmentVisible_) {
+			setLayerPropertiesVisible(false);
+			layerPropsCompartmentLayerIndex_ = -1;
+			event->accept();
+			return;
+		}
+	}
+
+	QMainWindow::keyPressEvent(event);
+}
+
+
+// ============================================================================
+// WINDOW STATE PERSISTENCE
+// ============================================================================
+
+void MainWindow::saveWindowStateToSettings() {
+
+	QSettings s;
+
+	s.setValue(QStringLiteral("MainWindow/geometry"), saveGeometry());
+	s.setValue(QStringLiteral("MainWindow/state"), saveState());
+}
+
+
+bool MainWindow::restoreWindowStateFromSettings() {
+
+	QSettings s;
+
+	const QByteArray geometry = s.value(QStringLiteral("MainWindow/geometry")).toByteArray();
+	const QByteArray state = s.value(QStringLiteral("MainWindow/state")).toByteArray();
+
+	// Clear toolbar state to ensure fresh layout from code (toolbars have been reorganized)
+	s.remove(QStringLiteral("MainWindow/state"));
+
+	bool ok = false;
+
+	if (!geometry.isEmpty()) {
+		ok = restoreGeometry(geometry) || ok;
+	}
+
+	// Don't restore toolbar state - use fresh layout from createToolbar()
+	// if (!state.isEmpty()) {
+	// 	ok = restoreState(state) || ok;
+	// }
+
+	return ok;
+}
+
+
+void MainWindow::clearWindowStateInSettings(bool clearGeometry, bool clearDockState) {
+
+	QSettings s;
+
+	if (clearGeometry) s.remove(QStringLiteral("MainWindow/geometry"));
+	if (clearDockState) s.remove(QStringLiteral("MainWindow/state"));
+}
+
+
+// ============================================================================
+// DOCK LAYOUT MANAGEMENT
+// ============================================================================
+
+void MainWindow::applyDefaultDockLayout() {
+
+	if (!operationsDock_) {
+		return;
+	}
+
+	layersDock_->setVisible(true);
+
+	// Show operations dock on first launch for better discoverability
+	operationsDock_->setVisible(true);
+
+	if (materialsDock_) materialsDock_->setVisible(false);  // Hidden by default
+	if (transformDock_) transformDock_->setVisible(false);
+	if (grblConnectionDock_) grblConnectionDock_->setVisible(false);
+	if (grblMovementDock_) grblMovementDock_->setVisible(false);
+	if (grblQueueDock_) grblQueueDock_->setVisible(false);
+	if (grblConsoleDock_) grblConsoleDock_->setVisible(false);
+	if (runJobDock_) runJobDock_->setVisible(false);
+	if (cameraDock_) cameraDock_->setVisible(false);
+	if (toggleCameraDockAction_) {
+		QSignalBlocker b(toggleCameraDockAction_);
+		toggleCameraDockAction_->setChecked(false);
+	}
+	if (materialPreviewDock_) materialPreviewDock_->setVisible(false);
+	if (shapeLibraryDock_) shapeLibraryDock_->setVisible(false);
+
+	addDockWidget(Qt::RightDockWidgetArea, operationsDock_);
+	operationsDock_->setVisible(false);  // Hide by default to preserve canvas space
+
+	// Materials library is now a floating compartment, not a dock widget
+	if (transformDock_) {
+
+		addDockWidget(Qt::RightDockWidgetArea, transformDock_);
+		tabifyDockWidget(operationsDock_, transformDock_);
+		transformDock_->setVisible(false);  // Hide by default
+	}
+
+	// Machine docks grouped in Bottom area
+	if (grblQueueDock_) {
+		addDockWidget(Qt::BottomDockWidgetArea, grblQueueDock_);
+	}
+
+	if (grblConsoleDock_ && grblQueueDock_) {
+		splitDockWidget(grblQueueDock_, grblConsoleDock_, Qt::Vertical);
+	}
+
+	if (grblConnectionDock_ && grblQueueDock_) {
+		splitDockWidget(grblQueueDock_, grblConnectionDock_, Qt::Horizontal);
+	}
+
+	if (grblMovementDock_ && grblConnectionDock_) {
+		splitDockWidget(grblConnectionDock_, grblMovementDock_, Qt::Vertical);
+	}
+
+	if (grblQueueDock_ && grblConnectionDock_) {
+		resizeDocks({grblQueueDock_, grblConnectionDock_}, {420, 420}, Qt::Horizontal);
+	}
+
+	if (grblQueueDock_ && grblConsoleDock_) {
+		resizeDocks({grblQueueDock_, grblConsoleDock_}, {320, 320}, Qt::Vertical);
+	}
+
+	if (grblConnectionDock_ && grblMovementDock_) {
+		resizeDocks({grblConnectionDock_, grblMovementDock_}, {320, 340}, Qt::Vertical);
+	}
+
+	if (runJobDock_) {
+
+		if (grblConnectionDock_) {
+			splitDockWidget(grblConnectionDock_, runJobDock_, Qt::Horizontal);
+		} else {
+			addDockWidget(Qt::BottomDockWidgetArea, runJobDock_);
+		}
+	}
+
+	if (materialPreviewDock_) {
+
+		addDockWidget(Qt::BottomDockWidgetArea, materialPreviewDock_);
+
+		if (runJobDock_) tabifyDockWidget(runJobDock_, materialPreviewDock_);
+	}
+
+	if (grblConnectionDock_) grblConnectionDock_->raise();
+
+	if (toggleOperationsDockAction_) toggleOperationsDockAction_->setChecked(true);
+
+	if (toggleMaterialsDockAction_) toggleMaterialsDockAction_->setChecked(materialsLibraryCompartment_ && materialsLibraryCompartment_->isVisible());
+
+	forceHideMaterialsDock();
+
+	syncDockToggleActionsFromVisibility();
+}
+
+
+void MainWindow::ensurePanelsVisible() {
+
+	auto dockGlobalRect = [](QDockWidget *dock) {
+
+		if (!dock) return QRect();
+
+		const QPoint tl = dock->mapToGlobal(QPoint(0, 0));
+		return QRect(tl, dock->size());
+	};
+
+	auto dockVisibleOnscreen = [dockGlobalRect](QDockWidget *dock) {
+
+		if (!dock || !dock->isVisible()) return false;
+
+		const QRect g = dockGlobalRect(dock);
+
+		if (!g.isValid()) return false;
+
+		const auto screens = QGuiApplication::screens();
+
+		for (QScreen *screen : screens) {
+
+			if (!screen) continue;
+
+			if (g.intersects(screen->availableGeometry())) return true;
+		}
+
+		return false;
+	};
+
+	const bool anyVisible = dockVisibleOnscreen(operationsDock_)
+		|| dockVisibleOnscreen(materialsDock_)
+		|| dockVisibleOnscreen(transformDock_)
+		|| dockVisibleOnscreen(grblConnectionDock_)
+		|| dockVisibleOnscreen(grblMovementDock_)
+		|| dockVisibleOnscreen(grblQueueDock_)
+		|| dockVisibleOnscreen(grblConsoleDock_)
+		|| dockVisibleOnscreen(runJobDock_);
+
+	bool needReset = !anyVisible;
+
+	for (QDockWidget *dock : {operationsDock_, materialsDock_, transformDock_, grblConnectionDock_, grblMovementDock_, grblQueueDock_, grblConsoleDock_, runJobDock_}) {
+
+		if (!dock || !dock->isVisible()) continue;
+
+		if (!dockVisibleOnscreen(dock)) {
+
+			needReset = true;
+			break;
+		}
+	}
+
+	if (needReset) {
+
+		for (QDockWidget *dock : {operationsDock_, materialsDock_, transformDock_, grblConnectionDock_, grblMovementDock_, grblQueueDock_, grblConsoleDock_, runJobDock_}) {
+
+			if (dock && dock->isFloating()) {
+				dock->setFloating(false);
+			}
+		}
+
+		clearWindowStateInSettings(false, true);
+		applyDefaultDockLayout();
+	}
+
+	syncDockToggleActionsFromVisibility();
+}
+
+
+void MainWindow::restoreWindowStateOrDefault() {
+
+	const bool restored = restoreWindowStateFromSettings();
+
+	if (!restored) {
+		applyDefaultDockLayout();
+	}
+
+	ensurePanelsVisible();
+	normalizeTopToolbars();
+	syncDockToggleActionsFromVisibility();
+}
+
+
+// ============================================================================
+// DOCK VISIBILITY SYNCHRONIZATION
+// ============================================================================
+
+void MainWindow::syncDockToggleActionsFromVisibility() {
+
+	if (toggleOperationsDockAction_ && operationsDock_) {
+
+		QSignalBlocker b(toggleOperationsDockAction_);
+		toggleOperationsDockAction_->setChecked(operationsDock_->isVisible());
+	}
+
+	if (toggleMaterialsDockAction_) {
+
+		QSignalBlocker b(toggleMaterialsDockAction_);
+		toggleMaterialsDockAction_->setChecked(materialsLibraryCompartment_ && materialsLibraryCompartment_->isVisible());
+	}
+
+	if (toggleGrblConnectionDockAction_ && grblConnectionDock_) {
+
+		QSignalBlocker b(toggleGrblConnectionDockAction_);
+		toggleGrblConnectionDockAction_->setChecked(grblConnectionDock_->isVisible());
+	}
+
+	if (toggleGrblMovementDockAction_ && grblMovementDock_) {
+
+		QSignalBlocker b(toggleGrblMovementDockAction_);
+		toggleGrblMovementDockAction_->setChecked(grblMovementDock_->isVisible());
+	}
+
+	if (toggleGrblQueueDockAction_ && grblQueueDock_) {
+
+		QSignalBlocker b(toggleGrblQueueDockAction_);
+		toggleGrblQueueDockAction_->setChecked(grblQueueDock_->isVisible());
+	}
+
+	if (toggleGrblConsoleDockAction_ && grblConsoleDock_) {
+
+		QSignalBlocker b(toggleGrblConsoleDockAction_);
+		toggleGrblConsoleDockAction_->setChecked(grblConsoleDock_->isVisible());
+	}
+
+	if (toggleLayersDockAction_ && layersDock_) {
+
+		QSignalBlocker b(toggleLayersDockAction_);
+		toggleLayersDockAction_->setChecked(layersDock_->isVisible());
+	}
+
+	if (toggleRunJobDockAction_ && runJobDock_) {
+
+		QSignalBlocker b(toggleRunJobDockAction_);
+		toggleRunJobDockAction_->setChecked(runJobDock_->isVisible());
+	}
+
+	if (toggleCameraDockAction_ && cameraDock_) {
+
+		QSignalBlocker b(toggleCameraDockAction_);
+		toggleCameraDockAction_->setChecked(cameraDock_->isVisible());
+	}
+
+	if (toggleMaterialPreviewDockAction_ && materialPreviewDock_) {
+
+		QSignalBlocker b(toggleMaterialPreviewDockAction_);
+		toggleMaterialPreviewDockAction_->setChecked(materialPreviewDock_->isVisible());
+	}
+}
+
+
+void MainWindow::showMaterialsLibrary(bool visible) {
+
+	if (materialsLibraryCompartment_) {
+
+		if (visible) {
+			if (!materialsPanelWidget_) {
+				createMaterialsDock();
+			}
+			if (materialsPanelWidget_ && materialsLibraryCompartment_->panelWidget() != materialsPanelWidget_) {
+				if (materialsDock_) materialsDock_->setWidget(nullptr);
+				materialsLibraryCompartment_->setPanelWidget(materialsPanelWidget_);
+			}
+			if (materialsSearchEdit_) {
+				QSignalBlocker b(materialsSearchEdit_);
+				materialsSearchEdit_->clear();
+			}
+			if (materialsCategoryCombo_) {
+				QSignalBlocker b(materialsCategoryCombo_);
+				materialsCategoryCombo_->setCurrentIndex(0);
+			}
+			syncMaterialsUiFromProfiles();
+		}
+
+		if (visible && canvasContainer_) {
+			const int verticalMargin = 32;
+			const int minHeight = 520;
+			const int maxHeight = 760;
+			const int available = std::max(0, canvasContainer_->height() - verticalMargin);
+			const int targetHeight = std::clamp(available, minHeight, maxHeight);
+			materialsLibraryCompartment_->setFixedHeight(targetHeight);
+			const int margin = 16;
+			const int topOffset = 24;
+			const int w = materialsLibraryCompartment_->width();
+			const int x = std::max(margin, canvasContainer_->width() - w - margin);
+			materialsLibraryCompartment_->move(x, topOffset);
+		}
+
+		materialsLibraryCompartment_->setVisible(visible);
+
+		if (visible) {
+			materialsLibraryCompartment_->raise();
+		}
+	}
+
+	if (toggleMaterialsDockAction_) {
+
+		QSignalBlocker b(toggleMaterialsDockAction_);
+		toggleMaterialsDockAction_->setChecked(visible);
+	}
+
+	forceHideMaterialsDock();
+}
+
+
+void MainWindow::forceHideMaterialsDock() {
+
+	if (!materialsDock_) return;
+
+	removeDockWidget(materialsDock_);
+	materialsDock_->setFloating(false);
+	materialsDock_->setVisible(false);
+	materialsDock_->hide();
+	materialsDock_->setGeometry(-10000, -10000, 1, 1);
+}
+
+
+// ============================================================================
+// TOOLBAR MANAGEMENT
+// ============================================================================
+
+void MainWindow::normalizeTopToolbars() {
+
+	// Users may have an old saved QMainWindow state where these toolbars end up
+	// docked on the right (vertical) or sharing rows. Keep them as horizontal
+	// top toolbars with deterministic row breaks so nothing goes off-screen.
+
+	auto pinTop = [this](QToolBar *tb) {
+
+		if (!tb) return;
+		tb->setOrientation(Qt::Horizontal);
+	};
+
+	auto byName = [this](const char *name) {
+
+		return findChild<QToolBar *>(QString::fromUtf8(name));
+	};
+
+	QToolBar *fileTb = byName("FileToolbar");
+	QToolBar *profilesTb = byName("ProfilesToolbar");
+	QToolBar *editTb = byName("EditToolbar");
+	QToolBar *viewTb = byName("ViewToolbar");
+	QToolBar *selectionTb = byName("SelectionToolbar");
+	QToolBar *layerPropsTb = byName("LayerPropertiesToolbar");
+	QToolBar *imagePropsTb = byName("ImagePropertiesToolbar");
+
+	// Set orientation for all toolbars
+	for (QToolBar *tb : {fileTb, profilesTb, editTb, viewTb, selectionTb, layerPropsTb, imagePropsTb}) {
+
+		if (tb) pinTop(tb);
+	}
+
+	// Ensure core toolbars are visible (state restore can hide them).
+	if (fileTb) fileTb->setVisible(true);
+	if (profilesTb) profilesTb->setVisible(true);
+	if (editTb) editTb->setVisible(true);
+	if (viewTb) viewTb->setVisible(true);
+}
+
+// ============================================================
+// Threading Helpers (Extracted/Implemented)
+// ============================================================
+
+void MainWindow::threadSafeDeleteLater(QObject *obj) {
+	if (!obj) return;
+	// Schedule deletion on main thread via meta-call
+	QMetaObject::invokeMethod(obj, "deleteLater", Qt::QueuedConnection);
+}

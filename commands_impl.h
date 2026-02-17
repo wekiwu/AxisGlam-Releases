@@ -1,5 +1,7 @@
 // Implementations rely on MainWindow friendship (defined in main.cpp).
 #include "commands.h"
+#include "svg_view.h"
+#include "load_image_from_href.h"
 #include <QDebug>
 
 void MoveShapeCommand::undo() {
