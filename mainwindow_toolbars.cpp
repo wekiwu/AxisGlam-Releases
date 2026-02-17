@@ -424,37 +424,18 @@ void MainWindow::createToolBar() {
 		selectionToolbar_->addSeparator();
 
 		{
-
-			auto *booleanMenuBtn = new QToolButton(selectionToolbar_);
-
-			booleanMenuBtn->setAutoRaise(true);
-
-			booleanMenuBtn->setPopupMode(QToolButton::InstantPopup);
-
-			booleanMenuBtn->setToolTip("Boolean");
-
-			if (boolUnionAction_) {
-
-				booleanMenuBtn->setIcon(boolUnionAction_->icon());
-
-			} else {
-
-				booleanMenuBtn->setIcon(neonIcon(QStyle::SP_DialogApplyButton));
-
-			}
-
-			auto *booleanMenu = new QMenu(booleanMenuBtn);
-
-			if (boolUnionAction_) booleanMenu->addAction(boolUnionAction_);
-
-			if (boolSubtractAction_) booleanMenu->addAction(boolSubtractAction_);
-
-			if (boolIntersectAction_) booleanMenu->addAction(boolIntersectAction_);
-
-			booleanMenuBtn->setMenu(booleanMenu);
-
-			selectionToolbar_->addWidget(booleanMenuBtn);
-
+			// Individual Boolean buttons so each one can show a live preview on hover.
+			auto makeBtn = [&](QAction *action) -> QToolButton * {
+				auto *btn = new QToolButton(selectionToolbar_);
+				btn->setAutoRaise(true);
+				btn->setDefaultAction(action);
+				btn->installEventFilter(this);
+				selectionToolbar_->addWidget(btn);
+				return btn;
+			};
+			if (boolUnionAction_)    boolUnionButton_    = makeBtn(boolUnionAction_);
+			if (boolSubtractAction_) boolSubtractButton_ = makeBtn(boolSubtractAction_);
+			if (boolIntersectAction_) boolIntersectButton_ = makeBtn(boolIntersectAction_);
 		}
 
 		selectionToolbar_->addSeparator();

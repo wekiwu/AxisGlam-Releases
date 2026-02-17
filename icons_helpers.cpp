@@ -709,30 +709,45 @@ QIcon makeBooleanIcon(int op, const QColor &accent, const QColor &stroke) {
     QPainter p(&pm);
     p.setRenderHint(QPainter::Antialiasing, true);
     p.setRenderHint(QPainter::SmoothPixmapTransform, true);
-    
-    QPen pen(stroke);
-    pen.setWidthF(1.5);
-    pen.setCosmetic(true);
-    p.setPen(pen);
 
-    // First circle with radial gradient
-    QRadialGradient grad1(7, 8, 4);
-    QColor fillLight = accent.lighter(130);
-    fillLight.setAlpha(220);
-    QColor fillDark = accent;
-    fillDark.setAlpha(160);
-    grad1.setColorAt(0, fillLight);
-    grad1.setColorAt(1, fillDark);
-    p.setBrush(grad1);
-    p.drawEllipse(QPointF(7, 9), 4, 4);
-    
-    // Second circle with radial gradient
-    QRadialGradient grad2(11, 8, 4);
-    grad2.setColorAt(0, fillLight);
-    grad2.setColorAt(1, fillDark);
-    p.setBrush(grad2);
-    p.drawEllipse(QPointF(11, 9), 4, 4);
-    
+    // Two overlapping circles as base geometry
+    QPainterPath circA, circB;
+    circA.addEllipse(QPointF(7, 9), 4.5, 4.5);
+    circB.addEllipse(QPointF(11, 9), 4.5, 4.5);
+
+    QColor fill = accent;
+    fill.setAlpha(200);
+    QColor dimFill = stroke;
+    dimFill.setAlpha(50);
+
+    QPen outlinePen(stroke);
+    outlinePen.setWidthF(1.2);
+    outlinePen.setCosmetic(true);
+
+    if (op == 0) {
+        // Union: entire combined area filled
+        p.setPen(outlinePen);
+        p.setBrush(fill);
+        p.drawPath(circA.united(circB));
+    } else if (op == 1) {
+        // Subtract: left circle minus overlap; show dimmed right circle for context
+        p.setPen(Qt::NoPen);
+        p.setBrush(dimFill);
+        p.drawPath(circB);
+        p.setPen(outlinePen);
+        p.setBrush(fill);
+        p.drawPath(circA.subtracted(circB));
+    } else {
+        // Intersect: only overlap filled; show dimmed outlines for context
+        p.setPen(Qt::NoPen);
+        p.setBrush(dimFill);
+        p.drawPath(circA);
+        p.drawPath(circB);
+        p.setPen(outlinePen);
+        p.setBrush(fill);
+        p.drawPath(circA.intersected(circB));
+    }
+
     p.end();
     return QIcon(pm);
 }

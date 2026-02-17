@@ -6664,6 +6664,10 @@ void MainWindow::createDefaultCompartment() {
 		boolUnionBtn_ = addIconBtn(shapeLayout, makeBooleanIcon(BooleanOp::Union, boolAccent, boolStroke), "Union", boolUnionAction_);
 		boolSubtractBtn_ = addIconBtn(shapeLayout, makeBooleanIcon(BooleanOp::Subtract, boolAccent, boolStroke), "Subtract", boolSubtractAction_);
 		boolIntersectBtn_ = addIconBtn(shapeLayout, makeBooleanIcon(BooleanOp::Intersect, boolAccent, boolStroke), "Intersect", boolIntersectAction_);
+		// Install event filters for live preview on hover
+		if (boolUnionBtn_) boolUnionBtn_->installEventFilter(this);
+		if (boolSubtractBtn_) boolSubtractBtn_->installEventFilter(this);
+		if (boolIntersectBtn_) boolIntersectBtn_->installEventFilter(this);
 		reversePathBtn_ = addIconBtn(shapeLayout, makeArrowDownIcon(boolAccent, boolStroke), "Reverse Path", reversePathAction_);
 		releasePathBtn_ = addIconBtn(shapeLayout, makeArrowUpIcon(boolAccent, boolStroke), "Release Path", releasePathAction_);
 		

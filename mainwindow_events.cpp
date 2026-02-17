@@ -461,18 +461,19 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
 		}
 	}
 
-	// Boolean preview event handling
-	const bool isBoolButton = (obj == boolUnionButton_ || obj == boolSubtractButton_ || obj == boolIntersectButton_);
+	// Boolean preview event handling (left compartment Btn_ and top toolbar Button_)
+	const bool isBoolButton = (obj == boolUnionButton_ || obj == boolSubtractButton_ || obj == boolIntersectButton_
+							|| obj == boolUnionBtn_ || obj == boolSubtractBtn_ || obj == boolIntersectBtn_);
 
 	if (isBoolButton) {
 
 		if (event->type() == QEvent::Enter || event->type() == QEvent::HoverEnter || event->type() == QEvent::HoverMove) {
 
-			if (obj == boolUnionButton_) {
+			if (obj == boolUnionButton_ || obj == boolUnionBtn_) {
 				updateBooleanPreview(BooleanOp::Union);
-			} else if (obj == boolSubtractButton_) {
+			} else if (obj == boolSubtractButton_ || obj == boolSubtractBtn_) {
 				updateBooleanPreview(BooleanOp::Subtract);
-			} else if (obj == boolIntersectButton_) {
+			} else if (obj == boolIntersectButton_ || obj == boolIntersectBtn_) {
 				updateBooleanPreview(BooleanOp::Intersect);
 			}
 
