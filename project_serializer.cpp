@@ -89,7 +89,7 @@ QByteArray serializeProject(const SvgDocument &doc, const ProjectMetadata &metad
 	// Serialize grid state
 	metaObj["gridEnabled"] = metadata.gridEnabled;
 	metaObj["gridVisibleInPreview"] = metadata.gridVisibleInPreview;
-	metaObj["snapDiagnosticsEnabled"] = metadata.snapDiagnosticsEnabled;
+	// snapDiagnosticsEnabled is a debug feature — don't persist in project files.
 	metaObj["gridStepMm"] = metadata.gridStepMm;
 	metaObj["gridStyle"] = metadata.gridStyle;
 	metaObj["gridOpacity"] = metadata.gridOpacity;
@@ -242,7 +242,7 @@ ProjectDeserializeResult deserializeProject(const QByteArray &bytes) {
 	// Deserialize grid state
 	result.metadata.gridEnabled = metaObj.value("gridEnabled").toBool(true);
 	result.metadata.gridVisibleInPreview = metaObj.value("gridVisibleInPreview").toBool(true);
-	result.metadata.snapDiagnosticsEnabled = metaObj.value("snapDiagnosticsEnabled").toBool(false);
+	// snapDiagnosticsEnabled intentionally not loaded — debug feature, not user state.
 	result.metadata.gridStepMm = metaObj.value("gridStepMm").toDouble(1.0);
 	result.metadata.gridStyle = metaObj.value("gridStyle").toInt(0);
 	result.metadata.gridOpacity = metaObj.value("gridOpacity").toInt(40);

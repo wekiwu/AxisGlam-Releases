@@ -622,7 +622,21 @@ GcodeResult generateGrblLaserGcode(const SvgDocument &doc, const GcodeSettings &
 		lines.push_back(QString("M3 S%1").arg(currentSpindleS));
 	}
 
+	// Build a layer processing order: engrave/tool layers first, cut layers last.
+	// This ensures engraving completes before pieces are cut out (which could
+	// shift or fall). Relative document order is preserved within each group.
+	QVector<int> layerOrder;
+	layerOrder.reserve(layers.size());
 	for (int li = 0; li < layers.size(); ++li) {
+		if (layers[li].opType != LayerOperationType::Cut)
+			layerOrder.push_back(li);
+	}
+	for (int li = 0; li < layers.size(); ++li) {
+		if (layers[li].opType == LayerOperationType::Cut)
+			layerOrder.push_back(li);
+	}
+
+	for (int li : layerOrder) {
 		const SvgLayer &layer = layers[li];
 		if (plansByLayer[li].isEmpty()) {
 			continue;
