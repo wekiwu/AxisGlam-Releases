@@ -1,0 +1,31 @@
+# Copilot Instructions - AxisGlam (LaserApp)
+
+## File Size & Structure Rules
+
+- **Maximum file size: 1000 lines.** No source file (`.cpp` or `.h`) should exceed 1000 lines.
+- **New features get new files.** When adding a new feature, function group, or UI component, create a dedicated `.h/.cpp` pair rather than appending to an existing file.
+- **Opportunistic splits.** If editing a file that exceeds 1000 lines and the code can be cleanly extracted, split it as part of the change.
+- **`main.cpp` is deprecated.** It is commented out in `CMakeLists.txt`. The active entry point is `main_new.cpp`. Never edit `main.cpp`. When the process screen code in `main_new.cpp` grows too large, extract features into `main_parts/` files or standalone classes.
+- **MainWindow splits** follow the existing `mainwindow_*.cpp` pattern (one file per responsibility). New MainWindow functionality should go in a new `mainwindow_*.cpp` file.
+- **Reusable widgets** should be standalone classes in their own files (e.g., `machine_profile_editor.h/.cpp`), not inline code inside large functions.
+
+## Naming Conventions
+
+- **Files**: `snake_case.cpp`, `snake_case.h`
+- **Classes**: `PascalCase`
+- **Functions/methods**: `camelCase`
+- **Member variables**: `camelCase_` with trailing underscore
+- **Namespaces**: `snake_case`
+
+## Code Style
+
+- `#include "pch.h"` as the first include in `.cpp` files
+- `QStringLiteral("...")` for compile-time QString construction
+- `#pragma once` for header guards (preferred)
+- Qt signals/slots via lambdas: `connect(widget, &QWidget::signal, this, [this]() { ... });`
+
+## Build
+
+- CMake with C++17, Qt 6, MSVC 2022
+- Build: `cmake --build build-msvc --config Release`
+- Entry point: `main_new.cpp` (NOT `main.cpp`)

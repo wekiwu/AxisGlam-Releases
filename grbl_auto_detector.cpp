@@ -10,6 +10,7 @@
 #include <QTimer>
 #if defined(LASERAPP_USE_QT_SERIALPORT)
 #include <QSerialPort>
+#include <QSerialPortInfo>
 #endif
 #include <QSettings>
 #include <QNetworkInterface>
@@ -231,6 +232,17 @@ void GrblAutoDetector::start() {
 			}
 		}
 	}
+#if defined(LASERAPP_USE_QT_SERIALPORT)
+	if (serialPorts_.isEmpty()) {
+		const auto ports = QSerialPortInfo::availablePorts();
+		for (const auto &p : ports) {
+			const QString portName = p.portName().trimmed();
+			if (!portName.isEmpty() && !serialPorts_.contains(portName)) {
+				serialPorts_ << portName;
+			}
+		}
+	}
+#endif
 	serialPortIndex_ = 0;
 
 	serialBauds_.clear();
@@ -250,12 +262,22 @@ void GrblAutoDetector::start() {
 	serialBaudIndex_ = 0;
 
 	QSettings s("AxisGlam", "AxisGlam");
-	const QString portsCsv = s.value("grbl/detectPorts", QStringLiteral("23,80")).toString().trimmed();
+	const QString portsCsv = s.value("grbl/detectPorts", QStringLiteral("23,80,8080,12345,5000,5555,8888")).toString().trimmed();
 	const QList<int> parsedPorts = grblParseCsvPorts(portsCsv);
+	const QList<int> defaultLanPorts = {23, 80, 8080, 12345, 5000, 5555, 8888};
 	if (!parsedPorts.isEmpty()) {
 		lanPorts_ = parsedPorts;
 	} else {
-		lanPorts_ = {23, 80};
+		lanPorts_ = defaultLanPorts;
+	}
+	for (int p : defaultLanPorts) {
+		if (!lanPorts_.contains(p)) {
+			lanPorts_ << p;
+		}
+	}
+	const int xtoolPort = std::clamp(s.value("machine/xtoolWifiPort", 8080).toInt(), 1, 65535);
+	if (!lanPorts_.contains(xtoolPort)) {
+		lanPorts_.push_front(xtoolPort);
 	}
 
 	setStatus(QStringLiteral("Detecting..."));
@@ -512,6 +534,11 @@ void GrblAutoDetector::startNextSerialAttempt() {
 	startLanScan();
 	return;
 #else
+	if (serialPorts_.isEmpty()) {
+		setStatus(QStringLiteral("No serial ports detected. Scanning LAN..."));
+		startLanScan();
+		return;
+	}
 	while (serialPortIndex_ < serialPorts_.size()) {
 		const QString portName = serialPorts_[serialPortIndex_].trimmed();
 		if (portName.isEmpty()) {
@@ -594,6 +621,10 @@ void GrblAutoDetector::startLanScan() {
 	};
 	// Allow advanced override without adding UI.
 	QSettings s("AxisGlam", "AxisGlam");
+	const QString savedHost = s.value("machine/xtoolWifiHost", QString()).toString().trimmed();
+	if (!savedHost.isEmpty() && !lanHosts_.contains(savedHost)) {
+		lanHosts_ << savedHost;
+	}
 	const QString namesCsv = s.value("grbl/detectHostnames", QString()).toString().trimmed();
 	if (!namesCsv.isEmpty()) {
 		const QStringList parsed = grblParseCsvStrings(namesCsv);

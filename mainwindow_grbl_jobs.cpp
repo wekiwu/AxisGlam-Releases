@@ -6,6 +6,7 @@
 #include <QSerialPortInfo>
 #include "laser_controller.h"
 #include "machine_helpers.h"
+#include "machine_profile_editor.h"
 #include "ruida_controller.h"
 #include "smoothie_controller.h"
 #include "controller_registry.h"
@@ -12687,12 +12688,37 @@ void MainWindow::processJob(bool pauseAtEnd) {
 			updateFloatingMachine();
 		});
 
-		connect(machineEditorSaveBtn, &QPushButton::clicked, &dlg, [machineEditorTabs]() {
+		connect(machineEditorSaveBtn, &QPushButton::clicked, &dlg, [this, machineEditorTabs]() {
 			auto *tab = machineEditorTabs->currentWidget();
 			if (!tab) return;
-			auto *hiddenSave = tab->findChild<QPushButton*>(QStringLiteral("profileSaveButton"));
-			if (hiddenSave) {
-				hiddenSave->click();
+			auto *editor = tab->findChild<MachineProfileEditor*>();
+			if (!editor) return;
+			const QString originalName = tab->property("profileOriginalName").toString();
+			auto updated = editor->collectProfile();
+			if (updated.name.isEmpty()) return;
+
+			ProfilesManager::instance().updateMachine(originalName, updated);
+
+			// Apply runtime settings if this is the active machine
+			if (ProfilesManager::instance().activeMachineName() == originalName) {
+				const QJsonObject ex = updated.extras;
+				lastGcodeSettings_.invertY = ex.value(QStringLiteral("invertY")).toBool(lastGcodeSettings_.invertY);
+				lastGcodeSettings_.startFrom = laserapp::StartFrom(ex.value(QStringLiteral("startFrom")).toInt(int(lastGcodeSettings_.startFrom)));
+				lastGcodeSettings_.useAbsolute = (lastGcodeSettings_.startFrom == laserapp::StartFrom::AbsoluteCoords);
+				grblAutoHomeInAbsolute_ = ex.value(QStringLiteral("autoHomeAbsolute")).toBool(grblAutoHomeInAbsolute_);
+				xtoolWifiAutoHomeInAbsolute_ = grblAutoHomeInAbsolute_;
+				grblAutoUnlockAfterHome_ = ex.value(QStringLiteral("autoUnlockAfterHome")).toBool(grblAutoUnlockAfterHome_);
+				if (grblBaudCombo_) {
+					const QString baud = QString::number(ex.value(QStringLiteral("serialBaud")).toInt(115200));
+					if (grblBaudCombo_->findText(baud) < 0) grblBaudCombo_->addItem(baud);
+					grblBaudCombo_->setCurrentText(baud);
+				}
+				saveMachineType();
+			}
+			if (updated.name != originalName) {
+				if (ProfilesManager::instance().activeMachineName() == originalName)
+					ProfilesManager::instance().setActiveMachine(updated.name);
+				applyMachineProfileToCurrentSettings(updated.name);
 			}
 		});
 
@@ -12719,8 +12745,8 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 				auto *tab = new QWidget(machineEditorTabs);
 				auto *tabLayout = new QVBoxLayout(tab);
-				tabLayout->setContentsMargins(12, 12, 12, 12);
-				tabLayout->setSpacing(6);
+				tabLayout->setContentsMargins(0, 0, 0, 0);
+				tabLayout->setSpacing(0);
 
 				auto *tabScroll = new QScrollArea(tab);
 				tabScroll->setWidgetResizable(true);
@@ -12729,230 +12755,12 @@ void MainWindow::processJob(bool pauseAtEnd) {
 					"QScrollArea { background: transparent; border: none; }"
 					"QScrollBar:vertical { width: 8px; background: rgba(0,0,0,0.2); border-radius: 4px; }"
 					"QScrollBar::handle:vertical { background: rgba(79,170,255,0.4); border-radius: 4px; }"));
-				auto *tabContent = new QWidget(tabScroll);
-				auto *tabContentLayout = new QVBoxLayout(tabContent);
-				tabContentLayout->setContentsMargins(0, 0, 0, 0);
-				tabContentLayout->setSpacing(10);
 
-				auto *formRows = new QVBoxLayout();
-				formRows->setContentsMargins(0, 0, 0, 0);
-				formRows->setSpacing(10);
-
-				auto *nameEdit = new QLineEdit(mp.name, tab);
-				nameEdit->setObjectName(QStringLiteral("profileNameEdit"));
-				auto *widthSpin = new QDoubleSpinBox(tab);
-				widthSpin->setObjectName(QStringLiteral("profileWidthSpin"));
-				widthSpin->setRange(10.0, 100000.0);
-				widthSpin->setDecimals(1);
-				widthSpin->setSuffix(" mm");
-				widthSpin->setValue(mp.workspaceWidthMm);
-
-				auto *heightSpin = new QDoubleSpinBox(tab);
-				heightSpin->setObjectName(QStringLiteral("profileHeightSpin"));
-				heightSpin->setRange(10.0, 100000.0);
-				heightSpin->setDecimals(1);
-				heightSpin->setSuffix(" mm");
-				heightSpin->setValue(mp.workspaceHeightMm);
-
-				QJsonObject ex = mp.extras;
-				QString connectionType = ex.value(QStringLiteral("connectionType")).toString().trimmed();
-				if (connectionType.isEmpty()) {
-					connectionType = mp.serialPort.contains(':') ? QStringLiteral("wifi") : QStringLiteral("usb");
-				}
-
-				auto *connTypeCombo = new QComboBox(tab);
-				connTypeCombo->setObjectName(QStringLiteral("profileConnType"));
-				connTypeCombo->addItem(QStringLiteral("Serial (USB)"), QStringLiteral("usb"));
-				connTypeCombo->addItem(QStringLiteral("Network (IP:Port)"), QStringLiteral("wifi"));
-				int connIdx = connTypeCombo->findData(connectionType);
-				if (connIdx < 0) connIdx = 0;
-				connTypeCombo->setCurrentIndex(connIdx);
-
-				QString endpointText;
-				if (connectionType == QStringLiteral("wifi")) {
-					const QString host = ex.value(QStringLiteral("wifiHost")).toString().trimmed();
-					const int port = ex.value(QStringLiteral("wifiPort")).toInt(8080);
-					endpointText = host.isEmpty() ? mp.serialPort : QStringLiteral("%1:%2").arg(host).arg(port);
-				} else {
-					endpointText = mp.serialPort;
-				}
-				auto *endpointEdit = new QLineEdit(endpointText, tab);
-				endpointEdit->setObjectName(QStringLiteral("profileEndpointEdit"));
-				auto *baudCombo = new QComboBox(tab);
-				baudCombo->setObjectName(QStringLiteral("profileBaud"));
-				baudCombo->addItems({QStringLiteral("115200"), QStringLiteral("230400"), QStringLiteral("250000"), QStringLiteral("9600")});
-				const int baudFromProfile = ex.value(QStringLiteral("serialBaud")).toInt(grblBaudCombo_ ? grblBaudCombo_->currentText().toInt() : 115200);
-				const QString baudText = QString::number(baudFromProfile > 0 ? baudFromProfile : 115200);
-				if (baudCombo->findText(baudText) < 0) baudCombo->addItem(baudText);
-				baudCombo->setCurrentText(baudText);
-
-				auto *originCombo = new QComboBox(tab);
-				originCombo->setObjectName(QStringLiteral("profileOriginMode"));
-				originCombo->addItem(QStringLiteral("Absolute Coords"), int(laserapp::StartFrom::AbsoluteCoords));
-				originCombo->addItem(QStringLiteral("Current Position"), int(laserapp::StartFrom::CurrentPosition));
-				originCombo->addItem(QStringLiteral("User Origin"), int(laserapp::StartFrom::UserOrigin));
-				const int startFromVal = ex.value(QStringLiteral("startFrom")).toInt(int(lastGcodeSettings_.startFrom));
-				int originIdx = originCombo->findData(startFromVal);
-				if (originIdx < 0) originIdx = 0;
-				originCombo->setCurrentIndex(originIdx);
-				auto *invertYCheck = new QCheckBox(QStringLiteral("Invert Y axis"), tab);
-				invertYCheck->setObjectName(QStringLiteral("profileInvertY"));
-				invertYCheck->setChecked(ex.value(QStringLiteral("invertY")).toBool(lastGcodeSettings_.invertY));
-				auto *autoHomeCheck = new QCheckBox(QStringLiteral("Auto-home before absolute jobs"), tab);
-				autoHomeCheck->setObjectName(QStringLiteral("profileAutoHome"));
-				autoHomeCheck->setChecked(ex.value(QStringLiteral("autoHomeAbsolute")).toBool(grblAutoHomeInAbsolute_ || xtoolWifiAutoHomeInAbsolute_));
-				auto *autoUnlockCheck = new QCheckBox(QStringLiteral("Auto-unlock after homing"), tab);
-				autoUnlockCheck->setObjectName(QStringLiteral("profileAutoUnlock"));
-				autoUnlockCheck->setChecked(ex.value(QStringLiteral("autoUnlockAfterHome")).toBool(grblAutoUnlockAfterHome_));
-
-				auto applyFieldStyle = [](QWidget *w) {
-					w->setMinimumHeight(30);
-					w->setStyleSheet("background: rgba(0,0,0,0.38); border: 1px solid rgba(79,170,255,0.24); border-radius: 6px; color: #e6f0ff; padding: 5px 8px; font-size: 11px;");
-				};
-				applyFieldStyle(nameEdit);
-				applyFieldStyle(widthSpin);
-				applyFieldStyle(heightSpin);
-				applyFieldStyle(connTypeCombo);
-				applyFieldStyle(endpointEdit);
-				applyFieldStyle(baudCombo);
-				applyFieldStyle(originCombo);
-				invertYCheck->setStyleSheet("QCheckBox { color: #cfe3ff; font-size: 11px; background: transparent; border: none; }");
-				autoHomeCheck->setStyleSheet("QCheckBox { color: #cfe3ff; font-size: 11px; background: transparent; border: none; }");
-				autoUnlockCheck->setStyleSheet("QCheckBox { color: #cfe3ff; font-size: 11px; background: transparent; border: none; }");
-
-				auto updateEndpointPlaceholder = [connTypeCombo, endpointEdit]() {
-					const QString mode = connTypeCombo->currentData().toString();
-					if (mode == QStringLiteral("wifi")) {
-						endpointEdit->setPlaceholderText(QStringLiteral("192.168.0.80:8080"));
-					} else {
-						endpointEdit->setPlaceholderText(QStringLiteral("COM3 or /dev/ttyUSB0"));
-					}
-				};
-				updateEndpointPlaceholder();
-				connect(connTypeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), tab, [updateEndpointPlaceholder](int) {
-					updateEndpointPlaceholder();
-				});
-
-				auto makeEditorRow = [tab](const QString &labelText, QWidget *field) {
-					auto *row = new QWidget(tab);
-					auto *rowLayout = new QVBoxLayout(row);
-					rowLayout->setContentsMargins(0, 0, 0, 0);
-					rowLayout->setSpacing(4);
-					auto *label = new QLabel(labelText, row);
-					label->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-					label->setStyleSheet("QLabel { color: #9ac8ff; font-size: 11px; font-weight: 600; background: transparent; border: none; }");
-					rowLayout->addWidget(label);
-					field->setParent(row);
-					field->setMinimumWidth(0);
-					field->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-					rowLayout->addWidget(field);
-					row->setMinimumHeight(58);
-					return row;
-				};
-
-				auto *workspaceGroup = new QGroupBox(QStringLiteral("Workspace"), tabContent);
-				workspaceGroup->setStyleSheet(QStringLiteral(
-					"QGroupBox { color: #9ac8ff; font-size: 11px; font-weight: 700; border: 1px solid rgba(79,170,255,0.18); border-radius: 8px; margin-top: 8px; padding-top: 10px; }"
-					"QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 4px; }"));
-				auto *workspaceLayout = new QVBoxLayout(workspaceGroup);
-				workspaceLayout->setContentsMargins(10, 12, 10, 10);
-				workspaceLayout->setSpacing(8);
-				workspaceLayout->addWidget(makeEditorRow(QStringLiteral("Name"), nameEdit));
-				workspaceLayout->addWidget(makeEditorRow(QStringLiteral("Bed Width"), widthSpin));
-				workspaceLayout->addWidget(makeEditorRow(QStringLiteral("Bed Height"), heightSpin));
-
-				auto *connectionGroup = new QGroupBox(QStringLiteral("Connection"), tabContent);
-				connectionGroup->setStyleSheet(workspaceGroup->styleSheet());
-				auto *connectionLayout = new QVBoxLayout(connectionGroup);
-				connectionLayout->setContentsMargins(10, 12, 10, 10);
-				connectionLayout->setSpacing(8);
-				connectionLayout->addWidget(makeEditorRow(QStringLiteral("Type"), connTypeCombo));
-				connectionLayout->addWidget(makeEditorRow(QStringLiteral("Endpoint"), endpointEdit));
-				connectionLayout->addWidget(makeEditorRow(QStringLiteral("Serial Baud"), baudCombo));
-
-				auto *motionGroup = new QGroupBox(QStringLiteral("Motion / Safety"), tabContent);
-				motionGroup->setStyleSheet(workspaceGroup->styleSheet());
-				auto *motionLayout = new QVBoxLayout(motionGroup);
-				motionLayout->setContentsMargins(10, 12, 10, 10);
-				motionLayout->setSpacing(8);
-				motionLayout->addWidget(makeEditorRow(QStringLiteral("Start From"), originCombo));
-				motionLayout->addWidget(invertYCheck);
-				motionLayout->addWidget(autoHomeCheck);
-				motionLayout->addWidget(autoUnlockCheck);
-
-				tabContentLayout->addWidget(workspaceGroup);
-				tabContentLayout->addWidget(connectionGroup);
-				tabContentLayout->addWidget(motionGroup);
-
-				auto *saveBtn = new QPushButton("Save Profile", tab);
-				saveBtn->setObjectName(QStringLiteral("profileSaveButton"));
-				saveBtn->setVisible(false);
-				tabContentLayout->addStretch(1);
-				tabScroll->setWidget(tabContent);
+				auto *editor = new MachineProfileEditor(tabScroll);
+				editor->setAccentColor(QColor(79, 170, 255));
+				editor->loadProfile(mp);
+				tabScroll->setWidget(editor);
 				tabLayout->addWidget(tabScroll, 1);
-
-				connect(saveBtn, &QPushButton::clicked, tab, [this, machineName, nameEdit, widthSpin, heightSpin, connTypeCombo, endpointEdit, baudCombo, originCombo, invertYCheck, autoHomeCheck, autoUnlockCheck]() {
-					auto updated = ProfilesManager::instance().machineByName(machineName);
-					if (updated.name.isEmpty()) return;
-					updated.name = nameEdit->text().trimmed().isEmpty() ? machineName : nameEdit->text().trimmed();
-					updated.workspaceWidthMm = widthSpin->value();
-					updated.workspaceHeightMm = heightSpin->value();
-
-					QJsonObject ex = updated.extras;
-					const QString connType = connTypeCombo->currentData().toString();
-					const QString endpoint = endpointEdit->text().trimmed();
-					ex.insert(QStringLiteral("connectionType"), connType);
-					ex.insert(QStringLiteral("serialBaud"), baudCombo->currentText().toInt());
-					ex.insert(QStringLiteral("startFrom"), originCombo->currentData().toInt());
-					ex.insert(QStringLiteral("useAbsolute"), originCombo->currentData().toInt() == int(laserapp::StartFrom::AbsoluteCoords));
-					if (connType == QStringLiteral("wifi")) {
-						QString host = endpoint;
-						int port = 8080;
-						const int colon = endpoint.lastIndexOf(':');
-						if (colon > 0) {
-							host = endpoint.left(colon).trimmed();
-							port = endpoint.mid(colon + 1).toInt();
-							if (port <= 0) port = 8080;
-						}
-						ex.insert(QStringLiteral("wifiHost"), host);
-						ex.insert(QStringLiteral("wifiPort"), port);
-						updated.serialPort = QStringLiteral("%1:%2").arg(host).arg(port);
-					} else {
-						updated.serialPort = endpoint;
-						ex.insert(QStringLiteral("wifiHost"), QString());
-						ex.insert(QStringLiteral("wifiPort"), 8080);
-					}
-
-					ex.insert(QStringLiteral("invertY"), invertYCheck->isChecked());
-					ex.insert(QStringLiteral("autoHomeAbsolute"), autoHomeCheck->isChecked());
-					ex.insert(QStringLiteral("autoUnlockAfterHome"), autoUnlockCheck->isChecked());
-					updated.extras = ex;
-					ProfilesManager::instance().updateMachine(machineName, updated);
-
-					if (ProfilesManager::instance().activeMachineName() == machineName) {
-						lastGcodeSettings_.invertY = invertYCheck->isChecked();
-						lastGcodeSettings_.startFrom = laserapp::StartFrom(originCombo->currentData().toInt());
-						lastGcodeSettings_.useAbsolute = (lastGcodeSettings_.startFrom == laserapp::StartFrom::AbsoluteCoords);
-						grblAutoHomeInAbsolute_ = autoHomeCheck->isChecked();
-						xtoolWifiAutoHomeInAbsolute_ = autoHomeCheck->isChecked();
-						grblAutoUnlockAfterHome_ = autoUnlockCheck->isChecked();
-						if (grblBaudCombo_) {
-							const QString baud = baudCombo->currentText().trimmed();
-							if (!baud.isEmpty()) {
-								if (grblBaudCombo_->findText(baud) < 0) grblBaudCombo_->addItem(baud);
-								grblBaudCombo_->setCurrentText(baud);
-							}
-						}
-						saveMachineType();
-					}
-
-					if (ProfilesManager::instance().activeMachineName() == machineName && updated.name != machineName) {
-						ProfilesManager::instance().setActiveMachine(updated.name);
-					}
-					if (updated.name != machineName) {
-						applyMachineProfileToCurrentSettings(updated.name);
-					}
-				});
 
 				tab->setProperty("profileOriginalName", machineName);
 				machineEditorTabs->addTab(tab, machineName);

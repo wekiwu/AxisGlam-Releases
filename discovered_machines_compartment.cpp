@@ -156,6 +156,7 @@ void DiscoveredMachinesCompartment::setupDiscoveredSection() {
 				}
 			}
 			qDebug() << "[AutoDiscovery] Manual probe:" << ip << "port" << port;
+			networkScanXtoolPort_ = std::clamp(port, 1, 65535);
 			// Save as default for next time
 			QSettings s("AxisGlam", "AxisGlam");
 			s.setValue("machine/xtoolWifiHost", ip);
