@@ -13,6 +13,13 @@
 #include <QWidget>
 #include <QSizePolicy>
 #include <QToolBar>
+#include <QVBoxLayout>
+#include <QGraphicsDropShadowEffect>
+#include <QSettings>
+#include <QScreen>
+#include <QGuiApplication>
+#include <QActionGroup>
+#include <QTimer>
 
 // ============================================================
 // STATUS BAR CREATION
@@ -247,11 +254,148 @@ void MainWindow::createStatusBar() {
 
 void MainWindow::createLayerPaletteBar() {
 
-	layerPaletteBar_ = new QToolBar("Layer Palette", this);
+	if (layerPaletteBar_) {
+		return;
+	}
 
-	layerPaletteBar_->setObjectName(QStringLiteral("LayerPaletteBar"));
+	layerPaletteOverlay_ = new QWidget(canvasContainer_);
+	layerPaletteOverlay_->setObjectName(QStringLiteral("LayerPaletteOverlay"));
+	layerPaletteOverlay_->setAttribute(Qt::WA_StyledBackground, true);
+	layerPaletteOverlay_->setAttribute(Qt::WA_AcceptTouchEvents, true);
+	layerPaletteOverlay_->setProperty("compartmentDragAll", true);
+	layerPaletteOverlay_->setProperty("compartmentIgnoreDismiss", true);
+	layerPaletteOverlay_->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Minimum);
+	layerPaletteOverlay_->setStyleSheet(
+		"QWidget#LayerPaletteOverlay {"
+		" background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
+		"   stop:0 rgba(18, 22, 32, 0.95), stop:0.5 rgba(12, 16, 24, 0.93),"
+		"   stop:1 rgba(8, 10, 18, 0.90));"
+		" border: 1px solid rgba(64, 180, 255, 0.18);"
+		" border-top: 1px solid rgba(100, 200, 255, 0.25);"
+		" border-radius: 12px;"
+		"}");
 
-	addToolBar(Qt::TopToolBarArea, layerPaletteBar_);
+	auto *overlayLayout = new QVBoxLayout(layerPaletteOverlay_);
+	overlayLayout->setContentsMargins(2, 2, 2, 2);
+	overlayLayout->setSpacing(0);
+
+	layerPaletteBar_ = new QToolBar("Layers", layerPaletteOverlay_);
+	layerPaletteBar_->setObjectName("LayersPaletteBar");
+	layerPaletteBar_->setAttribute(Qt::WA_AcceptTouchEvents, true);
+	layerPaletteBar_->setMovable(false);
+	layerPaletteBar_->setFloatable(false);
+	layerPaletteBar_->setOrientation(Qt::Vertical);
+	layerPaletteBar_->setIconSize(QSize(18, 18));
+	layerPaletteBar_->setToolButtonStyle(Qt::ToolButtonIconOnly);
+	layerPaletteBar_->setStyleSheet(QStringLiteral(
+		"QToolBar { spacing: 2px; padding: 2px 2px; background: transparent; border: none; }"
+		"QToolButton { padding: 2px; border-radius: 6px; min-width: 22px; min-height: 22px;"
+		"  border: 1px solid transparent; }"
+		"QToolButton:checked { background: rgba(64,180,255,0.18);"
+		"  border: 1px solid rgba(64,180,255,0.5);"
+		"  border-radius: 6px; }"
+		"QToolButton:hover { background: rgba(64,180,255,0.08);"
+		"  border: 1px solid rgba(64,180,255,0.25); }"
+	));
+
+	if (layerPaletteCompactMode_) {
+		layerPaletteBar_->setIconSize(QSize(16, 16));
+		layerPaletteBar_->setStyleSheet(QStringLiteral(
+			"QToolBar { spacing: 2px; padding: 2px 2px; background: transparent; border: none; }"
+			"QToolButton { padding: 2px; border-radius: 5px; min-width: 18px; min-height: 18px;"
+			"  border: 1px solid transparent; }"
+			"QToolButton:checked { background: rgba(64,180,255,0.18);"
+			"  border: 1px solid rgba(64,180,255,0.5);"
+			"  border-radius: 5px; }"
+			"QToolButton:hover { background: rgba(64,180,255,0.08);"
+			"  border: 1px solid rgba(64,180,255,0.25); }"
+		));
+	}
+
+	overlayLayout->addWidget(layerPaletteBar_);
+
+	// Populate layer items first so sizing is correct
+	layerPaletteGroup_ = new QActionGroup(this);
+	layerPaletteGroup_->setExclusive(true);
+	syncingLayerPaletteUi_ = false;
+	rebuildLayerPaletteBarBase();
+	syncLayerPaletteUiFromDoc();
+
+	// Shadow for layers palette
+	{
+		auto *shadow = new QGraphicsDropShadowEffect(layerPaletteOverlay_);
+		shadow->setBlurRadius(20);
+		shadow->setColor(QColor(20, 100, 200, 50));
+		shadow->setOffset(-2, 3);
+		layerPaletteOverlay_->setGraphicsEffect(shadow);
+	}
+
+	// Register with compartment manager for drag/position persistence
+	if (compartmentManager_) {
+#ifdef Q_OS_ANDROID
+		QTimer::singleShot(1500, this, [this]() {
+			if (!layerPaletteOverlay_ || !canvasContainer_) return;
+			int parentW = canvasContainer_->width();
+			const QRect screenGeo = QGuiApplication::primaryScreen()
+				? QGuiApplication::primaryScreen()->availableGeometry() : QRect(0, 0, 800, 600);
+			if (parentW < 100) {
+				parentW = screenGeo.width();
+			}
+			layerPaletteOverlay_->adjustSize();
+			const int pw = layerPaletteOverlay_->width();
+			const int rightX = std::max(10, parentW - pw - 5);
+			layerPaletteOverlay_->move(rightX, 22);
+			layerPaletteOverlay_->raise();
+			layerPaletteOverlay_->show();
+		});
+#else
+		compartmentManager_->registerCompartment("LayerPalette", layerPaletteOverlay_, 46);
+		// One-time migration: clear old saved position so new right-side default applies
+		{
+			QSettings s("AxisGlam", "AxisGlam");
+			const QString migKey = QStringLiteral("ui/compartments/LayerPalette/migratedRight");
+			if (!s.value(migKey, false).toBool()) {
+				s.remove(QStringLiteral("ui/compartments/LayerPalette/x"));
+				s.remove(QStringLiteral("ui/compartments/LayerPalette/y"));
+				s.setValue(migKey, true);
+			}
+		}
+		// Defer positioning so parent layout is complete
+		QTimer::singleShot(500, this, [this]() {
+			if (!canvasContainer_ || !layerPaletteOverlay_ || !compartmentManager_) return;
+			int canvasW = canvasContainer_->width();
+			if (canvasW < 100) {
+				canvasW = QGuiApplication::primaryScreen() ? QGuiApplication::primaryScreen()->availableGeometry().width() : 800;
+			}
+			const int paletteW = std::max(layerPaletteOverlay_->sizeHint().width(), layerPaletteOverlay_->width());
+			const int rightX = std::max(60, canvasW - paletteW - 10);
+			compartmentManager_->setCompartmentDefaultPosition("LayerPalette", QPointF(rightX, 22));
+			// Only reposition if user hasn't dragged it
+			QSettings s("AxisGlam", "AxisGlam");
+			if (!s.contains("ui/compartments/LayerPalette/x")) {
+				layerPaletteOverlay_->move(rightX, 22);
+			}
+		});
+#endif
+	} else {
+		// Fallback: defer positioning
+		QTimer::singleShot(500, this, [this]() {
+			if (!canvasContainer_ || !layerPaletteOverlay_) return;
+			int canvasW = canvasContainer_->width();
+			if (canvasW < 100) {
+				canvasW = QGuiApplication::primaryScreen() ? QGuiApplication::primaryScreen()->availableGeometry().width() : 800;
+			}
+			const int paletteW = std::max(layerPaletteOverlay_->sizeHint().width(), layerPaletteOverlay_->width());
+			layerPaletteOverlay_->move(std::max(60, canvasW - paletteW - 10), 22);
+		});
+	}
+
+	layerPaletteOverlay_->show();
+	layerPaletteOverlay_->raise();
+#ifdef Q_OS_ANDROID
+	// On Android: hide initially — the deferred timer will show() after positioning
+	layerPaletteOverlay_->hide();
+#endif
 
 }
 

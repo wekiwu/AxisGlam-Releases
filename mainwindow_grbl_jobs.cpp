@@ -3679,6 +3679,12 @@ laserapp::LaserController* MainWindow::getActiveController() const {
 	switch (method) {
 		case SendMethod::Ruida:
 			return ruidaController_;
+		case SendMethod::GcodeController:
+			// Explicit streaming controller (Smoothie, etc.) — return it even if not connected
+			// so callers can check connectionState() themselves
+			if (smoothieController_)
+				return smoothieController_;
+			break;
 		case SendMethod::GrblSerial:
 		case SendMethod::XtoolWifi:
 			// GRBL handles both serial and xTool Wi-Fi (Wi-Fi uses GRBL for commands)
@@ -3695,6 +3701,7 @@ laserapp::LaserController* MainWindow::getActiveController() const {
 			return nullptr;
 		}
 	}
+	return nullptr;
 }
 
 
@@ -5468,6 +5475,18 @@ void MainWindow::loadMachineType() {
 
 			lastGcodeSettings_.useAbsolute = (lastGcodeSettings_.startFrom == laserapp::StartFrom::AbsoluteCoords);
 
+		}
+
+		// One-time migration: older versions defaulted to invertY=true, jobOrigin=Center/BottomLeft
+		// which produced negative coordinates for laser machines. Reset to correct defaults.
+		if (!s.contains("machine/coordDefaultsMigrated")) {
+			if (machineType_ == laserapp::MachineType::GrblLaser || machineType_ == laserapp::MachineType::GrblBlade) {
+				lastGcodeSettings_.invertY = false;
+				lastGcodeSettings_.jobOrigin = laserapp::JobOrigin::TopLeft;
+				lastGcodeSettings_.startFrom = laserapp::StartFrom::CurrentPosition;
+				lastGcodeSettings_.useAbsolute = true;
+			}
+			s.setValue("machine/coordDefaultsMigrated", true);
 		}
 
 		updateMachineUi();
@@ -10572,14 +10591,18 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 		machineSerialCombo->setStyleSheet(machineConnType->styleSheet());
 
+		// Populate from system serial ports directly
+		for (const auto &port : QSerialPortInfo::availablePorts()) {
+			machineSerialCombo->addItem(port.portName());
+		}
+		// Also include any custom entries from the main port combo
 		if (grblPortCombo_) {
-
 			for (int i = 0; i < grblPortCombo_->count(); ++i) {
-
-				machineSerialCombo->addItem(grblPortCombo_->itemText(i));
-
+				const QString item = grblPortCombo_->itemText(i);
+				if (machineSerialCombo->findText(item) < 0) {
+					machineSerialCombo->addItem(item);
+				}
 			}
-
 		}
 
 		machineGrid->addWidget(machineSerialLabel, 1, 0);
@@ -10947,15 +10970,19 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 				if (r.isEmpty()) {
 
+					xtoolWifiConnected_ = false;
 					statusBar()->showMessage(QStringLiteral("xTool Wi‑Fi connect failed: %1").arg(err.isEmpty() ? QStringLiteral("No response") : err), 3000);
 
 				} else {
 
+					xtoolWifiConnected_ = true;
 					statusBar()->showMessage(QStringLiteral("xTool Wi‑Fi connected."), 2000);
 
 				}
 
-				pollXtoolWifiProgress();
+				updateMachineManagerConnectionStatus();
+				updateMachineStatus();
+				probeXtoolWifiConnection();
 
 			}
 
@@ -12688,19 +12715,26 @@ void MainWindow::processJob(bool pauseAtEnd) {
 			updateFloatingMachine();
 		});
 
-		connect(machineEditorSaveBtn, &QPushButton::clicked, &dlg, [this, machineEditorTabs]() {
+		connect(machineEditorSaveBtn, &QPushButton::clicked, &dlg, [this, machineEditorTabs, machineEditorSaveBtn]() {
 			auto *tab = machineEditorTabs->currentWidget();
 			if (!tab) return;
 			auto *editor = tab->findChild<MachineProfileEditor*>();
 			if (!editor) return;
 			const QString originalName = tab->property("profileOriginalName").toString();
 			auto updated = editor->collectProfile();
-			if (updated.name.isEmpty()) return;
+			if (updated.name.isEmpty()) {
+				QMessageBox::warning(this, QStringLiteral("Save Profile"), QStringLiteral("Profile name cannot be empty."));
+				return;
+			}
 
-			ProfilesManager::instance().updateMachine(originalName, updated);
+			if (!ProfilesManager::instance().updateMachine(originalName, updated)) {
+				QMessageBox::warning(this, QStringLiteral("Save Profile"),
+					QStringLiteral("Failed to save profile. A machine with that name may already exist."));
+				return;
+			}
 
 			// Apply runtime settings if this is the active machine
-			if (ProfilesManager::instance().activeMachineName() == originalName) {
+			if (ProfilesManager::instance().activeMachineName() == updated.name) {
 				const QJsonObject ex = updated.extras;
 				lastGcodeSettings_.invertY = ex.value(QStringLiteral("invertY")).toBool(lastGcodeSettings_.invertY);
 				lastGcodeSettings_.startFrom = laserapp::StartFrom(ex.value(QStringLiteral("startFrom")).toInt(int(lastGcodeSettings_.startFrom)));
@@ -12716,10 +12750,19 @@ void MainWindow::processJob(bool pauseAtEnd) {
 				saveMachineType();
 			}
 			if (updated.name != originalName) {
+				tab->setProperty("profileOriginalName", updated.name);
+				machineEditorTabs->setTabText(machineEditorTabs->indexOf(tab), updated.name);
 				if (ProfilesManager::instance().activeMachineName() == originalName)
 					ProfilesManager::instance().setActiveMachine(updated.name);
 				applyMachineProfileToCurrentSettings(updated.name);
 			}
+
+			// Visual feedback
+			statusBar()->showMessage(QStringLiteral("Machine profile \"%1\" saved.").arg(updated.name), 3000);
+			machineEditorSaveBtn->setText(QStringLiteral("Saved!"));
+			QTimer::singleShot(1500, machineEditorSaveBtn, [machineEditorSaveBtn]() {
+				machineEditorSaveBtn->setText(QStringLiteral("Save"));
+			});
 		});
 
 		// Connect manage button to open profile editor(s) in a right-side compartment
@@ -13011,7 +13054,23 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 
 
-		// Footer removed - users can close via title bar X or Escape key
+		// Footer with Save and Close buttons
+		auto *footerRow = new QHBoxLayout;
+		footerRow->setContentsMargins(4, 4, 4, 0);
+		footerRow->setSpacing(10);
+		footerRow->addStretch();
+
+		auto *saveBtn = new QPushButton(QStringLiteral("Save G-code..."), &dlg);
+		saveBtn->setProperty("secondary", true);
+		saveBtn->setMinimumWidth(120);
+		footerRow->addWidget(saveBtn);
+
+		auto *closeBtn = new QPushButton(QStringLiteral("Close"), &dlg);
+		closeBtn->setProperty("secondary", true);
+		closeBtn->setMinimumWidth(90);
+		footerRow->addWidget(closeBtn);
+
+		layout->addLayout(footerRow);
 
 
 
@@ -13187,6 +13246,10 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 		});
 
+		// Footer button connections
+		connect(saveBtn, &QPushButton::clicked, this, [saveGcode]() { saveGcode(); });
+		connect(closeBtn, &QPushButton::clicked, &dlg, &QDialog::reject);
+
 		connect(sendXtoolTab, &QAction::triggered, this, [this, &gcodeActive, &warningsActive] {
 
 			sendGcodeToXtoolWifi(gcodeActive, warningsActive);
@@ -13237,6 +13300,13 @@ void MainWindow::processJob(bool pauseAtEnd) {
 					statusBar()->showMessage(QString(QStringLiteral("%1: Sending job...")).arg(ctrl->displayName()), 2500);
 					return;
 				}
+			}
+
+			// Route through xTool WiFi if connected
+			const SendMethod method = activeMachinePreferredSendMethod();
+			if (method == SendMethod::XtoolWifi && xtoolWifiConnected_) {
+				sendGcodeToXtoolWifi(gcodeActive, warningsActive);
+				return;
 			}
 
 			if (!grbl_.isConnected()) {
@@ -14479,17 +14549,19 @@ void MainWindow::applyMachinePreset(laserapp::MachineType t) {
 
 		lastGcodeSettings_.mmPerSvgUnit = 1.0;
 
-		lastGcodeSettings_.invertY = true;
-
 		lastGcodeSettings_.useAbsolute = true;
-
-		lastGcodeSettings_.jobOrigin = laserapp::JobOrigin::Center;
 
 		lastGcodeSettings_.simplifyEpsilon = 0.0;
 
 		lastGcodeSettings_.circleSegments = 72;
 
 		if (t == laserapp::MachineType::GrblLaser) {
+
+			lastGcodeSettings_.invertY = false;
+
+			lastGcodeSettings_.jobOrigin = laserapp::JobOrigin::TopLeft;
+
+			lastGcodeSettings_.startFrom = laserapp::StartFrom::CurrentPosition;
 
 			lastGcodeSettings_.feedRateMmPerMin = 800.0;
 
@@ -14501,6 +14573,12 @@ void MainWindow::applyMachinePreset(laserapp::MachineType t) {
 
 		} else if (t == laserapp::MachineType::GrblSpindle) {
 
+			lastGcodeSettings_.invertY = true;
+
+			lastGcodeSettings_.jobOrigin = laserapp::JobOrigin::BottomLeft;
+
+			lastGcodeSettings_.startFrom = laserapp::StartFrom::AbsoluteCoords;
+
 			lastGcodeSettings_.feedRateMmPerMin = 600.0;
 
 			lastGcodeSettings_.rapidRateMmPerMin = 1500.0;
@@ -14510,6 +14588,12 @@ void MainWindow::applyMachinePreset(laserapp::MachineType t) {
 			lastGcodeSettings_.useM4DynamicPower = false;
 
 		} else {
+
+			lastGcodeSettings_.invertY = false;
+
+			lastGcodeSettings_.jobOrigin = laserapp::JobOrigin::TopLeft;
+
+			lastGcodeSettings_.startFrom = laserapp::StartFrom::CurrentPosition;
 
 			lastGcodeSettings_.feedRateMmPerMin = 1200.0;
 

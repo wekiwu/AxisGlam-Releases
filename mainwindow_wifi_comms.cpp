@@ -423,8 +423,13 @@ void MainWindow::pollXtoolWifiPosition() {
 }
 
 void MainWindow::frameXtoolWifi() {
-	// Frame should be "one click" from the main screen; do NOT prompt for G-code settings.
-	// Compute bounds from current SVG geometry instead.
+	// Prefer pre-computed G-code bounds (already in correct mm coordinates)
+	if (runJobLastHasBounds_ && runJobLastBounds_.isValid() && !runJobLastBounds_.isEmpty()) {
+		frameXtoolWifiBounds(runJobLastBounds_);
+		return;
+	}
+
+	// Fallback: compute bounds from SVG geometry and convert to mm
 	auto boundsFromSvg = [&](bool onlyOutputEnabled, bool *anyOut) -> QRectF {
 		QRectF b;
 		bool any = false;
@@ -452,107 +457,84 @@ void MainWindow::frameXtoolWifi() {
 	const QRectF bSvgOut = boundsFromSvg(true, &anySvgOut);
 	const QRectF bSvgAll = boundsFromSvg(false, &anySvgAll);
 
-	QRectF bounds;
+	QRectF svgBounds;
 	if (anySvgOut) {
-		bounds = bSvgOut;
+		svgBounds = bSvgOut;
 	} else {
-		bounds = bSvgAll;
+		svgBounds = bSvgAll;
 	}
 
-	if (!(anySvgOut || anySvgAll) || !bounds.isValid() || bounds.isEmpty()) {
-		QMessageBox::information(this, "Frame", "Could not compute bounds to frame.");
+	if (!(anySvgOut || anySvgAll) || !svgBounds.isValid() || svgBounds.isEmpty()) {
+		QMessageBox::information(this, "Frame", "Could not compute bounds to frame.\nTry clicking Update in the Run Job dock first.");
 		return;
 	}
 
-	const double minX = bounds.left();
-	const double maxX = bounds.right();
-	const double minY = bounds.top();
-	const double maxY = bounds.bottom();
-	const double w = bounds.width();
-	const double h = bounds.height();
-
-	const bool useAbsoluteCoords = lastGcodeSettings_.useAbsolute;
-	const bool useFrameLaser = frameLaserOn_ && frameLaserPercent_ > 0;
-
-	const QString host = xtoolWifiHost_.trimmed();
-	const int port = std::clamp(xtoolWifiPort_, 1, 65535);
-
-	if (host.isEmpty()) {
-		QMessageBox::critical(this, "xTool Wi‑Fi", "Missing host. Set it in Machine Settings → xTool Wi‑Fi.");
+	// Convert SVG scene coordinates to machine mm coordinates
+	// (same transform as gcode_export.cpp svgToMachine)
+	const double mmPerUnit = lastGcodeSettings_.mmPerSvgUnit;
+	if (!std::isfinite(mmPerUnit) || mmPerUnit <= 1e-12) {
+		QMessageBox::information(this, "Frame", "Invalid unit scale. Check G-code settings.");
 		return;
 	}
 
-	const QUrl base(QStringLiteral("http://%1:%2").arg(host).arg(port));
+	double minXmm = svgBounds.left() * mmPerUnit;
+	double minYmm = svgBounds.top() * mmPerUnit;
+	double maxXmm = svgBounds.right() * mmPerUnit;
+	double maxYmm = svgBounds.bottom() * mmPerUnit;
 
-	auto httpPostPlain = [&](const QUrl &url, const QByteArray &payload, int timeoutMs, QString *errOut) -> QByteArray {
-		return network_helpers::httpPostPlain(url, payload, timeoutMs, errOut);
-	};
-
-	auto sendCmd = [&](const QString &cmd, int timeoutMs, QString *errOut) -> bool {
-		const QByteArray payload = (cmd + QStringLiteral("\n")).toUtf8();
-		const QByteArray r = httpPostPlain(base.resolved(QUrl(QStringLiteral("/cmd"))), payload, timeoutMs, errOut);
-		return !r.isEmpty() || (errOut && errOut->isEmpty());
-	};
-
-	QApplication::setOverrideCursor(Qt::WaitCursor);
-	statusBar()->showMessage(QStringLiteral("Framing over xTool Wi‑Fi…"));
-	QString err;
-	const double feed = 3000.0;
-	auto fmt = [](double v) { return QString::number(v, 'f', 3); };
-	const QString fStr = QString::number(feed, 'f', 0);
-
-	const bool doAutoHome = useAbsoluteCoords && xtoolWifiAutoHomeInAbsolute_;
-	QStringList cmds;
-	cmds << QStringLiteral("M5");
-	if (doAutoHome) {
-		cmds << QStringLiteral("$H");
-	}
-	cmds << QStringLiteral("$X");
-	cmds << QStringLiteral("M17");
-
-	if (useAbsoluteCoords && doAutoHome && xtoolWifiG92RemapAfterHome_) {
-		cmds << QStringLiteral("G21");
-		cmds << QStringLiteral("G90");
-		cmds << QStringLiteral("G92 X%1 Y%2")
-			.arg(QString::number(lastGcodeSettings_.canvasWidthMm, 'f', 3),
-				 QString::number(lastGcodeSettings_.canvasHeightMm, 'f', 3));
-	}
-
-	cmds << (useAbsoluteCoords ? QStringLiteral("G90") : QStringLiteral("G91"));
-	cmds << QStringLiteral("G21");
-	cmds << (useAbsoluteCoords
-			? QStringLiteral("G0 X%1 Y%2").arg(fmt(minX), fmt(minY))
-			: QStringLiteral("G0 X0 Y0"));
-	cmds << (useFrameLaser
-			? QStringLiteral("M3 S%1").arg(std::max(1, int(std::lround(double(std::max(0, lastGcodeSettings_.powerS)) * (double(frameLaserPercent_) / 100.0)))))
-			: QStringLiteral("M5"));
-	cmds << QStringLiteral("G1 F%1").arg(fStr);
-	cmds << (useAbsoluteCoords
-			? QStringLiteral("G1 X%1 Y%2").arg(fmt(maxX), fmt(minY))
-			: QStringLiteral("G1 X%1 Y0").arg(fmt(w)));
-	cmds << (useAbsoluteCoords
-			? QStringLiteral("G1 X%1 Y%2").arg(fmt(maxX), fmt(maxY))
-			: QStringLiteral("G1 X0 Y%1").arg(fmt(h)));
-	cmds << (useAbsoluteCoords
-			? QStringLiteral("G1 X%1 Y%2").arg(fmt(minX), fmt(maxY))
-			: QStringLiteral("G1 X-%1 Y0").arg(fmt(w)));
-	cmds << (useAbsoluteCoords
-			? QStringLiteral("G1 X%1 Y%2").arg(fmt(minX), fmt(minY))
-			: QStringLiteral("G1 X0 Y-%1").arg(fmt(h)));
-	cmds << QStringLiteral("M5");
-
-	for (const auto &c : cmds) {
-		err.clear();
-		const int timeoutMs = (c == QStringLiteral("$H")) ? 60000 : 8000;
-		if (!sendCmd(c, timeoutMs, &err)) {
-			QApplication::restoreOverrideCursor();
-			QMessageBox::critical(this, "Frame (xTool Wi‑Fi)", QStringLiteral("Command failed: %1\n\nError: %2").arg(c, err));
-			return;
+	// Apply Y-axis inversion if enabled (mirror around canvas height)
+	if (lastGcodeSettings_.invertY) {
+		const double canvasH = lastGcodeSettings_.canvasHeightMm;
+		if (canvasH > 0.0) {
+			const double newMinY = canvasH - maxYmm;
+			const double newMaxY = canvasH - minYmm;
+			minYmm = newMinY;
+			maxYmm = newMaxY;
 		}
 	}
 
-	QApplication::restoreOverrideCursor();
-	statusBar()->showMessage(QStringLiteral("Frame command sent over Wi‑Fi."), 2500);
+	// For CurrentPosition mode, apply the same jobOrigin offset as the G-code
+	// generator (gcode_export.cpp). This shifts coordinates so the job origin
+	// point is at (0,0), matching what G92 X0 Y0 establishes.
+	if (lastGcodeSettings_.startFrom == laserapp::StartFrom::CurrentPosition) {
+		const double cx = (minXmm + maxXmm) / 2.0;
+		const double cy = (minYmm + maxYmm) / 2.0;
+		double ox = minXmm, oy = minYmm; // default: TopLeft, invertY=false
+		if (lastGcodeSettings_.invertY) {
+			switch (lastGcodeSettings_.jobOrigin) {
+				case laserapp::JobOrigin::TopLeft:     ox = minXmm; oy = maxYmm; break;
+				case laserapp::JobOrigin::Top:         ox = cx;     oy = maxYmm; break;
+				case laserapp::JobOrigin::TopRight:    ox = maxXmm; oy = maxYmm; break;
+				case laserapp::JobOrigin::Left:        ox = minXmm; oy = cy;     break;
+				case laserapp::JobOrigin::Center:      ox = cx;     oy = cy;     break;
+				case laserapp::JobOrigin::Right:       ox = maxXmm; oy = cy;     break;
+				case laserapp::JobOrigin::BottomLeft:  ox = minXmm; oy = minYmm; break;
+				case laserapp::JobOrigin::Bottom:      ox = cx;     oy = minYmm; break;
+				case laserapp::JobOrigin::BottomRight: ox = maxXmm; oy = minYmm; break;
+				default: break;
+			}
+		} else {
+			switch (lastGcodeSettings_.jobOrigin) {
+				case laserapp::JobOrigin::TopLeft:     ox = minXmm; oy = minYmm; break;
+				case laserapp::JobOrigin::Top:         ox = cx;     oy = minYmm; break;
+				case laserapp::JobOrigin::TopRight:    ox = maxXmm; oy = minYmm; break;
+				case laserapp::JobOrigin::Left:        ox = minXmm; oy = cy;     break;
+				case laserapp::JobOrigin::Center:      ox = cx;     oy = cy;     break;
+				case laserapp::JobOrigin::Right:       ox = maxXmm; oy = cy;     break;
+				case laserapp::JobOrigin::BottomLeft:  ox = minXmm; oy = maxYmm; break;
+				case laserapp::JobOrigin::Bottom:      ox = cx;     oy = maxYmm; break;
+				case laserapp::JobOrigin::BottomRight: ox = maxXmm; oy = maxYmm; break;
+				default: break;
+			}
+		}
+		minXmm -= ox;
+		maxXmm -= ox;
+		minYmm -= oy;
+		maxYmm -= oy;
+	}
+
+	const QRectF mmBounds(QPointF(minXmm, minYmm), QPointF(maxXmm, maxYmm));
+	frameXtoolWifiBounds(mmBounds);
 }
 
 bool MainWindow::frameXtoolWifiBounds(const QRectF &bounds) {
@@ -569,6 +551,7 @@ bool MainWindow::frameXtoolWifiBounds(const QRectF &bounds) {
 	const double h = bounds.height();
 
 	const bool useAbsoluteCoords = lastGcodeSettings_.useAbsolute;
+	const bool startFromCurrent = (lastGcodeSettings_.startFrom == laserapp::StartFrom::CurrentPosition);
 	const bool useFrameLaser = frameLaserOn_ && frameLaserPercent_ > 0;
 
 	const QString host = xtoolWifiHost_.trimmed();
@@ -596,7 +579,9 @@ bool MainWindow::frameXtoolWifiBounds(const QRectF &bounds) {
 	auto fmt = [](double v) { return QString::number(v, 'f', 3); };
 	const QString fStr = QString::number(feed, 'f', 0);
 
-	const bool doAutoHome = useAbsoluteCoords && xtoolWifiAutoHomeInAbsolute_;
+	// Only auto-home in AbsoluteCoords mode. CurrentPosition mode means
+	// "start from wherever the laser head is now" — homing would move it.
+	const bool doAutoHome = !startFromCurrent && useAbsoluteCoords && xtoolWifiAutoHomeInAbsolute_;
 	QStringList cmds;
 	cmds << QStringLiteral("M5");
 	if (doAutoHome) {
@@ -604,7 +589,14 @@ bool MainWindow::frameXtoolWifiBounds(const QRectF &bounds) {
 	}
 	cmds << QStringLiteral("$X");
 	cmds << QStringLiteral("M17");
-	if (useAbsoluteCoords && doAutoHome && xtoolWifiG92RemapAfterHome_) {
+	if (startFromCurrent) {
+		// Match the G-code generator: set current position as work origin (G92 X0 Y0).
+		// The pre-computed bounds are already offset so the job origin is at (0,0),
+		// so framing coordinates are relative to the current laser head position.
+		cmds << QStringLiteral("G21");
+		cmds << QStringLiteral("G90");
+		cmds << QStringLiteral("G92 X0 Y0");
+	} else if (useAbsoluteCoords && doAutoHome && xtoolWifiG92RemapAfterHome_) {
 		cmds << QStringLiteral("G21");
 		cmds << QStringLiteral("G90");
 		cmds << QStringLiteral("G92 X%1 Y%2")
@@ -633,6 +625,11 @@ bool MainWindow::frameXtoolWifiBounds(const QRectF &bounds) {
 			? QStringLiteral("G1 X%1 Y%2").arg(fmt(minX), fmt(minY))
 			: QStringLiteral("G1 X0 Y-%1").arg(fmt(h)));
 	cmds << QStringLiteral("M5");
+	// In CurrentPosition mode, clear the G92 offset so the machine coordinate
+	// system is restored. The actual job will re-set G92 X0 Y0 when it runs.
+	if (startFromCurrent) {
+		cmds << QStringLiteral("G92.1");
+	}
 	for (const auto &c : cmds) {
 		err.clear();
 		const int timeoutMs = (c == QStringLiteral("$H")) ? 60000 : 8000;

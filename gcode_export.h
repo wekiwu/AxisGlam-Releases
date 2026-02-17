@@ -106,12 +106,12 @@ struct GcodeSettings {
 	bool useM4DynamicPower = false;
 
 	// Coordinate handling.
-	bool invertY = true; // SVG y goes down; machine y usually goes up
+	bool invertY = false; // SVG y goes down; set true if machine y goes up (CNC convention)
 	bool useAbsolute = true; // G90 vs G91 (legacy, prefer startFrom)
 
 	// Job origin and start position (LightBurn-style).
-	JobOrigin jobOrigin = JobOrigin::BottomLeft; // which point of job bounds is the reference
-	StartFrom startFrom = StartFrom::AbsoluteCoords; // how job origin relates to machine coords
+	JobOrigin jobOrigin = JobOrigin::TopLeft; // which point of job bounds is the reference
+	StartFrom startFrom = StartFrom::CurrentPosition; // how job origin relates to machine coords
 	double userOriginX = 0.0; // saved user origin X (mm)
 	double userOriginY = 0.0; // saved user origin Y (mm)
 	

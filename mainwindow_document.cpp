@@ -26,6 +26,17 @@
 #include <QSvgRenderer>
 #include <QUrl>
 #include <QThread>
+#include <QScrollArea>
+#include <QFormLayout>
+#include <QCheckBox>
+#include <QSpinBox>
+#include <QDoubleSpinBox>
+#include <QComboBox>
+#include <QLabel>
+#include <QPlainTextEdit>
+#include <QDialogButtonBox>
+#include <QHBoxLayout>
+#include <QVBoxLayout>
 
 // Constants
 static constexpr int kMaxRecentFiles = 10;
@@ -609,7 +620,55 @@ bool MainWindow::openFilePath(const QString &path) {
 
 		}
 
-		const QString content = QString::fromUtf8(file.readAll());
+		const QByteArray bytes = file.readAll();
+
+		// Detect JSON project format (.laserapp files saved as structured projects)
+		if (ext == QStringLiteral("laserapp") && bytes.trimmed().startsWith('{')) {
+			auto deserializeResult = laserapp::deserializeProject(bytes);
+
+			if (!deserializeResult.error.isEmpty()) {
+				QMessageBox::critical(this, "Open Failed",
+					QString("Failed to deserialize project:\n%1").arg(deserializeResult.error));
+				return false;
+			}
+
+			if (!deserializeResult.doc.has_value()) {
+				QMessageBox::critical(this, "Open Failed", "Project file contains no document.");
+				return false;
+			}
+
+			laserapp::SvgDocument doc = *deserializeResult.doc;
+			currentPath_ = resolvedPath;
+
+			// Apply layer visibility/locked states from metadata
+			const auto &metadata = deserializeResult.metadata;
+			for (int i = 0; i < metadata.layerVisibleStates.size() && i < doc.layers.size(); i++) {
+				doc.layers[i].visible = metadata.layerVisibleStates[i];
+			}
+			for (int i = 0; i < metadata.layerLockedStates.size() && i < doc.layers.size(); i++) {
+				doc.layers[i].locked = metadata.layerLockedStates[i];
+			}
+
+			// Convert document to SVG text for the editor
+			const QString svgText = laserapp::documentToSvg(doc);
+			editor_->blockSignals(true);
+			editor_->setPlainText(svgText);
+			editor_->blockSignals(false);
+
+			setDirty(false);
+			promptFitOnNextPreview_ = false;
+			refreshPreview();
+
+			// Restore viewport and UI state from metadata
+			applyProjectMetadataToCurrent(metadata);
+
+			statusBar()->showMessage(QString("Opened %1").arg(QFileInfo(resolvedPath).fileName()), 3000);
+			addToRecentFiles(resolvedPath);
+			return true;
+		}
+
+		// Plain SVG file
+		const QString content = QString::fromUtf8(bytes);
 
 		editor_->blockSignals(true);
 
@@ -1820,10 +1879,208 @@ QStringList MainWindow::parseCsvLine(const QString &line) {
 }
 
 bool MainWindow::promptGcodeSettings(laserapp::GcodeSettings &settings) {
-	// NOTE: This is a large function extracted from main.cpp line 14676
-	// Due to size, recommend reading from main.cpp lines 14676-15050
-	// For now, returning false as placeholder - full implementation needed
-	return false;
+
+	QDialog dlg(this);
+	dlg.setWindowTitle("G-code Settings (GRBL)");
+	auto *outer = new QVBoxLayout(&dlg);
+	outer->setContentsMargins(10, 10, 10, 10);
+	outer->setSpacing(10);
+
+	auto *scroll = new QScrollArea(&dlg);
+	scroll->setWidgetResizable(true);
+	auto *content = new QWidget(scroll);
+	scroll->setWidget(content);
+	outer->addWidget(scroll, 1);
+
+	auto *form = new QFormLayout(content);
+	form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+
+	auto *m4 = new QCheckBox("Use M4 (dynamic power)", content);
+	m4->setChecked(settings.useM4DynamicPower);
+	m4->setEnabled(settings.machineType == laserapp::MachineType::GrblLaser);
+	form->addRow("", m4);
+
+	auto *invertY = new QCheckBox("Invert Y (SVG down \xe2\x86\x92 machine up)", content);
+	invertY->setChecked(settings.invertY);
+	form->addRow("", invertY);
+
+	auto *circleSeg = new QSpinBox(content);
+	circleSeg->setRange(12, 720);
+	circleSeg->setValue(settings.circleSegments);
+	form->addRow("Circle segments", circleSeg);
+
+	auto *simp = new QDoubleSpinBox(content);
+	simp->setDecimals(4);
+	simp->setRange(0.0, 100.0);
+	simp->setValue(settings.simplifyEpsilon);
+	form->addRow("Simplify (mm)", simp);
+
+	auto *pathOpt = new QComboBox(content);
+	pathOpt->addItem("Off", int(laserapp::PathOptimizeMode::Off));
+	pathOpt->addItem("Greedy (fast)", int(laserapp::PathOptimizeMode::Greedy));
+	pathOpt->addItem("Greedy + 2-opt (better)", int(laserapp::PathOptimizeMode::GreedyTwoOpt));
+	pathOpt->addItem("Multi-start + 2-opt (best)", int(laserapp::PathOptimizeMode::MultiStartTwoOpt));
+	pathOpt->addItem("Exact TSP (small jobs)", int(laserapp::PathOptimizeMode::ExactTsp));
+	pathOpt->setCurrentIndex(pathOpt->findData(int(settings.pathOptimizeMode)));
+	if (pathOpt->currentIndex() < 0) pathOpt->setCurrentIndex(1);
+	form->addRow("Path optimization", pathOpt);
+
+	auto *multiStarts = new QSpinBox(content);
+	multiStarts->setRange(1, 64);
+	multiStarts->setValue(std::clamp(settings.pathOptimizeMultiStarts, 1, 64));
+	auto *multiStartsLabel = new QLabel("Multi-start tries", content);
+	form->addRow(multiStartsLabel, multiStarts);
+
+	auto *exactMax = new QSpinBox(content);
+	exactMax->setRange(4, 20);
+	exactMax->setValue(std::clamp(settings.pathOptimizeExactMaxShapes, 4, 20));
+	auto *exactMaxLabel = new QLabel("Exact TSP max shapes", content);
+	form->addRow(exactMaxLabel, exactMax);
+
+	auto *optReverse = new QCheckBox("Allow reversing paths (when optimizing)", content);
+	optReverse->setChecked(settings.optimizeAllowReverse);
+	form->addRow("", optReverse);
+
+	auto *optInnerFirst = new QCheckBox("Cut inner holes before outer boundaries", content);
+	optInnerFirst->setChecked(settings.optimizeInnerBeforeOuter);
+	optInnerFirst->setToolTip("Prevents parts from moving during cutting by completing inner holes first");
+	form->addRow("", optInnerFirst);
+
+	auto *passesPerShape = new QCheckBox("Complete all passes per shape", content);
+	passesPerShape->setChecked(settings.passesPerShape);
+	form->addRow("", passesPerShape);
+
+	auto *maxOnSec = new QDoubleSpinBox(content);
+	maxOnSec->setDecimals(1);
+	maxOnSec->setRange(0.0, 36000.0);
+	maxOnSec->setSingleStep(1.0);
+	maxOnSec->setSuffix(" s");
+	maxOnSec->setValue(settings.maxContinuousLaserOnSec);
+	form->addRow("Max continuous laser on", maxOnSec);
+
+	form->addRow(new QLabel("<b>Custom G-code</b>", content), new QWidget(content));
+
+	auto *startGcodeEdit = new QPlainTextEdit(content);
+	startGcodeEdit->setPlaceholderText(QStringLiteral("Optional start G-code (one command per line)"));
+	startGcodeEdit->setPlainText(settings.startGcode);
+	startGcodeEdit->setMinimumHeight(80);
+	form->addRow("Start G-code", startGcodeEdit);
+
+	auto *endGcodeEdit = new QPlainTextEdit(content);
+	endGcodeEdit->setPlaceholderText(QStringLiteral("Optional end G-code (one command per line)"));
+	endGcodeEdit->setPlainText(settings.endGcode);
+	endGcodeEdit->setMinimumHeight(80);
+	form->addRow("End G-code", endGcodeEdit);
+
+	auto *fillBidi = new QCheckBox("Fill scan: forward + back (faster)", content);
+	fillBidi->setChecked(settings.fillBidirectional);
+	form->addRow("", fillBidi);
+
+	// --- Job Origin & Start From ---
+	form->addRow(new QLabel("<b>Job Origin / Start Position</b>", content), new QWidget(content));
+
+	auto *startFrom = new QComboBox(content);
+	startFrom->addItem("Absolute Coords", int(laserapp::StartFrom::AbsoluteCoords));
+	startFrom->addItem("Current Position", int(laserapp::StartFrom::CurrentPosition));
+	startFrom->addItem("User Origin", int(laserapp::StartFrom::UserOrigin));
+	startFrom->setCurrentIndex(startFrom->findData(int(settings.startFrom)));
+	if (startFrom->currentIndex() < 0) startFrom->setCurrentIndex(0);
+	startFrom->setToolTip("Absolute: use machine coords. Current: laser head is at job origin. User: custom origin.");
+	form->addRow("Start From", startFrom);
+
+	auto *jobOrigin = new QComboBox(content);
+	jobOrigin->addItem("Top-Left", int(laserapp::JobOrigin::TopLeft));
+	jobOrigin->addItem("Top-Center", int(laserapp::JobOrigin::Top));
+	jobOrigin->addItem("Top-Right", int(laserapp::JobOrigin::TopRight));
+	jobOrigin->addItem("Center-Left", int(laserapp::JobOrigin::Left));
+	jobOrigin->addItem("Center", int(laserapp::JobOrigin::Center));
+	jobOrigin->addItem("Center-Right", int(laserapp::JobOrigin::Right));
+	jobOrigin->addItem("Bottom-Left", int(laserapp::JobOrigin::BottomLeft));
+	jobOrigin->addItem("Bottom-Center", int(laserapp::JobOrigin::Bottom));
+	jobOrigin->addItem("Bottom-Right", int(laserapp::JobOrigin::BottomRight));
+	jobOrigin->setCurrentIndex(jobOrigin->findData(int(settings.jobOrigin)));
+	if (jobOrigin->currentIndex() < 0) jobOrigin->setCurrentIndex(4); // Center default
+	jobOrigin->setToolTip("Which corner/center of the job bounds is aligned to the start position.");
+	form->addRow("Job Origin", jobOrigin);
+
+	auto *userOriginX = new QDoubleSpinBox(content);
+	userOriginX->setDecimals(3);
+	userOriginX->setRange(-10000.0, 10000.0);
+	userOriginX->setValue(settings.userOriginX);
+	userOriginX->setSuffix(" mm");
+	auto *userOriginY = new QDoubleSpinBox(content);
+	userOriginY->setDecimals(3);
+	userOriginY->setRange(-10000.0, 10000.0);
+	userOriginY->setValue(settings.userOriginY);
+	userOriginY->setSuffix(" mm");
+	auto *userOriginLayout = new QHBoxLayout();
+	userOriginLayout->addWidget(new QLabel("X:", content));
+	userOriginLayout->addWidget(userOriginX);
+	userOriginLayout->addWidget(new QLabel("Y:", content));
+	userOriginLayout->addWidget(userOriginY);
+	userOriginLayout->addStretch(1);
+	auto *userOriginLabel = new QLabel("User Origin", content);
+	form->addRow(userOriginLabel, userOriginLayout);
+
+	auto updateUserOriginVisibility = [&]() {
+		bool showUserOrigin = (laserapp::StartFrom(startFrom->currentData().toInt()) == laserapp::StartFrom::UserOrigin);
+		userOriginLabel->setVisible(showUserOrigin);
+		userOriginX->setVisible(showUserOrigin);
+		userOriginY->setVisible(showUserOrigin);
+		bool showJobOrigin = (laserapp::StartFrom(startFrom->currentData().toInt()) != laserapp::StartFrom::AbsoluteCoords);
+		jobOrigin->setEnabled(showJobOrigin);
+	};
+	QObject::connect(startFrom, &QComboBox::currentIndexChanged, &dlg, [&](int) { updateUserOriginVisibility(); });
+	updateUserOriginVisibility();
+
+	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+	outer->addWidget(buttons);
+	QObject::connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+	QObject::connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+
+	auto setRowVisible = [&](QWidget *label, QWidget *field, bool visible) {
+		if (label) label->setVisible(visible);
+		if (field) field->setVisible(visible);
+	};
+	auto updatePathOptEnables = [&]() {
+		const auto mode = laserapp::PathOptimizeMode(pathOpt->currentData().toInt());
+		const bool showMulti = (mode == laserapp::PathOptimizeMode::MultiStartTwoOpt);
+		const bool showExact = (mode == laserapp::PathOptimizeMode::ExactTsp);
+		const bool optEnabled = (mode != laserapp::PathOptimizeMode::Off);
+		setRowVisible(multiStartsLabel, multiStarts, showMulti);
+		setRowVisible(exactMaxLabel, exactMax, showExact);
+		optReverse->setEnabled(optEnabled);
+		optInnerFirst->setEnabled(optEnabled);
+	};
+	QObject::connect(pathOpt, &QComboBox::currentIndexChanged, &dlg, [&](int) { updatePathOptEnables(); });
+	updatePathOptEnables();
+
+	applyCompactValueInputs(content);
+
+	if (dlg.exec() != QDialog::Accepted) {
+		return false;
+	}
+
+	settings.useM4DynamicPower = m4->isChecked();
+	settings.invertY = invertY->isChecked();
+	settings.circleSegments = circleSeg->value();
+	settings.simplifyEpsilon = simp->value();
+	settings.pathOptimizeMode = laserapp::PathOptimizeMode(pathOpt->currentData().toInt());
+	settings.pathOptimizeMultiStarts = multiStarts->value();
+	settings.pathOptimizeExactMaxShapes = exactMax->value();
+	settings.optimizeAllowReverse = optReverse->isChecked();
+	settings.optimizeInnerBeforeOuter = optInnerFirst->isChecked();
+	settings.passesPerShape = passesPerShape->isChecked();
+	settings.maxContinuousLaserOnSec = maxOnSec->value();
+	settings.startGcode = startGcodeEdit->toPlainText();
+	settings.endGcode = endGcodeEdit->toPlainText();
+	settings.fillBidirectional = fillBidi->isChecked();
+	settings.startFrom = laserapp::StartFrom(startFrom->currentData().toInt());
+	settings.jobOrigin = laserapp::JobOrigin(jobOrigin->currentData().toInt());
+	settings.userOriginX = userOriginX->value();
+	settings.userOriginY = userOriginY->value();
+	saveMachineType();
+	return true;
 }
 
 void MainWindow::setDocumentUnits(DocumentUnits u) {
