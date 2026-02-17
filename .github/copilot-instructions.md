@@ -27,5 +27,6 @@
 ## Build
 
 - CMake with C++17, Qt 6, MSVC 2022
-- Build: `cmake --build build-msvc --config Release`
+- Build directory: `d:\Github\LaserApp\build`
+- Build command: `cmake --build build --config Release --target LaserApp`
 - Entry point: `main_new.cpp` (NOT `main.cpp`)

@@ -472,6 +472,7 @@ private:
 		GrblSerial,
 		XtoolWifi,
 		Ruida,
+		GcodeController,  // Non-GRBL controllers with G-code streaming (Smoothie)
 		Unsupported
 	};
 

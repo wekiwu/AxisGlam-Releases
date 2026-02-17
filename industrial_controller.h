@@ -220,6 +220,7 @@ private:
         quint16 startAddress;
         quint16 quantity;
         bool    isStatusPoll = false;
+        qint64  createdMs = 0;  // H11 fix: timestamp for timeout sweep
     };
     QVector<PendingRequest> pendingRequests_;
     QByteArray rxBuffer_;

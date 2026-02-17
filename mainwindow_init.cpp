@@ -5462,8 +5462,11 @@ void MainWindow::createGrblDock() {
 			return wifiConfigured ? SendMethod::XtoolWifi : SendMethod::GrblSerial;
 		
 		// Check for other controller types that need special handling
-		if (mt == QStringLiteral("galvo_ezcad") || 
-		    mt == QStringLiteral("smoothie") || 
+		// Smoothie supports G-code streaming, so route through the controller
+		if (mt == QStringLiteral("smoothie")) {
+			return SendMethod::GcodeController;
+		}
+		if (mt == QStringLiteral("galvo_ezcad") ||
 		    mt == QStringLiteral("industrial") ||
 		    mt == QStringLiteral("k40") ||
 		    mt == QStringLiteral("moshiboard") ||

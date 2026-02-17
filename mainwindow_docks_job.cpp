@@ -1,5 +1,6 @@
 #include "mainwindow.h"
 #include "grbl_controller.h"
+#include "laser_controller.h"
 
 // Qt Core
 #include <QMessageBox>
@@ -739,6 +740,22 @@ void MainWindow::createRunJobDock() {
 
 			}
 
+			// Route through active streaming controller if available (Smoothie, etc.)
+			if (auto *ctrl = getActiveController()) {
+				if (ctrl->connectionState() == laserapp::ConnectionState::Connected
+					&& ctrl->hasCapability(laserapp::ControllerCap::GcodeStreaming)) {
+					if (ctrl->isSending()) {
+						QMessageBox::information(this, QStringLiteral("Run Job"),
+							QString(QStringLiteral("%1 is already sending.")).arg(ctrl->displayName()));
+						return;
+					}
+					ctrl->sendProgram(runJobLastGcode_);
+					statusBar()->showMessage(QString(QStringLiteral("%1: Sending job...")).arg(ctrl->displayName()), 2500);
+					refreshRunJobDock(false);
+					return;
+				}
+			}
+
 			if (!runJobLastWarnings_.trimmed().isEmpty()) {
 
 				grbl_.onLogLine(QStringLiteral("[warning] %1").arg(runJobLastWarnings_.trimmed()));
@@ -810,6 +827,22 @@ void MainWindow::createRunJobDock() {
 			QString notes;
 
 			const QString dry = makeDryRunGcodeLaserOff(runJobLastGcode_, &notes);
+
+			// Route through active streaming controller if available (Smoothie, etc.)
+			if (auto *ctrl = getActiveController()) {
+				if (ctrl->connectionState() == laserapp::ConnectionState::Connected
+					&& ctrl->hasCapability(laserapp::ControllerCap::GcodeStreaming)) {
+					if (ctrl->isSending()) {
+						QMessageBox::information(this, QStringLiteral("Dry Run"),
+							QString(QStringLiteral("%1 is already sending.")).arg(ctrl->displayName()));
+						return;
+					}
+					ctrl->sendProgram(dry);
+					statusBar()->showMessage(QString(QStringLiteral("%1: Dry run (laser off)...")).arg(ctrl->displayName()), 2500);
+					refreshRunJobDock(false);
+					return;
+				}
+			}
 
 			if (!runJobLastWarnings_.trimmed().isEmpty()) {
 

@@ -155,6 +155,9 @@ private:
 	
 	void scheduleAutoReconnect();
 	void attemptReconnect();
+
+	// H2 fix: TCP heartbeat timer — sends '?' periodically to detect silent disconnects
+	::QTimer *tcpHeartbeatTimer_ = nullptr;
 };
 
 } // namespace laserapp

@@ -26,6 +26,7 @@
 #include <QCoreApplication>
 #include <QRectF>
 #include <QDebug>
+#include <QPointer>
 #include <QRegularExpression>
 
 namespace laserapp {
@@ -134,6 +135,12 @@ bool SmoothieController::connectSerial(const QString &port, int baudRate, QStrin
     if (serial_->waitForReadyRead(3000)) {
         QByteArray banner = serial_->readAll();
         qDebug() << "[Smoothie] Banner:" << banner.trimmed();
+        // H6 fix: warn if banner looks unexpected
+        if (banner.trimmed().isEmpty()) {
+            emit logMessage(QStringLiteral("[Smoothie] Warning: empty banner received — device may not be a Smoothie controller"));
+        }
+    } else {
+        emit logMessage(QStringLiteral("[Smoothie] Warning: no banner received within 3s — proceeding anyway"));
     }
 
     setConnectionState(ConnectionState::Connected);
@@ -214,6 +221,12 @@ bool SmoothieController::autoDetect(QString *error) {
 void SmoothieController::disconnect() {
     stopPolling();
 
+    // H7 fix: send laser-off safety commands before closing transport
+    if (connState_ == ConnectionState::Connected) {
+        writeLine(QStringLiteral("M5"));  // Laser off
+        writeLine(QStringLiteral("M9"));  // Air assist off
+    }
+
 #if defined(LASERAPP_USE_QT_SERIALPORT) && LASERAPP_USE_QT_SERIALPORT
     if (serial_) {
         serial_->close();
@@ -282,6 +295,12 @@ void SmoothieController::onReadyRead() {
     if (incoming.isEmpty()) return;
 
     rxBuf_.append(incoming);
+    // M4 fix: cap buffer at 64KB to prevent OOM from malfunctioning devices
+    if (rxBuf_.size() > 65536) {
+        emit logMessage(QStringLiteral("[Smoothie] rxBuf overflow (>64KB), clearing"));
+        rxBuf_.clear();
+        return;
+    }
     lastResponseTime_.start();
     processIncomingData();
 }
@@ -716,9 +735,11 @@ bool SmoothieController::testFire(double powerPercent, int durationMs) {
         // RepRapFirmware: use M3 S<power>, timed M5 via event loop (non-blocking)
         double sVal = powerPercent * 10.0;  // assuming S1000 max
         writeLine(QStringLiteral("M3 S%1").arg(sVal, 0, 'f', 0));
-        QTimer::singleShot(durationMs, this, [this] {
-            if (connState_ == ConnectionState::Connected)
-                writeLine(QStringLiteral("M5"));
+        // H7 fix: use QPointer guard to prevent dangling this in lambda
+        QPointer<SmoothieController> guard(this);
+        QTimer::singleShot(durationMs, this, [guard] {
+            if (guard && guard->connState_ == ConnectionState::Connected)
+                guard->writeLine(QStringLiteral("M5"));
         });
         return true;
     }

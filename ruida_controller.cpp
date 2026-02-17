@@ -666,7 +666,18 @@ bool RuidaController::resume() {
 }
 
 void RuidaController::cancelJob() {
-    sendAndAck(buildProcessCmd(CMD_STOP_PROCESS_1));
+    // H4 fix: retry stop command up to 3 times — a single lost UDP packet
+    // should not leave the laser running
+    bool stopped = false;
+    for (int attempt = 0; attempt < 3 && !stopped; ++attempt) {
+        stopped = sendAndAck(buildProcessCmd(CMD_STOP_PROCESS_1));
+        if (!stopped) {
+            qWarning() << "[Ruida] Stop attempt" << (attempt + 1) << "failed, retrying...";
+        }
+    }
+    if (!stopped) {
+        qWarning() << "[Ruida] CRITICAL: All stop attempts failed!";
+    }
     jobSending_ = false;
     jobPaused_ = false;
     status_.job = JobState::Idle;
@@ -904,8 +915,25 @@ bool RuidaController::testFire(double powerPercent, int durationMs) {
 
     // Start processing
     sendRaw(buildProcessCmd(CMD_START_PROCESS_1));
-    QThread::msleep(durationMs);
-    sendRaw(buildProcessCmd(CMD_STOP_PROCESS_1));
+
+    // C5 fix: non-blocking wait that processes events (allows emergency stop)
+    QElapsedTimer elapsed;
+    elapsed.start();
+    while (elapsed.elapsed() < durationMs) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+        QThread::msleep(10);
+    }
+
+    // C5 fix: use sendAndAck for stop with retry — fire-and-forget stop
+    // could leave the laser firing if UDP packet is dropped
+    bool stopped = sendAndAck(buildProcessCmd(CMD_STOP_PROCESS_1), 2000);
+    if (!stopped) {
+        qWarning() << "[Ruida] testFire stop failed, retrying...";
+        stopped = sendAndAck(buildProcessCmd(CMD_STOP_PROCESS_1), 2000);
+        if (!stopped) {
+            qWarning() << "[Ruida] CRITICAL: testFire stop retry failed!";
+        }
+    }
 
     return true;
 }

@@ -22,6 +22,7 @@
 #include "controller_registry.h"
 
 #include <QDebug>
+#include <QDateTime>
 #include <QThread>
 #include <QCoreApplication>
 #include <QDataStream>
@@ -199,6 +200,7 @@ bool IndustrialController::sendModbusRequest(quint8 functionCode, quint16 addres
     req.startAddress = address;
     req.quantity = countOrValue;
     req.isStatusPoll = isStatusPoll;
+    req.createdMs = QDateTime::currentMSecsSinceEpoch();
     pendingRequests_.append(req);
 
     qint64 written = socket_->write(frame);
@@ -240,6 +242,7 @@ bool IndustrialController::sendWriteMultipleRegisters(quint16 address,
     req.functionCode = modbus::FC_WRITE_MULTIPLE_REGISTERS;
     req.startAddress = address;
     req.quantity = quantity;
+    req.createdMs = QDateTime::currentMSecsSinceEpoch();
     pendingRequests_.append(req);
 
     qint64 written = socket_->write(frame);
@@ -640,6 +643,17 @@ void IndustrialController::updateStatusFromRegisters(const QVector<quint16> &reg
 void IndustrialController::onPollTimer() {
     if (connState_ != ConnectionState::Connected) return;
     if (!socket_ || socket_->state() != QAbstractSocket::ConnectedState) return;
+
+    // H11 fix: sweep stale pending requests (older than 10s) to prevent unbounded growth
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    for (int i = pendingRequests_.size() - 1; i >= 0; --i) {
+        if (pendingRequests_[i].createdMs > 0 && (now - pendingRequests_[i].createdMs) > 10000) {
+            qWarning() << "[Industrial] Pending request timed out: txId="
+                        << pendingRequests_[i].transactionId
+                        << "fc=" << pendingRequests_[i].functionCode;
+            pendingRequests_.removeAt(i);
+        }
+    }
 
     // Read 14 input registers starting at machineState address
     // This covers: state, alarm, 4 axis positions (2 regs each), speed, power, progress, homed

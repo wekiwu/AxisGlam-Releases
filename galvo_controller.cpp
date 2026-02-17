@@ -316,7 +316,11 @@ void GalvoController::listWrite(uint16_t cmd,
 void GalvoController::listEnd() {
     if (listBuffer_.empty()) return;
 
-    usbWrite(listBuffer_.data(), LIST_PACKET_SIZE);
+    // H8 fix: check USB write result — abort marking on failure
+    if (!usbWrite(listBuffer_.data(), LIST_PACKET_SIZE)) {
+        qWarning() << "GalvoController: USB write failed in listEnd — aborting";
+        cancelRequested_ = true;
+    }
     listPacketCount_++;
     listBuffer_.clear();
     listIndex_ = 0;
@@ -347,7 +351,7 @@ void GalvoController::waitIdle() {
     // Poll until not busy, with timeout
     QElapsedTimer timer;
     timer.start();
-    while (isBusy()) {
+    while (isBusy() && !cancelRequested_) {
         QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
         if (timer.elapsed() > 30000) {
             qWarning() << "GalvoController::waitIdle() — timeout after 30s";
@@ -360,7 +364,7 @@ void GalvoController::waitIdle() {
 void GalvoController::waitReady() {
     QElapsedTimer timer;
     timer.start();
-    while (!isReady()) {
+    while (!isReady() && !cancelRequested_) {
         QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
         if (timer.elapsed() > 10000) {
             qWarning() << "GalvoController::waitReady() — timeout after 10s";
@@ -699,6 +703,10 @@ bool GalvoController::sendMarkData(const QByteArray &data) {
             if (parts.size() >= 2) {
                 double x = parts[0].toDouble();
                 double y = parts[1].toDouble();
+                // M8 fix: clamp to valid field range to prevent uint16 wrap
+                double halfField = fieldMm / 2.0;
+                x = qBound(-halfField, x, halfField);
+                y = qBound(-halfField, y, halfField);
                 uint16_t gx = mmToGalvo(x, fieldMm);
                 uint16_t gy = mmToGalvo(y, fieldMm);
                 listWrite(ListJumpTo, gx, gy, 0, 0, 0);
@@ -710,6 +718,10 @@ bool GalvoController::sendMarkData(const QByteArray &data) {
             if (parts.size() >= 2) {
                 double x = parts[0].toDouble();
                 double y = parts[1].toDouble();
+                // M8 fix: clamp to valid field range to prevent uint16 wrap
+                double halfField = fieldMm / 2.0;
+                x = qBound(-halfField, x, halfField);
+                y = qBound(-halfField, y, halfField);
                 uint16_t gx = mmToGalvo(x, fieldMm);
                 uint16_t gy = mmToGalvo(y, fieldMm);
                 listWrite(ListMarkTo, gx, gy, 0, 0, 0);
@@ -772,6 +784,9 @@ void GalvoController::cancelJob() {
 
     qDebug() << "GalvoController: Cancelling job";
 
+    // C6 fix: set cancel flag first so wait loops exit immediately
+    cancelRequested_ = true;
+
     // Stop execution immediately
     command(StopExecute);
 
@@ -795,6 +810,7 @@ void GalvoController::cancelJob() {
     listExecuting_ = false;
     paused_ = false;
     driverState_ = DriverState::Rapid;
+    cancelRequested_ = false;  // C6 fix: reset cancel flag
 
     status_.job = JobState::Idle;
     status_.stateString = QStringLiteral("Idle");

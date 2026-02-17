@@ -13224,6 +13224,21 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 		auto queueProcessJob = [this, &gcodeActive, &warningsActive, getSelectedMachines](bool startNow) {
 
+			// Route through active streaming controller if available (Smoothie, etc.)
+			if (auto *ctrl = getActiveController()) {
+				if (ctrl->connectionState() == laserapp::ConnectionState::Connected
+					&& ctrl->hasCapability(laserapp::ControllerCap::GcodeStreaming)) {
+					if (ctrl->isSending()) {
+						QMessageBox::information(this, QStringLiteral("Send to Machine"),
+							QString(QStringLiteral("%1 is already processing.")).arg(ctrl->displayName()));
+						return;
+					}
+					ctrl->sendProgram(gcodeActive);
+					statusBar()->showMessage(QString(QStringLiteral("%1: Sending job...")).arg(ctrl->displayName()), 2500);
+					return;
+				}
+			}
+
 			if (!grbl_.isConnected()) {
 
 				QMessageBox::information(this, "Send to Machine", "Not connected to any machine.");
@@ -14391,6 +14406,21 @@ void MainWindow::refreshRunJobDock(bool recompute) {
 						sendBtn->setToolTip(QStringLiteral("Ruida: Use Process Job to generate and send, or export .rd via RDWorks"));
 					}
 					sendBtn->setEnabled(false);
+				} else if (sendMethod == SendMethod::GcodeController) {
+					// Non-GRBL streaming controller (Smoothie, etc.)
+					auto *ctrl = getActiveController();
+					const bool ctrlReady = ctrl
+						&& ctrl->connectionState() == laserapp::ConnectionState::Connected
+						&& !ctrl->isSending() && hasQueuedGcode;
+					if (ctrlReady) {
+						if (runJobSendGrblAction_) sendBtn->setDefaultAction(runJobSendGrblAction_);
+						sendBtn->setEnabled(true);
+						sendBtn->setToolTip(QString(QStringLiteral("Send job to %1")).arg(ctrl->displayName()));
+					} else {
+						sendBtn->setEnabled(false);
+						sendBtn->setToolTip(ctrl ? QString(QStringLiteral("Connect to %1 first")).arg(ctrl->displayName())
+						                         : QStringLiteral("No controller available"));
+					}
 				} else if (sendMethod == SendMethod::Unsupported) {
 					sendBtn->setToolTip(QStringLiteral("This controller type requires Process Job or manual export"));
 					sendBtn->setEnabled(false);
@@ -14428,9 +14458,13 @@ void MainWindow::refreshRunJobDock(bool recompute) {
 		}
 
 		if (runJobDryRunBtn_) {
-
-			runJobDryRunBtn_->setEnabled(hasShapes && grbl_.isConnected() && !grbl_.isSending());
-
+			auto *activeCtrl = getActiveController();
+			const bool ctrlCanRun = activeCtrl
+				&& activeCtrl->connectionState() == laserapp::ConnectionState::Connected
+				&& activeCtrl->hasCapability(laserapp::ControllerCap::GcodeStreaming)
+				&& !activeCtrl->isSending();
+			const bool grblReady = grbl_.isConnected() && !grbl_.isSending();
+			runJobDryRunBtn_->setEnabled(hasShapes && (grblReady || ctrlCanRun));
 		}
 
 	}

@@ -133,6 +133,8 @@ private:
     QString firmwareVersion_;
     QString serialNumber_;
     bool paused_ = false;
+    // C6 fix: cancellation flag for wait loops
+    volatile bool cancelRequested_ = false;
 
     // --- USB transport (libusb via platform layer) ---
     struct UsbHandle;

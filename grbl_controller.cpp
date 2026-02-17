@@ -5,6 +5,7 @@
 #include <QtCore/QTextStream>
 #include <QtCore/QTimer>
 #include <QDateTime>
+#include <QThread>
 #include <QtNetwork/QAbstractSocket>
 #include <QtNetwork/QTcpSocket>
 
@@ -195,7 +196,8 @@ void GrblController::installTransportConnections() {
 	}
 #if defined(LASERAPP_USE_QT_SERIALPORT)
 	if (auto *sp = qobject_cast<QSerialPort *>(dev)) {
-			attemptAlarmRecovery();
+		// M1 fix: removed auto attemptAlarmRecovery() — alarm recovery should only
+		// happen via explicit user action, not automatically on connect.
 		QObject::connect(sp, &QSerialPort::errorOccurred, this, [this, sp](QSerialPort::SerialPortError err) {
 			if (err == QSerialPort::NoError) {
 				return;
@@ -428,11 +430,28 @@ bool GrblController::connectToTcp(const QString &host, quint16 port, QString *er
 	if (onConnectionChanged) {
 		onConnectionChanged(true);
 	}
+
+	// H2 fix: start TCP heartbeat timer to detect silent disconnects
+	if (!tcpHeartbeatTimer_) {
+		tcpHeartbeatTimer_ = new ::QTimer(this);
+		tcpHeartbeatTimer_->setInterval(5000);
+		QObject::connect(tcpHeartbeatTimer_, &::QTimer::timeout, this, [this] {
+			if (isConnected() && transport_ && transport_->isTcp()) {
+				requestStatusReport();
+			}
+		});
+	}
+	tcpHeartbeatTimer_->start();
+
 	return true;
 }
 
 void GrblController::disconnect() {
 	cancelSend();
+	// H2 fix: stop TCP heartbeat timer
+	if (tcpHeartbeatTimer_ && tcpHeartbeatTimer_->isActive()) {
+		tcpHeartbeatTimer_->stop();
+	}
 	if (transport_) {
 		transport_->disconnect();
 		transport_.reset();
@@ -469,6 +488,10 @@ void GrblController::sendStopOutputsSequence(const QString &reason, bool hardRes
 				log("[rt] soft reset (Ctrl+X)");
 			}
 		}
+		// C1 fix: wait for controller to reinitialize after reset before
+		// sending safety commands. Without this delay, M5/M9/S0 can be
+		// discarded by the resetting firmware.
+		QThread::msleep(500);
 	}
 	writeBytes("M5\r\n");
 	writeBytes("M9\r\n");
@@ -477,6 +500,12 @@ void GrblController::sendStopOutputsSequence(const QString &reason, bool hardRes
 	log("> M5");
 	log("> M9");
 	log("> S0");
+	// C1 fix: schedule a status check to verify the controller reached Idle
+	QTimer::singleShot(1000, this, [this] {
+		if (isConnected()) {
+			requestStatusReport();
+		}
+	});
 }
 
 void GrblController::clearSendState() {
@@ -626,8 +655,9 @@ bool GrblController::pause() {
 	if (paused_) {
 		return true;
 	}
-	paused_ = true;
+	// H3 fix: only set paused_ after confirming the feed hold was sent
 	if (sendRealtimeChar('!')) {
+		paused_ = true;
 		log("[pause] feed hold (!)");
 		return true;
 	}
@@ -782,6 +812,12 @@ void GrblController::handleReadyReadFrom(QIODevice *d) {
 		return;
 	}
 	rxBuffer_.append(d->readAll());
+	// C2 fix: cap buffer at 64KB to prevent OOM from malfunctioning devices
+	if (rxBuffer_.size() > 65536) {
+		log(QStringLiteral("[error] rxBuffer overflow (>64KB), clearing"));
+		rxBuffer_.clear();
+		return;
+	}
 	while (true) {
 		const int nIdx = rxBuffer_.indexOf('\n');
 		const int rIdx = rxBuffer_.indexOf('\r');

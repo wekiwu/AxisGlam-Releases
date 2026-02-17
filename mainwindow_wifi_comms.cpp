@@ -743,9 +743,16 @@ void MainWindow::sendGcodeToXtoolWifi(const QString &gcode, const QString &warni
 				"xTool Wi‑Fi",
 				QStringLiteral("EMERGENCY: %1\n\nImmediate action required!").arg(reply));
 		} else if (u.contains("ALARM") || u.startsWith("ERROR") || u.contains("DOOR") || u.contains("HOLD") || u.contains("LIMIT")) {
-			// Silently attempt recovery for bounds/limit alarms
-			attemptWifiRecovery();
-			qDebug() << "[Alarm] Silent recovery attempted for:" << reply;
+			// C3 fix: require explicit user confirmation before recovering from
+			// safety alarms — auto-recovery could bypass hardware interlocks
+			auto result = QMessageBox::warning(
+				this,
+				QStringLiteral("xTool Wi\u2011Fi"),
+				QStringLiteral("Controller reported: %1\n\nAttempt recovery? (sends unlock + resume)").arg(reply),
+				QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+			if (result == QMessageBox::Yes) {
+				attemptWifiRecovery();
+			}
 			return false;
 		}
 
@@ -932,8 +939,18 @@ void MainWindow::sendGcodeToXtoolWifi(const QString &gcode, const QString &warni
 				const QByteArray one = (lines[i] + QStringLiteral("\n")).toUtf8();
 				QString detail;
 
-				if (!postCmdPayload(one, 12000, &detail)) {
-					logWifi(QStringLiteral("Line send failed at %1: %2").arg(i + 1).arg(detail));
+				// H10 fix: retry up to 3 times on transient WiFi failures
+				bool lineOk = false;
+				for (int retry = 0; retry < 3 && !lineOk; ++retry) {
+					if (retry > 0) {
+						logWifi(QStringLiteral("Retry %1 for line %2").arg(retry).arg(i + 1));
+						QThread::msleep(500);
+					}
+					lineOk = postCmdPayload(one, 12000, &detail);
+				}
+
+				if (!lineOk) {
+					logWifi(QStringLiteral("Line send failed at %1 after retries: %2").arg(i + 1).arg(detail));
 					if (errOut) {
 						*errOut = QStringLiteral("Failed sending line %1/%2: %3\n\nLine: %4")
 									.arg(i + 1)
@@ -1224,7 +1241,12 @@ void MainWindow::sendGcodeToXtoolWifi(const QString &gcode, const QString &warni
 	// Give controller time to start processing the file before closing the dialog
 	startDlg.setLabelText(QStringLiteral("Job starting...\nWait for laser to begin moving before pressing any buttons."));
 	QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
-	QThread::msleep(3000);
+	// H9 fix: use non-blocking wait that processes events (allows emergency stop)
+	{
+		QEventLoop waitLoop;
+		QTimer::singleShot(3000, &waitLoop, &QEventLoop::quit);
+		waitLoop.exec();
+	}
 	QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
 
 	QApplication::restoreOverrideCursor();
