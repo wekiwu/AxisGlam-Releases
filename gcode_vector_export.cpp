@@ -594,7 +594,13 @@ void emitPathAsPolylinesLaserWithSettings(QStringList &lines,
 										bool reverse,
 										bool absolute,
 										QPointF &curMm) {
-	QList<QPolygonF> subpathsSvg = pathPolygonsPreferFill(pathSvgScene);
+	// Always use toSubpathPolygons() for polyline/cut paths — NOT toFillPolygons().
+	// toFillPolygons() is a Qt rendering helper that produces tessellated fill
+	// regions, which can merge separate contours with degenerate connecting edges.
+	// Those connecting edges become visible bridge cuts between disconnected paths
+	// (e.g., separate strokes of a letter "M").  toSubpathPolygons() returns the
+	// original clean contours from the QPainterPath, one polygon per sub-path.
+	QList<QPolygonF> subpathsSvg = pathSvgScene.toSubpathPolygons();
 	if (reverse) {
 		std::reverse(subpathsSvg.begin(), subpathsSvg.end());
 	}
@@ -613,67 +619,11 @@ void emitPathAsPolylinesLaserWithSettings(QStringList &lines,
 		subpathsMm.push_back(mmPoly);
 	}
 
-	if (pathSvgScene.fillRule() == Qt::OddEvenFill) {
-		QVector<QPolygonF> open;
-		open.reserve(subpathsMm.size());
-		for (const QPolygonF &p : subpathsMm) {
-			const bool isClosed = (p.size() >= 4 && p.first() == p.last());
-			if (!isClosed) open.push_back(p);
-		}
-
-		const QList<QPolygonF> fillPolysSvg = pathSvgScene.toFillPolygons();
-		using namespace Clipper2Lib;
-		constexpr double kScale = 10000.0;
-		Paths64 subj;
-		subj.reserve(fillPolysSvg.size());
-		for (QPolygonF svgPoly : fillPolysSvg) {
-			if (svgPoly.size() < 3) continue;
-			QPolygonF mmPoly;
-			mmPoly.reserve(svgPoly.size());
-			for (const QPointF &pSvg : svgPoly) {
-				mmPoly.push_back(svgToMachine(pSvg, vb, s));
-			}
-			if (mmPoly.size() >= 3 && mmPoly.first() != mmPoly.last()) {
-				mmPoly.push_back(mmPoly.first());
-			}
-			if (mmPoly.size() < 4) continue;
-			mmPoly.removeLast();
-			Path64 path;
-			path.reserve(mmPoly.size());
-			for (const QPointF &pt : mmPoly) {
-				path.push_back(Point64((int64_t)std::llround(pt.x() * kScale), (int64_t)std::llround(pt.y() * kScale)));
-			}
-			subj.push_back(std::move(path));
-		}
-
-		if (!subj.empty()) {
-			Clipper64 cu;
-			cu.AddSubject(subj);
-			Paths64 solution;
-			cu.Execute(ClipType::Union, FillRule::EvenOdd, solution);
-			QVector<QPolygonF> normalized;
-			normalized.reserve(int(solution.size()) + open.size());
-			for (const Path64 &path : solution) {
-				if (path.size() < 3) continue;
-				QPolygonF poly;
-				poly.reserve(int(path.size()) + 1);
-				for (const Point64 &ip : path) {
-					poly.push_back(QPointF(double(ip.x) / kScale, double(ip.y) / kScale));
-				}
-				poly.push_back(poly.first());
-				normalized.push_back(std::move(poly));
-			}
-			for (const QPolygonF &p : open) {
-				normalized.push_back(p);
-			}
-			if (!normalized.isEmpty()) {
-				if (reverse) {
-					std::reverse(normalized.begin(), normalized.end());
-				}
-				subpathsMm = std::move(normalized);
-			}
-		}
-	}
+	// NOTE: We intentionally do NOT run the Clipper fill-normalization here.
+	// That pass used toFillPolygons() which can merge separate contours with
+	// degenerate connecting edges, creating visible bridge cuts between
+	// disconnected paths.  The isHole[] detection below uses containment
+	// testing to correctly identify holes for kerf offset direction.
 
 	QVector<bool> isHole;
 	isHole.resize(subpathsMm.size());

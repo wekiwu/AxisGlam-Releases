@@ -1242,6 +1242,38 @@ void MainWindow::sendGcodeToXtoolWifi(const QString &gcode, const QString &warni
 		}
 	}
 
+	// For CurrentPosition mode, establish the work origin via /cmd BEFORE
+	// starting file playback — matching what frameXtoolWifiBounds() does.
+	// The SD-card file also contains G92 X0 Y0, but some xTool firmwares
+	// appear to process G92 from file playback differently than via /cmd.
+	// Sending it explicitly here guarantees the origin is correct.
+	if (lastGcodeSettings_.startFrom == laserapp::StartFrom::CurrentPosition && !doAutoHome) {
+		QString reply;
+		err.clear();
+		(void)sendCmdWithReply(QStringLiteral("G21"), 8000, &err, &reply);
+		if (!checkReplyForStopReason(QStringLiteral("G21"), reply)) {
+			QApplication::restoreOverrideCursor();
+			startDlg.close();
+			return;
+		}
+		reply.clear();
+		err.clear();
+		(void)sendCmdWithReply(QStringLiteral("G90"), 8000, &err, &reply);
+		if (!checkReplyForStopReason(QStringLiteral("G90"), reply)) {
+			QApplication::restoreOverrideCursor();
+			startDlg.close();
+			return;
+		}
+		reply.clear();
+		err.clear();
+		(void)sendCmdWithReply(QStringLiteral("G92 X0 Y0"), 8000, &err, &reply);
+		if (!checkReplyForStopReason(QStringLiteral("G92 X0 Y0"), reply)) {
+			QApplication::restoreOverrideCursor();
+			startDlg.close();
+			return;
+		}
+	}
+
 	err.clear();
 	{
 		QString reply;
