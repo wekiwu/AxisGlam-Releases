@@ -195,3 +195,29 @@ LaserApp/
   resources.qrc              # Qt resource file
   pch.h                      # Precompiled header
 ```
+
+## Planned Features
+
+### Auxiliary Microcontroller I/O System
+**Status:** Planning complete, awaiting implementation
+**Priority:** High (conveyor belt control is immediate need)
+**Detailed Plan:** See `AUXILIARY_CONTROLLER_PLAN.md`
+
+Add support for Arduino/Raspberry Pi/ESP32 auxiliary I/O to enable:
+- Conveyor belt control (start/stop/speed)
+- Extra axes (rotary, U/V/W)
+- Sensors & safety (door interlocks, temperature, flame detection)
+- Auxiliary outputs (air assist, exhaust, lighting, vacuum table, coolant)
+- Serial/USB and Network/WiFi communication
+- Job event-driven automation (e.g., "start exhaust when job begins")
+
+**Phase 1 Scope (3-4 weeks):**
+- Text protocol controller with Arduino support
+- Digital I/O, PWM, analog input
+- Job event binding system (jobStarted, jobFinished, layerChanged, etc.)
+- Auxiliary control dock UI
+- Configuration persistence
+- Conveyor controller wrapper
+
+**New Files:** 7 files (~3000 lines)
+**Modified Files:** 7 files (~300 lines)

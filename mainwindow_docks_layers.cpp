@@ -1845,60 +1845,9 @@ void MainWindow::syncLayerPaletteUiFromDoc() {
 #ifdef Q_OS_ANDROID
 			btn->setContextMenuPolicy(Qt::NoContextMenu);
 #else
-			btn->setContextMenuPolicy(Qt::CustomContextMenu);
-			connect(btn, &QWidget::customContextMenuRequested, this, [this, i, btn](const QPoint &pos) {
-
-				if (!structuredDoc_.has_value() || structuredDoc_->layers.isEmpty()) return;
-
-				QMenu menu(this);
-
-				auto *selectAct = menu.addAction("Select shapes in layer");
-
-				menu.addSeparator();
-
-				auto *renameAct = menu.addAction("Rename layer…");
-
-				auto *dupAct = menu.addAction("Duplicate layer");
-
-				menu.addSeparator();
-
-				auto *visAct = menu.addAction("Visible");
-
-				visAct->setCheckable(true);
-
-				if (i < 0 || i >= structuredDoc_->layers.size()) return;
-
-				visAct->setChecked(structuredDoc_->layers[i].visible);
-
-				auto *lockAct = menu.addAction("Locked");
-
-				lockAct->setCheckable(true);
-
-				lockAct->setChecked(structuredDoc_->layers[i].locked);
-
-				menu.addSeparator();
-
-				auto *delAct = menu.addAction("Delete layer");
-
-				QAction *chosen = menu.exec(btn->mapToGlobal(pos));
-
-				if (!chosen) return;
-
-				activeLayerIndex_ = i;
-
-				if (chosen == selectAct) selectAllShapesInLayer(i);
-
-				else if (chosen == renameAct) renameActiveLayer();
-
-				else if (chosen == dupAct) duplicateActiveLayer();
-
-				else if (chosen == visAct) setLayerVisibility(i, visAct->isChecked());
-
-				else if (chosen == lockAct) setLayerLocked(i, lockAct->isChecked());
-
-				else if (chosen == delAct) deleteActiveLayer();
-
-			});
+			// Disable context menu on layer swatches - it interferes with left-click
+			// All these options are available in the gear menu instead
+			btn->setContextMenuPolicy(Qt::NoContextMenu);
 #endif
 
 		}

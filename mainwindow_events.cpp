@@ -584,6 +584,12 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
 
 			if (me->button() == Qt::LeftButton) {
 
+				// Stop long-press timer on release to prevent menu from appearing
+				QTimer *t = layerSwatchLongPressTimers_.value(obj, nullptr);
+				if (t) {
+					t->stop();
+				}
+
 				if (layerSwatchDragging_) {
 
 					// Compute target position based on cursor

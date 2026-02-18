@@ -282,6 +282,7 @@ void MainWindow::createLayerPaletteBar() {
 	layerPaletteBar_ = new QToolBar("Layers", layerPaletteOverlay_);
 	layerPaletteBar_->setObjectName("LayersPaletteBar");
 	layerPaletteBar_->setAttribute(Qt::WA_AcceptTouchEvents, true);
+	layerPaletteBar_->setContextMenuPolicy(Qt::NoContextMenu);  // Disable any default context menus
 	layerPaletteBar_->setMovable(false);
 	layerPaletteBar_->setFloatable(false);
 	layerPaletteBar_->setOrientation(Qt::Vertical);

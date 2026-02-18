@@ -812,7 +812,8 @@ void MainWindow::createTransformDock() {
 	installAdvanceOnEnter(selectionOverlay_);
 
 	if (auto *cGrid = qobject_cast<QGridLayout*>(canvasContainer_->layout())) {
-		cGrid->addWidget(selectionOverlay_, 1, 1, Qt::AlignBottom | Qt::AlignRight);
+		// Position at top-right instead of bottom-right to avoid overlapping Process button
+		cGrid->addWidget(selectionOverlay_, 0, 1, Qt::AlignTop | Qt::AlignRight);
 	}
 	selectionOverlay_->setVisible(false);
 
@@ -1420,7 +1421,8 @@ void MainWindow::createTransformDock() {
 	rasterScroll->setMaximumHeight(kOverlayMaxHeight);
 	rasterOverlayLayout->addWidget(rasterScroll);
 	if (auto *cGrid = qobject_cast<QGridLayout*>(canvasContainer_->layout())) {
-		cGrid->addWidget(rasterOverridesOverlay_, 1, 1, Qt::AlignBottom | Qt::AlignRight);
+		// Position at top-right instead of bottom-right to avoid overlapping Process button
+		cGrid->addWidget(rasterOverridesOverlay_, 0, 1, Qt::AlignTop | Qt::AlignRight);
 	}
 	rasterOverridesOverlay_->setVisible(false);
 	applyCompactValueInputs(rasterOverridesBox_);

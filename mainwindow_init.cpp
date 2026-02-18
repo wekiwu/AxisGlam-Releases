@@ -5602,6 +5602,7 @@ void MainWindow:: createLayerToolbarCompartment() {
 				structuredDoc_->layers[idx].name = nameEdit->text();
 				// Also update toolbar for consistency
 				if (layerPropsToolbarName_) layerPropsToolbarName_->setText(nameEdit->text());
+				keepLayerPropsOnSelectionChange_ = true;  // Keep layer properties open during edit
 				applyDocument(*structuredDoc_, true);
 				syncLayersUiFromDoc();
 			}
@@ -5618,21 +5619,23 @@ void MainWindow:: createLayerToolbarCompartment() {
 					structuredDoc_->layers[idx].engraveMode = laserapp::EngraveMode::Fill;
 				}
 				if (layerPropsToolbarType_) layerPropsToolbarType_->setCurrentIndex(typeCombo->currentIndex());
+				keepLayerPropsOnSelectionChange_ = true;  // Keep layer properties open during edit
 				applyDocument(*structuredDoc_, true);
 				syncLayersUiFromDoc();
 				syncLayerToolbarFromDoc();
 			}
 		});
-		
+
 		// Mode changes
 		auto *modeCombo = layerToolbarCompartment_->modeCombo();
 		connect(modeCombo, QOverload<int>::of(&QComboBox::activated), this, [this, modeCombo](int) {
 			if (syncingLayerBasicUi_ || !structuredDoc_.has_value()) return;
 			const int idx = qBound(0, activeLayerIndex_, structuredDoc_->layers.size() - 1);
-			if (idx >= 0 && idx < structuredDoc_->layers.size() && 
+			if (idx >= 0 && idx < structuredDoc_->layers.size() &&
 				structuredDoc_->layers[idx].opType == laserapp::LayerOperationType::Engrave) {
 				structuredDoc_->layers[idx].engraveMode = engraveModeFromIndex(modeCombo->currentIndex());
 				if (layerPropsToolbarMode_) layerPropsToolbarMode_->setCurrentIndex(modeCombo->currentIndex());
+				keepLayerPropsOnSelectionChange_ = true;  // Keep layer properties open during edit
 				applyDocument(*structuredDoc_, true);
 				syncLayersUiFromDoc();
 			}
@@ -5646,10 +5649,11 @@ void MainWindow:: createLayerToolbarCompartment() {
 			if (idx >= 0 && idx < structuredDoc_->layers.size()) {
 				structuredDoc_->layers[idx].feedRateMmPerMin = std::max(0.01, speedSpin->value()) * 60.0;
 				if (layerPropsToolbarSpeed_) layerPropsToolbarSpeed_->setValue(speedSpin->value());
+				keepLayerPropsOnSelectionChange_ = true;  // Keep layer properties open during edit
 				applyDocument(*structuredDoc_, true);
 			}
 		});
-		
+
 		// Power changes
 		auto *powerSpin = layerToolbarCompartment_->powerSpin();
 		connect(powerSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this, powerSpin](double) {
@@ -5659,10 +5663,11 @@ void MainWindow:: createLayerToolbarCompartment() {
 				const int s = int(std::lround(std::clamp(powerSpin->value(), 0.0, 100.0) * 10.0));
 				structuredDoc_->layers[idx].powerS = std::clamp(s, 0, 1000);
 				if (layerPropsToolbarPower_) layerPropsToolbarPower_->setValue(powerSpin->value());
+				keepLayerPropsOnSelectionChange_ = true;  // Keep layer properties open during edit
 				applyDocument(*structuredDoc_, true);
 			}
 		});
-		
+
 			// Passes changes
 		auto *passesSpin = layerToolbarCompartment_->passesSpin();
 		connect(passesSpin, QOverload<int>::of(&QSpinBox::valueChanged), this, [this, passesSpin](int) {
@@ -5671,6 +5676,7 @@ void MainWindow:: createLayerToolbarCompartment() {
 			if (idx >= 0 && idx < structuredDoc_->layers.size()) {
 				structuredDoc_->layers[idx].passes = passesSpin->value();
 				if (layerPropsToolbarPasses_) layerPropsToolbarPasses_->setValue(passesSpin->value());
+				keepLayerPropsOnSelectionChange_ = true;  // Keep layer properties open during edit
 				applyDocument(*structuredDoc_, true);
 			}
 		});
@@ -5718,10 +5724,11 @@ void MainWindow:: createAdvancedLayerPropertiesCompartment() {
 			if (idx >= 0 && idx < structuredDoc_->layers.size()) {
 				structuredDoc_->layers[idx].wobbleEnabled = on;
 				if (layerPropsToolbarWobble_) layerPropsToolbarWobble_->setChecked(on);
+				keepLayerPropsOnSelectionChange_ = true;  // Keep layer properties open during edit
 				applyDocument(*structuredDoc_, true);
 			}
 		});
-		
+
 		// Wobble pattern
 		connect(wobblePatternCombo, QOverload<int>::of(&QComboBox::activated), this, [this, wobblePatternCombo](int) {
 			if (syncingLayerBasicUi_ || !structuredDoc_.has_value()) return;
@@ -5729,6 +5736,7 @@ void MainWindow:: createAdvancedLayerPropertiesCompartment() {
 			if (idx >= 0 && idx < structuredDoc_->layers.size()) {
 				structuredDoc_->layers[idx].wobblePattern = wobblePatternCombo->currentData().toInt();
 				if (layerPropsToolbarWobblePattern_) layerPropsToolbarWobblePattern_->setCurrentIndex(wobblePatternCombo->currentIndex());
+				keepLayerPropsOnSelectionChange_ = true;  // Keep layer properties open during edit
 				applyDocument(*structuredDoc_, true);
 			}
 		});
