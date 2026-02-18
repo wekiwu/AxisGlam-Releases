@@ -11876,6 +11876,10 @@ void MainWindow::processJob(bool pauseAtEnd) {
 					// Auto-unlock when jogging overlay opens - allows jogging without needing home first
 					if (grblUnlockButton_) {
 						QTimer::singleShot(100, grblUnlockButton_, &QPushButton::click);
+						// Disable homing requirement so jogging works even if not homed (GRBL ALARM:9)
+						QTimer::singleShot(200, this, [this]() {
+							grbl_.sendImmediateLine("$22=0");
+						});
 					}
 				}
 			} else {
@@ -11886,6 +11890,10 @@ void MainWindow::processJob(bool pauseAtEnd) {
 				// Auto-unlock when jogging tab opens - allows jogging without needing home first
 				if (btnJogging->isChecked() && grblUnlockButton_) {
 					QTimer::singleShot(100, grblUnlockButton_, &QPushButton::click);
+					// Disable homing requirement so jogging works even if not homed (GRBL ALARM:9)
+					QTimer::singleShot(200, this, [this]() {
+						grbl_.sendImmediateLine("$22=0");
+					});
 				}
 			}
 		});
