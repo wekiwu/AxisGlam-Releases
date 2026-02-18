@@ -410,6 +410,7 @@ protected:
 	}
 
 	void mousePressEvent(QGraphicsSceneMouseEvent *event) override {
+		qDebug() << "[IndexedItemBase::mousePressEvent] START - index:" << shapeIndex_ << "this:" << (void*)this;
 		dragging_ = false;
 		pressScreenPos_ = event ? event->screenPos() : QPoint();
 		hasDragSnapAnchor_ = false;
@@ -430,7 +431,9 @@ protected:
 			hasDragSnapAnchor_ = true;
 		}
 		moveStartPos_ = pos();
+		qDebug() << "[IndexedItemBase::mousePressEvent] About to call QGraphicsObject::mousePressEvent";
 		QGraphicsObject::mousePressEvent(event);
+		qDebug() << "[IndexedItemBase::mousePressEvent] END";
 	}
 
 	void mouseMoveEvent(QGraphicsSceneMouseEvent *event) override {
@@ -1468,6 +1471,7 @@ protected:
 
 protected:
 	void mousePressEvent(QGraphicsSceneMouseEvent *event) override {
+		qDebug() << "[ImageItem::mousePressEvent] START - index:" << shapeIndex() << "cropEditMode:" << cropEditMode_;
 		cropDragging_ = false;
 		cropResizing_ = false;
 		activeHandle_ = Handle::None;
@@ -1475,6 +1479,7 @@ protected:
 		cropStartRect01_ = QRectF();
 		cropDirty_ = false;
 		if (event && cropEditMode_ && !pixmap_.isNull() && event->button() == Qt::LeftButton) {
+			qDebug() << "[ImageItem::mousePressEvent] In crop mode, checking handles";
 			const QPointF lp = event->pos();
 			const QRectF cb = cropBoxRectLocal();
 			const qreal minDim = std::max<qreal>(1e-6, std::min(cb.width(), cb.height()));
@@ -1493,6 +1498,7 @@ protected:
 
 			// Preserve normal selection behavior while in crop mode.
 			if (scene()) {
+				qDebug() << "[ImageItem::mousePressEvent] Handling selection in scene";
 				if (!(event->modifiers().testFlag(Qt::ControlModifier))) {
 					scene()->clearSelection();
 					setSelected(true);
@@ -1500,6 +1506,7 @@ protected:
 					setSelected(!isSelected());
 				}
 			} else {
+				qDebug() << "[ImageItem::mousePressEvent] No scene, setting selected";
 				setSelected(true);
 			}
 
@@ -1509,16 +1516,20 @@ protected:
 				cropEnabled_ = true;
 				cropResizing_ = true;
 				event->accept();
+				qDebug() << "[ImageItem::mousePressEvent] END - handle hit, resizing";
 				return;
 			}
 			if (cb.contains(lp) || rect_.contains(lp)) {
 				cropEnabled_ = true;
 				cropDragging_ = true;
 				event->accept();
+				qDebug() << "[ImageItem::mousePressEvent] END - inside crop box, dragging";
 				return;
 			}
 		}
+		qDebug() << "[ImageItem::mousePressEvent] Calling base class mousePressEvent";
 		IndexedItemBase::mousePressEvent(event);
+		qDebug() << "[ImageItem::mousePressEvent] END - base class returned";
 	}
 
 	void mouseMoveEvent(QGraphicsSceneMouseEvent *event) override {

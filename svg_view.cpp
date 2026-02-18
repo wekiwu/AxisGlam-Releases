@@ -4579,9 +4579,27 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 					qDebug() << "[svg_view onCropChanged] Shape is not an Image, type:" << int(s.type);
 					return;
 				}
+
+				// Store original rect before modifying
+				const QRectF originalRect = s.rect.normalized();
+
 				s.cropEnabled = true;
 				s.cropPreset = 99;
 				s.cropRect01 = crop01.normalized();
+
+				// Update shape.rect to reflect the cropped physical dimensions
+				// This ensures that when G-code is generated, the cropped image
+				// maintains its pixel density instead of being stretched
+				if (!originalRect.isEmpty()) {
+					const QRectF c = s.cropRect01.normalized();
+					const double newX = originalRect.x() + c.x() * originalRect.width();
+					const double newY = originalRect.y() + c.y() * originalRect.height();
+					const double newW = c.width() * originalRect.width();
+					const double newH = c.height() * originalRect.height();
+					s.rect = QRectF(newX, newY, newW, newH);
+					qDebug() << "[svg_view onCropChanged] Updated rect from" << originalRect << "to" << s.rect;
+				}
+
 				// Keep cache consistent until main window rebuilds structured view.
 				structuredDocCache_.shapes[shapeIndex] = s;
 				auto cb = onShapeEdited;

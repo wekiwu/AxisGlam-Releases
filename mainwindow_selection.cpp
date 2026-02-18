@@ -128,6 +128,12 @@ bool MainWindow::deserializeShapesFromClipboard(const QByteArray &bytes, QVector
 
 		ds >> s.href;
 
+		// Crop parameters (for images) - added for crop support
+		qint32 cropPreset = 0;
+		ds >> s.cropEnabled;
+		ds >> cropPreset;
+		ds >> s.cropRect01;
+
 		if (ds.status() != QDataStream::Ok) {
 
 			outShapes.clear();
@@ -137,6 +143,7 @@ bool MainWindow::deserializeShapesFromClipboard(const QByteArray &bytes, QVector
 		}
 
 		s.type = static_cast<laserapp::SvgShapeType>(type);
+		s.cropPreset = static_cast<int>(cropPreset);
 
 		s.style.strokeStyle = static_cast<Qt::PenStyle>(strokeStyle);
 

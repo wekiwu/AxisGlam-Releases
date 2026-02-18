@@ -19,6 +19,7 @@
 #include <QImageReader>
 #include <QFileInfo>
 #include <QUrl>
+#include <QBuffer>
 
 // Qt Gui
 #include <QPainterPath>
@@ -1346,11 +1347,11 @@ void MainWindow::autoSplitSelectedImagePreview() {
 
 
 
-	const QString cached = cacheImageToFileUrl(newImg);
+	const QString dataUri = laserapp::imageToDataUri(newImg);
 
-	if (cached.isEmpty()) {
+	if (dataUri.isEmpty()) {
 
-		QMessageBox::information(this, "Auto-split", "Failed to cache split image.");
+		QMessageBox::information(this, "Auto-split", "Failed to encode split image.");
 
 		return;
 
@@ -1358,7 +1359,7 @@ void MainWindow::autoSplitSelectedImagePreview() {
 
 
 
-	shape.href = cached;
+	shape.href = dataUri;
 
 	pendingReselectIndices_ = QVector<int>{idx};
 
@@ -1586,7 +1587,19 @@ void MainWindow::importImageAtPath(const QString &path) {
 
 	shape.rect = QRectF(0, 0, wMm, hMm);
 
-	shape.href = QUrl::fromLocalFile(QFileInfo(path).absoluteFilePath()).toString();
+	// Convert image to data URI for portability (so the file can be moved between PCs)
+	QByteArray imgData;
+	QBuffer buffer(&imgData);
+	buffer.open(QIODevice::WriteOnly);
+	// Save as PNG to preserve quality and transparency
+	if (!img.save(&buffer, "PNG")) {
+		qDebug() << "importImageAtPath: failed to encode image to PNG";
+		QMessageBox::critical(this, "Import Failed", "Failed to encode image data.");
+		return;
+	}
+	const QString base64 = imgData.toBase64();
+	shape.href = QString("data:image/png;base64,%1").arg(base64);
+	qDebug() << "importImageAtPath: embedded image as data URI, size:" << imgData.size() << "bytes";
 
 	shape.translate = QPointF(
 

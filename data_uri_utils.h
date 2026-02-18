@@ -16,4 +16,8 @@ QImage decodeImageFromDataHref(const QString &href);
 // Cache an ARGB image as a PNG on disk and return a file:// URL string to the cached image.
 // File names are content-addressed (SHA1 of PNG bytes) so repeated writes are deduplicated.
 QString cacheImageToFileUrl(const QImage &img, const QString &ext = "png");
+
+// Convert an image to a data URI for portable embedding in documents.
+// Returns "data:image/png;base64,..." or empty string on failure.
+QString imageToDataUri(const QImage &img, const QString &format = "PNG");
 }

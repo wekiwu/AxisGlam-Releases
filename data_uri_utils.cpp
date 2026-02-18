@@ -104,4 +104,39 @@ QString cacheImageToFileUrl(const QImage &img, const QString &ext) {
     return QUrl::fromLocalFile(QFileInfo(outPath).absoluteFilePath()).toString();
 }
 
+QString imageToDataUri(const QImage &img, const QString &format) {
+    if (img.isNull()) return QString();
+
+    // Make a copy to ensure DPI metadata is set if not already present
+    QImage imgWithDpi = img;
+    // If image has no DPI set, set it to 96 DPI (standard screen resolution)
+    // This ensures consistent size calculations when the image is decoded later
+    if (imgWithDpi.dotsPerMeterX() == 0 || imgWithDpi.dotsPerMeterY() == 0) {
+        const int dpm = qRound(96.0 * 39.3701); // 96 DPI in dots per meter
+        imgWithDpi.setDotsPerMeterX(dpm);
+        imgWithDpi.setDotsPerMeterY(dpm);
+        qDebug() << "imageToDataUri: Set default DPI (96) on image";
+    } else {
+        qDebug() << "imageToDataUri: Image already has DPI:"
+                 << (imgWithDpi.dotsPerMeterX() / 39.3701) << "x"
+                 << (imgWithDpi.dotsPerMeterY() / 39.3701);
+    }
+
+    // Encode image to specified format (default PNG which preserves DPI)
+    QByteArray imgData;
+    QBuffer buffer(&imgData);
+    buffer.open(QIODevice::WriteOnly);
+    if (!imgWithDpi.save(&buffer, format.toUtf8().constData())) {
+        return QString();
+    }
+
+    // Convert to base64 and create data URI
+    const QString base64 = imgData.toBase64();
+    const QString mimeType = format.toLower() == "jpg" || format.toLower() == "jpeg"
+        ? "image/jpeg"
+        : QString("image/%1").arg(format.toLower());
+
+    return QString("data:%1;base64,%2").arg(mimeType, base64);
+}
+
 } // namespace laserapp

@@ -2292,19 +2292,19 @@ MainWindow::MainWindow() {
 	};
 
 	preview_->onShapeEdited = [this](int shapeIndex, const laserapp::SvgShape &shape, QString label) {
+		qDebug() << "[onShapeEdited] Called with index:" << shapeIndex << "label:" << label;
 
 		if (!structuredDoc_.has_value()) {
-
+			qDebug() << "[onShapeEdited] No structured document, returning";
 			return;
-
 		}
 
 		if (shapeIndex < 0 || shapeIndex >= structuredDoc_->shapes.size()) {
-
+			qDebug() << "[onShapeEdited] Invalid shape index, returning";
 			return;
-
 		}
 
+		qDebug() << "[onShapeEdited] Pushing ReplaceDocumentCommand";
 		auto before = *structuredDoc_;
 
 		auto after = before;
@@ -2321,7 +2321,7 @@ MainWindow::MainWindow() {
 
 			after));
 
-
+		qDebug() << "[onShapeEdited] Command pushed";
 	};
 
 

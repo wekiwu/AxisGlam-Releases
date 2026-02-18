@@ -42,6 +42,10 @@ QByteArray serializeShapesToClipboard(const QVector<laserapp::SvgShape> &shapes)
         ds << s.hasTextArcCenter;
         ds << s.textArcCenter;
         ds << s.href;
+        // Crop parameters (for images)
+        ds << s.cropEnabled;
+        ds << qint32(s.cropPreset);
+        ds << s.cropRect01;
     }
     return out;
 }

@@ -172,8 +172,15 @@ void ReplaceDocumentCommand::undo() {
 
 void ReplaceDocumentCommand::redo() {
     if (!window_) return;
+    static bool inRedo = false;
+    if (inRedo) {
+        qDebug() << "ReplaceDocumentCommand::redo: BLOCKED recursive call!";
+        return;
+    }
     qDebug() << "ReplaceDocumentCommand::redo: start";
     QElapsedTimer _t_redo; _t_redo.start();
+    inRedo = true;
     window_->applyDocument(after_, true);
+    inRedo = false;
     qDebug() << "ReplaceDocumentCommand::redo: finished ms:" << _t_redo.elapsed();
 }

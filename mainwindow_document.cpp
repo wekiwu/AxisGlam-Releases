@@ -493,46 +493,19 @@ bool MainWindow::openFilePath(const QString &path) {
 
 			shape.rect = QRectF(0, 0, wMm, hMm);
 
-			shape.href = QUrl::fromLocalFile(QFileInfo(pathCopy).absoluteFilePath()).toString();
+			// Convert image to data URI for portability
+			QByteArray imgData;
+			QBuffer imgBuffer(&imgData);
+			imgBuffer.open(QIODevice::WriteOnly);
+			if (!img.save(&imgBuffer, "PNG")) {
+				r.ok = false;
+				r.error = "Failed to encode image to PNG";
+				return r;
+			}
+			const QString base64 = imgData.toBase64();
+			shape.href = QString("data:image/png;base64,%1").arg(base64);
 
 			doc.shapes.push_back(shape);
-
-			// Persist the decoded preview image to a cached PNG
-			const QString previewKey = QString::fromUtf8(QCryptographicHash::hash(pathCopy.toUtf8() + "|" + QByteArray::number(QFileInfo(pathCopy).lastModified().toMSecsSinceEpoch()), QCryptographicHash::Sha1).toHex());
-
-			const QString previewDir = QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)).filePath("axisglam_previews");
-
-			QDir().mkpath(previewDir);
-
-			const QString previewPath = QDir(previewDir).filePath(previewKey + QStringLiteral(".png"));
-
-			{
-				QByteArray png;
-
-				QBuffer buf(&png);
-
-				buf.open(QIODevice::WriteOnly);
-
-				QImageWriter w(&buf, "PNG");
-
-				w.setQuality(9);
-
-				if (w.write(img)) {
-
-					QFile out(previewPath);
-
-					if (out.open(QIODevice::WriteOnly)) out.write(png);
-
-				}
-
-			}
-
-			// Point the SVG shape at the cached preview file
-			shape.href = QUrl::fromLocalFile(previewPath).toString();
-
-			if (!doc.shapes.isEmpty()) {
-				doc.shapes.back().href = shape.href;
-			}
 
 			r.ok = true;
 
@@ -1256,7 +1229,18 @@ void MainWindow::importImageIntoNewLayer() {
 
 	shape.rect = QRectF(0, 0, wMm, hMm);
 
-	shape.href = QUrl::fromLocalFile(QFileInfo(path).absoluteFilePath()).toString();
+	// Convert image to data URI for portability (so the file can be moved between PCs)
+	QByteArray imgData;
+	QBuffer buffer(&imgData);
+	buffer.open(QIODevice::WriteOnly);
+	if (!img.save(&buffer, "PNG")) {
+		qDebug() << "importImageIntoNewLayer: failed to encode image to PNG";
+		QMessageBox::critical(this, "Import Failed", "Failed to encode image data.");
+		return;
+	}
+	const QString base64 = imgData.toBase64();
+	shape.href = QString("data:image/png;base64,%1").arg(base64);
+	qDebug() << "importImageIntoNewLayer: embedded image as data URI, size:" << imgData.size() << "bytes";
 
 	after.shapes.push_back(shape);
 
