@@ -11878,6 +11878,12 @@ void MainWindow::processJob(bool pauseAtEnd) {
 						QTimer::singleShot(100, grblUnlockButton_, &QPushButton::click);
 						// Disable homing requirement so jogging works even if not homed (GRBL ALARM:9)
 						QTimer::singleShot(200, this, [this]() {
+							qDebug() << "Sending $22=0 to disable homing requirement";
+							grbl_.sendImmediateLine("$22=0");
+						});
+						// Also send it again after a delay to ensure it takes effect
+						QTimer::singleShot(500, this, [this]() {
+							qDebug() << "Sending $22=0 again to ensure it takes effect";
 							grbl_.sendImmediateLine("$22=0");
 						});
 					}
@@ -11892,6 +11898,12 @@ void MainWindow::processJob(bool pauseAtEnd) {
 					QTimer::singleShot(100, grblUnlockButton_, &QPushButton::click);
 					// Disable homing requirement so jogging works even if not homed (GRBL ALARM:9)
 					QTimer::singleShot(200, this, [this]() {
+						qDebug() << "Sending $22=0 to disable homing requirement (tab)";
+						grbl_.sendImmediateLine("$22=0");
+					});
+					// Also send it again after a delay to ensure it takes effect
+					QTimer::singleShot(500, this, [this]() {
+						qDebug() << "Sending $22=0 again to ensure it takes effect (tab)";
 						grbl_.sendImmediateLine("$22=0");
 					});
 				}
