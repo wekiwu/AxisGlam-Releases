@@ -93,6 +93,13 @@ void ShortcutOverlay::setupUi() {
 	addShortcut(contentWidget, contentLayout, "Home", "Bring to front");
 	addShortcut(contentWidget, contentLayout, "End", "Send to back");
 
+	// Framing Operations
+	addSection(contentWidget, contentLayout, "Framing Operations");
+	addShortcut(contentWidget, contentLayout, "F7", "Frame selection (enter/repeat framing mode)");
+	addShortcut(contentWidget, contentLayout, "F8", "Frame all (entire job bounds)");
+	addShortcut(contentWidget, contentLayout, "F9", "Frame outlines (actual shape paths)");
+	addShortcut(contentWidget, contentLayout, "Esc", "Exit framing mode");
+
 	// Other
 	addSection(contentWidget, contentLayout, "Other");
 	addShortcut(contentWidget, contentLayout, "?", "Show this help dialog");

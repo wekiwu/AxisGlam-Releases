@@ -2305,6 +2305,12 @@ MainWindow::MainWindow() {
 	};
 
 
+	// Process button overlay callback
+	preview_->onProcessButtonClicked = [this]() {
+		processJob();
+	};
+
+
 #if defined(LASERAPP_USE_QT_MULTIMEDIA)
 
 	// Camera overlay click-to-position handler
@@ -3356,6 +3362,13 @@ void MainWindow::createGrblDock() {
 
 		grblFrameRectButton_->setMinimumHeight(24);
 
+	// Frame Again button (hidden by default, shown during framing mode)
+	frameAgainButton_ = new QPushButton("↻ Frame Again", container);
+	frameAgainButton_->setMinimumHeight(32);
+	frameAgainButton_->setStyleSheet("font-weight: bold; background-color: #4CAF50; color: white;");
+	frameAgainButton_->setToolTip("Repeat the last frame operation (visible during framing mode)");
+	frameAgainButton_->setVisible(false);
+
 		auto *grblFrameSettingsButton = new QPushButton("⚙", container);
 
 		grblFrameSettingsButton->setMinimumHeight(24);
@@ -3369,6 +3382,7 @@ void MainWindow::createGrblDock() {
 		row4c->addWidget(grblFrameRectButton_);
 
 		row4c->addWidget(grblFrameSettingsButton);
+		row4c->addWidget(frameAgainButton_);
 
 		row4c->addStretch(1);
 
@@ -5274,6 +5288,11 @@ void MainWindow::createGrblDock() {
 			enqueueFrameRectJob();
 
 		});
+
+	connect(frameAgainButton_, &QPushButton::clicked, this, [this] {
+		// Trigger Frame All by default
+		triggerFrameAll();
+	});
 
 		connect(grblCheckModeButton, &QPushButton::clicked, this, [this] {
 

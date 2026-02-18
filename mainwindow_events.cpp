@@ -755,6 +755,20 @@ void MainWindow::dropEvent(QDropEvent *event) {
 
 void MainWindow::keyPressEvent(QKeyEvent *event) {
 
+	// Check for Esc key to exit framing mode
+	if (event->key() == Qt::Key_Escape && framingModeActive_) {
+		exitFramingMode();
+		event->accept();
+		return;
+	}
+
+	// Check for F7 while in framing mode to toggle off
+	if (event->key() == Qt::Key_F7 && framingModeActive_) {
+		exitFramingMode();
+		event->accept();
+		return;
+	}
+
 	if (event->key() == Qt::Key_Escape) {
 
 		// Close layer properties compartment on ESC

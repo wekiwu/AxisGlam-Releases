@@ -76,6 +76,20 @@
 - **Proportional Scaling**: Hold Shift while resizing to maintain aspect ratio
 - **Free Transform**: Use transform handles on selection bounding box for quick edits
 
+## Framing Operations
+| Action | Shortcut | Description |
+|--------|----------|-------------|
+| **Frame Selection** | F7 | Frame selected shapes (enters framing mode) |
+| **Frame All** | F8 | Frame entire job bounding box |
+| **Frame Outlines** | F9 | Frame actual shape outlines |
+| **Exit Framing Mode** | F7 / Esc | Exit framing mode |
+
+**Framing Mode Workflow:**
+1. Press F7 to enter framing mode and frame selection
+2. While in framing mode, press F7/F8/F9 to repeat framing operations
+3. Status bar shows "FRAMING MODE" indicator with frame count
+4. Press F7 or Esc to exit framing mode
+
 ## Machine Control
 - **Connect/Disconnect**: Toggle GRBL connection (from Machine menu)
 - **Home Machine**: Zero all axes (Ctrl+Home in console)

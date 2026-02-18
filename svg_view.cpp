@@ -53,6 +53,7 @@
 #include <QtWidgets/QLineEdit>
 #include <QtWidgets/QScrollBar>
 #include <QtWidgets/QRubberBand>
+#include <QtWidgets/QPushButton>
 
 #include <QtWidgets/QGraphicsSceneMouseEvent>
 
@@ -894,6 +895,38 @@ SvgView::SvgView(QWidget *parent)
 	setTransformationAnchor(QGraphicsView::AnchorUnderMouse);
 #endif
 	setResizeAnchor(QGraphicsView::AnchorViewCenter);
+
+	// Create process button overlay
+	processButton_ = new QPushButton(QStringLiteral("Process Job…"), this);
+	processButton_->setMinimumHeight(40);
+	processButton_->setMinimumWidth(140);
+	processButton_->setCursor(Qt::PointingHandCursor);
+	processButton_->setStyleSheet(
+		"QPushButton {"
+		"  background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(56,189,248,0.90), stop:1 rgba(14,165,233,0.90));"
+		"  color: white;"
+		"  border: 1px solid rgba(56,189,248,0.8);"
+		"  border-radius: 20px;"
+		"  font-size: 14px;"
+		"  font-weight: bold;"
+		"  padding: 8px 20px;"
+		"  box-shadow: 0 4px 12px rgba(0,0,0,0.25);"
+		"}"
+		"QPushButton:hover {"
+		"  background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(56,189,248,1.0), stop:1 rgba(14,165,233,1.0));"
+		"  border: 1px solid rgba(56,189,248,1.0);"
+		"}"
+		"QPushButton:pressed {"
+		"  background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(14,165,233,1.0), stop:1 rgba(2,132,199,1.0));"
+		"}"
+	);
+	processButton_->raise();
+	processButton_->show();
+	connect(processButton_, &QPushButton::clicked, this, [this]() {
+		if (onProcessButtonClicked) {
+			onProcessButtonClicked();
+		}
+	});
 }
 
 bool SvgView::selectedBounds(QRectF &outBounds) const {
@@ -5080,6 +5113,16 @@ void SvgView::resizeEvent(QResizeEvent *event) {
 		pendingInitialFit_ = false;
 		fitToView();
 	}
+
+	// Position process button overlay in bottom-right corner
+	if (processButton_) {
+		const int margin = 20;
+		const int buttonWidth = processButton_->width();
+		const int buttonHeight = processButton_->height();
+		const int x = width() - buttonWidth - margin;
+		const int y = height() - buttonHeight - margin;
+		processButton_->move(x, y);
+	}
 }
 
 // ---------- viewportEvent: pass through to base (touch handled by eventFilter) ----------
@@ -8292,4 +8335,12 @@ void SvgView::dropEvent(QDropEvent *event) {
 	}
 }
 
+void SvgView::setProcessButtonVisible(bool visible) {
+	if (processButton_) {
+		processButton_->setVisible(visible);
+	}
+}
 
+bool SvgView::isProcessButtonVisible() const {
+	return processButton_ ? processButton_->isVisible() : false;
+}

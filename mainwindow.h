@@ -495,6 +495,15 @@ private:
 	void showFrameSettingsDialog();
 	void enqueueFrameSelectionJob();
 	void enqueueFrameRectJob();
+	void handleFrameSelection();
+	void handleFrameAll();
+	void handleFrameOutline();
+	void enterFramingMode();
+	void exitFramingMode();
+	void updateFramingModeUI();
+	void triggerFrameSelection();
+	void triggerFrameAll();
+	void triggerFrameOutline();
 	QString buildFrameGcodeForSelection(bool boundingRect, QString *warningsOut = nullptr);
 	QString buildFrameOutlineGcode(QString *warningsOut = nullptr);
 	QString buildFrameGcodeForBoundsMm(const QRectF &boundsMm, QString *warningsOut = nullptr);
@@ -925,6 +934,10 @@ private:
 	bool promptFitOnNextPreview_ = false;
 	bool fitSelectionOnNextStructuredShow_ = false;
 
+	// Framing mode state
+	bool framingModeActive_ = false;
+	int framingModeCount_ = 0;
+
 	// Actions - File
 	QAction *openAction_ = nullptr;
 	QAction *openGcodeProcessAction_ = nullptr;
@@ -940,6 +953,9 @@ private:
 	QAction *exportBatchGcodeCsvAction_ = nullptr;
 	QAction *processJobAction_ = nullptr;
 	QAction *frameXtoolWifiAction_ = nullptr;
+	QAction *frameSelectionAction_ = nullptr;  // F7
+	QAction *frameAllAction_ = nullptr;        // F8
+	QAction *frameOutlineAction_ = nullptr;    // F9
 	QPushButton *runJobFrameOutlineBtn_ = nullptr;
 	QAction *selectMachineAction_ = nullptr;
 	QAction *manageMachinesAction_ = nullptr;
@@ -1608,6 +1624,7 @@ private:
 	QPushButton *grblResumeButton_ = nullptr;
 	QPushButton *grblFrameSelectionButton_ = nullptr;
 	QPushButton *grblFrameRectButton_ = nullptr;
+	QPushButton *frameAgainButton_ = nullptr;  // Appears during framing mode
 	QPushButton *grblCancelSendButton_ = nullptr;
 
 	// GRBL jog panel

@@ -275,6 +275,37 @@ void MainWindow::createActions() {
 
 
 
+
+	// F7: Frame Selection (enters framing mode)
+	frameSelectionAction_ = new QAction("Frame Selection", this);
+	frameSelectionAction_->setShortcut(QKeySequence(Qt::Key_F7));
+	frameSelectionAction_->setShortcutContext(Qt::WindowShortcut);
+	frameSelectionAction_->setToolTip("Frame selected shapes (F7) - enters framing mode");
+	addAction(frameSelectionAction_);
+	connect(frameSelectionAction_, &QAction::triggered, this, [this] {
+		handleFrameSelection();
+	});
+
+	// F8: Frame All/Rect
+	frameAllAction_ = new QAction("Frame All", this);
+	frameAllAction_->setShortcut(QKeySequence(Qt::Key_F8));
+	frameAllAction_->setShortcutContext(Qt::WindowShortcut);
+	frameAllAction_->setToolTip("Frame entire job bounds (F8)");
+	addAction(frameAllAction_);
+	connect(frameAllAction_, &QAction::triggered, this, [this] {
+		handleFrameAll();
+	});
+
+	// F9: Frame Outlines
+	frameOutlineAction_ = new QAction("Frame Outlines", this);
+	frameOutlineAction_->setShortcut(QKeySequence(Qt::Key_F9));
+	frameOutlineAction_->setShortcutContext(Qt::WindowShortcut);
+	frameOutlineAction_->setToolTip("Frame shape outlines (F9)");
+	addAction(frameOutlineAction_);
+	connect(frameOutlineAction_, &QAction::triggered, this, [this] {
+		handleFrameOutline();
+	});
+
 		selectMachineAction_ = new QAction("Select &Machine…", this);
 
 		selectMachineAction_->setIcon(makeComputerIcon(palette().color(QPalette::Highlight), palette().color(QPalette::WindowText)));
@@ -2738,6 +2769,9 @@ void MainWindow::createMenus() {
 		laserMenu->addSeparator();
 
 		if (frameXtoolWifiAction_) laserMenu->addAction(frameXtoolWifiAction_);
+	if (frameSelectionAction_) laserMenu->addAction(frameSelectionAction_);
+	if (frameAllAction_) laserMenu->addAction(frameAllAction_);
+	if (frameOutlineAction_) laserMenu->addAction(frameOutlineAction_);
 
 		if (grblSettingsViewerAction_) laserMenu->addAction(grblSettingsViewerAction_);
 

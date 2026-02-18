@@ -159,6 +159,12 @@ public:
 	
 	// Camera overlay click callback - receives scene position when camera overlay is clicked
 	std::function<void(QPointF scenePos)> onCameraOverlayClicked;
+
+	// Process button overlay callback
+	std::function<void()> onProcessButtonClicked;
+	void setProcessButtonVisible(bool visible);
+	bool isProcessButtonVisible() const;
+
 	void setShapeTranslate(int shapeIndex, const QPointF &t);
 	void setShapePositionAndTransform(int shapeIndex, const QPointF &translate, const QTransform &transform);
 	void setImageShapePixmap(int shapeIndex, const QPixmap &pm);
@@ -527,6 +533,9 @@ public:
 	QGraphicsPathItem *bezierPreview_ = nullptr;
 	QVector<QGraphicsEllipseItem *> bezierHandleItems_;
 	QVector<QGraphicsLineItem *> bezierHandleLines_;
+
+	// Process button overlay
+	class QPushButton *processButton_ = nullptr;
 };
 // Utility: attempt to auto-clear uniform backgrounds from raster images (used during import
 // and available to image items via context menu).
