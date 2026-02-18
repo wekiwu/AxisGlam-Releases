@@ -1503,6 +1503,8 @@ MainWindow::MainWindow() {
 
 	preview_->onSelectionChanged = [this](QVector<int> indices, QRectF bounds) {
 
+		qDebug() << "MainWindow::onSelectionChanged - START, indices.size=" << indices.size();
+
 		// Guard against re-entrancy (some update functions can trigger selection changes)
 
 		static bool inSelectionChanged = false;
@@ -1530,48 +1532,65 @@ MainWindow::MainWindow() {
 
 		lastSelectionBounds_ = bounds;
 
+		qDebug() << "MainWindow::onSelectionChanged - calling updateSelectionStatus";
 		updateSelectionStatus(indices, bounds);
 
+		qDebug() << "MainWindow::onSelectionChanged - calling clearExternalPreview";
 		if (preview_) {
 
 			preview_->clearExternalPreview();
 
 		}
 
+		qDebug() << "MainWindow::onSelectionChanged - calling updateBooleanPanelVisibility";
 		updateBooleanPanelVisibility(indices);
 
+		qDebug() << "MainWindow::onSelectionChanged - calling updateCenterPanelVisibility";
 		updateCenterPanelVisibility(indices);
 
+		qDebug() << "MainWindow::onSelectionChanged - calling updateClipboardActionEnabled";
 		updateClipboardActionEnabled();
 
+		qDebug() << "MainWindow::onSelectionChanged - calling updateAlignDistributeActionsEnabled";
 		updateAlignDistributeActionsEnabled();
 
+		qDebug() << "MainWindow::onSelectionChanged - calling updateArrangeActionsEnabled";
 		updateArrangeActionsEnabled();
 
+		qDebug() << "MainWindow::onSelectionChanged - calling updateLayerStackActionsEnabled";
 		updateLayerStackActionsEnabled();
 
+		qDebug() << "MainWindow::onSelectionChanged - calling updateGroupActionsEnabled";
 		updateGroupActionsEnabled();
 
+		qDebug() << "MainWindow::onSelectionChanged - calling updateImageMaskActionsEnabled";
 		updateImageMaskActionsEnabled();
 
+		qDebug() << "MainWindow::onSelectionChanged - calling updateFlipPanelEnabled";
 		updateFlipPanelEnabled();
 
+		qDebug() << "MainWindow::onSelectionChanged - calling updateTilePanelEnabled";
 		updateTilePanelEnabled();
 
+		qDebug() << "MainWindow::onSelectionChanged - calling updateOutputEnabledUi";
 		updateOutputEnabledUi(indices);
 
+		qDebug() << "MainWindow::onSelectionChanged - calling updateImageRasterOverrideUi";
 		updateImageRasterOverrideUi(indices);
 
+		qDebug() << "MainWindow::onSelectionChanged - calling updateSelectionToolbarVisibility";
 		updateSelectionToolbarVisibility();
 
+		qDebug() << "MainWindow::onSelectionChanged - calling updateAiToolsPanelForSelection";
 		updateAiToolsPanelForSelection();
 
+		qDebug() << "MainWindow::onSelectionChanged - calling updateToolCompartmentForSelection";
 		updateToolCompartmentForSelection();
 
 		inSelectionChanged = false;
 
 
-
+		qDebug() << "MainWindow::onSelectionChanged - checking layer highlight";
 		// Selecting a shape should highlight its layer (including bitmaps).
 
 		if (structuredDoc_.has_value() && !indices.isEmpty()) {
@@ -1611,21 +1630,25 @@ MainWindow::MainWindow() {
 		}
 
 
-
+		qDebug() << "MainWindow::onSelectionChanged - checking pulseLayerPreview, lastActiveLayerIndex_=" << lastActiveLayerIndex_ << "activeLayerIndex_=" << activeLayerIndex_;
 		if (lastActiveLayerIndex_ != activeLayerIndex_) {
 
+			qDebug() << "MainWindow::onSelectionChanged - calling pulseLayerPreview";
 			pulseLayerPreview(activeLayerIndex_);
+			qDebug() << "MainWindow::onSelectionChanged - pulseLayerPreview returned";
 
 			lastActiveLayerIndex_ = activeLayerIndex_;
 
 		}
 
+		qDebug() << "MainWindow::onSelectionChanged - checking selWidthSpin_ and selHeightSpin_";
 		if (!selWidthSpin_ || !selHeightSpin_) return;
 
 		const bool hasSelection = !indices.isEmpty();
 
 		const bool hasSize = hasSelection && bounds.isValid() && bounds.width() > 1e-9 && bounds.height() > 1e-9;
 
+		qDebug() << "MainWindow::onSelectionChanged - updating layer props visibility";
 		if (keepLayerPropsOnSelectionChange_) {
 
 			keepLayerPropsOnSelectionChange_ = false;
@@ -1636,10 +1659,13 @@ MainWindow::MainWindow() {
 
 		}
 
+		qDebug() << "MainWindow::onSelectionChanged - setting object properties";
 		setObjectPropertiesVisible(hasSelection && !layerPropsVisible_);
 
+		qDebug() << "MainWindow::onSelectionChanged - updating properties dock visibility";
 		updatePropertiesDockVisibility();
 
+		qDebug() << "MainWindow::onSelectionChanged - updating selectionInfoLabel_";
 		if (selectionInfoLabel_) {
 
 			QString info;
@@ -1686,10 +1712,13 @@ MainWindow::MainWindow() {
 
 			}
 
+			qDebug() << "MainWindow::onSelectionChanged - calling selectionInfoLabel_->setText, info=" << info;
 			selectionInfoLabel_->setText(info);
+			qDebug() << "MainWindow::onSelectionChanged - selectionInfoLabel_->setText returned";
 
 		}
 
+		qDebug() << "MainWindow::onSelectionChanged - checking traceSelectedImageButton_";
 		if (traceSelectedImageButton_) {
 
 			bool showTrace = false;
@@ -1710,6 +1739,7 @@ MainWindow::MainWindow() {
 
 		}
 
+		qDebug() << "MainWindow::onSelectionChanged - checking imageToolsButton_";
 		// Show/hide image tools button in toolbar
 		if (imageToolsButton_) {
 
@@ -1731,12 +1761,15 @@ MainWindow::MainWindow() {
 
 		}
 
+		qDebug() << "MainWindow::onSelectionChanged - checking imagePropsToolbar_";
 		// Show/hide image properties toolbar
 		if (imagePropsToolbar_) {
+			qDebug() << "MainWindow::onSelectionChanged - inside imagePropsToolbar_ block";
 
 			bool showImageProps = false;
 
 			if (structuredDoc_.has_value() && indices.size() == 1) {
+				qDebug() << "MainWindow::onSelectionChanged - checking single image selection";
 
 				const int idx = indices.first();
 
@@ -1748,23 +1781,30 @@ MainWindow::MainWindow() {
 
 			}
 
+			qDebug() << "MainWindow::onSelectionChanged - setting imagePropsToolbar_ visible";
 			// Keep the toolbar hidden to avoid resizing the main window on image selection.
 			imagePropsToolbar_->setVisible(false);
 
 			if (showImageProps) {
+				qDebug() << "MainWindow::onSelectionChanged - calling syncImageToolbarFromDoc";
 
 				syncImageToolbarFromDoc();
 
 			}
 
+			qDebug() << "MainWindow::onSelectionChanged - finished imagePropsToolbar_ block";
+
 		}
 
+		qDebug() << "MainWindow::onSelectionChanged - checking toolOffsetAction_";
 		if (toolOffsetAction_) {
 
 			toolOffsetAction_->setEnabled(structuredDoc_.has_value() && hasSelection);
 
 		}
+		qDebug() << "MainWindow::onSelectionChanged - finished toolOffsetAction_";
 
+		qDebug() << "MainWindow::onSelectionChanged - checking addTabsAction_";
 		if (addTabsAction_) {
 
 			bool ok = false;
@@ -1788,7 +1828,9 @@ MainWindow::MainWindow() {
 			addTabsAction_->setEnabled(ok);
 
 		}
+		qDebug() << "MainWindow::onSelectionChanged - finished addTabsAction_";
 
+		qDebug() << "MainWindow::onSelectionChanged - checking toolTraceAction_";
 		if (toolTraceAction_) {
 
 			bool ok = false;
@@ -1808,7 +1850,9 @@ MainWindow::MainWindow() {
 			toolTraceAction_->setEnabled(ok);
 
 		}
+		qDebug() << "MainWindow::onSelectionChanged - finished toolTraceAction_";
 
+		qDebug() << "MainWindow::onSelectionChanged - checking textOnPathAction_";
 		if (textOnPathAction_) {
 
 			bool ok = false;
@@ -1838,7 +1882,9 @@ MainWindow::MainWindow() {
 			textOnPathAction_->setEnabled(ok);
 
 		}
+		qDebug() << "MainWindow::onSelectionChanged - finished textOnPathAction_";
 
+		qDebug() << "MainWindow::onSelectionChanged - checking textToOutlineAction_";
 		if (textToOutlineAction_) {
 
 			bool ok = false;
@@ -1874,7 +1920,9 @@ MainWindow::MainWindow() {
 			textToOutlineAction_->setEnabled(ok);
 
 		}
+		qDebug() << "MainWindow::onSelectionChanged - finished textToOutlineAction_";
 
+		qDebug() << "MainWindow::onSelectionChanged - checking variableTextAction_";
 		if (variableTextAction_) {
 
 			bool ok = false;
@@ -1894,7 +1942,9 @@ MainWindow::MainWindow() {
 			variableTextAction_->setEnabled(ok);
 
 		}
+		qDebug() << "MainWindow::onSelectionChanged - finished variableTextAction_";
 
+		qDebug() << "MainWindow::onSelectionChanged - checking dataMergeCsvAction_";
 		if (dataMergeCsvAction_) {
 
 			bool ok = false;
@@ -1920,7 +1970,9 @@ MainWindow::MainWindow() {
 			dataMergeCsvAction_->setEnabled(ok);
 
 		}
+		qDebug() << "MainWindow::onSelectionChanged - finished dataMergeCsvAction_";
 
+		qDebug() << "MainWindow::onSelectionChanged - checking weldJoinAction_";
 		if (weldJoinAction_) {
 
 			bool ok = false;
@@ -1946,7 +1998,9 @@ MainWindow::MainWindow() {
 			if (joinPathsAction_) joinPathsAction_->setEnabled(ok);
 
 		}
+		qDebug() << "MainWindow::onSelectionChanged - finished weldJoinAction_";
 
+		qDebug() << "MainWindow::onSelectionChanged - checking weldUnionCloseGapsAction_";
 		if (weldUnionCloseGapsAction_) {
 
 			bool ok = false;
@@ -1970,7 +2024,9 @@ MainWindow::MainWindow() {
 			weldUnionCloseGapsAction_->setEnabled(ok);
 
 		}
+		qDebug() << "MainWindow::onSelectionChanged - finished weldUnionCloseGapsAction_";
 
+		qDebug() << "MainWindow::onSelectionChanged - checking weldMergeOverlapsAction_";
 		if (weldMergeOverlapsAction_) {
 
 			bool ok = false;
@@ -1994,7 +2050,9 @@ MainWindow::MainWindow() {
 			weldMergeOverlapsAction_->setEnabled(ok);
 
 		}
+		qDebug() << "MainWindow::onSelectionChanged - finished weldMergeOverlapsAction_";
 
+		qDebug() << "MainWindow::onSelectionChanged - checking weldCloseOpenPathsAction_";
 		if (weldCloseOpenPathsAction_) {
 
 			bool ok = false;
@@ -2018,7 +2076,9 @@ MainWindow::MainWindow() {
 			weldCloseOpenPathsAction_->setEnabled(ok);
 
 		}
+		qDebug() << "MainWindow::onSelectionChanged - finished weldCloseOpenPathsAction_";
 
+		qDebug() << "MainWindow::onSelectionChanged - checking toolEditNodesAction_";
 		if (toolEditNodesAction_) {
 
 			bool ok = false;
@@ -2040,15 +2100,37 @@ MainWindow::MainWindow() {
 			toolEditNodesAction_->setEnabled(ok);
 
 			if (!ok && toolEditNodesAction_->isChecked()) {
+				qDebug() << "MainWindow::onSelectionChanged - node edit no longer valid, switching to Select";
+				qDebug() << "MainWindow::onSelectionChanged - toolSelectAction_ =" << (void*)toolSelectAction_;
+				qDebug() << "MainWindow::onSelectionChanged - preview_ =" << (void*)preview_;
 
-				toolSelectAction_->setChecked(true);
+				// Flush any pending node edit commit before switching out of node edit mode
+				if (preview_) {
+					qDebug() << "MainWindow::onSelectionChanged - flushing pending node commit";
+					preview_->flushPendingNodeCommit();
+				}
 
-				preview_->setTool(SvgView::Tool::Select);
+				// Check for null before using
+				if (toolSelectAction_) {
+					// Block signals to prevent reentrant callbacks during selection change
+					QSignalBlocker blocker(toolSelectAction_);
+					qDebug() << "MainWindow::onSelectionChanged - calling setChecked(true)";
+					toolSelectAction_->setChecked(true);
+					qDebug() << "MainWindow::onSelectionChanged - setChecked(true) done";
+				}
+
+				// Only switch tool if not already in Select mode (prevent reentrant calls)
+				if (preview_ && preview_->tool() != SvgView::Tool::Select) {
+					qDebug() << "MainWindow::onSelectionChanged - calling setTool(Select)";
+					preview_->setTool(SvgView::Tool::Select);
+				}
 
 			}
 
 		}
+		qDebug() << "MainWindow::onSelectionChanged - finished toolEditNodesAction_";
 
+		qDebug() << "MainWindow::onSelectionChanged - updating transform UI controls";
 		syncingTransformUi_ = true;
 
 		selWidthSpin_->setEnabled(hasSize);
@@ -2145,6 +2227,7 @@ MainWindow::MainWindow() {
 
 		}
 
+		qDebug() << "MainWindow::onSelectionChanged - END";
 	};
 
 
@@ -2273,24 +2356,32 @@ MainWindow::MainWindow() {
 	};
 
 	preview_->onShapeEdited = [this](int shapeIndex, const laserapp::SvgShape &shape, QString label) {
+		qDebug() << "MainWindow::onShapeEdited - START, shapeIndex=" << shapeIndex << "shape.type=" << (int)shape.type << "label=" << label;
 
 		if (!structuredDoc_.has_value()) {
+			qDebug() << "MainWindow::onShapeEdited - no structuredDoc_, returning";
 
 			return;
 
 		}
 
 		if (shapeIndex < 0 || shapeIndex >= structuredDoc_->shapes.size()) {
+			qDebug() << "MainWindow::onShapeEdited - invalid shapeIndex, returning";
 
 			return;
 
 		}
+
+		qDebug() << "MainWindow::onShapeEdited - before.shapes[" << shapeIndex << "].type=" << (int)structuredDoc_->shapes[shapeIndex].type;
 
 		auto before = *structuredDoc_;
 
 		auto after = before;
 
 		after.shapes[shapeIndex] = shape;
+
+		qDebug() << "MainWindow::onShapeEdited - after.shapes[" << shapeIndex << "].type=" << (int)after.shapes[shapeIndex].type;
+		qDebug() << "MainWindow::onShapeEdited - pushing undo command";
 
 		undoStack_.push(new ReplaceDocumentCommand(
 
@@ -2301,6 +2392,9 @@ MainWindow::MainWindow() {
 			before,
 
 			after));
+
+		qDebug() << "MainWindow::onShapeEdited - END";
+
 
 	};
 

@@ -223,6 +223,9 @@ public:
 	void setCameraOverlayOpacity(double opacity);
 	double cameraOverlayOpacity() const;
 
+	// Flush any pending node edit commit to the document
+	void flushPendingNodeCommit();
+
 protected:
 	bool viewportEvent(QEvent *event) override;
 	bool event(QEvent *event) override;
@@ -305,7 +308,6 @@ private:
 	bool beginNodeDrag(const QPointF &scenePos);
 	void updateNodeDrag(const QPointF &scenePos);
 	void endNodeDrag(bool commit);
-	void flushPendingNodeCommit();
 	QRect selectionOverlayViewportRect() const;
 	void clearStructured();
 	void cancelGroupMove();

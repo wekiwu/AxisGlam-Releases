@@ -24,6 +24,7 @@
 #include <QTimer>
 #include <QFileInfo>
 #include <QDateTime>
+#include <QTextStream>
 
 // Project headers - entry point dependencies
 #include "crash_handler.h"
@@ -41,6 +42,38 @@
 int main(int argc, char **argv) {
 	// Install crash handler before anything else
 	installCrashHandler();
+
+	// Install debug message handler to write to log file
+	static QFile *debugLogFile = nullptr;
+	static QString debugLogPath;
+	qInstallMessageHandler([](QtMsgType type, const QMessageLogContext &context, const QString &msg) {
+		if (!debugLogFile) {
+			debugLogPath = QStandardPaths::writableLocation(QStandardPaths::TempLocation) + "/AxisGlam_debug.log";
+			debugLogFile = new QFile(debugLogPath);
+			if (debugLogFile->open(QIODevice::WriteOnly | QIODevice::Text | QIODevice::Append)) {
+				QTextStream stream(debugLogFile);
+				stream << "\n\n=== NEW SESSION " << QDateTime::currentDateTime().toString("yyyy-MM-dd hh:mm:ss") << " ===\n";
+				stream << "Log file location: " << debugLogPath << "\n";
+				stream.flush();
+			}
+		}
+
+		if (debugLogFile && debugLogFile->isOpen()) {
+			QTextStream stream(debugLogFile);
+			QString typeStr;
+			switch (type) {
+				case QtDebugMsg: typeStr = "DEBUG"; break;
+				case QtInfoMsg: typeStr = "INFO"; break;
+				case QtWarningMsg: typeStr = "WARNING"; break;
+				case QtCriticalMsg: typeStr = "CRITICAL"; break;
+				case QtFatalMsg: typeStr = "FATAL"; break;
+			}
+			stream << QDateTime::currentDateTime().toString("hh:mm:ss.zzz") << " [" << typeStr << "] " << msg << "\n";
+			stream.flush();
+		}
+	});
+
+	qDebug() << "Debug log enabled. Log file:" << debugLogPath;
 
 	autosave_helpers::logAppEvent("AxisGlam starting");
 
