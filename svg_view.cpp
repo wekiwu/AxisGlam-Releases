@@ -1146,28 +1146,19 @@ void SvgView::clearJobBoundsRect() {
 }
 
 void SvgView::setTool(Tool tool) {
-	qDebug() << "SvgView::setTool called with tool:" << (int)tool;
 	try {
 		tool_ = tool;
-		qDebug() << "SvgView::setTool - calling cancelDrawing()";
 		cancelDrawing();
-		qDebug() << "SvgView::setTool - cancelDrawing() complete";
 
 		if (tool_ != Tool::EditNodes) {
-			qDebug() << "SvgView::setTool - clearing node handles";
 			clearNodeHandles();
-			qDebug() << "SvgView::setTool - clearing external preview";
 			clearExternalPreview();
-			qDebug() << "SvgView::setTool - flushing pending node commit";
 			flushPendingNodeCommit();
 		}
-		qDebug() << "SvgView::setTool - setting drag mode";
 		setDragMode(QGraphicsView::NoDrag);
-		qDebug() << "SvgView::setTool - drag mode set";
 
 		// Crop tool: prevent accidental shape movement and enable image crop editing.
 		const bool cropMode = (tool_ == Tool::Crop);
-		qDebug() << "SvgView::setTool - processing crop mode, structuredItems count:" << structuredItems_.size();
 		for (auto *item : structuredItems_) {
 			if (!item) continue;
 			item->setFlag(QGraphicsItem::ItemIsMovable, !cropMode);
@@ -1190,7 +1181,6 @@ void SvgView::setTool(Tool tool) {
 				img->setCropAspectLock(aspect);
 			}
 		}
-		qDebug() << "SvgView::setTool - crop mode processing complete";
 
 		if (tool_ != Tool::Measure) {
 			measuring_ = false;
@@ -1198,16 +1188,11 @@ void SvgView::setTool(Tool tool) {
 			if (measureText_) measureText_->setVisible(false);
 			if (onMeasureDistanceChanged) onMeasureDistanceChanged(0.0);
 		}
-		qDebug() << "SvgView::setTool - measure cleanup complete";
 
 		if (tool_ == Tool::EditNodes) {
-			qDebug() << "SvgView::setTool - EditNodes tool selected, setting focus";
 			setFocus(Qt::OtherFocusReason);
-			qDebug() << "SvgView::setTool - about to call updateNodeHandles()";
 			updateNodeHandles();
-			qDebug() << "SvgView::setTool - updateNodeHandles() complete";
 		}
-		qDebug() << "SvgView::setTool - complete";
 	} catch (const std::exception &e) {
 		qCritical() << "SvgView::setTool EXCEPTION:" << e.what();
 		// Reset to safe state
@@ -1819,57 +1804,39 @@ void SvgView::rebuildNodePreview() {
 }
 
 void SvgView::updateNodeHandles() {
-	qDebug() << "updateNodeHandles: START";
-	qDebug() << "updateNodeHandles: nodeDragging_=" << nodeDragging_;
-	qDebug() << "updateNodeHandles: structuredMode_=" << structuredMode_;
-	qDebug() << "updateNodeHandles: tool_=" << (int)tool_;
-	qDebug() << "updateNodeHandles: hasStructuredDocCache_=" << hasStructuredDocCache_;
-
 	if (nodeDragging_) {
-		qDebug() << "updateNodeHandles: exiting early - nodeDragging_";
 		return;
 	}
 	if (!structuredMode_ || tool_ != Tool::EditNodes) {
-		qDebug() << "updateNodeHandles: exiting early - not in EditNodes mode";
 		clearNodeHandles();
 		clearExternalPreview();
 		return;
 	}
 	if (!hasStructuredDocCache_ || structuredDocCache_.shapes.isEmpty()) {
-		qDebug() << "updateNodeHandles: exiting early - no document cache or empty shapes";
 		clearNodeHandles();
 		clearExternalPreview();
 		return;
 	}
 
-	qDebug() << "updateNodeHandles: getting selected shape indices";
 	const QVector<int> sel = selectedShapeIndices();
-	qDebug() << "updateNodeHandles: selected count=" << sel.size();
 
 	if (sel.size() != 1) {
-		qDebug() << "updateNodeHandles: exiting - selection size != 1";
 		clearNodeHandles();
 		clearExternalPreview();
 		return;
 	}
 	const int idx = sel[0];
-	qDebug() << "updateNodeHandles: selected index=" << idx << "shapes.size=" << structuredDocCache_.shapes.size();
 
 	if (idx < 0 || idx >= structuredDocCache_.shapes.size()) {
-		qDebug() << "updateNodeHandles: exiting - index out of bounds";
 		clearNodeHandles();
 		clearExternalPreview();
 		return;
 	}
 
-	qDebug() << "updateNodeHandles: getting shape at index" << idx;
 	laserapp::SvgShape shape = structuredDocCache_.shapes[idx];
-	qDebug() << "updateNodeHandles: shape type=" << (int)shape.type;
 
 	if (!shapeSupportsNodeEdit(shape)) {
-		qDebug() << "updateNodeHandles: shape doesn't support node edit, checking if convertible";
 		if (shapeConvertibleToPathForNodeEdit(shape)) {
-			qDebug() << "updateNodeHandles: attempting conversion to path";
 			// Try to convert to path - if it fails, just exit cleanly
 			if (!convertShapeToPathForNodeEdit(shape)) {
 				qWarning() << "updateNodeHandles: convertShapeToPathForNodeEdit failed for shape type" << (int)shape.type;
@@ -1877,7 +1844,6 @@ void SvgView::updateNodeHandles() {
 				clearExternalPreview();
 				return;
 			}
-			qDebug() << "updateNodeHandles: conversion successful, updating cache";
 			// Update cache immediately so handles can appear right away.
 			structuredDocCache_.shapes[idx] = shape;
 
@@ -1889,26 +1855,22 @@ void SvgView::updateNodeHandles() {
 			nodeDirty_ = false;
 			nodeSmoothAnchorElements_.clear();
 
-			qDebug() << "updateNodeHandles: applying shape to item";
 			// If this is already a ShapeItem (rect/circle/ellipse), update it live. Text will rebuild on commit.
 			applyNodeEditedShapeToItem(shape);
 
-			qDebug() << "updateNodeHandles: marking conversion as pending commit";
 			// Mark the conversion as needing to be committed when node editing is done.
 			// Don't commit immediately because it triggers a full document rebuild which
 			// would invalidate the scene while we're still setting up node editing.
 			nodeEditPendingCommit_ = true;
 		} else {
-			qDebug() << "updateNodeHandles: shape not convertible, exiting";
 			clearNodeHandles();
 			clearExternalPreview();
 			return;
 		}
 	}
 
-	qDebug() << "updateNodeHandles: checking if need to switch shapes";
+
 	if (nodeShapeIndex_ != idx) {
-		qDebug() << "updateNodeHandles: switching from shape" << nodeShapeIndex_ << "to" << idx;
 		flushPendingNodeCommit();
 		clearNodeHandles();
 		nodeShapeIndex_ = idx;
@@ -1927,7 +1889,6 @@ void SvgView::updateNodeHandles() {
 	// Preserve pending commit flag if it was set during conversion above
 	const bool hadPendingCommit = nodeEditPendingCommit_;
 
-	qDebug() << "updateNodeHandles: clearing existing handles";
 	// (Re)build handle graphics, but preserve selection state.
 	const int prevSelected = nodeSelectedHandle_;
 	for (QGraphicsItem *it : nodeHandleItems_) {
@@ -1949,7 +1910,6 @@ void SvgView::updateNodeHandles() {
 	nodeDirty_ = false;
 	nodeSelectedHandle_ = prevSelected;
 
-	qDebug() << "updateNodeHandles: final bounds check before building handles";
 	// Final bounds check before accessing shape data
 	if (idx < 0 || idx >= structuredDocCache_.shapes.size()) {
 		qWarning() << "updateNodeHandles: index out of range before accessing shapeForHandles" << idx;
@@ -1957,7 +1917,6 @@ void SvgView::updateNodeHandles() {
 		return;
 	}
 
-	qDebug() << "updateNodeHandles: getting shapeForHandles";
 	const laserapp::SvgShape shapeForHandles = structuredDocCache_.shapes[idx];
 	nodeShapeIndex_ = idx;
 	nodeShapeStart_ = shapeForHandles;
@@ -1965,11 +1924,9 @@ void SvgView::updateNodeHandles() {
 
 	// Restore pending commit flag if it was set during conversion
 	if (hadPendingCommit) {
-		qDebug() << "updateNodeHandles: restoring pending commit flag";
 		nodeEditPendingCommit_ = true;
 	}
 
-	qDebug() << "updateNodeHandles: building handle graphics";
 	const qreal px = sceneUnitsPerPixel();
 	const qreal rAnchor = 5.0 * px;
 	const qreal rCtrl = 4.0 * px;
@@ -2569,26 +2526,20 @@ void SvgView::endNodeDrag(bool commit) {
 }
 
 void SvgView::flushPendingNodeCommit() {
-	qDebug() << "SvgView::flushPendingNodeCommit - START, nodeEditPendingCommit_=" << nodeEditPendingCommit_;
 	if (!nodeEditPendingCommit_) {
 		return;
 	}
 	nodeEditPendingCommit_ = false;
 	const int idx = nodeShapeIndex_;
-	qDebug() << "SvgView::flushPendingNodeCommit - idx=" << idx << "hasCache=" << hasStructuredDocCache_;
 	if (idx < 0 || !hasStructuredDocCache_ || idx >= structuredDocCache_.shapes.size()) {
-		qDebug() << "SvgView::flushPendingNodeCommit - early return due to invalid state";
 		return;
 	}
 	auto cb = onShapeEdited;
 	if (!cb) {
-		qDebug() << "SvgView::flushPendingNodeCommit - no callback";
 		return;
 	}
 	const laserapp::SvgShape edited = structuredDocCache_.shapes[idx];
-	qDebug() << "SvgView::flushPendingNodeCommit - calling callback with shape type:" << (int)edited.type;
 	cb(idx, edited, QString("Edit Nodes"));
-	qDebug() << "SvgView::flushPendingNodeCommit - callback done";
 }
 
 void SvgView::showStructured(const laserapp::SvgDocument &doc,
