@@ -409,7 +409,26 @@ void MainWindow::updatePropertiesDockVisibility() {
 
 void MainWindow::setObjectPropertiesVisible(bool visible) {
 	if (objectPropsHeaderRow_) objectPropsHeaderRow_->setVisible(visible);
-	if (selectionOverlay_) selectionOverlay_->setVisible(visible);
+	if (selectionOverlay_) {
+		if (visible && canvasContainer_) {
+			// Force size calculation before positioning
+			selectionOverlay_->adjustSize();
+
+			// Position as floating overlay at bottom center-left
+			const int margin = 10;  // Tighter spacing to feel integrated with status bar
+			const int processButtonWidth = 180;  // Approximate width of Process button
+			const int overlayWidth = selectionOverlay_->width();
+			const int overlayHeight = selectionOverlay_->height();
+
+			// Position at bottom center, shifted left to avoid Process button
+			const int x = (canvasContainer_->width() - overlayWidth - processButtonWidth) / 2;
+			const int y = canvasContainer_->height() - overlayHeight - margin;
+
+			selectionOverlay_->move(x, y);
+			selectionOverlay_->raise();
+		}
+		selectionOverlay_->setVisible(visible);
+	}
 	if (objectSizePanel_) objectSizePanel_->setVisible(visible);
 	
 	if (objectAdvancedToggle_) {

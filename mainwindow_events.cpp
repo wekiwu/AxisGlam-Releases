@@ -308,6 +308,22 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
 		if (me->button() == Qt::LeftButton) {
 
 			if (rasterOverridesOverlay_) {
+				// Position as floating overlay at bottom center-left
+				if (canvasContainer_) {
+					// Force size calculation before positioning
+					rasterOverridesOverlay_->adjustSize();
+
+					const int margin = 10;  // Tighter spacing to feel integrated with status bar
+					const int processButtonWidth = 180;  // Approximate width of Process button
+					const int overlayWidth = rasterOverridesOverlay_->width();
+					const int overlayHeight = rasterOverridesOverlay_->height();
+
+					// Position at bottom center, shifted left to avoid Process button
+					const int x = (canvasContainer_->width() - overlayWidth - processButtonWidth) / 2;
+					const int y = canvasContainer_->height() - overlayHeight - margin;
+
+					rasterOverridesOverlay_->move(x, y);
+				}
 				rasterOverridesOverlay_->setVisible(true);
 				rasterOverridesOverlay_->raise();
 			}
