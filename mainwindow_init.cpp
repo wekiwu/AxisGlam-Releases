@@ -2513,8 +2513,8 @@ void MainWindow::updateToolCompartmentForSelection() {
 	
 	// Show/hide raster bottom overlay
 	if (rasterCompartment_) {
-		rasterCompartment_->setVisible(hasRasterImage);
-		if (hasRasterImage) rasterCompartment_->raise();
+		// Hide permanently - raster settings panel is now used instead
+		rasterCompartment_->setVisible(false);
 	}
 	if (aiToolsCompartment_ && !hasRasterImage && aiToolsCompartment_->isVisible()) {
 		aiToolsCompartment_->setVisible(false);
@@ -6752,12 +6752,10 @@ void MainWindow::createDefaultCompartment() {
 		}
 		
 		imageLayout->addSpacing(4);
-		
+
 		cropBtn_ = addToolBtn(imageLayout, "crop", "Crop Image", toolCropAction_);
-		if (toolCropAction_) {
-			connect(cropBtn_, &QToolButton::clicked, toolCropAction_, &QAction::trigger);
-		}
-		
+		wireToolBtn(cropBtn_, toolCropAction_, SvgView::Tool::Crop);
+
 		imageLayout->addSpacing(4);
 		
 		traceBtn_ = addToolBtn(imageLayout, "trace", "Trace Image (vectorize)", traceImageAction_);

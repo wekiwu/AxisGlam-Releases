@@ -1321,12 +1321,16 @@ protected:
 				paintTimer.start();
 			}
 			// Crop tool: treat cropRect01_ as a destination crop box (mask), not a source-UV crop.
-			// Draw full image faint for context, then clip to the crop box for the visible area.
 			const bool showCropUi = cropEditMode_ && isSelected();
-			const bool doCropMask = cropEnabled_ || showCropUi;
 			const QRectF cropBox = cropBoxRectLocal();
-			if (doCropMask) {
-				// Compute aspect-fit destination rect inside rect_.
+
+			// Three cases:
+			// 1. Actively editing crop: show full image faintly + cropped region at full opacity
+			// 2. Crop committed (not editing): only show cropped region at full opacity
+			// 3. No crop: show full image normally
+
+			if (showCropUi) {
+				// Case 1: Actively editing crop - show full image faint for context
 				const QRectF srcRect = pixmap_.rect();
 				const double pw = srcRect.width();
 				const double ph = srcRect.height();
@@ -1348,7 +1352,26 @@ protected:
 				painter->setOpacity(1.0);
 				painter->drawPixmap(fitDest, pixmap_, srcRect);
 				painter->restore();
+			} else if (cropEnabled_) {
+				// Case 2: Crop committed - only show cropped region
+				const QRectF srcRect = pixmap_.rect();
+				const double pw = srcRect.width();
+				const double ph = srcRect.height();
+				const double rw = rect_.width();
+				const double rh = rect_.height();
+				double scale = 1.0;
+				if (pw > 0 && ph > 0) scale = std::min(rw / pw, rh / ph);
+				const double dw = pw * scale;
+				const double dh = ph * scale;
+				const QRectF fitDest(rect_.left() + (rw - dw) * 0.5, rect_.top() + (rh - dh) * 0.5, dw, dh);
+
+				painter->save();
+				painter->setClipRect(cropBox, Qt::IntersectClip);
+				painter->setOpacity(1.0);
+				painter->drawPixmap(fitDest, pixmap_, srcRect);
+				painter->restore();
 			} else {
+				// Case 3: No crop - draw full image normally
 				const QRectF srcRect = pixmap_.rect();
 				const double pw = srcRect.width();
 				const double ph = srcRect.height();
@@ -1721,13 +1744,22 @@ private:
 	}
 
 	void commitCropIfDirty() {
-		if (!cropDirty_) return;
+		if (!cropDirty_) {
+			qDebug() << "[ImageItem::commitCropIfDirty] cropDirty_ is false, returning early";
+			return;
+		}
+		qDebug() << "[ImageItem::commitCropIfDirty] Committing crop for index" << shapeIndex() << "cropRect01:" << cropRect01_;
 		cropDirty_ = false;
 		const int idx = shapeIndex();
 		const QRectF cr = cropRect01_;
 		auto cb = onCropChanged;
-		if (!cb) return;
+		if (!cb) {
+			qDebug() << "[ImageItem::commitCropIfDirty] onCropChanged callback is null!";
+			return;
+		}
+		qDebug() << "[ImageItem::commitCropIfDirty] Calling onCropChanged callback";
 		QTimer::singleShot(0, [cb, idx, cr]() {
+			qDebug() << "[ImageItem::commitCropIfDirty] Inside timer callback, calling onCropChanged(" << idx << "," << cr << ")";
 			if (cb) cb(idx, cr);
 		});
 	}

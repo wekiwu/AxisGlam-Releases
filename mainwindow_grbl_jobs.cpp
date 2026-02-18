@@ -24,6 +24,9 @@
 #include <QTimer>
 #include <QFile>
 #include <QSaveFile>
+#include "load_image_from_href.h"
+#include "raster_toolchain.h"
+#include "data_uri_utils.h"
 
 
 struct EstimateResult {
@@ -4742,6 +4745,157 @@ void MainWindow::showFrameSettingsDialog() {
 
 
 
+	// Helper function to trace image outline for frame operation
+	static bool convertImageToOutlinePath(laserapp::SvgShape &shape, const laserapp::GcodeSettings &settings) {
+		if (shape.type != laserapp::SvgShapeType::Image || shape.href.isEmpty()) {
+			return false;
+		}
+
+		// Load image
+		QImage img = loadImageFromHref(shape.href);
+		if (img.isNull() || img.width() <= 0 || img.height() <= 0) {
+			return false;
+		}
+
+		// Convert to ARGB32
+		img = img.convertToFormat(QImage::Format_ARGB32);
+		if (img.isNull()) {
+			return false;
+		}
+
+		// The target rectangle starts as shape.rect but will be adjusted for crop
+		QRectF targetRect = shape.rect.normalized();
+		if (targetRect.width() <= 0.0 || targetRect.height() <= 0.0) {
+			return false;
+		}
+
+		// Apply crop if enabled and adjust target rect accordingly
+		if (shape.cropEnabled) {
+			const QRectF crop01 = shape.cropRect01.normalized();
+			const double x0 = std::clamp(crop01.x(), 0.0, 1.0);
+			const double y0 = std::clamp(crop01.y(), 0.0, 1.0);
+			const double x1 = std::clamp(crop01.x() + crop01.width(), 0.0, 1.0);
+			const double y1 = std::clamp(crop01.y() + crop01.height(), 0.0, 1.0);
+
+			if (x1 > x0 + 1e-12 && y1 > y0 + 1e-12) {
+				const int w = img.width();
+				const int h = img.height();
+				const int ix0 = std::clamp(int(std::floor(x0 * double(w))), 0, w - 1);
+				const int iy0 = std::clamp(int(std::floor(y0 * double(h))), 0, h - 1);
+				const int ix1 = std::clamp(int(std::ceil(x1 * double(w))), ix0 + 1, w);
+				const int iy1 = std::clamp(int(std::ceil(y1 * double(h))), iy0 + 1, h);
+				const QRect cropPx(ix0, iy0, ix1 - ix0, iy1 - iy0);
+
+				if (cropPx.isValid() && cropPx.width() > 0 && cropPx.height() > 0) {
+					// Crop the image
+					img = img.copy(cropPx);
+
+					// Adjust target rect to match the cropped region
+					// The crop is in normalized 0-1 space relative to the original image
+					targetRect = QRectF(
+						targetRect.left() + x0 * targetRect.width(),
+						targetRect.top() + y0 * targetRect.height(),
+						(x1 - x0) * targetRect.width(),
+						(y1 - y0) * targetRect.height()
+					);
+				}
+			}
+		}
+
+		const QRectF r = targetRect;
+
+		// Apply hue band filter if enabled
+		if (shape.hueBandEnabled) {
+			const int start = std::clamp(shape.hueStartDeg, 0, 359);
+			const int end = std::clamp(shape.hueEndDeg, 0, 359);
+			const int overlap = std::clamp(shape.hueOverlapDeg, 0, 180);
+			const double neutralW = std::clamp(shape.hueNeutralAlpha, 0, 255) / 255.0;
+
+			auto hueInRangeDeg = [](int h, int start, int end) -> bool {
+				start = (start % 360 + 360) % 360;
+				end = (end % 360 + 360) % 360;
+				h = (h % 360 + 360) % 360;
+				if (start <= end) return h >= start && h <= end;
+				return h >= start || h <= end;
+			};
+			auto circularDistanceDeg = [](int a, int b) -> int {
+				a = (a % 360 + 360) % 360;
+				b = (b % 360 + 360) % 360;
+				const int d = std::abs(a - b);
+				return std::min(d, 360 - d);
+			};
+			auto hueBandWeight01 = [&](const QRgb px, int startDeg, int endDeg, int overlapDeg, double neutralW) -> double {
+				const int a = qAlpha(px);
+				if (a <= 0) return 0.0;
+				QColor c = QColor::fromRgba(px);
+				int hh = -1, ss = 0, vv = 0, aa = 0;
+				c.getHsv(&hh, &ss, &vv, &aa);
+				if (hh < 0 || ss < 16) return std::clamp(neutralW, 0.0, 1.0);
+				if (hueInRangeDeg(hh, startDeg, endDeg)) return 1.0;
+				if (overlapDeg > 0) {
+					const int d = std::min(circularDistanceDeg(hh, startDeg), circularDistanceDeg(hh, endDeg));
+					if (d <= overlapDeg) {
+						return std::clamp(1.0 - (double(d) / double(overlapDeg)), 0.0, 1.0);
+					}
+				}
+				return 0.0;
+			};
+
+			for (int y = 0; y < img.height(); ++y) {
+				QRgb *row = reinterpret_cast<QRgb *>(img.scanLine(y));
+				for (int x = 0; x < img.width(); ++x) {
+					const QRgb px = row[x];
+					const int a = qAlpha(px);
+					if (a == 0) continue;
+					const double wgt = hueBandWeight01(px, start, end, overlap, neutralW);
+					const int na = int(std::round(double(a) * wgt));
+					row[x] = qRgba(qRed(px), qGreen(px), qBlue(px), na);
+				}
+			}
+		}
+
+		// Apply clip path if enabled
+		if (shape.hasClipPath && !shape.clipPath.isEmpty()) {
+			img = laserapp::applyClipPathMask(std::move(img), shape.clipPath, r);
+		}
+
+		// Apply preprocessing (brightness, contrast, sharpen, despeckle, tone)
+		laserapp::RasterToneSettings tone;
+		tone.enabled = settings.rasterToneEnabled;
+		tone.black = settings.rasterToneBlack;
+		tone.white = settings.rasterToneWhite;
+		tone.gamma100 = settings.rasterToneGamma100;
+		img = laserapp::applyRasterPreprocess(std::move(img), settings.rasterAutoLevel,
+			settings.rasterBrightness, settings.rasterContrast,
+			settings.rasterSharpen, settings.rasterDespeckle, tone);
+
+		// Apply threshold if enabled
+		if (settings.rasterThresholdEnabled) {
+			laserapp::RasterThresholdSettings ts;
+			ts.enabled = true;
+			ts.autoThreshold = settings.rasterThresholdAuto;
+			ts.threshold = settings.rasterThresholdValue;
+			img = laserapp::applyBinaryThreshold(std::move(img), ts, settings.rasterInvert, nullptr);
+		}
+
+		// Trace the binary mask to a path
+		QPainterPath outlinePath = laserapp::traceBinaryMaskToPath(img, r);
+		if (outlinePath.isEmpty()) {
+			return false;
+		}
+
+		// Convert shape to path type with the traced outline
+		// The path is already in absolute SVG coordinates (targetRect), so clear transforms
+		shape.type = laserapp::SvgShapeType::Path;
+		shape.path = outlinePath;
+		shape.href.clear();
+		shape.rasterOverridesEnabled = false;
+		shape.translate = QPointF(0, 0);
+		shape.transform = QTransform();
+
+		return true;
+	}
+
 	QString MainWindow::buildFrameOutlineGcode(QString *warningsOut) {
 		// Build G-code that traces actual shape outlines (silhouettes) instead of bounding box.
 		if (!structuredDoc_.has_value()) {
@@ -4765,11 +4919,14 @@ void MainWindow::showFrameSettingsDialog() {
 			shape.style.stroke = Qt::black;
 			shape.style.strokeWidth = 1.0;
 
-			// For images, convert to rect outline (can't trace raster data)
+			// For images, trace actual burn area outline
 			if (shape.type == laserapp::SvgShapeType::Image) {
-				shape.type = laserapp::SvgShapeType::Rect;
-				shape.href.clear();
-				shape.rasterOverridesEnabled = false;
+				if (!convertImageToOutlinePath(shape, frameSettings)) {
+					// If tracing fails, fall back to rectangle outline
+					shape.type = laserapp::SvgShapeType::Rect;
+					shape.href.clear();
+					shape.rasterOverridesEnabled = false;
+				}
 			}
 
 			// For text, convert to path outlines

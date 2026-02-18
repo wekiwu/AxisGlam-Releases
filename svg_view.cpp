@@ -4554,22 +4554,6 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 				qDebug() << "Image loader finished: fwPtr=" << fwPtr.data() << "(retaining watcher; parented)" << "currentThread=" << QThread::currentThread();
 			});
 			fwImg->setFuture(futureImg);
-			imgPtr.data()->setCrop(shape.cropEnabled, shape.cropRect01);
-			img->onCropChanged = [this](int shapeIndex, QRectF crop01) {
-				if (!structuredMode_ || !hasStructuredDocCache_) return;
-				if (shapeIndex < 0 || shapeIndex >= structuredDocCache_.shapes.size()) return;
-				laserapp::SvgShape s = structuredDocCache_.shapes[shapeIndex];
-				if (s.type != laserapp::SvgShapeType::Image) return;
-				s.cropEnabled = true;
-				s.cropPreset = 99;
-				s.cropRect01 = crop01.normalized();
-				// Keep cache consistent until main window rebuilds structured view.
-				structuredDocCache_.shapes[shapeIndex] = s;
-				auto cb = onShapeEdited;
-				QTimer::singleShot(0, [cb, shapeIndex, s]() {
-					if (cb) cb(shapeIndex, s, QStringLiteral("Adjust Crop"));
-				});
-			};
 			// For async loading, don't set item = img here - the async callback will handle it
 			// item = img;  // removed - async loading is fire-and-forget
 			} // close if (item == nullptr) for async loading
@@ -4578,6 +4562,35 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 			if (item == nullptr) {
 				item = img; // Set item so it gets added to scene
 			}
+			// Set crop state and callback for BOTH sync and async loaded images
+			img->setCrop(shape.cropEnabled, shape.cropRect01);
+			img->onCropChanged = [this](int shapeIndex, QRectF crop01) {
+				qDebug() << "[svg_view onCropChanged] Called with shapeIndex:" << shapeIndex << "crop01:" << crop01;
+				if (!structuredMode_ || !hasStructuredDocCache_) {
+					qDebug() << "[svg_view onCropChanged] Not in structured mode or no cache";
+					return;
+				}
+				if (shapeIndex < 0 || shapeIndex >= structuredDocCache_.shapes.size()) {
+					qDebug() << "[svg_view onCropChanged] Invalid shape index:" << shapeIndex << "cache size:" << structuredDocCache_.shapes.size();
+					return;
+				}
+				laserapp::SvgShape s = structuredDocCache_.shapes[shapeIndex];
+				if (s.type != laserapp::SvgShapeType::Image) {
+					qDebug() << "[svg_view onCropChanged] Shape is not an Image, type:" << int(s.type);
+					return;
+				}
+				s.cropEnabled = true;
+				s.cropPreset = 99;
+				s.cropRect01 = crop01.normalized();
+				// Keep cache consistent until main window rebuilds structured view.
+				structuredDocCache_.shapes[shapeIndex] = s;
+				auto cb = onShapeEdited;
+				qDebug() << "[svg_view onCropChanged] Calling onShapeEdited callback, cb null?" << (cb == nullptr);
+				QTimer::singleShot(0, [cb, shapeIndex, s]() {
+					qDebug() << "[svg_view onCropChanged] Inside timer, calling onShapeEdited";
+					if (cb) cb(shapeIndex, s, QStringLiteral("Adjust Crop"));
+				});
+			};
 		} else if (shape.type == laserapp::SvgShapeType::Text) {
 			auto resolveTextForDisplay = [&](const laserapp::SvgShape &s) -> QString {
 				const QString templ = s.varTextEnabled
