@@ -1635,7 +1635,13 @@ MainWindow::MainWindow() {
 
 		}
 
-		setObjectPropertiesVisible(hasSelection && !layerPropsVisible_);
+		// Only update properties visibility when selection state actually changes
+		// This prevents closing the panel when typing in input boxes (which triggers selection change events)
+		static bool hadSelection = false;
+		if (hasSelection != hadSelection) {
+			setObjectPropertiesVisible(hasSelection && !layerPropsVisible_);
+			hadSelection = hasSelection;
+		}
 
 		updatePropertiesDockVisibility();
 
