@@ -891,11 +891,16 @@ GcodeResult generateGrblLaserGcode(const SvgDocument &doc, const GcodeSettings &
 		}
 	}
 
-	lines.push_back("M5");
+	// Return to origin BEFORE the final M5. Each layer already ends with M5
+	// (laser off), so this rapid move is safe. Some xTool firmwares stop reading
+	// the SD-card file after the final M5, so the return move must come first to
+	// ensure the head is back at the user's start position.
 	if (absolute) {
 		appendMove(lines, curMm, QPointF(0.0, 0.0), s.rapidRateMmPerMin, absolute);
 	}
-	
+
+	lines.push_back("M5");
+
 	// Clear G92 offset if we set it for Current Position mode
 	if (s.startFrom == StartFrom::CurrentPosition) {
 		lines.push_back("G92.1 ; clear G92 offset");

@@ -265,7 +265,8 @@ MainWindow::MainWindow() {
 		initialExternalPreviewsVisible_ = s.value("view/externalPreviewsVisible", true).toBool();
 		initialLockAspectEnabled_ = s.value("view/lockAspectEnabled", true).toBool();
 
-		snapDiagnosticsEnabled_ = s.value("view/snapDiagnostics", false).toBool();
+		// snapDiagnostics is a developer debug feature — always off on startup.
+		snapDiagnosticsEnabled_ = false;
 
 	}
 
@@ -6650,6 +6651,10 @@ void MainWindow::createDefaultCompartment() {
 		const QColor boolAccent(255, 140, 50);
 		const QColor boolStroke(220, 190, 160);
 		
+		auto *shapeSelBtn = addToolBtn(shapeLayout, "select", "Select (V)", toolSelectAction_);
+		wireToolBtn(shapeSelBtn, toolSelectAction_, SvgView::Tool::Select);
+		shapeLayout->addSpacing(2);
+
 		auto *nodesBtn = addToolBtn(shapeLayout, "nodes", "Edit Nodes (A)", toolEditNodesAction_);
 		connect(nodesBtn, &QToolButton::clicked, this, [this]() {
 			if (!preview_) return;
@@ -6683,6 +6688,10 @@ void MainWindow::createDefaultCompartment() {
 		const QColor imageAccent(100, 200, 255);
 		const QColor imageStroke(180, 220, 255);
 		
+		auto *imageSelBtn = addToolBtn(imageLayout, "select", "Select (V)", toolSelectAction_);
+		wireToolBtn(imageSelBtn, toolSelectAction_, SvgView::Tool::Select);
+		imageLayout->addSpacing(2);
+
 		rasterSettingsBtn_ = addIconBtn(imageLayout, makeRasterSettingsIcon(imageAccent, imageStroke), "Raster Settings", nullptr);
 		rasterSettingsBtn_->setCheckable(true);
 		connect(rasterSettingsBtn_, &QToolButton::toggled, this, [this](bool checked) {

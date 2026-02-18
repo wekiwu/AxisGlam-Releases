@@ -299,6 +299,7 @@ private:
 	bool beginNodeDrag(const QPointF &scenePos);
 	void updateNodeDrag(const QPointF &scenePos);
 	void endNodeDrag(bool commit);
+	void flushPendingNodeCommit();
 	QRect selectionOverlayViewportRect() const;
 	void clearStructured();
 	void cancelGroupMove();
@@ -375,6 +376,7 @@ public:
 	bool nodeDraggingSegment_ = false;
 	bool nodeDragging_ = false;
 	bool nodeDirty_ = false;
+	bool nodeEditPendingCommit_ = false;
 	laserapp::SvgShape nodeShapeStart_;
 	laserapp::SvgShape nodeShapeEdited_;
 	QGraphicsLineItem *measureLine_ = nullptr;

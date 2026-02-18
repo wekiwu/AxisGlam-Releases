@@ -1250,6 +1250,10 @@ private:
 	bool xtoolWifiStallProbeInFlight_ = false;
 	bool xtoolWifiStallDialogShown_ = false;
 	bool xtoolWifiConnected_ = false;
+	// Set while an SD-card job (M23/M24) is playing. While true, position
+	// polling and stall probes avoid sending commands to /cmd because some
+	// xTool firmwares restart the file when /cmd is hit during playback.
+	bool xtoolWifiJobActive_ = false;
 
 	// Properties panels
 	QDockWidget *transformDock_ = nullptr;

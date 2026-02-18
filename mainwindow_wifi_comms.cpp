@@ -43,6 +43,7 @@ void MainWindow::startXtoolWifiStatusPolling() {
 	xtoolWifiProgressLastChange_.invalidate();
 	xtoolWifiStallProbeInFlight_ = false;
 	xtoolWifiStallDialogShown_ = false;
+	xtoolWifiJobActive_ = false;
 
 	if (!xtoolWifiStatusTimer_) {
 		xtoolWifiStatusTimer_ = new QTimer(this);
@@ -234,6 +235,13 @@ void MainWindow::pollXtoolWifiProgress() {
 				if (!xtoolWifiProgressLastChange_.isValid()) {
 					xtoolWifiProgressLastChange_.restart();
 				} else if (xtoolWifiProgressLastChange_.elapsed() > 6000 && !xtoolWifiStallProbeInFlight_ && xtoolWifiStatusNam_) {
+					// During active SD-card playback, do NOT send commands to /cmd.
+					// Some xTool firmwares restart the file when /cmd is hit.
+					// Only probe via /cmd when no job is playing.
+					if (xtoolWifiJobActive_) {
+						// Just reset the timer — rely on /progress changes only.
+						xtoolWifiProgressLastChange_.restart();
+					} else {
 					xtoolWifiStallProbeInFlight_ = true;
 
 					const QUrl cmdUrl(QStringLiteral("http://%1:%2/cmd").arg(host).arg(port));
@@ -292,6 +300,7 @@ void MainWindow::pollXtoolWifiProgress() {
 						xtoolWifiProgressLastChange_.restart();
 					});
 				}
+				}
 			}
 		} else {
 			xtoolWifiLastProgressLine_ = -1;
@@ -299,6 +308,7 @@ void MainWindow::pollXtoolWifiProgress() {
 			xtoolWifiLastProgressValue_ = -1.0;
 			xtoolWifiProgressLastChange_.invalidate();
 			xtoolWifiStallDialogShown_ = false;
+			xtoolWifiJobActive_ = false;
 		}
 
 		done();
@@ -307,6 +317,12 @@ void MainWindow::pollXtoolWifiProgress() {
 
 void MainWindow::pollXtoolWifiPosition() {
 	if (!xtoolWifiStatusLabel_) {
+		return;
+	}
+
+	// Don't send commands to /cmd while an SD-card job is playing.
+	// Some xTool firmwares restart the file when /cmd is hit during playback.
+	if (xtoolWifiJobActive_) {
 		return;
 	}
 
@@ -550,8 +566,10 @@ bool MainWindow::frameXtoolWifiBounds(const QRectF &bounds) {
 	const double w = bounds.width();
 	const double h = bounds.height();
 
-	const bool useAbsoluteCoords = lastGcodeSettings_.useAbsolute;
 	const bool startFromCurrent = (lastGcodeSettings_.startFrom == laserapp::StartFrom::CurrentPosition);
+	// CurrentPosition mode uses G90+G92 (absolute with shifted origin).
+	// Force absolute mode to match the G-code generator behavior.
+	const bool useAbsoluteCoords = lastGcodeSettings_.useAbsolute || startFromCurrent;
 	const bool useFrameLaser = frameLaserOn_ && frameLaserPercent_ > 0;
 
 	const QString host = xtoolWifiHost_.trimmed();
@@ -605,29 +623,55 @@ bool MainWindow::frameXtoolWifiBounds(const QRectF &bounds) {
 	}
 	cmds << (useAbsoluteCoords ? QStringLiteral("G90") : QStringLiteral("G91"));
 	cmds << QStringLiteral("G21");
-	cmds << (useAbsoluteCoords
-			? QStringLiteral("G0 X%1 Y%2").arg(fmt(minX), fmt(minY))
-			: QStringLiteral("G0 X0 Y0"));
+
+	// In CurrentPosition mode the user's position is (0,0) in G92 space.
+	// Pick the frame starting corner closest to (0,0) so the head doesn't
+	// travel across the entire workpiece before starting the frame.
+	// The four rectangle corners in CW order are:
+	//   c0 = (minX,minY)  c1 = (maxX,minY)  c2 = (maxX,maxY)  c3 = (minX,maxY)
+	struct Pt { double x; double y; };
+	Pt corners[4] = {
+		{minX, minY}, {maxX, minY}, {maxX, maxY}, {minX, maxY}
+	};
+	int startIdx = 0;
+	if (startFromCurrent && useAbsoluteCoords) {
+		double bestDist = 1e18;
+		for (int i = 0; i < 4; ++i) {
+			const double d = corners[i].x * corners[i].x + corners[i].y * corners[i].y;
+			if (d < bestDist) { bestDist = d; startIdx = i; }
+		}
+	}
+
+	if (useAbsoluteCoords) {
+		// Rapid to starting corner
+		cmds << QStringLiteral("G0 X%1 Y%2").arg(fmt(corners[startIdx].x), fmt(corners[startIdx].y));
+	} else {
+		cmds << QStringLiteral("G0 X0 Y0");
+	}
 	cmds << (useFrameLaser
 			? QStringLiteral("M3 S%1").arg(std::max(1, int(std::lround(double(std::max(0, lastGcodeSettings_.powerS)) * (double(frameLaserPercent_) / 100.0)))))
 			: QStringLiteral("M5"));
 	cmds << QStringLiteral("G1 F%1").arg(fStr);
-	cmds << (useAbsoluteCoords
-			? QStringLiteral("G1 X%1 Y%2").arg(fmt(maxX), fmt(minY))
-			: QStringLiteral("G1 X%1 Y0").arg(fmt(w)));
-	cmds << (useAbsoluteCoords
-			? QStringLiteral("G1 X%1 Y%2").arg(fmt(maxX), fmt(maxY))
-			: QStringLiteral("G1 X0 Y%1").arg(fmt(h)));
-	cmds << (useAbsoluteCoords
-			? QStringLiteral("G1 X%1 Y%2").arg(fmt(minX), fmt(maxY))
-			: QStringLiteral("G1 X-%1 Y0").arg(fmt(w)));
-	cmds << (useAbsoluteCoords
-			? QStringLiteral("G1 X%1 Y%2").arg(fmt(minX), fmt(minY))
-			: QStringLiteral("G1 X0 Y-%1").arg(fmt(h)));
+	if (useAbsoluteCoords) {
+		// Trace rectangle starting from startIdx corner (CW)
+		for (int step = 1; step <= 4; ++step) {
+			const int idx = (startIdx + step) % 4;
+			cmds << QStringLiteral("G1 X%1 Y%2").arg(fmt(corners[idx].x), fmt(corners[idx].y));
+		}
+	} else {
+		cmds << QStringLiteral("G1 X%1 Y0").arg(fmt(w));
+		cmds << QStringLiteral("G1 X0 Y%1").arg(fmt(h));
+		cmds << QStringLiteral("G1 X-%1 Y0").arg(fmt(w));
+		cmds << QStringLiteral("G1 X0 Y-%1").arg(fmt(h));
+	}
 	cmds << QStringLiteral("M5");
-	// In CurrentPosition mode, clear the G92 offset so the machine coordinate
-	// system is restored. The actual job will re-set G92 X0 Y0 when it runs.
+	// In CurrentPosition mode, return the head to the user's original position
+	// (the work origin, 0,0 in G92 space) before clearing the offset. Without
+	// this, the head stays at the last frame corner and a subsequent frame or
+	// job would re-issue G92 X0 Y0 from the wrong position, compounding the
+	// offset each time.
 	if (startFromCurrent) {
+		cmds << QStringLiteral("G0 X0 Y0");
 		cmds << QStringLiteral("G92.1");
 	}
 	for (const auto &c : cmds) {
@@ -1220,6 +1264,12 @@ void MainWindow::sendGcodeToXtoolWifi(const QString &gcode, const QString &warni
 		}
 	}
 
+	// Mark the job as active BEFORE sending resume/status commands.
+	// This suppresses /cmd polling (position + stall probe) while the
+	// SD-card job is playing — some xTool firmwares restart the file
+	// when /cmd is hit during playback.
+	xtoolWifiJobActive_ = true;
+
 	// GRBL real-time "cycle start" (resume).
 	{
 		QString reply;
@@ -1227,13 +1277,9 @@ void MainWindow::sendGcodeToXtoolWifi(const QString &gcode, const QString &warni
 		(void)sendCmdWithReply(QStringLiteral("~"), 2000, &err, &reply);
 	}
 
-	// Query status once (best-effort; some firmwares always return {"result":"ok"}).
-	{
-		QString reply;
-		err.clear();
-		(void)sendCmdWithReply(QStringLiteral("?"), 2000, &err, &reply);
-		(void)checkReplyForStopReason(QStringLiteral("?"), reply);
-	}
+	// NOTE: We intentionally do NOT send a "?" status query here.
+	// During SD-card playback, hitting /cmd can restart the file on
+	// some xTool firmwares. Progress is monitored via /progress instead.
 
 	// Give controller time to start processing the file before closing the dialog
 	startDlg.setLabelText(QStringLiteral("Job starting...\nWait for laser to begin moving before pressing any buttons."));

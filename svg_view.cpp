@@ -707,6 +707,12 @@ void SvgView::endTransform(bool commit) {
 SvgView::SvgView(QWidget *parent)
 	: QGraphicsView(parent) {
 	setScene(&scene_);
+	// Disable BSP tree indexing.  The default BspTreeIndex can leave stale
+	// entries after rapid remove-all / rebuild-all cycles (clearStructured →
+	// showStructured), causing scene queries like itemAt() to return dangling
+	// pointers.  NoIndex is slightly slower for very large scenes but avoids
+	// this class of crashes entirely.
+	scene_.setItemIndexMethod(QGraphicsScene::NoIndex);
 	setFocusPolicy(Qt::StrongFocus);
 	setAcceptDrops(true);  // Enable drag & drop for images
 #ifdef Q_OS_ANDROID
@@ -722,16 +728,6 @@ SvgView::SvgView(QWidget *parent)
 	marqueeRubberBand_ = new QRubberBand(QRubberBand::Rectangle, viewport());
 	marqueeRubberBand_->hide();
 	connect(&scene_, &QGraphicsScene::selectionChanged, this, [this] {
-		// Debug logging for crash investigation
-		{
-			QFile debugFile("ai_debug.txt");
-			if (debugFile.open(QIODevice::Append | QIODevice::Text)) {
-				QTextStream out(&debugFile);
-				out << "scene_.selectionChanged handler START syncingGroupSelection_=" << syncingGroupSelection_ << "\n";
-				out.flush();
-				debugFile.close();
-			}
-		}
 		if (!syncingGroupSelection_ && structuredMode_ && hasStructuredDocCache_) {
 			QVector<int> indices = selectedShapeIndices();
 			QSet<int> expanded;
@@ -1109,6 +1105,7 @@ void SvgView::setTool(Tool tool) {
 	tool_ = tool;
 	cancelDrawing();
 	if (tool_ != Tool::EditNodes) {
+		flushPendingNodeCommit();
 		clearNodeHandles();
 		clearExternalPreview();
 	}
@@ -1447,7 +1444,7 @@ static void splitCubic(const QPointF &p0,
 }
 
 static bool pathPrevPointBeforeElement(const QVector<QPainterPath::Element> &elems, int elementIndex, QPointF &outPrev) {
-	if (elementIndex <= 0 || elementIndex > elems.size()) {
+	if (elementIndex <= 0 || elementIndex >= elems.size()) {
 		return false;
 	}
 	QPointF cur(0, 0);
@@ -1529,6 +1526,7 @@ void SvgView::clearNodeHandles() {
 	nodeDraggingSegment_ = false;
 	nodeDragging_ = false;
 	nodeDirty_ = false;
+	nodeEditPendingCommit_ = false;
 }
 
 static bool shapeSupportsNodeEdit(const laserapp::SvgShape &shape) {
@@ -1755,6 +1753,7 @@ void SvgView::updateNodeHandles() {
 			// If this is already a ShapeItem (rect/circle/ellipse), update it live. Text will rebuild on commit.
 			applyNodeEditedShapeToItem(shape);
 			// Commit conversion as an undoable document change.
+			nodeEditPendingCommit_ = false;
 			auto cb = onShapeEdited;
 			QTimer::singleShot(0, [cb, idx, shape]() {
 				if (cb) cb(idx, shape, QString("Convert to Path"));
@@ -1767,6 +1766,7 @@ void SvgView::updateNodeHandles() {
 	}
 
 	if (nodeShapeIndex_ != idx) {
+		flushPendingNodeCommit();
 		clearNodeHandles();
 		nodeShapeIndex_ = idx;
 		nodeShapeStart_ = structuredDocCache_.shapes[idx];
@@ -1973,6 +1973,8 @@ void SvgView::updateNodeHandles() {
 	if (!nodeHandleItems_.isEmpty()) {
 		const int maxIdx = nodeHandleItems_.size() - 1;
 		if (nodeSelectedHandle_ > maxIdx) nodeSelectedHandle_ = maxIdx;
+	} else {
+		nodeSelectedHandle_ = -1;
 	}
 }
 
@@ -2029,6 +2031,10 @@ bool SvgView::beginNodeDrag(const QPointF &scenePos) {
 	if (nodeShapeIndex_ >= 0 && nodeShapeIndex_ < structuredDocCache_.shapes.size()) {
 		nodeShapeStart_ = structuredDocCache_.shapes[nodeShapeIndex_];
 		nodeShapeEdited_ = nodeShapeStart_;
+	} else {
+		// Shape index is stale — abort drag.
+		nodeDragging_ = false;
+		return false;
 	}
 	nodeSnapDiagValid_ = false;
 	clearExternalPreview();
@@ -2216,7 +2222,8 @@ void SvgView::updateNodeDrag(const QPointF &scenePosIn) {
 			nodePathElements_.insert(ei + 1, c2El);
 			nodePathElements_.insert(ei + 2, endEl);
 
-			// Default new curves to smooth anchors.
+			// Indices shifted — reset smooth set and mark new curve anchors.
+			nodeSmoothAnchorElements_.clear();
 			const int startAnchor = ei - 1;
 			const int endAnchor = ei + 2;
 			if (startAnchor >= 0) nodeSmoothAnchorElements_.insert(startAnchor);
@@ -2356,7 +2363,6 @@ void SvgView::endNodeDrag(bool commit) {
 	const int idx = nodeShapeIndex_;
 	const bool dirty = nodeDirty_;
 	const laserapp::SvgShape edited = nodeShapeEdited_;
-	auto cb = onShapeEdited;
 	nodeDragging_ = false;
 	nodeSnapDiagValid_ = false;
 	nodeActiveHandle_ = -1;
@@ -2369,18 +2375,38 @@ void SvgView::endNodeDrag(bool commit) {
 		return;
 	}
 	if (commit && dirty && idx >= 0 && hasStructuredDocCache_ && idx < structuredDocCache_.shapes.size()) {
-		// Keep our cache consistent until the main window rebuilds structured view.
+		// Update cache and scene item in-place — no full scene rebuild.
 		structuredDocCache_.shapes[idx] = edited;
-	}
-	if (commit && dirty && cb && idx >= 0) {
-		// Defer commit to avoid deleting items while inside mouse handlers.
-		QTimer::singleShot(0, [cb, idx, edited]() {
-			cb(idx, edited, QString("Edit Nodes"));
-		});
+		applyNodeEditedShapeToItem(edited);
+		nodeEditPendingCommit_ = true;
+		// Defer handle rebuild so it happens after the mouse release event returns.
+		// Rebuilding handles synchronously inside endNodeDrag has never been done
+		// and causes crashes (scene items deleted during event processing).
+		if (tool_ == Tool::EditNodes) {
+			QTimer::singleShot(0, this, &SvgView::updateNodeHandles);
+		}
+		return;
 	}
 	if (tool_ == Tool::EditNodes) {
 		updateNodeHandles();
 	}
+}
+
+void SvgView::flushPendingNodeCommit() {
+	if (!nodeEditPendingCommit_) {
+		return;
+	}
+	nodeEditPendingCommit_ = false;
+	const int idx = nodeShapeIndex_;
+	if (idx < 0 || !hasStructuredDocCache_ || idx >= structuredDocCache_.shapes.size()) {
+		return;
+	}
+	auto cb = onShapeEdited;
+	if (!cb) {
+		return;
+	}
+	const laserapp::SvgShape edited = structuredDocCache_.shapes[idx];
+	cb(idx, edited, QString("Edit Nodes"));
 }
 
 void SvgView::showStructured(const laserapp::SvgDocument &doc,
@@ -5981,16 +6007,6 @@ void SvgView::mousePressEvent(QMouseEvent *event) {
 		event->accept();
 		return;
 	}
-	// Debug logging for crash investigation
-	{
-		QFile debugFile("ai_debug.txt");
-		if (debugFile.open(QIODevice::Append | QIODevice::Text)) {
-			QTextStream out(&debugFile);
-			out << "mousePressEvent START button=" << int(event->button()) << "\n";
-			out.flush();
-			debugFile.close();
-		}
-	}
 	QGraphicsItem *hitSelectable = nullptr;
 	// Hand-pan: Middle mouse drag, or Space+Left drag.
 	if (event && ((event->button() == Qt::MiddleButton) || (event->button() == Qt::LeftButton && spaceDown_))) {
@@ -6024,6 +6040,10 @@ void SvgView::mousePressEvent(QMouseEvent *event) {
 			event->accept();
 			return;
 		}
+		// Click missed all handles — consume the event so the base class doesn't
+		// start a shape drag or change selection while we're in node editing mode.
+		event->accept();
+		return;
 	}
 	// Guide dragging (Select tool only).
 	if (event->button() == Qt::LeftButton && structuredMode_ && tool_ == Tool::Select && guidesEnabled_) {
@@ -6617,6 +6637,7 @@ void SvgView::mouseDoubleClickEvent(QMouseEvent *event) {
 							nodeSelectedHandle_ = insertAt;
 							applyNodeEditedShapeToItem(shape);
 							updateNodeHandles();
+							nodeEditPendingCommit_ = false;
 							auto cb = onShapeEdited;
 							QTimer::singleShot(0, [cb, idx, shape]() {
 								if (cb) cb(idx, shape, QString("Add Node"));
@@ -6741,8 +6762,10 @@ void SvgView::mouseDoubleClickEvent(QMouseEvent *event) {
 						nodeShapeStart_ = structuredDocCache_.shapes[idx];
 						nodeShapeEdited_ = shape;
 						nodeSelectedHandle_ = bestInsertIndex;
+						nodeSmoothAnchorElements_.clear();
 						applyNodeEditedShapeToItem(shape);
 						updateNodeHandles();
+						nodeEditPendingCommit_ = false;
 						auto cb = onShapeEdited;
 						QTimer::singleShot(0, [cb, idx, shape]() {
 							if (cb) cb(idx, shape, QString("Add Node"));
@@ -6795,8 +6818,10 @@ void SvgView::mouseDoubleClickEvent(QMouseEvent *event) {
 						nodeShapeStart_ = structuredDocCache_.shapes[idx];
 						nodeShapeEdited_ = shape;
 						nodeSelectedHandle_ = ci + 2; // new anchor at split point
+						nodeSmoothAnchorElements_.clear();
 						applyNodeEditedShapeToItem(shape);
 						updateNodeHandles();
+						nodeEditPendingCommit_ = false;
 						auto cb = onShapeEdited;
 						QTimer::singleShot(0, [cb, idx, shape]() {
 							if (cb) cb(idx, shape, QString("Add Node"));
@@ -6933,14 +6958,17 @@ void SvgView::keyPressEvent(QKeyEvent *event) {
 									nodeShapeIndex_ = idx;
 									nodeShapeStart_ = structuredDocCache_.shapes[idx];
 									nodeShapeEdited_ = shape;
-													// Default new curves to smooth anchors.
-													const int startAnchor = ei - 1;
-													const int endAnchor = ei + 2;
-													if (startAnchor >= 0) nodeSmoothAnchorElements_.insert(startAnchor);
-													if (endAnchor >= 0) nodeSmoothAnchorElements_.insert(endAnchor);
+									// Indices shifted by inserting 2 elements — reset smooth set
+									// and mark the new curve's anchors as smooth.
+									nodeSmoothAnchorElements_.clear();
+									const int startAnchor = ei - 1;
+									const int endAnchor = ei + 2;
+									if (startAnchor >= 0) nodeSmoothAnchorElements_.insert(startAnchor);
+									if (endAnchor >= 0) nodeSmoothAnchorElements_.insert(endAnchor);
 									nodeSelectedHandle_ = ei + 2; // end anchor of the new cubic
 									applyNodeEditedShapeToItem(shape);
 									updateNodeHandles();
+									nodeEditPendingCommit_ = false;
 									auto cb = onShapeEdited;
 									QTimer::singleShot(0, [cb, idx, shape]() {
 										if (cb) cb(idx, shape, QString("Convert to Curve"));
@@ -6997,8 +7025,10 @@ void SvgView::keyPressEvent(QKeyEvent *event) {
 								nodeShapeStart_ = structuredDocCache_.shapes[idx];
 								nodeShapeEdited_ = shape;
 								nodeSelectedHandle_ = ci;
+								nodeSmoothAnchorElements_.clear();
 								applyNodeEditedShapeToItem(shape);
 								updateNodeHandles();
+								nodeEditPendingCommit_ = false;
 								auto cb = onShapeEdited;
 								QTimer::singleShot(0, [cb, idx, shape]() {
 									if (cb) cb(idx, shape, QString("Convert to Line"));
@@ -7037,6 +7067,7 @@ void SvgView::keyPressEvent(QKeyEvent *event) {
 								nodeSelectedHandle_ = qMin(nodeSelectedHandle_, shape.points.size() - 1);
 								applyNodeEditedShapeToItem(shape);
 								updateNodeHandles();
+								nodeEditPendingCommit_ = false;
 								auto cb = onShapeEdited;
 								QTimer::singleShot(0, [cb, idx, shape]() {
 									if (cb) cb(idx, shape, QString("Delete Node"));
@@ -7113,14 +7144,22 @@ void SvgView::keyPressEvent(QKeyEvent *event) {
 							}
 							}
 							if (changed) {
+								if (elems.isEmpty()) {
+									// Path reduced to nothing — remove handles.
+									clearNodeHandles();
+									QGraphicsView::keyPressEvent(event);
+									return;
+								}
 								shape.path = buildPathFromElements(elems);
 								structuredDocCache_.shapes[idx] = shape;
 								nodeShapeIndex_ = idx;
 								nodeShapeStart_ = structuredDocCache_.shapes[idx];
 								nodeShapeEdited_ = shape;
-								nodeSelectedHandle_ = qMin(nodeSelectedHandle_, elems.size() - 1);
+								nodeSelectedHandle_ = qBound(0, nodeSelectedHandle_, elems.size() - 1);
+								nodeSmoothAnchorElements_.clear();
 								applyNodeEditedShapeToItem(shape);
 								updateNodeHandles();
+								nodeEditPendingCommit_ = false;
 								auto cb = onShapeEdited;
 								QTimer::singleShot(0, [cb, idx, shape, label]() {
 									if (cb) cb(idx, shape, label);
@@ -8113,7 +8152,14 @@ void SvgView::finalizeBezierPath(bool closePath) {
 void SvgView::clearStructured() {
 	// Increment generation counter to invalidate any pending async callbacks
 	++structuredGeneration_;
-	
+
+	// Clear the scene selection BEFORE blocking signals so Qt's internal
+	// selected-items list is emptied cleanly.  If we skip this, removeItem()
+	// under a QSignalBlocker can leave the internal list referencing items
+	// that are about to be deleted, and the next clearSelection() or
+	// selectionChanged emission will dereference a dangling pointer.
+	scene_.clearSelection();
+
 	// Removing items can trigger QGraphicsScene::selectionChanged repeatedly.
 	// That signal ends up iterating structuredItems_ again, which can re-enter
 	// while we are deleting items and cause use-after-free crashes.

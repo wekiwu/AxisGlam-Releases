@@ -5469,12 +5469,12 @@ void MainWindow::loadMachineType() {
 
 		lastGcodeSettings_.userOriginY = s.value("machine/userOriginY", lastGcodeSettings_.userOriginY).toDouble();
 
-		// Sync useAbsolute from startFrom if new settings are available
-
+		// The G-code generator always uses G90 absolute mode. For CurrentPosition
+		// it uses G90 + G92 X0 Y0 (absolute with shifted origin). So useAbsolute
+		// must stay true for all startFrom modes, otherwise framing code switches
+		// to G91 relative and loses the origin offset.
 		if (s.contains("machine/startFrom")) {
-
-			lastGcodeSettings_.useAbsolute = (lastGcodeSettings_.startFrom == laserapp::StartFrom::AbsoluteCoords);
-
+			lastGcodeSettings_.useAbsolute = true;
 		}
 
 		// One-time migration: older versions defaulted to invertY=true, jobOrigin=Center/BottomLeft
@@ -6919,9 +6919,8 @@ void MainWindow::selectMachineType(bool forceDialog) {
 
 		lastGcodeSettings_.userOriginY = userOriginY->value();
 
-		// Set useAbsolute based on startFrom for backward compatibility
-
-		lastGcodeSettings_.useAbsolute = (lastGcodeSettings_.startFrom == laserapp::StartFrom::AbsoluteCoords);
+		// G-code generator always uses G90 absolute; CurrentPosition uses G90+G92.
+		lastGcodeSettings_.useAbsolute = true;
 
 		frameLaserOn_ = frameLaserOn->isChecked();
 
@@ -12738,7 +12737,7 @@ void MainWindow::processJob(bool pauseAtEnd) {
 				const QJsonObject ex = updated.extras;
 				lastGcodeSettings_.invertY = ex.value(QStringLiteral("invertY")).toBool(lastGcodeSettings_.invertY);
 				lastGcodeSettings_.startFrom = laserapp::StartFrom(ex.value(QStringLiteral("startFrom")).toInt(int(lastGcodeSettings_.startFrom)));
-				lastGcodeSettings_.useAbsolute = (lastGcodeSettings_.startFrom == laserapp::StartFrom::AbsoluteCoords);
+				lastGcodeSettings_.useAbsolute = true;
 				grblAutoHomeInAbsolute_ = ex.value(QStringLiteral("autoHomeAbsolute")).toBool(grblAutoHomeInAbsolute_);
 				xtoolWifiAutoHomeInAbsolute_ = grblAutoHomeInAbsolute_;
 				grblAutoUnlockAfterHome_ = ex.value(QStringLiteral("autoUnlockAfterHome")).toBool(grblAutoUnlockAfterHome_);
@@ -14348,7 +14347,18 @@ void MainWindow::refreshRunJobDock(bool recompute) {
 
 			const QRectF canvas(0, 0, lastGcodeSettings_.canvasWidthMm, lastGcodeSettings_.canvasHeightMm);
 
-			const bool inside = runJobLastHasBounds_ && canvas.isValid() && !canvas.isEmpty() && canvas.contains(runJobLastBounds_);
+			// For CurrentPosition mode, bounds are relative to the laser head
+			// position (G92 origin), not to the machine origin. The job will fit
+			// as long as its dimensions don't exceed the canvas — the canvas check
+			// against absolute position doesn't apply.
+			bool inside = false;
+			if (lastGcodeSettings_.startFrom == laserapp::StartFrom::CurrentPosition) {
+				inside = runJobLastHasBounds_
+					&& runJobLastBounds_.width() <= lastGcodeSettings_.canvasWidthMm + 0.1
+					&& runJobLastBounds_.height() <= lastGcodeSettings_.canvasHeightMm + 0.1;
+			} else {
+				inside = runJobLastHasBounds_ && canvas.isValid() && !canvas.isEmpty() && canvas.contains(runJobLastBounds_);
+			}
 
 			const QString link = runJobLastHasBounds_ ? QStringLiteral("<a href='runjob:center-job'>Center Job</a>")
 
@@ -14838,7 +14848,7 @@ void MainWindow::applyMachineProfileToCurrentSettings(const QString &profileName
 
 			lastGcodeSettings_.startFrom = laserapp::StartFrom(ex.value(QStringLiteral("startFrom")).toInt(int(lastGcodeSettings_.startFrom)));
 
-			lastGcodeSettings_.useAbsolute = (lastGcodeSettings_.startFrom == laserapp::StartFrom::AbsoluteCoords);
+			lastGcodeSettings_.useAbsolute = true;
 
 		}
 
