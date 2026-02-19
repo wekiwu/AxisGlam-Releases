@@ -331,33 +331,30 @@ ParseResult tryParseXcsProjectJson(const QByteArray &jsonUtf8, const QString & /
 			hasRawBounds = true;
 		}
 
-		const bool hasOffsetX = d.contains(QLatin1String("offsetX"));
-		const bool hasOffsetY = d.contains(QLatin1String("offsetY"));
-		const double offsetX = hasOffsetX ? readJsonDouble(d, "offsetX", rawX) : rawX;
-		const double offsetY = hasOffsetY ? readJsonDouble(d, "offsetY", rawY) : rawY;
-		// Heuristic: prefer the raw x/y for placement unless offsets appear to be the
-		// intended location (common when x/y are zeroed but offsets are not).
-		double useX = rawX;
-		double useY = rawY;
-		const bool rawNearZero = (std::abs(rawX) < 1e-6 && std::abs(rawY) < 1e-6);
-		const bool offsetNearRaw = (std::abs(offsetX - rawX) < 1e-6 && std::abs(offsetY - rawY) < 1e-6);
-		if ((hasOffsetX || hasOffsetY) && !offsetNearRaw) {
-			if (rawNearZero && (std::abs(offsetX) > 1e-6 || std::abs(offsetY) > 1e-6)) {
-				useX = offsetX;
-				useY = offsetY;
-			}
-		}
-		const double tx = useX * invSx;
-		const double ty = useY * invSy;
+		// The dPath coordinates are in an absolute "source" coordinate space.
+		// Adding (offsetX, offsetY) converts them to canvas coordinates.
+		// Scaling by (invSx, invSy) then converts source units to canvas mm.
+		// The display's (x, y, width, height) describe the resulting bounding box
+		// on the canvas and must NOT be used as an additional translation.
+		const double offsetX = readJsonDouble(d, "offsetX", 0.0);
+		const double offsetY = readJsonDouble(d, "offsetY", 0.0);
 		const double angleDeg = readJsonDouble(d, "angle", 0.0);
 
 		QString transform;
-		// Apply scale (mm-per-px), then rotate (in mm space), then translate (in mm).
-		transform = QString("translate(%1 %2) ").arg(QString::number(tx, 'f', 6), QString::number(ty, 'f', 6));
+		// SVG evaluates right-to-left: translate(offset) first, then scale.
+		// Result: invS * (pathCoord + offset) = canvas coordinate in mm.
+		transform = QString("scale(%1 %2) translate(%3 %4)")
+			.arg(QString::number(invSx, 'f', 9), QString::number(invSy, 'f', 9),
+				 QString::number(offsetX, 'f', 6), QString::number(offsetY, 'f', 6));
 		if (!qFuzzyIsNull(angleDeg)) {
-			transform += QString("rotate(%1) ").arg(QString::number(angleDeg, 'f', 6));
+			// Prepend rotation around the display center in canvas coordinates.
+			const double cx = (rawX + wPx * 0.5) * invSx;
+			const double cy = (rawY + hPx * 0.5) * invSy;
+			transform = QString("rotate(%1 %2 %3) ").arg(
+				QString::number(angleDeg, 'f', 6),
+				QString::number(cx, 'f', 6),
+				QString::number(cy, 'f', 6)) + transform;
 		}
-		transform += QString("scale(%1 %2)").arg(QString::number(invSx, 'f', 9), QString::number(invSy, 'f', 9));
 
 		const double wMm = wPx * invSx;
 		const double hMm = hPx * invSy;
@@ -367,8 +364,8 @@ ParseResult tryParseXcsProjectJson(const QByteArray &jsonUtf8, const QString & /
 		pp.layerName = lname;
 		pp.layerColor = lcolor.isValid() ? lcolor : QGuiApplication::palette().color(QPalette::Text);
 		pp.transform = transform;
-		pp.approxRight = tx + std::max(0.0, wMm);
-		pp.approxBottom = ty + std::max(0.0, hMm);
+		pp.approxRight = rawX * std::abs(invSx) + std::max(0.0, std::abs(wMm));
+		pp.approxBottom = rawY * std::abs(invSy) + std::max(0.0, std::abs(hMm));
 		pending.push_back(std::move(pp));
 	}
 
@@ -408,31 +405,6 @@ ParseResult tryParseXcsProjectJson(const QByteArray &jsonUtf8, const QString & /
 
 	// Derive final document size from actual parsed geometry bounds.
 	QRectF bounds = computeDocBounds(doc);
-	if (hasRawBounds && bounds.isValid() && bounds.width() > 1e-6 && bounds.height() > 1e-6) {
-		const double rawW = rawMaxX - rawMinX;
-		const double rawH = rawMaxY - rawMinY;
-		if (rawW > 1e-6 && rawH > 1e-6) {
-			const double scaleX = rawW / bounds.width();
-			const double scaleY = rawH / bounds.height();
-			const double scale = 0.5 * (scaleX + scaleY);
-			if (std::abs(scale - 1.0) > 1e-3) {
-				for (auto &shape : doc.shapes) {
-					shape.transform.scale(scale, scale);
-					shape.translate = QPointF(shape.translate.x() * scale, shape.translate.y() * scale);
-				}
-				bounds = computeDocBounds(doc);
-			}
-			if (bounds.isValid() && !bounds.isEmpty()) {
-				const QPointF delta(rawMinX - bounds.left(), rawMinY - bounds.top());
-				if (!qFuzzyIsNull(delta.x()) || !qFuzzyIsNull(delta.y())) {
-					for (auto &shape : doc.shapes) {
-						shape.translate += delta;
-					}
-					bounds.translate(delta);
-				}
-			}
-		}
-	}
 	if (bounds.isNull() || bounds.isEmpty()) {
 		bounds = QRectF(0, 0, defaults.canvasWidthMm, defaults.canvasHeightMm);
 	}

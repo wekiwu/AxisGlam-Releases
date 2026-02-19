@@ -815,6 +815,35 @@ void MainWindow::createTransformDock() {
 
 	selRoot->addLayout(dimRow);
 
+	// Row 3: ∠ [rotation spinbox °]
+	auto *rotRow = new QHBoxLayout();
+	rotRow->setContentsMargins(0, 0, 0, 0);
+	rotRow->setSpacing(3);
+
+	auto *rotLabel = new QLabel(QString::fromUtf8("\xe2\x88\xa0"), selectionOverlay_); // ∠
+	rotLabel->setStyleSheet("color: rgba(64,180,255,0.6); font-size: 11px; font-weight: 700;");
+	rotLabel->setFixedWidth(10);
+	rotRow->addWidget(rotLabel);
+
+	selRotationSpin_ = new QDoubleSpinBox(selectionOverlay_);
+	selRotationSpin_->setRange(-360.0, 360.0);
+	selRotationSpin_->setDecimals(1);
+	selRotationSpin_->setSingleStep(1.0);
+	selRotationSpin_->setSuffix(QString::fromUtf8("\xc2\xb0")); // °
+	selRotationSpin_->setValue(0.0);
+	selRotationSpin_->setWrapping(true);
+	selRotationSpin_->setKeyboardTracking(false);
+	selRotationSpin_->setButtonSymbols(QAbstractSpinBox::NoButtons);
+	selRotationSpin_->setFixedHeight(22);
+	selRotationSpin_->setMinimumWidth(60);
+	selRotationSpin_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+	selRotationSpin_->setEnabled(false);
+	rotRow->addWidget(selRotationSpin_);
+
+	rotRow->addStretch();
+
+	selRoot->addLayout(rotRow);
+
 	installAdvanceOnEnter(selectionOverlay_);
 
 	// Position as floating overlay - manually positioned in updateSelectionOverlayPosition()
@@ -2418,6 +2447,41 @@ void MainWindow::createTransformDock() {
 	connect(selWidthSpin_, &QDoubleSpinBox::editingFinished, this, [applySize] { applySize(true); });
 
 	connect(selHeightSpin_, &QDoubleSpinBox::editingFinished, this, [applySize] { applySize(false); });
+
+	// --- Rotation angle apply ---
+	auto applyRotation = [this]() {
+		if (syncingTransformUi_) return;
+		if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) return;
+		if (lastSelectionIndices_.isEmpty()) return;
+		if (!selRotationSpin_) return;
+
+		const double targetDeg = selRotationSpin_->value();
+
+		// Extract the current rotation angle from the selection's combined
+		// affine transform.  atan2(m12, m11) gives the rotation component.
+		double currentDeg = 0.0;
+		if (lastSelectionIndices_.size() == 1) {
+			const auto &doc = *structuredDoc_;
+			const int idx = lastSelectionIndices_.first();
+			if (idx >= 0 && idx < static_cast<int>(doc.shapes.size())) {
+				const QTransform &m = doc.shapes[idx].transform;
+				currentDeg = std::atan2(m.m12(), m.m11()) * 180.0 / M_PI;
+			}
+		}
+
+		const double deltaDeg = targetDeg - currentDeg;
+		if (std::abs(deltaDeg) < 1e-6) return;
+
+		const QPointF c = lastSelectionBounds_.center();
+		QTransform t;
+		t.translate(c.x(), c.y());
+		t.rotate(deltaDeg);
+		t.translate(-c.x(), -c.y());
+
+		commitSelectionTransform(lastSelectionIndices_, t, "Set Rotation");
+	};
+
+	connect(selRotationSpin_, &QDoubleSpinBox::editingFinished, this, applyRotation);
 
 }
 void MainWindow::updateImageRasterOverrideUi(const QVector<int> &indices) {

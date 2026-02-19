@@ -1420,6 +1420,7 @@ private:
 	bool showPropertiesPanel_ = true;
 	QDoubleSpinBox *selWidthSpin_ = nullptr;
 	QDoubleSpinBox *selHeightSpin_ = nullptr;
+	QDoubleSpinBox *selRotationSpin_ = nullptr;
 	QCheckBox *lockAspectCheck_ = nullptr;
 	QToolButton *lockAspectRatioBtn_ = nullptr;
 
