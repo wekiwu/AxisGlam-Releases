@@ -4595,6 +4595,8 @@ void MainWindow::showFrameSettingsDialog() {
 
 
 
+	static bool convertImageToOutlinePath(laserapp::SvgShape &shape, const laserapp::GcodeSettings &settings);
+
 	QString MainWindow::buildFrameGcodeForSelection(bool boundingRect, QString *warningsOut) {
 
 		if (!structuredDoc_.has_value() || structuredDoc_->shapes.isEmpty()) {
@@ -4699,20 +4701,44 @@ void MainWindow::showFrameSettingsDialog() {
 
 				s.groupId = 0;
 
+				s.style.fillNone = true;
+
+				s.style.fill = Qt::transparent;
+
+				s.style.stroke = Qt::black;
+
+				s.style.strokeWidth = 1.0;
+
 				if (s.type == laserapp::SvgShapeType::Image) {
 
-					// For framing, never raster-engrave; just outline the image bounds.
+					// Try to trace actual burn area outline for alignment accuracy
+					if (!convertImageToOutlinePath(s, frameSettings)) {
+						// Tracing failed - convert to bounding path
+						QPainterPath imgPath = shapeToScenePath(s);
+						if (imgPath.isEmpty()) {
+							imgPath.addRect(s.rect);
+							const QTransform m = QTransform::fromTranslate(s.translate.x(), s.translate.y()) * s.transform;
+							imgPath = m.map(imgPath);
+						}
+						s.type = laserapp::SvgShapeType::Path;
+						s.path = imgPath;
+						s.href.clear();
+						s.rasterOverridesEnabled = false;
+						s.translate = QPointF(0, 0);
+						s.transform = QTransform();
+					}
 
-					s.type = laserapp::SvgShapeType::Rect;
+				}
 
-					s.href.clear();
-
-					s.rasterOverridesEnabled = false;
-
-					s.style.fillNone = true;
-
-					s.style.fill = Qt::transparent;
-
+				// For text, convert to path outlines
+				if (s.type == laserapp::SvgShapeType::Text) {
+					QPainterPath textPath = shapeToScenePath(s);
+					if (!textPath.isEmpty()) {
+						s.type = laserapp::SvgShapeType::Path;
+						s.path = textPath;
+						s.translate = QPointF(0, 0);
+						s.transform = QTransform();
+					}
 				}
 
 				doc.shapes.push_back(std::move(s));
@@ -4910,9 +4936,13 @@ void MainWindow::showFrameSettingsDialog() {
 		doc.layers.clear();
 		doc.layers.push_back(makeFrameLayer(frameSettings));
 
-		// Convert all shapes to frame layer and ensure stroke-only rendering
+		// Remove disabled shapes and convert enabled ones to outline-only rendering
+		QVector<laserapp::SvgShape> outlineShapes;
+		outlineShapes.reserve(doc.shapes.size());
+
 		for (auto &shape : doc.shapes) {
 			if (!shape.outputEnabled) continue;
+
 			shape.layerIndex = 0;
 			shape.style.fillNone = true;
 			shape.style.fill = Qt::transparent;
@@ -4922,10 +4952,20 @@ void MainWindow::showFrameSettingsDialog() {
 			// For images, trace actual burn area outline
 			if (shape.type == laserapp::SvgShapeType::Image) {
 				if (!convertImageToOutlinePath(shape, frameSettings)) {
-					// If tracing fails, fall back to rectangle outline
-					shape.type = laserapp::SvgShapeType::Rect;
+					// Tracing failed - convert to a Path using the image's bounding geometry
+					// (preserves translate/transform so the rect appears at the right position)
+					QPainterPath imgPath = shapeToScenePath(shape);
+					if (imgPath.isEmpty()) {
+						imgPath.addRect(shape.rect);
+						const QTransform m = QTransform::fromTranslate(shape.translate.x(), shape.translate.y()) * shape.transform;
+						imgPath = m.map(imgPath);
+					}
+					shape.type = laserapp::SvgShapeType::Path;
+					shape.path = imgPath;
 					shape.href.clear();
 					shape.rasterOverridesEnabled = false;
+					shape.translate = QPointF(0, 0);
+					shape.transform = QTransform();
 				}
 			}
 
@@ -4939,7 +4979,17 @@ void MainWindow::showFrameSettingsDialog() {
 					shape.transform = QTransform();
 				}
 			}
+
+			outlineShapes.push_back(std::move(shape));
 		}
+
+		if (outlineShapes.isEmpty()) {
+			if (warningsOut) *warningsOut = QStringLiteral("No output-enabled shapes to frame.");
+			return {};
+		}
+
+		doc.shapes = std::move(outlineShapes);
+		qDebug() << "[Frame Outline] Generating G-code for" << doc.shapes.size() << "shape outlines";
 
 		laserapp::GcodeResult res = laserapp::generateGrblLaserGcode(doc, frameSettings);
 		if (warningsOut) *warningsOut = res.warnings;
@@ -11864,6 +11914,19 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 		buttonBarLayout->addStretch(1);
 
+		// Save G-code and Close buttons in the button bar (right side, after stretch)
+		auto *saveBtn = new QPushButton(buttonBar);
+		saveBtn->setText(QStringLiteral("Save G-code"));
+		saveBtn->setCheckable(false);
+		saveBtn->setStyleSheet(toggleBtnStyle);
+		buttonBarLayout->addWidget(saveBtn);
+
+		auto *closeBtn = new QPushButton(buttonBar);
+		closeBtn->setText(QStringLiteral("Close"));
+		closeBtn->setCheckable(false);
+		closeBtn->setStyleSheet(toggleBtnStyle);
+		buttonBarLayout->addWidget(closeBtn);
+
 #ifdef Q_OS_ANDROID
 		// On Android: icon-only buttons with tooltips instead of text labels
 		for (auto *btn : {btnQueue, btnConsole, btnJogging, btnGcode, btnMachine, btnSend, btnTiling, btnSettings}) {
@@ -13230,25 +13293,6 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 
 
-		// Footer with Save and Close buttons
-		auto *footerRow = new QHBoxLayout;
-		footerRow->setContentsMargins(4, 4, 4, 0);
-		footerRow->setSpacing(10);
-		footerRow->addStretch();
-
-		auto *saveBtn = new QPushButton(QStringLiteral("Save G-code..."), &dlg);
-		saveBtn->setProperty("secondary", true);
-		saveBtn->setMinimumWidth(120);
-		footerRow->addWidget(saveBtn);
-
-		auto *closeBtn = new QPushButton(QStringLiteral("Close"), &dlg);
-		closeBtn->setProperty("secondary", true);
-		closeBtn->setMinimumWidth(90);
-		footerRow->addWidget(closeBtn);
-
-		layout->addLayout(footerRow);
-
-
 
 			dlg.setStyleSheet(QStringLiteral(
 
@@ -13422,7 +13466,7 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 		});
 
-		// Footer button connections
+		// Button bar Save/Close connections
 		connect(saveBtn, &QPushButton::clicked, this, [saveGcode]() { saveGcode(); });
 		connect(closeBtn, &QPushButton::clicked, &dlg, &QDialog::reject);
 

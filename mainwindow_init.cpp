@@ -6345,12 +6345,14 @@ void MainWindow::insertShapeFromAsset(const laserapp::ShapeAsset &asset) {
 		// Place at work area center
 		const QRectF wa = workAreaRect();
 		importedShape.translate = wa.center();
-		importedShape.layerIndex = 0;
+		importedShape.layerIndex = activeLayerIndex_;
 		importedShape.outputEnabled = true;
 		importedShape.style.fillNone = true;
-		
-		if (!after.layers.isEmpty()) {
-			importedShape.style.stroke = after.layers[0].color;
+
+		const int strokeLayer = (activeLayerIndex_ >= 0 && activeLayerIndex_ < after.layers.size())
+			? activeLayerIndex_ : 0;
+		if (strokeLayer < after.layers.size()) {
+			importedShape.style.stroke = after.layers[strokeLayer].color;
 		}
 
 		int newIdx = after.shapes.size();

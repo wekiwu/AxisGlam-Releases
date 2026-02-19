@@ -699,6 +699,10 @@ void MainWindow::addShape(laserapp::SvgShape shape) {
 	auto &doc = *structuredDoc_;
 	// Set shape's layer to the active layer
 	shape.layerIndex = activeLayerIndex_;
+	// Set stroke color to match the active layer's color
+	if (activeLayerIndex_ >= 0 && activeLayerIndex_ < doc.layers.size()) {
+		shape.style.stroke = doc.layers[activeLayerIndex_].color;
+	}
 	// Append shape to document
 	doc.shapes.append(shape);
 	// Regenerate SVG and update
