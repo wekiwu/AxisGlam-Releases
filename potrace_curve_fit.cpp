@@ -92,12 +92,12 @@ static QVector<QPointF> smoothPolygon(const QVector<QPointF> &pts, int iteration
 	const double avgEdge = totalLen / n;
 
 	// For marching-squares at pixel resolution, avgEdge ~ 0.5–1.0.
-	// We want a smoothing radius of about 3–5 pixels on the contour,
-	// which means W ~ 3/avgEdge to 5/avgEdge vertices.
-	// For coarser polygons (avgEdge > 3), use a smaller window.
-	const double targetRadius = 4.0; // pixels of smoothing radius
+	// We want a smoothing radius just large enough to eliminate the
+	// ~0.5 pixel staircase noise, but small enough to preserve fine
+	// details like dots and small features (5–10 px wide).
+	const double targetRadius = 1.0; // pixels of smoothing radius
 	int W = static_cast<int>(std::round(targetRadius / std::max(avgEdge, 0.1)));
-	W = std::max(2, std::min(W, n / 6)); // At least 2, at most n/6
+	W = std::max(1, std::min(W, n / 6)); // At least 1, at most n/6
 
 	// Build Gaussian kernel.
 	const double sigma = W / 2.0;
@@ -525,9 +525,10 @@ static QPainterPath buildSmoothPath(const QVector<QPointF> &pts,
 		}
 	}
 	const double diagLen = std::sqrt(bb.width() * bb.width() + bb.height() * bb.height());
-	// Base tolerance: 1.5% of diagonal, minimum 0.1 pixel.
-	// Needs to be generous enough for marching-squares staircase data.
-	const double baseTol = std::max(0.1, diagLen * 0.015);
+	// Base tolerance: 0.8% of diagonal, minimum 0.1 pixel.
+	// The polygon is pre-smoothed so we can use a tighter tolerance
+	// to preserve detail in small features.
+	const double baseTol = std::max(0.1, diagLen * 0.008);
 	const double toleranceSq = baseTol * baseTol;
 	const double optToleranceSq = (baseTol * opts.optTolerance) * (baseTol * opts.optTolerance);
 
@@ -700,9 +701,9 @@ QPainterPath fitCurvesToPolygon(const QPolygonF &polygon,
 	}
 
 	// Phase 0: smooth the polygon to eliminate marching-squares staircase
-	// noise.  2 iterations of Gaussian smoothing removes the systematic
-	// pixel-edge bias while preserving the overall shape.
-	QVector<QPointF> smooth = smoothPolygon(pts, 2);
+	// noise.  1 iteration of Gaussian smoothing removes the systematic
+	// pixel-edge bias while preserving detail in small features.
+	QVector<QPointF> smooth = smoothPolygon(pts, 1);
 
 	// Phase 1: classify corners on the smoothed data.
 	std::vector<bool> isCorner = classifyCorners(smooth, opts.alphaMax);

@@ -2527,7 +2527,12 @@ void MainWindow::traceSelectedImage() {
 				auto polyToPath = [&](const QPolygonF &poly) -> QPainterPath {
 					if (curveSmoothness > 0.001) {
 						laserapp::CurveFitOptions cfOpts;
-						cfOpts.alphaMax = curveSmoothness;
+						// Remap UI value to internal threshold.
+						// UI (Potrace convention): 0 = all corners, 1.34 = fully smooth.
+						// Internal alpha: high = straight, low = sharp corner.
+						// isCorner = (alpha < alphaMax), so HIGH alphaMax = more corners.
+						// Invert: user's high value → low internal threshold → fewer corners.
+						cfOpts.alphaMax = std::max(0.001, (4.0 / 3.0) - curveSmoothness);
 						cfOpts.optimizeCurves = curveOptimize;
 						cfOpts.optTolerance = 0.2;
 						return laserapp::fitCurvesToPolygon(poly, cfOpts);
