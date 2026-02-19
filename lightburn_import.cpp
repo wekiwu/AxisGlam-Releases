@@ -183,8 +183,48 @@ struct LbSeg {
 	int to = 0;
 };
 
-static QVector<LbSeg> parsePrimList(const QString &s) {
+static QVector<LbSeg> parsePrimList(const QString &s, int numVerts) {
 	QVector<LbSeg> out;
+	const QString trimmed = s.trimmed();
+
+	// LightBurn supports shorthand PrimList keywords:
+	//   LineClosed   - connect all vertices with lines, close the path
+	//   Line         - connect all vertices with lines, open path
+	//   BezierClosed - connect all vertices with bezier curves, close the path
+	//   Bezier       - connect all vertices with bezier curves, open path
+	bool isClosed = false;
+	QChar shorthandKind = QChar(0);
+	if (trimmed.compare(QLatin1String("LineClosed"), Qt::CaseInsensitive) == 0) {
+		shorthandKind = QChar('L');
+		isClosed = true;
+	} else if (trimmed.compare(QLatin1String("Line"), Qt::CaseInsensitive) == 0) {
+		shorthandKind = QChar('L');
+	} else if (trimmed.compare(QLatin1String("BezierClosed"), Qt::CaseInsensitive) == 0) {
+		shorthandKind = QChar('B');
+		isClosed = true;
+	} else if (trimmed.compare(QLatin1String("Bezier"), Qt::CaseInsensitive) == 0) {
+		shorthandKind = QChar('B');
+	}
+
+	if (!shorthandKind.isNull()) {
+		for (int i = 0; i + 1 < numVerts; ++i) {
+			LbSeg seg;
+			seg.kind = shorthandKind;
+			seg.from = i;
+			seg.to = i + 1;
+			out.push_back(seg);
+		}
+		if (isClosed && numVerts >= 2) {
+			LbSeg seg;
+			seg.kind = shorthandKind;
+			seg.from = numVerts - 1;
+			seg.to = 0;
+			out.push_back(seg);
+		}
+		return out;
+	}
+
+	// Normal per-segment format: L0 1 B1 2 L2 3 ...
 	QRegularExpression re("([BL])(\\d+)\\s+(\\d+)");
 	QRegularExpressionMatchIterator it = re.globalMatch(s);
 	while (it.hasNext()) {
@@ -466,7 +506,9 @@ static void parseShapeElement(QXmlStreamReader &xs,
 		toDouble(a.value("W").toString(), w);
 		toDouble(a.value("H").toString(), h);
 		shape.type = SvgShapeType::Rect;
-		shape.rect = QRectF(0, 0, w, h);
+		// LightBurn positions shapes by their center via XForm, so anchor the
+		// local rect at the center (matching what Bitmap already does).
+		shape.rect = QRectF(-w * 0.5, -h * 0.5, w, h);
 		doc.shapes.push_back(shape);
 		return;
 	}
@@ -511,7 +553,7 @@ static void parseShapeElement(QXmlStreamReader &xs,
 			pList = primListById.value(primId);
 		}
 		const QVector<LbVertex> verts = parseVertList(vList);
-		const QVector<LbSeg> segs = parsePrimList(pList);
+		const QVector<LbSeg> segs = parsePrimList(pList, verts.size());
 		shape.type = SvgShapeType::Path;
 		shape.path = buildPathFromVertsAndPrims(verts, segs);
 		doc.shapes.push_back(shape);
@@ -524,7 +566,7 @@ static void parseShapeElement(QXmlStreamReader &xs,
 			SvgShape s2 = shape;
 			s2.type = SvgShapeType::Path;
 			const QVector<LbVertex> verts = parseVertList(backupVert);
-			const QVector<LbSeg> segs = parsePrimList(backupPrim);
+			const QVector<LbSeg> segs = parsePrimList(backupPrim, verts.size());
 			s2.path = buildPathFromVertsAndPrims(verts, segs);
 			const QTransform localBackup = backupXform.value_or(localXform.value_or(QTransform()));
 			s2.transform = parentXform * localBackup;
@@ -737,8 +779,9 @@ ParseResult tryParseLightBurnProjectXml(const QByteArray &xmlUtf8, const QString
 
 	const double w = std::max(1.0, bounds.right());
 	const double h = std::max(1.0, bounds.bottom());
-	doc.width = QString::number(w, 'f', 3);
-	doc.height = QString::number(h, 'f', 3);
+	// Use explicit mm units to avoid the default px->mm conversion in structured parsing.
+	doc.width = QString::number(w, 'f', 3) + "mm";
+	doc.height = QString::number(h, 'f', 3) + "mm";
 	doc.viewBox = QString("0 0 %1 %2").arg(QString::number(w, 'f', 3), QString::number(h, 'f', 3));
 
 	result.doc = doc;
