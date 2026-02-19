@@ -12,7 +12,7 @@
 #include <QStandardPaths>
 #include <QDebug>
 
-static const char *kDatabaseUrl = "https://axisglam.com/machines.json";
+static const char *kDatabaseUrl = "https://api.axisglam.com/static/machines.json";
 
 MachineDatabase &MachineDatabase::instance()
 {
