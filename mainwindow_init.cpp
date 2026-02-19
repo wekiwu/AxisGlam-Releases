@@ -908,6 +908,14 @@ MainWindow::MainWindow() {
 
 	};
 
+	preview_->onRotationAnglePreview = [this](double angleDeg) {
+		if (selRotationSpin_) {
+			syncingTransformUi_ = true;
+			selRotationSpin_->setValue(angleDeg);
+			syncingTransformUi_ = false;
+		}
+	};
+
 	preview_->onTextBendCommitted = [this](int shapeIndex, QPointF baseline, bool hasCenter, QPointF center, double arcRadius, QString label) {
 
 		commitTextBend(shapeIndex, baseline, hasCenter, center, arcRadius, label);
@@ -2097,6 +2105,18 @@ MainWindow::MainWindow() {
 
 			selHeightSpin_->setValue(bounds.height());
 
+		}
+
+		if (selRotationSpin_) {
+			selRotationSpin_->setEnabled(hasSize);
+			if (hasSize && indices.size() == 1) {
+				const int idx = indices.first();
+				if (idx >= 0 && idx < structuredDoc_->shapes.size()) {
+					selRotationSpin_->setValue(structuredDoc_->shapes[idx].rotationDeg);
+				}
+			} else {
+				selRotationSpin_->setValue(0.0);
+			}
 		}
 
 		syncingTransformUi_ = false;

@@ -196,6 +196,9 @@ void applyTransformToShape(laserapp::SvgShape &shape, const QTransform &t) {
         // Reset translate and transform to identity
         shape.translate = QPointF(0, 0);
         shape.transform = QTransform();
+        // Accumulate the delta rotation angle (baked into geometry above)
+        const double deltaRotDeg = std::atan2(t.m12(), t.m11()) * 180.0 / M_PI;
+        shape.rotationDeg += deltaRotDeg;
     }
 }
 

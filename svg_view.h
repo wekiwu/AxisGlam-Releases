@@ -83,6 +83,8 @@ public:
 	// Called when user drags resize/rotate handles on the current selection.
 	// The transform is in scene coordinates and should be pre-multiplied onto each selected shape.
 	std::function<void(QVector<int>, QTransform, QString)> onSelectionTransformCommitted;
+	// Called during rotation drag with the current absolute angle in degrees.
+	std::function<void(double)> onRotationAnglePreview;
 	// Called when the scene selection changes. Bounds are in scene units (mm).
 	std::function<void(QVector<int>, QRectF)> onSelectionChanged;
 	// Called when user drags the bend handle on a text item.
@@ -279,6 +281,7 @@ private:
 		int shapeIndex = -1;
 		QPointF pos;
 		QTransform affine;
+		double rotationDeg = 0.0;
 		QPainterPath scenePath;  // Cached scene path for preview
 		bool isImage = false;
 		QRectF imageRect;

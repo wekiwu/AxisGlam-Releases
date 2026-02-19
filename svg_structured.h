@@ -108,6 +108,7 @@ struct SvgShape {
 	SvgStyle style;
 	QPointF translate{0, 0};
 	QTransform transform; // affine transform applied before translate (usually identity)
+	double rotationDeg = 0.0; // cumulative rotation angle in degrees (preserved across bake)
 	int layerIndex = 0;
 	int groupId = 0; // 0 => ungrouped; otherwise all shapes with same id form a group
 	bool outputEnabled = true; // if false, excluded from G-code/export output

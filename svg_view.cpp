@@ -361,6 +361,8 @@ void SvgView::beginTransform(TransformMode mode, TransformHandle handle, const Q
 		st.shapeIndex = idx;
 		st.pos = item->pos();
 		st.affine = item->transform();
+		if (hasStructuredDocCache_ && idx < static_cast<int>(structuredDocCache_.shapes.size()))
+			st.rotationDeg = structuredDocCache_.shapes[idx].rotationDeg;
 		if (auto *imgItem = dynamic_cast<laserapp::ImageItem *>(item)) {
 			st.isImage = true;
 			st.imageRect = imgItem->rectLocal();
@@ -539,6 +541,9 @@ void SvgView::updateTransformPreview(const QPointF &scenePos, Qt::KeyboardModifi
 		delta.translate(c.x(), c.y());
 		delta.rotate(deg);
 		delta.translate(-c.x(), -c.y());
+		if (onRotationAnglePreview && !transformStart_.isEmpty()) {
+			onRotationAnglePreview(transformStart_.first().rotationDeg + deg);
+		}
 	}
 
 	transformDelta_ = delta;
@@ -7069,6 +7074,45 @@ void SvgView::keyPressEvent(QKeyEvent *event) {
 		}
 		event->accept();
 		return;
+	}
+
+	// Arrow-key nudge for selected shapes.
+	if (structuredMode_ && tool_ == Tool::Select) {
+		const int key = event->key();
+		if (key == Qt::Key_Left || key == Qt::Key_Right ||
+			key == Qt::Key_Up || key == Qt::Key_Down) {
+
+			double step = 1.0; // mm
+			if (event->modifiers() & Qt::ShiftModifier) step = 10.0;
+			else if (event->modifiers() & Qt::ControlModifier) step = 0.1;
+
+			QPointF delta;
+			if (key == Qt::Key_Left)  delta = QPointF(-step, 0);
+			if (key == Qt::Key_Right) delta = QPointF(step, 0);
+			if (key == Qt::Key_Up)    delta = QPointF(0, -step);
+			if (key == Qt::Key_Down)  delta = QPointF(0, step);
+
+			// Collect moves (same pattern as mouseReleaseEvent group move commit).
+			QVector<std::tuple<int, QPointF, QPointF>> moves;
+			std::function<void(int, QPointF, QPointF)> cb;
+			for (auto *item : structuredItems_) {
+				if (!item || !item->isSelected()) continue;
+				if (!cb) cb = item->onMoved;
+				const QPointF before = item->pos();
+				const QPointF after = before + delta;
+				item->setPos(after);
+				moves.push_back({item->shapeIndex(), before, after});
+			}
+			if (cb && !moves.isEmpty()) {
+				QTimer::singleShot(0, [cb, moves]() {
+					for (const auto &m : moves) {
+						cb(std::get<0>(m), std::get<1>(m), std::get<2>(m));
+					}
+				});
+			}
+			event->accept();
+			return;
+		}
 	}
 
 	// Bezier Pen: Enter to finalize (open path), Escape to cancel.

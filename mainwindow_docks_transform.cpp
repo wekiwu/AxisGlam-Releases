@@ -813,17 +813,12 @@ void MainWindow::createTransformDock() {
 	selHeightSpin_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 	dimRow->addWidget(selHeightSpin_);
 
-	selRoot->addLayout(dimRow);
-
-	// Row 3: ∠ [rotation spinbox °]
-	auto *rotRow = new QHBoxLayout();
-	rotRow->setContentsMargins(0, 0, 0, 0);
-	rotRow->setSpacing(3);
-
+	// Rotation field inline: ∠ [rotation°]
 	auto *rotLabel = new QLabel(QString::fromUtf8("\xe2\x88\xa0"), selectionOverlay_); // ∠
 	rotLabel->setStyleSheet("color: rgba(64,180,255,0.6); font-size: 11px; font-weight: 700;");
-	rotLabel->setFixedWidth(10);
-	rotRow->addWidget(rotLabel);
+	rotLabel->setFixedWidth(12);
+	rotLabel->setAlignment(Qt::AlignCenter);
+	dimRow->addWidget(rotLabel);
 
 	selRotationSpin_ = new QDoubleSpinBox(selectionOverlay_);
 	selRotationSpin_->setRange(-360.0, 360.0);
@@ -835,14 +830,12 @@ void MainWindow::createTransformDock() {
 	selRotationSpin_->setKeyboardTracking(false);
 	selRotationSpin_->setButtonSymbols(QAbstractSpinBox::NoButtons);
 	selRotationSpin_->setFixedHeight(22);
-	selRotationSpin_->setMinimumWidth(60);
+	selRotationSpin_->setMinimumWidth(50);
 	selRotationSpin_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 	selRotationSpin_->setEnabled(false);
-	rotRow->addWidget(selRotationSpin_);
+	dimRow->addWidget(selRotationSpin_);
 
-	rotRow->addStretch();
-
-	selRoot->addLayout(rotRow);
+	selRoot->addLayout(dimRow);
 
 	installAdvanceOnEnter(selectionOverlay_);
 
@@ -2457,15 +2450,13 @@ void MainWindow::createTransformDock() {
 
 		const double targetDeg = selRotationSpin_->value();
 
-		// Extract the current rotation angle from the selection's combined
-		// affine transform.  atan2(m12, m11) gives the rotation component.
+		// Use the tracked cumulative rotation angle (geometry is baked, transform is identity).
 		double currentDeg = 0.0;
 		if (lastSelectionIndices_.size() == 1) {
 			const auto &doc = *structuredDoc_;
 			const int idx = lastSelectionIndices_.first();
 			if (idx >= 0 && idx < static_cast<int>(doc.shapes.size())) {
-				const QTransform &m = doc.shapes[idx].transform;
-				currentDeg = std::atan2(m.m12(), m.m11()) * 180.0 / M_PI;
+				currentDeg = doc.shapes[idx].rotationDeg;
 			}
 		}
 
