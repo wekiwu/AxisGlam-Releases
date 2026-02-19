@@ -3,6 +3,7 @@
 #include <QStatusBar>
 #include <cmath>
 #include <algorithm>
+#include "potrace_curve_fit.h"
 
 void MainWindow::traceSelectedImageBitmapQuick() {
 
@@ -154,7 +155,30 @@ void MainWindow::traceSelectedImageBitmapQuick() {
 
 
 
-		const QPainterPath traced = laserapp::traceBinaryMaskToPath(img, r);
+		const QPainterPath rawTraced = laserapp::traceBinaryMaskToPath(img, r);
+
+		if (rawTraced.isEmpty()) {
+
+			statusBar()->showMessage("Trace Bitmap: no geometry produced.", 2500);
+
+			return;
+
+		}
+
+		// Apply Potrace-style cubic Bezier curve fitting to smooth the polylines.
+		QPainterPath traced;
+		{
+			// Extract subpath polygons from the raw polyline path.
+			const QList<QPolygonF> subpolys = rawTraced.toSubpathPolygons();
+			laserapp::CurveFitOptions cfOpts;
+			cfOpts.alphaMax = 1.0;
+			cfOpts.optimizeCurves = true;
+			cfOpts.optTolerance = 0.2;
+			for (const QPolygonF &poly : subpolys) {
+				if (poly.size() < 4) continue;
+				traced.addPath(laserapp::fitCurvesToPolygon(poly, cfOpts));
+			}
+		}
 
 		if (traced.isEmpty()) {
 

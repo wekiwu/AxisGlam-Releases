@@ -23,6 +23,7 @@
 #include "preview_helpers.h"
 #include "main_parts/offset_selection_helpers.h"
 #include "misc_helpers.h"
+#include "potrace_curve_fit.h"
 
 #include <clipper2/clipper.h>
 // ============================================================================
@@ -1779,6 +1780,66 @@ void MainWindow::traceSelectedImage() {
 
 
 
+		auto *smoothRow = new QWidget(&dlg);
+
+		auto *smoothLayout = new QHBoxLayout(smoothRow);
+
+		smoothLayout->setContentsMargins(0, 0, 0, 0);
+
+		auto *smoothSlider = new QSlider(Qt::Horizontal, smoothRow);
+
+		// 0..150 => 0.00..1.50
+
+		smoothSlider->setRange(0, 150);
+
+		smoothSlider->setValue(100); // 1.00 = balanced (Potrace default)
+
+		auto *smoothSpin = new QDoubleSpinBox(smoothRow);
+
+		smoothSpin->setRange(0.0, 1.5);
+
+		smoothSpin->setDecimals(2);
+
+		smoothSpin->setSingleStep(0.05);
+
+		smoothSpin->setValue(1.0);
+
+		smoothSpin->setToolTip("Curve smoothness. 0=polygon (all corners), 1.0=balanced, 1.34+=fully smooth curves.");
+
+		smoothLayout->addWidget(smoothSlider, 1);
+
+		smoothLayout->addWidget(smoothSpin);
+
+		form->addRow("Smooth curves", smoothRow);
+
+		QObject::connect(smoothSlider, &QSlider::valueChanged, &dlg, [smoothSpin](int v) {
+
+			QSignalBlocker b(*smoothSpin);
+
+			smoothSpin->setValue(double(v) / 100.0);
+
+		});
+
+		QObject::connect(smoothSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), &dlg, [smoothSlider](double v) {
+
+			QSignalBlocker b(*smoothSlider);
+
+			smoothSlider->setValue(int(std::lround(v * 100.0)));
+
+		});
+
+
+
+		auto *optimizeCurves = new QCheckBox("Optimize curves", &dlg);
+
+		optimizeCurves->setChecked(true);
+
+		optimizeCurves->setToolTip("Merge compatible adjacent curve segments to reduce node count.");
+
+		form->addRow("", optimizeCurves);
+
+
+
 		auto *offsetAfter = new QCheckBox("Offset traced outline", &dlg);
 
 		offsetAfter->setChecked(false);
@@ -1946,6 +2007,10 @@ void MainWindow::traceSelectedImage() {
 			const int despeckleMinPx = despeckleSpin->value();
 
 			const double simpMm = simplifySpin->value();
+
+			const double curveSmoothness = smoothSpin->value();
+
+			const bool curveOptimize = optimizeCurves->isChecked();
 
 			const bool outerOnlyEnabled = outerOnly->isChecked();
 
@@ -2425,11 +2490,19 @@ void MainWindow::traceSelectedImage() {
 
 						if (poly.first() != poly.last()) poly.push_back(poly.first());
 
-						QPolygonF simp = rdpSimplify(poly, simpMm);
-
-						if (simp.size() < 4) continue;
-
-						polygons.push_back(simp);
+						if (curveSmoothness > 0.001) {
+							// When curve smoothing is on, skip heavy RDP — the curve
+							// fitter needs the dense marching-squares points to fit
+							// smooth Beziers.  Use a very light pre-filter just to
+							// remove perfectly collinear points.
+							QPolygonF light = rdpSimplify(poly, simpMm * 0.05);
+							if (light.size() < 4) continue;
+							polygons.push_back(light);
+						} else {
+							QPolygonF simp = rdpSimplify(poly, simpMm);
+							if (simp.size() < 4) continue;
+							polygons.push_back(simp);
+						}
 
 					}
 
@@ -2451,21 +2524,28 @@ void MainWindow::traceSelectedImage() {
 
 
 
+				auto polyToPath = [&](const QPolygonF &poly) -> QPainterPath {
+					if (curveSmoothness > 0.001) {
+						laserapp::CurveFitOptions cfOpts;
+						cfOpts.alphaMax = curveSmoothness;
+						cfOpts.optimizeCurves = curveOptimize;
+						cfOpts.optTolerance = 0.2;
+						return laserapp::fitCurvesToPolygon(poly, cfOpts);
+					}
+					QPainterPath p;
+					p.moveTo(poly.first());
+					for (int i = 1; i < poly.size(); ++i) p.lineTo(poly[i]);
+					p.closeSubpath();
+					return p;
+				};
+
 				for (const QPolygonF &simp : polygons) {
 
 					if (simp.size() < 4) continue;
 
 					if (!offsetEnabled) {
 
-						QPainterPath p;
-
-						p.moveTo(simp.first());
-
-						for (int i = 1; i < simp.size(); ++i) p.lineTo(simp[i]);
-
-						p.closeSubpath();
-
-						previewPaths.push_back(p);
+						previewPaths.push_back(polyToPath(simp));
 
 						previewPathColors.push_back(pathColor);
 
@@ -2497,15 +2577,7 @@ void MainWindow::traceSelectedImage() {
 
 					if (simpOff.size() < 4) continue;
 
-					QPainterPath p;
-
-					p.moveTo(simpOff.first());
-
-					for (int i = 1; i < simpOff.size(); ++i) p.lineTo(simpOff[i]);
-
-					p.closeSubpath();
-
-					previewPaths.push_back(p);
+					previewPaths.push_back(polyToPath(simpOff));
 
 					previewPathColors.push_back(pathColor);
 
@@ -3194,6 +3266,12 @@ void MainWindow::traceSelectedImage() {
 		QObject::connect(offsetDistSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), &dlg, schedulePreview);
 
 		QObject::connect(cornerStyleCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), &dlg, schedulePreview);
+
+		QObject::connect(smoothSlider, &QSlider::valueChanged, &dlg, schedulePreview);
+
+		QObject::connect(smoothSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), &dlg, schedulePreview);
+
+		QObject::connect(optimizeCurves, &QCheckBox::toggled, &dlg, schedulePreview);
 
 		QObject::connect(&dlg, &QDialog::finished, &dlg, [this, &dlg](int) {
 
