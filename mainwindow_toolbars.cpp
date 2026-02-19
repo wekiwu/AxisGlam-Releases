@@ -1101,6 +1101,8 @@ void MainWindow::createToolBar() {
 
 		layerSpeed->setMaximumWidth(100);
 
+		layerSpeed->setKeyboardTracking(false);
+
 		layerPropsToolbar_->addWidget(layerSpeed);
 
 		layerPropsToolbarSpeed_ = layerSpeed;
@@ -1125,6 +1127,8 @@ void MainWindow::createToolBar() {
 
 		layerPower->setMaximumWidth(80);
 
+		layerPower->setKeyboardTracking(false);
+
 		layerPropsToolbar_->addWidget(layerPower);
 
 		layerPropsToolbarPower_ = layerPower;
@@ -1144,6 +1148,8 @@ void MainWindow::createToolBar() {
 		layerPasses->setRange(1, 100);
 
 		layerPasses->setMaximumWidth(70);
+
+		layerPasses->setKeyboardTracking(false);
 
 		layerPropsToolbar_->addWidget(layerPasses);
 
@@ -2080,13 +2086,18 @@ void MainWindow::createLeftToolBar() {
 
 		connect(toolCropAction_, &QAction::triggered, this, [this] {
 
-			preview_->setTool(SvgView::Tool::Crop);
+			if (preview_->tool() == SvgView::Tool::Crop) {
+				// Toggle off: switch back to Select
+				preview_->setTool(SvgView::Tool::Select);
+				statusBar()->showMessage("Select tool", 1500);
+			} else {
+				preview_->setTool(SvgView::Tool::Crop);
+				statusBar()->showMessage("Crop tool: drag handles to resize, drag inside to pan, wheel to zoom", 3000);
+			}
 
 			if (measureStatusLabel_) measureStatusLabel_->setVisible(false);
 
 			if (editNodesStatusLabel_) editNodesStatusLabel_->setVisible(false);
-
-			statusBar()->showMessage("Crop tool: drag handles to resize, drag inside to pan, wheel to zoom", 3000);
 
 		});
 

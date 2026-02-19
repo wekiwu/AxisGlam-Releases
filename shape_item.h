@@ -895,7 +895,13 @@ public:
 	}
 
 QRectF boundingRect() const override {
-		QRectF r = rect_;
+		QRectF r;
+		if (cropEnabled_ && !cropEditMode_) {
+			// When crop is committed and not editing, bounding box matches cropped area
+			r = cropBoxRectLocal();
+		} else {
+			r = rect_;
+		}
 		const qreal pad = 8.0; // restore visual padding for hit-testing/visual spacing
 		r.adjust(-pad, -pad, pad, pad);
 		return r;
@@ -903,6 +909,9 @@ QRectF boundingRect() const override {
 
 		// Return the item's content rect (without visual padding) in scene coordinates.
 		QRectF sceneContentBoundingRect() const {
+				if (cropEnabled_ && !cropEditMode_) {
+					return mapToScene(cropBoxRectLocal()).boundingRect();
+				}
 				return mapToScene(rect_).boundingRect();
 		}
 
@@ -1357,22 +1366,17 @@ protected:
 				painter->restore();
 			} else if (cropEnabled_) {
 				// Case 2: Crop committed - only show cropped region
-				const QRectF srcRect = pixmap_.rect();
-				const double pw = srcRect.width();
-				const double ph = srcRect.height();
-				const double rw = rect_.width();
-				const double rh = rect_.height();
-				double scale = 1.0;
-				if (pw > 0 && ph > 0) scale = std::min(rw / pw, rh / ph);
-				const double dw = pw * scale;
-				const double dh = ph * scale;
-				const QRectF fitDest(rect_.left() + (rw - dw) * 0.5, rect_.top() + (rh - dh) * 0.5, dw, dh);
-
-				painter->save();
-				painter->setClipRect(cropBox, Qt::IntersectClip);
-				painter->setOpacity(1.0);
-				painter->drawPixmap(fitDest, pixmap_, srcRect);
-				painter->restore();
+				// rect_ is the original uncropped dimensions.
+				// cropBox is the visual area where the cropped portion appears.
+				// Source pixels come from the corresponding region of the pixmap.
+				const QRectF fullSrc = pixmap_.rect();
+				const QRectF cropSrc(
+					fullSrc.x() + cropRect01_.x() * fullSrc.width(),
+					fullSrc.y() + cropRect01_.y() * fullSrc.height(),
+					cropRect01_.width() * fullSrc.width(),
+					cropRect01_.height() * fullSrc.height());
+				// Draw the cropped source into the crop box area
+				painter->drawPixmap(cropBox, pixmap_, cropSrc);
 			} else {
 				// Case 3: No crop - draw full image normally
 				const QRectF srcRect = pixmap_.rect();

@@ -210,6 +210,8 @@ void MainWindow::createTransformDock() {
 
 	layerBasicSpeedSpin_->setSingleStep(1.0);
 
+	layerBasicSpeedSpin_->setKeyboardTracking(false);
+
 	layerBasicSpeedSpin_->setSuffix(" mm/s");
 
 	layerBasicLayout->addRow("Speed", layerBasicSpeedSpin_);
@@ -224,6 +226,8 @@ void MainWindow::createTransformDock() {
 
 	layerBasicPowerSpin_->setSingleStep(1.0);
 
+	layerBasicPowerSpin_->setKeyboardTracking(false);
+
 	layerBasicPowerSpin_->setSuffix(" %");
 
 	layerBasicLayout->addRow("Power", layerBasicPowerSpin_);
@@ -235,6 +239,8 @@ void MainWindow::createTransformDock() {
 	layerBasicPassesSpin_->setRange(1, 100);
 
 	layerBasicPassesSpin_->setSingleStep(1);
+
+	layerBasicPassesSpin_->setKeyboardTracking(false);
 
 	layerBasicLayout->addRow("Passes", layerBasicPassesSpin_);
 

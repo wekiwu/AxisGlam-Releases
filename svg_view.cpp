@@ -1150,6 +1150,9 @@ void SvgView::setTool(Tool tool) {
 		tool_ = tool;
 		cancelDrawing();
 
+		// Notify listener of tool change (e.g. for toolbar button state)
+		if (onToolChanged) onToolChanged(tool_);
+
 		if (tool_ != Tool::EditNodes) {
 			clearNodeHandles();
 			clearExternalPreview();
@@ -4566,46 +4569,21 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 			img->setCrop(shape.cropEnabled, shape.cropRect01);
 			img->onCropChanged = [this](int shapeIndex, QRectF crop01) {
 				qDebug() << "[svg_view onCropChanged] Called with shapeIndex:" << shapeIndex << "crop01:" << crop01;
-				if (!structuredMode_ || !hasStructuredDocCache_) {
-					qDebug() << "[svg_view onCropChanged] Not in structured mode or no cache";
-					return;
-				}
-				if (shapeIndex < 0 || shapeIndex >= structuredDocCache_.shapes.size()) {
-					qDebug() << "[svg_view onCropChanged] Invalid shape index:" << shapeIndex << "cache size:" << structuredDocCache_.shapes.size();
-					return;
-				}
+				if (!structuredMode_ || !hasStructuredDocCache_) return;
+				if (shapeIndex < 0 || shapeIndex >= structuredDocCache_.shapes.size()) return;
 				laserapp::SvgShape s = structuredDocCache_.shapes[shapeIndex];
-				if (s.type != laserapp::SvgShapeType::Image) {
-					qDebug() << "[svg_view onCropChanged] Shape is not an Image, type:" << int(s.type);
-					return;
-				}
-
-				// Store original rect before modifying
-				const QRectF originalRect = s.rect.normalized();
+				if (s.type != laserapp::SvgShapeType::Image) return;
 
 				s.cropEnabled = true;
 				s.cropPreset = 99;
 				s.cropRect01 = crop01.normalized();
+				// Note: shape.rect is NOT modified here. It always stores the original
+				// uncropped dimensions. The crop is applied visually via cropRect01
+				// and for G-code via the processing pipeline.
 
-				// Update shape.rect to reflect the cropped physical dimensions
-				// This ensures that when G-code is generated, the cropped image
-				// maintains its pixel density instead of being stretched
-				if (!originalRect.isEmpty()) {
-					const QRectF c = s.cropRect01.normalized();
-					const double newX = originalRect.x() + c.x() * originalRect.width();
-					const double newY = originalRect.y() + c.y() * originalRect.height();
-					const double newW = c.width() * originalRect.width();
-					const double newH = c.height() * originalRect.height();
-					s.rect = QRectF(newX, newY, newW, newH);
-					qDebug() << "[svg_view onCropChanged] Updated rect from" << originalRect << "to" << s.rect;
-				}
-
-				// Keep cache consistent until main window rebuilds structured view.
 				structuredDocCache_.shapes[shapeIndex] = s;
 				auto cb = onShapeEdited;
-				qDebug() << "[svg_view onCropChanged] Calling onShapeEdited callback, cb null?" << (cb == nullptr);
 				QTimer::singleShot(0, [cb, shapeIndex, s]() {
-					qDebug() << "[svg_view onCropChanged] Inside timer, calling onShapeEdited";
 					if (cb) cb(shapeIndex, s, QStringLiteral("Adjust Crop"));
 				});
 			};
@@ -4792,6 +4770,32 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 	// Keep scene locked to work area; no automatic zoom.
 	if (tool_ == Tool::EditNodes) {
 		updateNodeHandles();
+	}
+
+	// Re-apply crop edit mode after rebuild so crop tool stays active
+	if (tool_ == Tool::Crop) {
+		for (auto *item : structuredItems_) {
+			if (!item) continue;
+			item->setFlag(QGraphicsItem::ItemIsMovable, false);
+			if (auto *img = dynamic_cast<laserapp::ImageItem *>(item)) {
+				img->setCropEditMode(true);
+				double aspect = 0.0;
+				if (hasStructuredDocCache_) {
+					const int idx = img->shapeIndex();
+					if (idx >= 0 && idx < structuredDocCache_.shapes.size()) {
+						const int preset = structuredDocCache_.shapes[idx].cropPreset;
+						switch (preset) {
+							case 1: aspect = 1.0; break;
+							case 2: aspect = 4.0 / 3.0; break;
+							case 3: aspect = 3.0 / 2.0; break;
+							case 4: aspect = 16.0 / 9.0; break;
+							default: aspect = 0.0; break;
+						}
+					}
+				}
+				img->setCropAspectLock(aspect);
+			}
+		}
 	}
 }
 
@@ -6593,6 +6597,25 @@ void SvgView::mousePressEvent(QMouseEvent *event) {
 		event->accept();
 		return;
 	}
+
+	// Crop tool: clicking empty canvas exits crop mode
+	if (tool_ == Tool::Crop && event->button() == Qt::LeftButton) {
+		QGraphicsItem *hit = itemAt(event->position().toPoint());
+		QGraphicsItem *hitSelectable = nullptr;
+		for (QGraphicsItem *cur = hit; cur; cur = cur->parentItem()) {
+			if (cur->flags() & QGraphicsItem::ItemIsSelectable) {
+				hitSelectable = cur;
+				break;
+			}
+		}
+		if (!hitSelectable) {
+			// Clicked empty area - exit crop mode
+			setTool(Tool::Select);
+			event->accept();
+			return;
+		}
+	}
+
 	qDebug() << "mousePressEvent: calling QGraphicsView::mousePressEvent (handles selection)";
 	QGraphicsView::mousePressEvent(event);
 	qDebug() << "mousePressEvent: QGraphicsView::mousePressEvent returned";

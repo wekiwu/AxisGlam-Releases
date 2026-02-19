@@ -156,7 +156,10 @@ public:
 
 	// Emitted during Measure tool drags (distance in scene units; currently mm).
 	std::function<void(double)> onMeasureDistanceChanged;
-	
+
+	// Tool change callback - notifies when the tool changes internally (e.g. crop exits on empty click)
+	std::function<void(Tool)> onToolChanged;
+
 	// Camera overlay click callback - receives scene position when camera overlay is clicked
 	std::function<void(QPointF scenePos)> onCameraOverlayClicked;
 

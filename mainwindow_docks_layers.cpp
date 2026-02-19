@@ -753,9 +753,11 @@ void MainWindow::createOperationsDock() {
 
 		structuredDoc_->layers[activeLayerIndex_].name = layerBasicNameEdit_->text();
 
+		syncingOperationsUi_ = true;
 		applyDocument(*structuredDoc_, true);
-
-		syncOperationsUiFromDoc();
+		QTimer::singleShot(0, this, [this]() {
+			syncingOperationsUi_ = false;
+		});
 
 	});
 
@@ -775,9 +777,11 @@ void MainWindow::createOperationsDock() {
 
 		}
 
+		syncingOperationsUi_ = true;
 		applyDocument(*structuredDoc_, true);
-
-		syncOperationsUiFromDoc();
+		QTimer::singleShot(0, this, [this]() {
+			syncingOperationsUi_ = false;
+		});
 
 		syncBasicLayerPanelFromDoc();
 
@@ -795,9 +799,11 @@ void MainWindow::createOperationsDock() {
 
 		structuredDoc_->layers[activeLayerIndex_].engraveMode = engraveModeFromIndex(idx);
 
+		syncingOperationsUi_ = true;
 		applyDocument(*structuredDoc_, true);
-
-		syncOperationsUiFromDoc();
+		QTimer::singleShot(0, this, [this]() {
+			syncingOperationsUi_ = false;
+		});
 
 		syncBasicLayerPanelFromDoc();
 
@@ -813,6 +819,7 @@ void MainWindow::createOperationsDock() {
 
 		structuredDoc_->layers[activeLayerIndex_].feedRateMmPerMin = std::max(0.01, v) * 60.0;
 
+		keepLayerPropsOnSelectionChange_ = true;
 		applyDocument(*structuredDoc_, true);
 
 	});
@@ -829,6 +836,7 @@ void MainWindow::createOperationsDock() {
 
 		structuredDoc_->layers[activeLayerIndex_].powerS = std::clamp(s, 0, 1000);
 
+		keepLayerPropsOnSelectionChange_ = true;
 		applyDocument(*structuredDoc_, true);
 
 	});
@@ -843,6 +851,7 @@ void MainWindow::createOperationsDock() {
 
 		structuredDoc_->layers[activeLayerIndex_].passes = v;
 
+		keepLayerPropsOnSelectionChange_ = true;
 		applyDocument(*structuredDoc_, true);
 
 	});
@@ -857,6 +866,7 @@ void MainWindow::createOperationsDock() {
 
 		structuredDoc_->layers[activeLayerIndex_].engraveFillIntervalMm = std::max(0.0, v);
 
+		keepLayerPropsOnSelectionChange_ = true;
 		applyDocument(*structuredDoc_, true);
 
 	});
@@ -871,6 +881,7 @@ void MainWindow::createOperationsDock() {
 
 		structuredDoc_->layers[activeLayerIndex_].leadInMm = std::max(0.0, v);
 
+		keepLayerPropsOnSelectionChange_ = true;
 		applyDocument(*structuredDoc_, true);
 
 	});
@@ -885,6 +896,7 @@ void MainWindow::createOperationsDock() {
 
 		structuredDoc_->layers[activeLayerIndex_].leadOutMm = std::max(0.0, v);
 
+		keepLayerPropsOnSelectionChange_ = true;
 		applyDocument(*structuredDoc_, true);
 
 	});
@@ -899,6 +911,7 @@ void MainWindow::createOperationsDock() {
 
 		structuredDoc_->layers[activeLayerIndex_].dashOnMm = std::max(0.0, v);
 
+		keepLayerPropsOnSelectionChange_ = true;
 		applyDocument(*structuredDoc_, true);
 
 	});
@@ -913,6 +926,7 @@ void MainWindow::createOperationsDock() {
 
 		structuredDoc_->layers[activeLayerIndex_].dashOffMm = std::max(0.0, v);
 
+		keepLayerPropsOnSelectionChange_ = true;
 		applyDocument(*structuredDoc_, true);
 
 	});
@@ -927,6 +941,7 @@ void MainWindow::createOperationsDock() {
 
 		structuredDoc_->layers[activeLayerIndex_].passOffsetMm = v;
 
+		keepLayerPropsOnSelectionChange_ = true;
 		applyDocument(*structuredDoc_, true);
 
 	});
@@ -941,6 +956,7 @@ void MainWindow::createOperationsDock() {
 
 		structuredDoc_->layers[activeLayerIndex_].zOffsetMm = v;
 
+		keepLayerPropsOnSelectionChange_ = true;
 		applyDocument(*structuredDoc_, true);
 
 	});
@@ -2810,7 +2826,9 @@ void MainWindow::syncLayersUiFromDoc() {
 
 			activeLayerIndex_ = 0;
 
-			syncOperationsUiFromDoc();
+			if (!syncingOperationsUi_) {
+				syncOperationsUiFromDoc();
+			}
 
 			syncLayerPaletteUiFromDoc();
 
@@ -2880,7 +2898,9 @@ void MainWindow::syncLayersUiFromDoc() {
 
 		}
 
-		syncOperationsUiFromDoc();
+		if (!syncingOperationsUi_) {
+			syncOperationsUiFromDoc();
+		}
 
 		syncLayerPaletteUiFromDoc();
 
@@ -3056,6 +3076,15 @@ void MainWindow::syncOperationsUiFromDoc() {
 
 		}
 
+		// If we're already syncing (e.g., from a spinbox value change), don't rebuild
+		if (syncingOperationsUi_) {
+			qDebug() << "[syncOperationsUiFromDoc] SKIPPED - flag is true (guarded rebuild)";
+			return;
+
+		}
+
+		qDebug() << "[syncOperationsUiFromDoc] REBUILDING TABLE - flag was false";
+
 		const QSignalBlocker tableBlock(operationsTable_);
 
 		syncingOperationsUi_ = true;
@@ -3162,9 +3191,14 @@ void MainWindow::syncOperationsUiFromDoc() {
 
 				}
 
+				// Prevent table rebuild during value change
+				syncingOperationsUi_ = true;
 				applyDocument(*structuredDoc_, true);
-
-				syncOperationsUiFromDoc();
+				// Defer reset to allow all pending events to process
+				QTimer::singleShot(0, this, [this]() {
+					syncingOperationsUi_ = false;
+				});
+				// Note: syncOperationsUiFromDoc() will be called by showStructuredDoc() if needed
 
 			});
 
@@ -3220,9 +3254,14 @@ void MainWindow::syncOperationsUiFromDoc() {
 
 				structuredDoc_->layers[i].engraveMode = engraveModeFromIndex(idx);
 
+				// Prevent table rebuild during value change
+				syncingOperationsUi_ = true;
 				applyDocument(*structuredDoc_, true);
-
-				syncOperationsUiFromDoc();
+				// Defer reset to allow all pending events to process
+				QTimer::singleShot(0, this, [this]() {
+					syncingOperationsUi_ = false;
+				});
+				// Note: syncOperationsUiFromDoc() will be called by showStructuredDoc() if needed
 
 			});
 
@@ -3239,15 +3278,17 @@ void MainWindow::syncOperationsUiFromDoc() {
 			speedSpin->setSingleStep(1.0);
 
 			speedSpin->setKeyboardTracking(false);
+			qDebug() << "[syncOperationsUiFromDoc] Created speedSpin for row" << i << "- keyboardTracking=" << speedSpin->keyboardTracking();
 
 			speedSpin->setValue(std::max(0.0, layer.feedRateMmPerMin) / 60.0);
 
 			operationsTable_->setCellWidget(i, 3, speedSpin);
 
 			connect(speedSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this, i](double v) {
+				qDebug() << "[speedSpin valueChanged] row=" << i << "value=" << v << "flag=" << syncingOperationsUi_;
 
 				if (syncingOperationsUi_) {
-
+					qDebug() << "[speedSpin] SKIPPED - flag already true";
 					return;
 
 				}
@@ -3266,7 +3307,15 @@ void MainWindow::syncOperationsUiFromDoc() {
 
 				structuredDoc_->layers[i].feedRateMmPerMin = std::max(0.01, v) * 60.0;
 
+				qDebug() << "[speedSpin] Setting flag TRUE and calling applyDocument";
+				// Prevent table rebuild during value change
+				syncingOperationsUi_ = true;
 				applyDocument(*structuredDoc_, true);
+				// Defer reset to allow all pending events to process
+				QTimer::singleShot(0, this, [this]() {
+					qDebug() << "[speedSpin deferred] Setting flag FALSE";
+					syncingOperationsUi_ = false;
+				});
 
 			});
 
@@ -3314,7 +3363,13 @@ void MainWindow::syncOperationsUiFromDoc() {
 
 				structuredDoc_->layers[i].powerS = std::clamp(s, 0, 1000);
 
+				// Prevent table rebuild during value change
+				syncingOperationsUi_ = true;
 				applyDocument(*structuredDoc_, true);
+				// Defer reset to allow all pending events to process
+				QTimer::singleShot(0, this, [this]() {
+					syncingOperationsUi_ = false;
+				});
 
 			});
 
@@ -3356,7 +3411,13 @@ void MainWindow::syncOperationsUiFromDoc() {
 
 				structuredDoc_->layers[i].passes = v;
 
+				// Prevent table rebuild during value change
+				syncingOperationsUi_ = true;
 				applyDocument(*structuredDoc_, true);
+				// Defer reset to allow all pending events to process
+				QTimer::singleShot(0, this, [this]() {
+					syncingOperationsUi_ = false;
+				});
 
 			});
 

@@ -337,6 +337,7 @@ MainWindow::MainWindow() {
 	// Install event filter to close layer properties on canvas click
 	auto canvasClickFilter = new CanvasClickFilter([this]() {
 		if (layerPropsCompartmentVisible_) {
+			qDebug() << "[canvasClickFilter] CLOSING layer props panel due to canvas click";
 			setLayerPropertiesVisible(false);
 			layerPropsCompartmentLayerIndex_ = -1;
 		}
@@ -1309,6 +1310,15 @@ MainWindow::MainWindow() {
 
 	updateMain3DControlsEnabled();
 
+	// Update toolbar button state when tool changes internally (e.g. crop exits on empty click)
+	preview_->onToolChanged = [this](SvgView::Tool tool) {
+		if (tool == SvgView::Tool::Select && toolSelectAction_) {
+			toolSelectAction_->setChecked(true);
+		} else if (tool == SvgView::Tool::Crop && toolCropAction_) {
+			toolCropAction_->setChecked(true);
+		}
+	};
+
 	preview_->onMeasureDistanceChanged = [this](double mm) {
 
 		if (!measureStatusLabel_) return;
@@ -1630,7 +1640,9 @@ MainWindow::MainWindow() {
 			keepLayerPropsOnSelectionChange_ = false;
 
 		} else {
-
+			if (layerPropsCompartmentVisible_) {
+				qDebug() << "[onSelectionChanged] CLOSING layer props panel - keepFlag was false";
+			}
 			setLayerPropertiesVisible(false);
 
 		}
