@@ -802,35 +802,66 @@ bool MainWindow::openFilePath(const QString &path) {
 
 		laserapp::SvgDocument doc = *parsed.doc;
 
-		// Auto-scale DXF to fit within the workspace (no prompt).
+		// Bake all shape transforms and the auto-scale directly into path
+		// coordinates.  The DXF parser sets a Y-flip transform whose
+		// composition with translate doesn't match the Translate*Transform
+		// order used by shapeToScenePath, so we flatten everything here.
 		{
+			// Helper: correct scene-space transform for a shape.
+			// SvgShape semantics: scene(p) = transform.map(p) + translate
+			auto sceneTransform = [](const laserapp::SvgShape &s) {
+				QTransform m = s.transform;
+				m.setMatrix(m.m11(), m.m12(), m.m13(),
+							m.m21(), m.m22(), m.m23(),
+							s.translate.x(), s.translate.y(), m.m33());
+				return m;
+			};
+
+			// 1. Compute correct bounds.
 			QRectF b;
 			for (const auto &shape : doc.shapes) {
-				const QRectF r = shapeToScenePath(shape).boundingRect();
+				if (shape.type != laserapp::SvgShapeType::Path) continue;
+				const QRectF r = sceneTransform(shape).mapRect(
+					shape.path.boundingRect());
 				if (!r.isValid()) continue;
 				b = b.isNull() ? r : b.united(r);
 			}
+
+			// 2. Build the auto-scale transform that maps bounds → workspace.
+			// Qt convention: (A * B).map(p) = B(A(p)), so A is applied first.
 			const QRectF work = workAreaRect();
+			QTransform scaleT; // identity = no additional scaling
 			if (b.isValid() && !b.isEmpty() && !work.isEmpty()) {
 				const QRectF target = work.adjusted(
 					kWorkAreaMarginMm, kWorkAreaMarginMm,
 					-kWorkAreaMarginMm, -kWorkAreaMarginMm);
 				const qreal s = qMin(target.width() / b.width(),
 									 target.height() / b.height());
-				QTransform t;
-				t.translate(-b.left(), -b.top());
-				t.scale(s, s);
-				const QRectF b2 = t.mapRect(b);
+				// translate first, then scale: (T * S).map(p) = S(T(p)) = s*(p - origin)
+				scaleT = QTransform::fromTranslate(-b.left(), -b.top());
+				scaleT = scaleT * QTransform::fromScale(s, s);
+				const QRectF b2 = scaleT.mapRect(b);
 				const QPointF delta = target.center() - b2.center();
-				t = QTransform::fromTranslate(delta.x(), delta.y()) * t;
-				applyGlobalTransformToDocument(doc, t);
+				// then translate to center: map(p) = s*(p - origin) + delta
+				scaleT = scaleT * QTransform::fromTranslate(delta.x(), delta.y());
 
-				// Update doc dimensions to match workspace
 				doc.width  = QString::number(work.width(), 'f', 3);
 				doc.height = QString::number(work.height(), 'f', 3);
 				doc.viewBox = QString("0 0 %1 %2")
 					.arg(QString::number(work.width(), 'f', 3),
 						 QString::number(work.height(), 'f', 3));
+			}
+
+			// 3. Bake each shape's transform + translate + scaleT directly
+			//    into its path data and reset transform/translate to identity.
+			//    finalT.map(p) = scaleT(scene(p))
+			//    In Qt: (scene * scaleT).map(p) = scaleT(scene(p))
+			for (auto &shape : doc.shapes) {
+				if (shape.type != laserapp::SvgShapeType::Path) continue;
+				const QTransform finalT = sceneTransform(shape) * scaleT;
+				shape.path = finalT.map(shape.path);
+				shape.transform = QTransform(); // identity
+				shape.translate = QPointF(0, 0);
 			}
 		}
 
