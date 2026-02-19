@@ -1,4 +1,5 @@
 #include "profiles_manager.h"
+#include "machine_database.h"
 
 #include <QStandardPaths>
 #include <QDir>
@@ -516,4 +517,57 @@ bool ProfilesManager::loadDefaults() {
     activeMaterialName_ = "";
     activeMachineName_ = "";
     return false;  // Indicate no defaults were loaded
+}
+
+void ProfilesManager::importMaterialPresetsForMachine(const QString &machineDbId) {
+    if (machineDbId.isEmpty()) return;
+
+    const auto &db = MachineDatabase::instance();
+    if (!db.isLoaded()) return;
+
+    const auto entry = db.machineById(machineDbId);
+    if (entry.id.isEmpty() || entry.materialPresets.isEmpty()) return;
+
+    bool added = false;
+    for (const auto &preset : entry.materialPresets) {
+        for (auto it = preset.operations.begin(); it != preset.operations.end(); ++it) {
+            const QString opName = it.key();    // "cut", "engrave", "score"
+            const auto &op = it.value();
+
+            const QString name = QString("%1 - %2").arg(preset.material).arg(opName);
+
+            // Skip if a material with this name already exists
+            bool exists = false;
+            for (const auto &m : materials_) {
+                if (m.name == name) {
+                    exists = true;
+                    break;
+                }
+            }
+            if (exists) continue;
+
+            MaterialProfile mp;
+            mp.name = name;
+            mp.thicknessMm = preset.thicknessMm;
+            mp.speedMmPerMin = op.speedMmPerMin;
+            mp.powerPercent = op.powerPercent;
+            mp.extras.insert("category", preset.category);
+            mp.extras.insert("machineDbId", machineDbId);
+            mp.extras.insert("operation", opName);
+            if (op.passes > 1) {
+                mp.extras.insert("passes", op.passes);
+            }
+
+            materials_.push_back(mp);
+            added = true;
+        }
+    }
+
+    if (added) {
+        if (activeMaterialName_.trimmed().isEmpty() && !materials_.isEmpty()) {
+            activeMaterialName_ = materials_.first().name;
+        }
+        save();
+        emit profilesChanged();
+    }
 }

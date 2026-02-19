@@ -9,6 +9,7 @@
 #include "laser_controller.h"
 #include "controller_registry.h"
 #include "penbox.h"
+#include "machine_database.h"
 
 // Standard library
 #include <utility>
@@ -206,7 +207,9 @@ MainWindow::MainWindow() {
 
 	loadMachineType();
 
-
+	// Kick off async fetch of the hosted machine database (non-blocking).
+	// Data will be available by the time the user opens the discovery dialog.
+	MachineDatabase::instance().fetchAsync();
 
 	// Initialize first controller session (allows multiple simultaneous connections).
 

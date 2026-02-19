@@ -218,6 +218,10 @@ void GrblAutoDetector::start() {
 	found_ = false;
 	running_ = true;
 	rx_.clear();
+	settingsPhase_ = false;
+	settingsRx_.clear();
+	settingsLanAttempt_ = nullptr;
+	parsedSettings_ = laserapp::GrblParsedSettings();
 	cleanupAttempt();
 	setUiEnabled();
 
@@ -461,6 +465,13 @@ void GrblAutoDetector::fillLanConcurrency() {
 			if (stopRequested_ || !running_ || found_) {
 				return;
 			}
+			if (settingsPhase_ && a == settingsLanAttempt_) {
+				// Stage 2 timeout: parse $$ data and finish
+				parsedSettings_ = laserapp::parseGrblSettings(QString::fromUtf8(settingsRx_));
+				settingsLanAttempt_ = nullptr;
+				finishSuccess(pendingPortText_, pendingFwKey_, pendingBaud_);
+				return;
+			}
 			dropActiveAttempt(a);
 			if (activeLan_.isEmpty() && lanPairIndex_ >= lanPairs_.size()) {
 				finishNotFound();
@@ -492,10 +503,27 @@ void GrblAutoDetector::fillLanConcurrency() {
 			if (!a || !a->sock) {
 				return;
 			}
+			if (a == settingsLanAttempt_) {
+				// Stage 2: accumulate $$ response
+				settingsRx_.append(a->sock->readAll());
+				return;
+			}
 			a->rx.append(a->sock->readAll());
 			const QString fw = grblDetectFirmwareKeyFromResponse(a->rx);
 			if (!fw.isEmpty()) {
-				finishSuccess(QStringLiteral("%1:%2").arg(a->host).arg(a->port), fw, 0);
+				// Firmware identified — enter stage 2: probe $$ settings
+				settingsPhase_ = true;
+				settingsRx_.clear();
+				settingsLanAttempt_ = a;
+				pendingFwKey_ = fw;
+				pendingPortText_ = QStringLiteral("%1:%2").arg(a->host).arg(a->port);
+				pendingBaud_ = 0;
+				a->sock->write("$$\n");
+				a->sock->flush();
+				if (a->timer) {
+					a->timer->stop();
+					a->timer->start(500);
+				}
 			}
 		});
 
@@ -574,10 +602,26 @@ void GrblAutoDetector::startNextSerialAttempt() {
 			if (attemptDevice_ != sp) {
 				return;
 			}
+			if (settingsPhase_) {
+				// Stage 2: accumulate $$ response
+				settingsRx_.append(sp->readAll());
+				return;
+			}
 			rx_.append(sp->readAll());
 			const QString fw = grblDetectFirmwareKeyFromResponse(rx_);
 			if (!fw.isEmpty()) {
-				finishSuccess(portName, fw, baud);
+				// Firmware identified — enter stage 2: probe $$ settings
+				settingsPhase_ = true;
+				settingsRx_.clear();
+				pendingFwKey_ = fw;
+				pendingPortText_ = portName;
+				pendingBaud_ = baud;
+				sp->write("$$\n");
+				sp->flush();
+				if (attemptTimer_) {
+					attemptTimer_->stop();
+					attemptTimer_->start(500);
+				}
 			}
 		});
 		// Kick the controller to print identification (GRBL + Marlin).
@@ -587,7 +631,13 @@ void GrblAutoDetector::startNextSerialAttempt() {
 		attemptTimer_ = new QTimer(this);
 		attemptTimer_->setSingleShot(true);
 		QObject::connect(attemptTimer_, &QTimer::timeout, this, [this] {
-			// Move to next baud/port.
+			if (settingsPhase_) {
+				// Stage 2 timeout: parse whatever $$ data we got and finish
+				parsedSettings_ = laserapp::parseGrblSettings(QString::fromUtf8(settingsRx_));
+				finishSuccess(pendingPortText_, pendingFwKey_, pendingBaud_);
+				return;
+			}
+			// Stage 1 timeout: no firmware detected, move to next baud/port.
 			startNextSerialAttempt();
 		});
 		attemptTimer_->start(450);

@@ -1,0 +1,419 @@
+{
+  "version": 1,
+  "lastUpdated": "2026-02-19T00:00:00Z",
+  "machines": [
+    {
+      "id": "generic-grbl-diode",
+      "brand": "Generic",
+      "model": "GRBL Diode Laser",
+      "displayName": "Generic GRBL Diode Laser",
+      "firmwareFamily": "grbl",
+      "machineType": "grbl_laser",
+      "laserType": "diode",
+      "laserWatts": 10,
+      "workspaceWidthMm": 400.0,
+      "workspaceHeightMm": 400.0,
+      "beamWidthMm": 0.10,
+      "maxSpindleS": 1000,
+      "maxFeedXMmPerMin": 3000.0,
+      "maxFeedYMmPerMin": 3000.0,
+      "rapidMmPerMin": 3000.0,
+      "defaultFeedMmPerMin": 800.0,
+      "invertY": true,
+      "extras": {},
+      "matchHints": {
+        "firmwareContains": ["grbl"],
+        "identContains": []
+      },
+      "materialPresets": [
+        {
+          "material": "3mm Basswood Plywood",
+          "category": "wood",
+          "thicknessMm": 3.0,
+          "operations": {
+            "cut": { "speedMmPerMin": 300, "powerPercent": 100, "passes": 2 },
+            "engrave": { "speedMmPerMin": 3000, "powerPercent": 50, "passes": 1 }
+          }
+        },
+        {
+          "material": "3mm MDF",
+          "category": "wood",
+          "thicknessMm": 3.0,
+          "operations": {
+            "cut": { "speedMmPerMin": 250, "powerPercent": 100, "passes": 2 },
+            "engrave": { "speedMmPerMin": 3000, "powerPercent": 45, "passes": 1 }
+          }
+        },
+        {
+          "material": "Cardboard",
+          "category": "paper",
+          "thicknessMm": 1.5,
+          "operations": {
+            "cut": { "speedMmPerMin": 600, "powerPercent": 60, "passes": 1 },
+            "engrave": { "speedMmPerMin": 3000, "powerPercent": 25, "passes": 1 }
+          }
+        },
+        {
+          "material": "Leather (3mm)",
+          "category": "leather",
+          "thicknessMm": 3.0,
+          "operations": {
+            "cut": { "speedMmPerMin": 200, "powerPercent": 80, "passes": 2 },
+            "engrave": { "speedMmPerMin": 3000, "powerPercent": 30, "passes": 1 }
+          }
+        }
+      ]
+    },
+    {
+      "id": "xtool-d1-pro-20w",
+      "brand": "xTool",
+      "model": "D1 Pro 20W",
+      "displayName": "xTool D1 Pro 20W",
+      "firmwareFamily": "grbl",
+      "machineType": "grbl_laser",
+      "laserType": "diode",
+      "laserWatts": 20,
+      "workspaceWidthMm": 430.0,
+      "workspaceHeightMm": 400.0,
+      "beamWidthMm": 0.08,
+      "maxSpindleS": 1000,
+      "maxFeedXMmPerMin": 6000.0,
+      "maxFeedYMmPerMin": 6000.0,
+      "rapidMmPerMin": 6000.0,
+      "defaultFeedMmPerMin": 800.0,
+      "invertY": true,
+      "extras": { "xtoolWifiFirstClass": true },
+      "matchHints": {
+        "firmwareContains": ["grbl"],
+        "identContains": ["xtool", "d1 pro"]
+      },
+      "materialPresets": [
+        {
+          "material": "3mm Basswood Plywood",
+          "category": "wood",
+          "thicknessMm": 3.0,
+          "operations": {
+            "cut": { "speedMmPerMin": 400, "powerPercent": 100, "passes": 1 },
+            "engrave": { "speedMmPerMin": 6000, "powerPercent": 40, "passes": 1 },
+            "score": { "speedMmPerMin": 1000, "powerPercent": 30, "passes": 1 }
+          }
+        },
+        {
+          "material": "3mm Acrylic (Clear)",
+          "category": "acrylic",
+          "thicknessMm": 3.0,
+          "operations": {
+            "cut": { "speedMmPerMin": 200, "powerPercent": 100, "passes": 3 },
+            "engrave": { "speedMmPerMin": 6000, "powerPercent": 50, "passes": 1 }
+          }
+        },
+        {
+          "material": "Anodized Aluminum",
+          "category": "metal",
+          "thicknessMm": 0.0,
+          "operations": {
+            "engrave": { "speedMmPerMin": 1000, "powerPercent": 80, "passes": 1 }
+          }
+        },
+        {
+          "material": "3mm MDF",
+          "category": "wood",
+          "thicknessMm": 3.0,
+          "operations": {
+            "cut": { "speedMmPerMin": 350, "powerPercent": 100, "passes": 1 },
+            "engrave": { "speedMmPerMin": 6000, "powerPercent": 35, "passes": 1 }
+          }
+        },
+        {
+          "material": "Leather (3mm)",
+          "category": "leather",
+          "thicknessMm": 3.0,
+          "operations": {
+            "cut": { "speedMmPerMin": 300, "powerPercent": 70, "passes": 1 },
+            "engrave": { "speedMmPerMin": 4000, "powerPercent": 25, "passes": 1 }
+          }
+        },
+        {
+          "material": "Cardboard",
+          "category": "paper",
+          "thicknessMm": 1.5,
+          "operations": {
+            "cut": { "speedMmPerMin": 800, "powerPercent": 50, "passes": 1 },
+            "engrave": { "speedMmPerMin": 6000, "powerPercent": 20, "passes": 1 }
+          }
+        }
+      ]
+    },
+    {
+      "id": "xtool-d1-10w",
+      "brand": "xTool",
+      "model": "D1 10W",
+      "displayName": "xTool D1 10W",
+      "firmwareFamily": "grbl",
+      "machineType": "grbl_laser",
+      "laserType": "diode",
+      "laserWatts": 10,
+      "workspaceWidthMm": 432.0,
+      "workspaceHeightMm": 406.0,
+      "beamWidthMm": 0.08,
+      "maxSpindleS": 1000,
+      "maxFeedXMmPerMin": 6000.0,
+      "maxFeedYMmPerMin": 6000.0,
+      "rapidMmPerMin": 6000.0,
+      "defaultFeedMmPerMin": 800.0,
+      "invertY": true,
+      "extras": { "xtoolWifiFirstClass": true },
+      "matchHints": {
+        "firmwareContains": ["grbl"],
+        "identContains": ["xtool", "d1"]
+      },
+      "materialPresets": [
+        {
+          "material": "3mm Basswood Plywood",
+          "category": "wood",
+          "thicknessMm": 3.0,
+          "operations": {
+            "cut": { "speedMmPerMin": 300, "powerPercent": 100, "passes": 2 },
+            "engrave": { "speedMmPerMin": 6000, "powerPercent": 50, "passes": 1 }
+          }
+        }
+      ]
+    },
+    {
+      "id": "ortur-lm3-10w",
+      "brand": "Ortur",
+      "model": "Laser Master 3 10W",
+      "displayName": "Ortur Laser Master 3 (10W)",
+      "firmwareFamily": "grbl",
+      "machineType": "grbl_laser",
+      "laserType": "diode",
+      "laserWatts": 10,
+      "workspaceWidthMm": 400.0,
+      "workspaceHeightMm": 400.0,
+      "beamWidthMm": 0.05,
+      "maxSpindleS": 1000,
+      "maxFeedXMmPerMin": 10000.0,
+      "maxFeedYMmPerMin": 10000.0,
+      "rapidMmPerMin": 10000.0,
+      "defaultFeedMmPerMin": 800.0,
+      "invertY": true,
+      "extras": {},
+      "matchHints": {
+        "firmwareContains": ["grbl"],
+        "identContains": ["ortur"]
+      },
+      "materialPresets": [
+        {
+          "material": "3mm Basswood Plywood",
+          "category": "wood",
+          "thicknessMm": 3.0,
+          "operations": {
+            "cut": { "speedMmPerMin": 300, "powerPercent": 100, "passes": 2 },
+            "engrave": { "speedMmPerMin": 6000, "powerPercent": 50, "passes": 1 }
+          }
+        }
+      ]
+    },
+    {
+      "id": "sculpfun-s30-pro-10w",
+      "brand": "Sculpfun",
+      "model": "S30 Pro 10W",
+      "displayName": "Sculpfun S30 Pro (10W)",
+      "firmwareFamily": "grbl",
+      "machineType": "grbl_laser",
+      "laserType": "diode",
+      "laserWatts": 10,
+      "workspaceWidthMm": 410.0,
+      "workspaceHeightMm": 400.0,
+      "beamWidthMm": 0.06,
+      "maxSpindleS": 1000,
+      "maxFeedXMmPerMin": 10000.0,
+      "maxFeedYMmPerMin": 10000.0,
+      "rapidMmPerMin": 10000.0,
+      "defaultFeedMmPerMin": 800.0,
+      "invertY": true,
+      "extras": {},
+      "matchHints": {
+        "firmwareContains": ["grbl"],
+        "identContains": ["sculpfun"]
+      },
+      "materialPresets": [
+        {
+          "material": "3mm Basswood Plywood",
+          "category": "wood",
+          "thicknessMm": 3.0,
+          "operations": {
+            "cut": { "speedMmPerMin": 300, "powerPercent": 100, "passes": 2 },
+            "engrave": { "speedMmPerMin": 6000, "powerPercent": 50, "passes": 1 }
+          }
+        }
+      ]
+    },
+    {
+      "id": "atomstack-a5-pro-40w",
+      "brand": "Atomstack",
+      "model": "A5 Pro 40W",
+      "displayName": "Atomstack A5 Pro (40W)",
+      "firmwareFamily": "grbl",
+      "machineType": "grbl_laser",
+      "laserType": "diode",
+      "laserWatts": 40,
+      "workspaceWidthMm": 410.0,
+      "workspaceHeightMm": 400.0,
+      "beamWidthMm": 0.06,
+      "maxSpindleS": 1000,
+      "maxFeedXMmPerMin": 10000.0,
+      "maxFeedYMmPerMin": 10000.0,
+      "rapidMmPerMin": 10000.0,
+      "defaultFeedMmPerMin": 1000.0,
+      "invertY": true,
+      "extras": {},
+      "matchHints": {
+        "firmwareContains": ["grbl"],
+        "identContains": ["atomstack"]
+      },
+      "materialPresets": [
+        {
+          "material": "3mm Basswood Plywood",
+          "category": "wood",
+          "thicknessMm": 3.0,
+          "operations": {
+            "cut": { "speedMmPerMin": 500, "powerPercent": 80, "passes": 1 },
+            "engrave": { "speedMmPerMin": 6000, "powerPercent": 30, "passes": 1 }
+          }
+        },
+        {
+          "material": "5mm Acrylic (Clear)",
+          "category": "acrylic",
+          "thicknessMm": 5.0,
+          "operations": {
+            "cut": { "speedMmPerMin": 150, "powerPercent": 100, "passes": 4 },
+            "engrave": { "speedMmPerMin": 6000, "powerPercent": 50, "passes": 1 }
+          }
+        }
+      ]
+    },
+    {
+      "id": "generic-co2-40w",
+      "brand": "Generic",
+      "model": "K40 CO2 40W",
+      "displayName": "Generic K40 CO2 (40W)",
+      "firmwareFamily": "grbl",
+      "machineType": "grbl_laser",
+      "laserType": "co2",
+      "laserWatts": 40,
+      "workspaceWidthMm": 300.0,
+      "workspaceHeightMm": 200.0,
+      "beamWidthMm": 0.20,
+      "maxSpindleS": 1000,
+      "maxFeedXMmPerMin": 8000.0,
+      "maxFeedYMmPerMin": 8000.0,
+      "rapidMmPerMin": 8000.0,
+      "defaultFeedMmPerMin": 500.0,
+      "invertY": false,
+      "extras": {},
+      "matchHints": {
+        "firmwareContains": ["grbl"],
+        "identContains": ["k40"]
+      },
+      "materialPresets": [
+        {
+          "material": "3mm Basswood Plywood",
+          "category": "wood",
+          "thicknessMm": 3.0,
+          "operations": {
+            "cut": { "speedMmPerMin": 600, "powerPercent": 60, "passes": 1 },
+            "engrave": { "speedMmPerMin": 6000, "powerPercent": 15, "passes": 1 }
+          }
+        },
+        {
+          "material": "3mm Acrylic (Clear)",
+          "category": "acrylic",
+          "thicknessMm": 3.0,
+          "operations": {
+            "cut": { "speedMmPerMin": 400, "powerPercent": 55, "passes": 1 },
+            "engrave": { "speedMmPerMin": 6000, "powerPercent": 12, "passes": 1 }
+          }
+        }
+      ]
+    },
+    {
+      "id": "generic-ruida-60w",
+      "brand": "Generic",
+      "model": "Ruida CO2 60W",
+      "displayName": "Generic Ruida CO2 (60W)",
+      "firmwareFamily": "ruida",
+      "machineType": "ruida_dsp",
+      "laserType": "co2",
+      "laserWatts": 60,
+      "workspaceWidthMm": 900.0,
+      "workspaceHeightMm": 600.0,
+      "beamWidthMm": 0.20,
+      "maxSpindleS": 100,
+      "maxFeedXMmPerMin": 30000.0,
+      "maxFeedYMmPerMin": 30000.0,
+      "rapidMmPerMin": 30000.0,
+      "defaultFeedMmPerMin": 100.0,
+      "invertY": false,
+      "extras": {},
+      "matchHints": {
+        "firmwareContains": ["ruida"],
+        "identContains": ["ruida", "rdc"]
+      },
+      "materialPresets": [
+        {
+          "material": "3mm Basswood Plywood",
+          "category": "wood",
+          "thicknessMm": 3.0,
+          "operations": {
+            "cut": { "speedMmPerMin": 1200, "powerPercent": 45, "passes": 1 },
+            "engrave": { "speedMmPerMin": 20000, "powerPercent": 12, "passes": 1 }
+          }
+        },
+        {
+          "material": "3mm Acrylic (Clear)",
+          "category": "acrylic",
+          "thicknessMm": 3.0,
+          "operations": {
+            "cut": { "speedMmPerMin": 800, "powerPercent": 50, "passes": 1 },
+            "engrave": { "speedMmPerMin": 20000, "powerPercent": 10, "passes": 1 }
+          }
+        },
+        {
+          "material": "6mm MDF",
+          "category": "wood",
+          "thicknessMm": 6.0,
+          "operations": {
+            "cut": { "speedMmPerMin": 500, "powerPercent": 65, "passes": 1 },
+            "engrave": { "speedMmPerMin": 20000, "powerPercent": 15, "passes": 1 }
+          }
+        }
+      ]
+    },
+    {
+      "id": "generic-grbl-spindle",
+      "brand": "Generic",
+      "model": "GRBL CNC Router",
+      "displayName": "Generic GRBL CNC Router",
+      "firmwareFamily": "grbl",
+      "machineType": "grbl_spindle",
+      "laserType": "",
+      "laserWatts": 0,
+      "workspaceWidthMm": 400.0,
+      "workspaceHeightMm": 400.0,
+      "beamWidthMm": 0.0,
+      "maxSpindleS": 12000,
+      "maxFeedXMmPerMin": 5000.0,
+      "maxFeedYMmPerMin": 5000.0,
+      "rapidMmPerMin": 5000.0,
+      "defaultFeedMmPerMin": 1000.0,
+      "invertY": false,
+      "extras": {},
+      "matchHints": {
+        "firmwareContains": ["grbl"],
+        "identContains": ["cnc", "spindle", "router"]
+      },
+      "materialPresets": []
+    }
+  ]
+}

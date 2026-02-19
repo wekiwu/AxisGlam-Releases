@@ -62,7 +62,10 @@ public:
 
     MaterialProfile materialByName(const QString &name) const;
     MachineProfile machineByName(const QString &name) const;
-    
+
+    // Import material cutting/engraving presets from the hosted machine database
+    void importMaterialPresetsForMachine(const QString &machineDbId);
+
     // Load all available PBR materials on demand (called when materials UI opens)
     void ensurePbrMaterialsPresent();
 

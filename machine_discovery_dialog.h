@@ -10,6 +10,8 @@
 #include <memory>
 #include <algorithm>
 #include "profiles_manager.h"
+#include "grbl_settings_parser.h"
+#include "machine_database.h"
 
 class QTimer;
 
@@ -58,7 +60,11 @@ private:
 	void onConfigure();
 	
 	void addDiscoveredMachine(const DiscoveredMachine &machine);
-	ProfilesManager::MachineProfile discoveredToProfile(const DiscoveredMachine &m);
+	ProfilesManager::MachineProfile discoveredToProfile(
+		const DiscoveredMachine &m,
+		const QString &selectedDbId = QString(),
+		const laserapp::GrblParsedSettings &hw = laserapp::GrblParsedSettings());
+	QString showModelSelectionDialog(const DiscoveredMachine &m);
 
 	// UI
 	QLabel *statusLabel_ = nullptr;

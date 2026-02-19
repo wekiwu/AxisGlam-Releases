@@ -10,6 +10,8 @@
 #include <QPair>
 #include <functional>
 
+#include "grbl_settings_parser.h"
+
 class QComboBox;
 class QCheckBox;
 class QPushButton;
@@ -42,6 +44,10 @@ public:
 	bool isRunning() const;
 	void start();
 	void stop();
+
+	/// Parsed GRBL $$ settings from the most recent successful detection.
+	/// Empty if the device did not respond to $$ or detection failed.
+	const laserapp::GrblParsedSettings &parsedSettings() const { return parsedSettings_; }
 
 private:
 	enum class LanStage {
@@ -89,6 +95,15 @@ private:
 
 	QObject *attemptDevice_ = nullptr;
 	QTimer *attemptTimer_ = nullptr;
+
+	// Two-stage $$ settings probing
+	laserapp::GrblParsedSettings parsedSettings_;
+	QByteArray settingsRx_;
+	bool settingsPhase_ = false;
+	ActiveLanAttempt *settingsLanAttempt_ = nullptr;
+	QString pendingFwKey_;
+	QString pendingPortText_;
+	int pendingBaud_ = 0;
 
 	void setStatus(const QString &s);
 

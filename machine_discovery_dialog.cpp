@@ -13,6 +13,9 @@
 #endif
 #include <QMessageBox>
 #include <QColor>
+#include <QLineEdit>
+#include <QDialogButtonBox>
+#include <cmath>
 
 MachineDiscoveryDialog::MachineDiscoveryDialog(QWidget *parent)
 	: QDialog(parent) {
@@ -256,7 +259,12 @@ void MachineDiscoveryDialog::onAddMachine() {
 	if (it == discovered_.end()) return;
 
 	const auto machine = *it;
-	auto profile = discoveredToProfile(machine);
+
+	// Show model selection dialog to pick from hosted database
+	const QString dbId = showModelSelectionDialog(machine);
+	// dbId is empty if user chose "Use default settings" or cancelled
+
+	auto profile = discoveredToProfile(machine, dbId);
 
 	// Check if profile name already exists
 	if (!ProfilesManager::instance().machineByName(profile.name).name.isEmpty()) {
@@ -267,6 +275,11 @@ void MachineDiscoveryDialog::onAddMachine() {
 		ProfilesManager::instance().updateMachine(profile.name, profile);
 	} else {
 		ProfilesManager::instance().addMachine(profile);
+	}
+
+	// Import material presets from the selected DB entry
+	if (!dbId.isEmpty()) {
+		ProfilesManager::instance().importMaterialPresetsForMachine(dbId);
 	}
 
 	newMachineNames_.append(profile.name);
@@ -309,12 +322,104 @@ void MachineDiscoveryDialog::onConfigure() {
 	onAddMachine();
 }
 
-ProfilesManager::MachineProfile MachineDiscoveryDialog::discoveredToProfile(const DiscoveredMachine &m) {
+QString MachineDiscoveryDialog::showModelSelectionDialog(const DiscoveredMachine &m) {
+	const auto &db = MachineDatabase::instance();
+	if (!db.isLoaded()) {
+		return QString();
+	}
+
+	// Find matching machines from the hosted database
+	const auto matches = db.findMatches(m.machineType, m.details);
+	if (matches.isEmpty()) {
+		return QString();
+	}
+
+	QDialog dlg(this);
+	dlg.setWindowTitle("Select Machine Model");
+	dlg.setMinimumWidth(450);
+	dlg.setMinimumHeight(350);
+
+	auto *layout = new QVBoxLayout(&dlg);
+	layout->setSpacing(8);
+
+	auto *infoLabel = new QLabel(
+		QString("Select the closest match for \"%1\":").arg(m.displayName), &dlg);
+	infoLabel->setWordWrap(true);
+	layout->addWidget(infoLabel);
+
+	// Search field
+	auto *searchEdit = new QLineEdit(&dlg);
+	searchEdit->setPlaceholderText("Search models...");
+	searchEdit->setClearButtonEnabled(true);
+	layout->addWidget(searchEdit);
+
+	// Machine list
+	auto *list = new QListWidget(&dlg);
+	list->setMinimumHeight(200);
+	layout->addWidget(list, 1);
+
+	// Populate list
+	auto populateList = [&](const QString &filter) {
+		list->clear();
+		const QString f = filter.trimmed().toLower();
+		for (const auto &entry : matches) {
+			const QString display = QString("%1 (%2W, %3x%4 mm)")
+				.arg(entry.displayName)
+				.arg(entry.laserWatts > 0 ? QString::number(int(entry.laserWatts)) : "-")
+				.arg(int(entry.workspaceWidthMm))
+				.arg(int(entry.workspaceHeightMm));
+			if (!f.isEmpty() && !display.toLower().contains(f)) {
+				continue;
+			}
+			auto *item = new QListWidgetItem(display, list);
+			item->setData(Qt::UserRole, entry.id);
+		}
+		// Always add "Use default settings" at the bottom
+		auto *defaultItem = new QListWidgetItem("Use default settings", list);
+		defaultItem->setData(Qt::UserRole, QString());
+		defaultItem->setForeground(QColor("#888"));
+	};
+
+	populateList(QString());
+
+	QObject::connect(searchEdit, &QLineEdit::textChanged, [&](const QString &text) {
+		populateList(text);
+	});
+
+	// Select first item
+	if (list->count() > 0) {
+		list->setCurrentRow(0);
+	}
+
+	auto *buttons = new QDialogButtonBox(
+		QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+	layout->addWidget(buttons);
+
+	QObject::connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+	QObject::connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+	QObject::connect(list, &QListWidget::itemDoubleClicked, &dlg, &QDialog::accept);
+
+	if (dlg.exec() != QDialog::Accepted) {
+		return QString();
+	}
+
+	auto *selected = list->currentItem();
+	if (!selected) {
+		return QString();
+	}
+
+	return selected->data(Qt::UserRole).toString();
+}
+
+ProfilesManager::MachineProfile MachineDiscoveryDialog::discoveredToProfile(
+	const DiscoveredMachine &m,
+	const QString &selectedDbId,
+	const laserapp::GrblParsedSettings &hw) {
+
 	ProfilesManager::MachineProfile profile;
-	profile.name = m.displayName;
 	profile.serialPort = m.machineType.startsWith("grbl") || m.machineType == "k40" ? m.connectionStr : "";
-	
-	// Set defaults based on machine type
+
+	// Layer 1: Hardcoded defaults based on machine type
 	if (m.machineType == "grbl_laser") {
 		profile.workspaceWidthMm = 400.0;
 		profile.workspaceHeightMm = 400.0;
@@ -340,6 +445,58 @@ ProfilesManager::MachineProfile MachineDiscoveryDialog::discoveredToProfile(cons
 		profile.extras.insert("defaultPowerS", 80);
 		profile.extras.insert("defaultFeedMmPerMin", 100.0);
 		profile.extras.insert("rapidMmPerMin", 500.0);
+	}
+
+	// Layer 2: Override with hosted database values (if a model was selected)
+	if (!selectedDbId.isEmpty()) {
+		const auto dbEntry = MachineDatabase::instance().machineById(selectedDbId);
+		if (!dbEntry.id.isEmpty()) {
+			profile.name = dbEntry.displayName;
+			if (dbEntry.workspaceWidthMm > 0)
+				profile.workspaceWidthMm = dbEntry.workspaceWidthMm;
+			if (dbEntry.workspaceHeightMm > 0)
+				profile.workspaceHeightMm = dbEntry.workspaceHeightMm;
+			if (dbEntry.beamWidthMm > 0)
+				profile.extras.insert("beamWidthMm", dbEntry.beamWidthMm);
+			profile.extras.insert("invertY", dbEntry.invertY);
+			if (dbEntry.maxSpindleS > 0)
+				profile.extras.insert("defaultPowerS", dbEntry.maxSpindleS);
+			if (dbEntry.defaultFeedMmPerMin > 0)
+				profile.extras.insert("defaultFeedMmPerMin", dbEntry.defaultFeedMmPerMin);
+			if (dbEntry.rapidMmPerMin > 0)
+				profile.extras.insert("rapidMmPerMin", dbEntry.rapidMmPerMin);
+			if (dbEntry.laserWatts > 0)
+				profile.extras.insert("laserWatts", dbEntry.laserWatts);
+			if (!dbEntry.laserType.isEmpty())
+				profile.extras.insert("laserType", dbEntry.laserType);
+			if (!dbEntry.firmwareFamily.isEmpty())
+				profile.extras.insert("firmwareFamily", dbEntry.firmwareFamily);
+			// Merge any extras from the DB entry
+			for (auto it = dbEntry.extras.begin(); it != dbEntry.extras.end(); ++it) {
+				profile.extras.insert(it.key(), it.value());
+			}
+			profile.extras.insert("machineDbId", selectedDbId);
+		}
+	}
+
+	// If no DB entry selected, use discovered display name
+	if (profile.name.isEmpty()) {
+		profile.name = m.displayName;
+	}
+
+	// Layer 3: Override with firmware-reported $$ values (highest priority)
+	if (!hw.isEmpty()) {
+		if (hw.hasWorkArea()) {
+			profile.workspaceWidthMm = hw.maxTravelX();
+			profile.workspaceHeightMm = hw.maxTravelY();
+		}
+		if (hw.maxSpindleS() > 0) {
+			profile.extras.insert("defaultPowerS", hw.maxSpindleS());
+		}
+		const double maxRate = std::max(hw.maxRateX(), hw.maxRateY());
+		if (maxRate > 0) {
+			profile.extras.insert("rapidMmPerMin", maxRate);
+		}
 	}
 
 	profile.extras.insert("machineType", m.machineType);
