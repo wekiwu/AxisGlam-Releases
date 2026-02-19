@@ -102,6 +102,13 @@ void MainWindow::showStructuredDoc(const laserapp::SvgDocument &doc) {
 		snapEnabled_,
 		callerSvgBytes);
 
+	// showStructured() cleared all items, which triggers a selectionChanged signal.
+	// That signal may have consumed keepLayerPropsOnSelectionChange_. Re-set the flag
+	// before re-selecting items so the second selectionChanged doesn't close the panel.
+	if (layerPropsCompartmentVisible_) {
+		keepLayerPropsOnSelectionChange_ = true;
+	}
+
 	if (!pendingReselectIndices_.isEmpty()) {
 		preview_->setSelectedShapeIndices(pendingReselectIndices_);
 		pendingReselectIndices_.clear();

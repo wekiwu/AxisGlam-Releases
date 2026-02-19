@@ -1637,12 +1637,15 @@ MainWindow::MainWindow() {
 
 		if (keepLayerPropsOnSelectionChange_) {
 
-			keepLayerPropsOnSelectionChange_ = false;
+			// Don't close the panel. Defer clearing the flag to the next
+			// event loop iteration so it survives ALL selection changes during
+			// the current synchronous rebuild (showStructuredDoc triggers both
+			// a clear-items and a re-select, each of which fires selectionChanged).
+			QTimer::singleShot(0, this, [this]() {
+				keepLayerPropsOnSelectionChange_ = false;
+			});
 
 		} else {
-			if (layerPropsCompartmentVisible_) {
-				qDebug() << "[onSelectionChanged] CLOSING layer props panel - keepFlag was false";
-			}
 			setLayerPropertiesVisible(false);
 
 		}

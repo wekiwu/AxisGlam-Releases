@@ -134,16 +134,19 @@ void LayerToolbarCompartment::createContent() {
 	speedSpin_->setDecimals(2);
 	speedSpin_->setRange(0.01, 2000.0);
 	speedSpin_->setSuffix(" mm/s");
+	speedSpin_->setKeyboardTracking(false);
 	addGridRow(basicGrid, basicRow, "Speed", speedSpin_, "Cut/engrave speed");
 
 	powerSpin_ = new QDoubleSpinBox(getContentWidget());
 	powerSpin_->setDecimals(1);
 	powerSpin_->setRange(0.0, 100.0);
 	powerSpin_->setSuffix(" %");
+	powerSpin_->setKeyboardTracking(false);
 	addGridRow(basicGrid, basicRow, "Power", powerSpin_, "Laser power percentage");
 
 	passesSpin_ = new QSpinBox(getContentWidget());
 	passesSpin_->setRange(1, 100);
+	passesSpin_->setKeyboardTracking(false);
 	addGridRow(basicGrid, basicRow, "Passes", passesSpin_, "Number of passes");
 
 	layout->addLayout(basicGrid);
