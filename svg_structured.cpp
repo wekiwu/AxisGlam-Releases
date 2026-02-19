@@ -1998,6 +1998,38 @@ ParseResult tryParseStructuredSvg(const QByteArray &svgUtf8, StructuredSvgMode m
 				const auto h = parseNumber(attrs.value("height"));
 				shape.rect = QRectF(x.value_or(0.0), y.value_or(0.0), w.value_or(0.0), h.value_or(0.0));
 				shape.href = parseHref(attrs);
+
+				// Infer missing width/height from the image's intrinsic dimensions.
+				// SVG spec: a missing dimension is derived from the image's aspect ratio.
+				// For data:image/png URIs, read dimensions directly from the PNG IHDR
+				// header (first 24 bytes) to avoid decoding the entire base64 payload.
+				if (shape.rect.width() <= 0 || shape.rect.height() <= 0) {
+					double intrW = 0, intrH = 0;
+					if (shape.href.startsWith(QLatin1String("data:image/png"))) {
+						const int commaIdx = shape.href.indexOf(QLatin1Char(','));
+						if (commaIdx > 0 && commaIdx + 32 < shape.href.size()) {
+							const QByteArray hdr = QByteArray::fromBase64(
+								shape.href.mid(commaIdx + 1, 48).toLatin1());
+							if (hdr.size() >= 24) {
+								const auto d = reinterpret_cast<const quint8 *>(hdr.constData());
+								if (d[0] == 0x89 && d[1] == 'P' && d[2] == 'N' && d[3] == 'G') {
+									intrW = double((d[16] << 24) | (d[17] << 16) | (d[18] << 8) | d[19]);
+									intrH = double((d[20] << 24) | (d[21] << 16) | (d[22] << 8) | d[23]);
+								}
+							}
+						}
+					}
+					if (intrW > 0 && intrH > 0) {
+						if (shape.rect.width() <= 0 && shape.rect.height() <= 0) {
+							shape.rect.setWidth(intrW);
+							shape.rect.setHeight(intrH);
+						} else if (shape.rect.height() <= 0) {
+							shape.rect.setHeight(shape.rect.width() * intrH / intrW);
+						} else {
+							shape.rect.setWidth(shape.rect.height() * intrW / intrH);
+						}
+					}
+				}
 			// Normalize image rectangle so structured editing and item placement are consistent.
 			// For images, preserve affine transforms instead of baking to axis-aligned geometry
 			// so that rotations/scales are preserved visually and applied to the ImageItem.
@@ -2804,6 +2836,96 @@ QString documentToSvg(const SvgDocument &doc) {
 
 	out += "</svg>\n";
 	return out;
+}
+
+// ---------------------------------------------------------------------------
+// buildImageOnlySvg  –  strip non-image top-level elements from an SVG
+// ---------------------------------------------------------------------------
+QByteArray buildImageOnlySvg(const QByteArray &svgUtf8)
+{
+	const QString s = QString::fromUtf8(svgUtf8);
+
+	// Locate the boundary between <defs>...</defs> and the graphical content.
+	// Everything before (and including) </defs> is always preserved.
+	int contentStart = 0;
+	{
+		int idx = s.indexOf(QLatin1String("</defs>"));
+		if (idx >= 0) contentStart = idx + 7;
+		idx = s.indexOf(QLatin1String("</metadata>"));
+		if (idx >= 0) contentStart = qMax(contentStart, idx + 11);
+	}
+	if (contentStart == 0) return svgUtf8;  // no defs found – return as-is
+
+	const int svgClose = s.lastIndexOf(QLatin1String("</svg>"));
+	if (svgClose < 0) return svgUtf8;
+
+	// Scan the content region for top-level elements.  Keep only those whose
+	// subtree contains an <image element.
+	const QStringView content = QStringView(s).mid(contentStart, svgClose - contentStart);
+	QString kept;
+	int pos = 0;
+	int depth = 0;
+	int elemStart = -1;
+	bool elemHasImage = false;
+
+	while (pos < content.size()) {
+		const int lt = content.indexOf(QLatin1Char('<'), pos);
+		if (lt < 0) break;
+
+		// Skip XML comments
+		if (content.mid(lt, 4) == QLatin1String("<!--")) {
+			const int ce = content.indexOf(QLatin1String("-->"), lt);
+			if (ce < 0) break;
+			pos = ce + 3;
+			continue;
+		}
+
+		const int gt = content.indexOf(QLatin1Char('>'), lt);
+		if (gt < 0) break;
+
+		const bool isClose     = (lt + 1 < content.size() && content[lt + 1] == QLatin1Char('/'));
+		const bool isSelfClose = (gt > lt && content[gt - 1] == QLatin1Char('/'));
+
+		if (isClose) {
+			depth--;
+			if (depth == 0 && elemStart >= 0) {
+				if (elemHasImage)
+					kept += content.mid(elemStart, gt + 1 - elemStart).toString();
+				elemStart = -1;
+			}
+		} else if (isSelfClose) {
+			if (depth == 0) {
+				// Standalone self-closing element at the top level
+				QStringView tag = content.mid(lt, gt + 1 - lt);
+				if (tag.contains(QLatin1String("image")))
+					kept += tag.toString();
+			} else if (elemStart >= 0) {
+				// Inside a buffered element – check for <image …/>
+				int nameEnd = lt + 1;
+				while (nameEnd < gt && !content[nameEnd].isSpace()) ++nameEnd;
+				if (content.mid(lt + 1, nameEnd - lt - 1) == QLatin1String("image"))
+					elemHasImage = true;
+			}
+			// Self-closing tags don't change depth.
+		} else {
+			// Opening tag
+			if (depth == 0) {
+				elemStart = lt;
+				elemHasImage = false;
+			}
+			// Check tag name for <image
+			int nameEnd = lt + 1;
+			while (nameEnd < gt && !content[nameEnd].isSpace() && content[nameEnd] != QLatin1Char('>'))
+				++nameEnd;
+			if (content.mid(lt + 1, nameEnd - lt - 1) == QLatin1String("image"))
+				elemHasImage = true;
+			depth++;
+		}
+
+		pos = gt + 1;
+	}
+
+	return (s.left(contentStart) + kept + s.mid(svgClose)).toUtf8();
 }
 
 } // namespace laserapp

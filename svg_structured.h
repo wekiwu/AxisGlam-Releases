@@ -221,4 +221,10 @@ enum class StructuredSvgMode {
 ParseResult tryParseStructuredSvg(const QByteArray &svgUtf8, StructuredSvgMode mode = StructuredSvgMode::StrictPreviewOnly, bool allowHeuristics = true);
 QString documentToSvg(const SvgDocument &doc);
 
+/// Return a copy of \a svgUtf8 with every top-level element that does NOT
+/// contain an \c &lt;image&gt; tag removed.  \c &lt;defs&gt; / \c &lt;metadata&gt; are
+/// always kept.  Used to rasterise only the image portion of complex SVGs
+/// (masks/filters) while text/path elements stay as editable vector shapes.
+QByteArray buildImageOnlySvg(const QByteArray &svgUtf8);
+
 } // namespace laserapp

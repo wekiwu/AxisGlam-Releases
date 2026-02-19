@@ -4,6 +4,9 @@
 #include <QTimer>
 #include <QFileInfo>
 #include <QFile>
+#include <QBuffer>
+#include <QPainter>
+#include <QSvgRenderer>
 #include "material_preview_3d.h"
 #include "gl_3d_preview_window.h"
 #include "mesh_import.h"
@@ -18,7 +21,84 @@ void MainWindow::refreshPreview() {
 	if (!editor_ || !preview_) return;
 	const QByteArray bytes = editor_->toPlainText().toUtf8();
 	if (bytes.trimmed().isEmpty()) return;
-	auto parsed = laserapp::tryParseStructuredSvg(bytes, laserapp::StructuredSvgMode::BestEffortEditable);
+
+	// Try strict parse first — succeeds for SVGs without masks/filters.
+	auto parsed = laserapp::tryParseStructuredSvg(bytes, laserapp::StructuredSvgMode::StrictPreviewOnly);
+
+	if (!parsed.doc.has_value() || parsed.doc->shapes.isEmpty()) {
+		// SVG uses masks/filters/clipPath.  Build a hybrid document:
+		//   • Render the full SVG to a raster image (QSvgRenderer honours
+		//     masks/clips, so the image portion looks correct).
+		//   • Keep non-image shapes (text paths, vector outlines) from a
+		//     best-effort parse so they remain individually editable.
+		auto bestEffort = laserapp::tryParseStructuredSvg(
+			bytes, laserapp::StructuredSvgMode::BestEffortEditable);
+
+		if (bestEffort.doc.has_value() && !bestEffort.doc->shapes.isEmpty()) {
+			laserapp::SvgDocument hybrid;
+			const auto &bDoc = *bestEffort.doc;
+			hybrid.width   = bDoc.width;
+			hybrid.height  = bDoc.height;
+			hybrid.viewBox = bDoc.viewBox;
+
+			// --- raster layer for the image portion ---
+			bool rasterOk = false;
+			const QByteArray imageOnlySvg = laserapp::buildImageOnlySvg(bytes);
+			QSvgRenderer r(imageOnlySvg);
+			if (r.isValid()) {
+				const QSize svgSize = r.defaultSize().isEmpty()
+					? QSize(1024, 1024) : r.defaultSize();
+				const QSize renderSize(svgSize.width() * 3, svgSize.height() * 3);
+				QImage img(renderSize, QImage::Format_ARGB32);
+				img.fill(Qt::transparent);
+				QPainter painter(&img);
+				r.render(&painter);
+				painter.end();
+
+				if (!img.isNull()) {
+					const double mmPx = 25.4 / 96.0;
+
+					laserapp::SvgLayer imgLayer;
+					imgLayer.name  = QStringLiteral("Image");
+					imgLayer.color = Qt::white;
+					imgLayer.opType    = laserapp::LayerOperationType::Engrave;
+					imgLayer.engraveMode = laserapp::EngraveMode::Fill;
+					hybrid.layers.push_back(imgLayer);
+
+					laserapp::SvgShape imgShape;
+					imgShape.type       = laserapp::SvgShapeType::Image;
+					imgShape.layerIndex = 0;
+					imgShape.rect = QRectF(0, 0,
+						svgSize.width() * mmPx, svgSize.height() * mmPx);
+
+					QByteArray imgData;
+					QBuffer buffer(&imgData);
+					buffer.open(QIODevice::WriteOnly);
+					img.save(&buffer, "PNG");
+					imgShape.href = QStringLiteral("data:image/png;base64,%1")
+						.arg(QString::fromLatin1(imgData.toBase64()));
+
+					hybrid.shapes.push_back(imgShape);
+					rasterOk = true;
+				}
+			}
+
+			// --- editable layers for non-image shapes (text, paths, etc.) ---
+			const int layerOffset = rasterOk ? 1 : 0;
+			for (const auto &layer : bDoc.layers) {
+				hybrid.layers.push_back(layer);
+			}
+			for (auto shape : bDoc.shapes) {
+				if (shape.type == laserapp::SvgShapeType::Image)
+					continue;   // skip broken image shapes, raster covers them
+				shape.layerIndex += layerOffset;
+				hybrid.shapes.push_back(std::move(shape));
+			}
+
+			parsed.doc = hybrid;
+		}
+	}
+
 	if (parsed.doc.has_value()) {
 		showStructuredDoc(*parsed.doc);
 	}

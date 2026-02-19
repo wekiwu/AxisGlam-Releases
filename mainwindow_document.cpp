@@ -1099,38 +1099,168 @@ void MainWindow::importSvgIntoNewLayer() {
 		preview_->setImportDebugOverlayRects(parsed.suppressedRects, parsed.suppressedMessages);
 
 		statusBar()->showMessage("Import debug overlay data available (feature disabled)", 5000);
+		return;
 
 	} else {
 		preview_->clearImportDebugOverlay();
-
-		parsed = laserapp::tryParseStructuredSvg(svg, laserapp::StructuredSvgMode::BestEffortEditable, cbHeur->isChecked());
-
-		if (parsed.doc.has_value()) {
-			statusBar()->showMessage("Imported best-effort: masks/filters may be ignored.", 3500);
-		}
-
+		// If StrictPreviewOnly failed (SVG uses masks/filters/clipPath),
+		// parsed.doc is empty and we fall through to the raster import path
+		// below.  BestEffortEditable would strip masks/clips and produce
+		// broken shapes, so we intentionally skip it.
 	}
 
-	if (!parsed.doc.has_value()) {
+	if (!parsed.doc.has_value() || parsed.doc->shapes.isEmpty()) {
 
-		// Last resort: import as a raster image layer
-		QSvgRenderer r(svg);
+		// SVG uses masks/filters/clipPath.  Build a hybrid import:
+		//   • Raster layer  – full SVG rendered via QSvgRenderer (correct visual).
+		//   • Editable paths – non-image shapes from BestEffortEditable parse.
+		auto bestEffort = laserapp::tryParseStructuredSvg(
+			svg, laserapp::StructuredSvgMode::BestEffortEditable, cbHeur->isChecked());
 
-		if (!r.isValid()) {
+		const QByteArray imageOnlySvg = laserapp::buildImageOnlySvg(svg);
+		QSvgRenderer r(imageOnlySvg);
 
+		if (!r.isValid() &&
+			(!bestEffort.doc.has_value() || bestEffort.doc->shapes.isEmpty())) {
 			QMessageBox::information(this, "Import SVG", "Could not parse SVG or convert to raster.");
-
 			return;
-
 		}
 
-		statusBar()->showMessage("Imported as raster (structured conversion failed).", 2500);
+		laserapp::SvgDocument after = *structuredDoc_;
+		const int existingLayerCount = after.layers.size();
+		QVector<int> newIndices;
+
+		// --- raster image layer (from QSvgRenderer) ---
+		if (r.isValid()) {
+			const QSize svgSize = r.defaultSize().isEmpty() ? QSize(1024, 1024) : r.defaultSize();
+			const QSize renderSize(svgSize.width() * 3, svgSize.height() * 3);
+			QImage img(renderSize, QImage::Format_ARGB32);
+			img.fill(Qt::transparent);
+			QPainter painter(&img);
+			r.render(&painter);
+			painter.end();
+
+			if (!img.isNull()) {
+				const double mmPx = 25.4 / 96.0;
+
+				laserapp::SvgLayer imgLayer;
+				imgLayer.name = uniqueLayerName(QFileInfo(path).completeBaseName());
+				imgLayer.color = Qt::white;
+				imgLayer.opType = laserapp::LayerOperationType::Engrave;
+				imgLayer.engraveMode = laserapp::EngraveMode::Fill;
+				after.layers.push_back(imgLayer);
+
+				laserapp::SvgShape imgShape;
+				imgShape.type = laserapp::SvgShapeType::Image;
+				imgShape.layerIndex = after.layers.size() - 1;
+				imgShape.rect = QRectF(0, 0, svgSize.width() * mmPx, svgSize.height() * mmPx);
+
+				QByteArray imgData;
+				QBuffer buffer(&imgData);
+				buffer.open(QIODevice::WriteOnly);
+				img.save(&buffer, "PNG");
+				imgShape.href = QStringLiteral("data:image/png;base64,%1")
+					.arg(QString::fromLatin1(imgData.toBase64()));
+
+				newIndices.push_back(after.shapes.size());
+				after.shapes.push_back(imgShape);
+			}
+		}
+
+		// --- editable non-image shapes from best-effort parse ---
+		if (bestEffort.doc.has_value()) {
+			const auto &bDoc = *bestEffort.doc;
+			const int pathLayerBase = after.layers.size();
+
+			// Add best-effort layers
+			if (bDoc.layers.isEmpty()) {
+				laserapp::SvgLayer newLayer;
+				newLayer.name = uniqueLayerName(QStringLiteral("Paths"));
+				newLayer.color = Qt::cyan;
+				after.layers.push_back(newLayer);
+			} else {
+				for (const auto &importLayer : bDoc.layers) {
+					laserapp::SvgLayer newLayer = importLayer;
+					newLayer.name = uniqueLayerName(importLayer.name.isEmpty()
+						? QFileInfo(path).completeBaseName() : importLayer.name);
+					after.layers.push_back(newLayer);
+				}
+			}
+
+			for (auto shape : bDoc.shapes) {
+				if (shape.type == laserapp::SvgShapeType::Image)
+					continue;   // raster layer covers images
+				if (bDoc.layers.isEmpty()) {
+					shape.layerIndex = pathLayerBase;
+				} else {
+					const int li = std::clamp(shape.layerIndex, 0,
+						int(bDoc.layers.size()) - 1);
+					shape.layerIndex = pathLayerBase + li;
+				}
+				newIndices.push_back(after.shapes.size());
+				after.shapes.push_back(std::move(shape));
+			}
+		}
+
+		if (newIndices.isEmpty()) {
+			QMessageBox::information(this, "Import SVG", "No importable content found.");
+			return;
+		}
+
+		pendingReselectIndices_ = newIndices;
+		undoStack_.push(new ReplaceDocumentCommand(this, "Import SVG Into New Layer", *structuredDoc_, after));
+		setDirty(true);
+		statusBar()->showMessage(QString("Imported SVG (hybrid): %1")
+			.arg(QFileInfo(path).fileName()), 2500);
+		return;
 
 	}
 
+	// Merge parsed SVG shapes into the current document as new layer(s)
+	laserapp::SvgDocument after = *structuredDoc_;
+
+	// Determine the base layer index for imported shapes
+	const int existingLayerCount = after.layers.size();
+
+	// Add imported layers (or create a single new layer if the import has none)
+	const auto &importDoc = *parsed.doc;
+	if (importDoc.layers.isEmpty()) {
+		laserapp::SvgLayer newLayer;
+		newLayer.name = uniqueLayerName(QFileInfo(path).completeBaseName());
+		newLayer.color = Qt::cyan;
+		after.layers.push_back(newLayer);
+	} else {
+		for (const auto &importLayer : importDoc.layers) {
+			laserapp::SvgLayer newLayer = importLayer;
+			newLayer.name = uniqueLayerName(importLayer.name.isEmpty()
+				? QFileInfo(path).completeBaseName() : importLayer.name);
+			after.layers.push_back(newLayer);
+		}
+	}
+
+	// Add all imported shapes, re-indexing their layer to the new layers
+	QVector<int> newIndices;
+	newIndices.reserve(importDoc.shapes.size());
+	for (auto shape : importDoc.shapes) {
+		// Re-index: if the import had layers, offset by existingLayerCount;
+		// if it had no layers, all shapes go to the single new layer.
+		if (importDoc.layers.isEmpty()) {
+			shape.layerIndex = existingLayerCount;
+		} else {
+			const int importLayerIdx = std::clamp(shape.layerIndex, 0, int(importDoc.layers.size()) - 1);
+			shape.layerIndex = existingLayerCount + importLayerIdx;
+		}
+		newIndices.push_back(after.shapes.size());
+		after.shapes.push_back(std::move(shape));
+	}
+
+	pendingReselectIndices_ = newIndices;
+	undoStack_.push(new ReplaceDocumentCommand(this, "Import SVG Into New Layer", *structuredDoc_, after));
 	setDirty(true);
 
-	statusBar()->showMessage(QString("Imported SVG: %1").arg(QFileInfo(path).fileName()), 2500);
+	statusBar()->showMessage(QString("Imported SVG: %1 (%2 shapes)")
+		.arg(QFileInfo(path).fileName())
+		.arg(importDoc.shapes.size()), 2500);
 
 }
 
