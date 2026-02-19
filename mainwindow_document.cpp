@@ -3,6 +3,10 @@
 
 #include "mainwindow.h"
 #include "project_serializer.h"
+#include "dxf_import.h"
+#include "hpgl_import.h"
+#include "lightburn_import.h"
+#include "xcs_import.h"
 
 // Qt includes for file and document operations
 #include <QFile>
@@ -37,6 +41,7 @@
 #include <QDialogButtonBox>
 #include <QHBoxLayout>
 #include <QVBoxLayout>
+#include "gcode_preview_view.h"
 
 // Constants
 static constexpr int kMaxRecentFiles = 10;
@@ -665,6 +670,188 @@ bool MainWindow::openFilePath(const QString &path) {
 
 	}
 
+	if (isLightBurn) {
+		QFile file(resolvedPath);
+		if (!file.open(QIODevice::ReadOnly)) {
+			QMessageBox::critical(this, "Open Failed", QString("Failed to open file:\n%1").arg(resolvedPath));
+			return false;
+		}
+		const QByteArray bytes = file.readAll();
+		const QString baseDir = QFileInfo(resolvedPath).absoluteDir().absolutePath();
+		auto parsed = laserapp::tryParseLightBurnProjectXml(bytes, baseDir, lastGcodeSettings_);
+		if (!parsed.doc.has_value()) {
+			QMessageBox::critical(this, "Import Failed", parsed.reason.isEmpty() ? "Failed to import LightBurn project." : parsed.reason);
+			return false;
+		}
+		laserapp::SvgDocument doc = *parsed.doc;
+		const bool scaled = maybePromptScaleToFitWorkspace(doc, "Open LightBurn");
+		const QString svgText = laserapp::documentToSvg(doc);
+		editor_->blockSignals(true);
+		editor_->setPlainText(svgText);
+		editor_->blockSignals(false);
+		currentPath_.clear();
+		setDirty(true);
+		promptFitOnNextPreview_ = true;
+		refreshPreview();
+		statusBar()->showMessage(QString("Imported %1%2")
+			.arg(QFileInfo(resolvedPath).fileName())
+			.arg(scaled ? " (scaled)" : ""),
+			4000);
+		addToRecentFiles(resolvedPath);
+		return true;
+	}
+
+	if (isHpgl) {
+		QFile file(resolvedPath);
+		if (!file.open(QIODevice::ReadOnly)) {
+			QMessageBox::critical(this, "Open Failed", QString("Failed to open file:\n%1").arg(resolvedPath));
+			return false;
+		}
+		const QByteArray bytes = file.readAll();
+		laserapp::HpglImportOptions options;
+		options.unitsPerInch = 1016;
+		options.flipY = false;
+		auto parsed = laserapp::tryParseHpgl(bytes, lastGcodeSettings_, options);
+		if (!parsed.doc.has_value()) {
+			QMessageBox::critical(this, "Import Failed", parsed.reason.isEmpty() ? "Failed to import HPGL." : parsed.reason);
+			return false;
+		}
+		laserapp::SvgDocument doc = *parsed.doc;
+		const bool scaled = maybePromptScaleToFitWorkspace(doc, "Open HPGL");
+		const QString svgText = laserapp::documentToSvg(doc);
+		editor_->blockSignals(true);
+		editor_->setPlainText(svgText);
+		editor_->blockSignals(false);
+		currentPath_.clear();
+		setDirty(true);
+		promptFitOnNextPreview_ = true;
+		refreshPreview();
+		statusBar()->showMessage(QString("Imported %1%2")
+			.arg(QFileInfo(resolvedPath).fileName())
+			.arg(scaled ? " (scaled)" : ""),
+			4000);
+		addToRecentFiles(resolvedPath);
+		return true;
+	}
+
+	if (isXcs) {
+		QFile file(resolvedPath);
+		if (!file.open(QIODevice::ReadOnly)) {
+			QMessageBox::critical(this, "Open Failed", QString("Failed to open file:\n%1").arg(resolvedPath));
+			return false;
+		}
+		const QByteArray bytes = file.readAll();
+		const QString baseDir = QFileInfo(resolvedPath).dir().absolutePath();
+		const auto parsed = laserapp::tryParseXcsProjectJson(bytes, baseDir, lastGcodeSettings_);
+		if (!parsed.doc.has_value()) {
+			QMessageBox::critical(this, "XCS Import Failed",
+				QString("Failed to parse XCS file:\n%1\n\nReason: %2")
+					.arg(resolvedPath, parsed.reason));
+			return false;
+		}
+		const QString svgText = laserapp::documentToSvg(parsed.doc.value());
+		editor_->blockSignals(true);
+		editor_->setPlainText(svgText);
+		editor_->blockSignals(false);
+		currentPath_.clear();
+		setDirty(true);
+		promptFitOnNextPreview_ = true;
+		refreshPreview();
+		statusBar()->showMessage(QString("Imported %1")
+			.arg(QFileInfo(resolvedPath).fileName()),
+			4000);
+		addToRecentFiles(resolvedPath);
+		return true;
+	}
+
+	if (isDxf) {
+		QSettings settings;
+		bool flipY = settings.value("Import/DXF/flipY", true).toBool();
+
+		{
+			QMessageBox mb(this);
+			mb.setIcon(QMessageBox::Question);
+			mb.setWindowTitle("Open DXF");
+			mb.setText("DXF import options:");
+			auto *cb = new QCheckBox("Flip Y (DXF Y-up)");
+			cb->setChecked(flipY);
+			mb.setCheckBox(cb);
+			mb.setStandardButtons(QMessageBox::Ok | QMessageBox::Cancel);
+			mb.setDefaultButton(QMessageBox::Ok);
+			if (mb.exec() != QMessageBox::Ok) {
+				return false;
+			}
+			flipY = cb->isChecked();
+			settings.setValue("Import/DXF/flipY", flipY);
+		}
+
+		QFile file(resolvedPath);
+		if (!file.open(QIODevice::ReadOnly)) {
+			QMessageBox::critical(this, "Open Failed", QString("Failed to open file:\n%1").arg(resolvedPath));
+			return false;
+		}
+		const QByteArray bytes = file.readAll();
+
+		laserapp::DxfImportOptions options;
+		options.flipY = flipY;
+		auto parsed = laserapp::tryParseDxfAscii(bytes, lastGcodeSettings_, options);
+		if (!parsed.doc.has_value()) {
+			QMessageBox::critical(this, "Import Failed", parsed.reason.isEmpty() ? "Failed to import DXF." : parsed.reason);
+			return false;
+		}
+
+		laserapp::SvgDocument doc = *parsed.doc;
+
+		// Auto-scale DXF to fit within the workspace (no prompt).
+		{
+			QRectF b;
+			for (const auto &shape : doc.shapes) {
+				const QRectF r = shapeToScenePath(shape).boundingRect();
+				if (!r.isValid()) continue;
+				b = b.isNull() ? r : b.united(r);
+			}
+			const QRectF work = workAreaRect();
+			if (b.isValid() && !b.isEmpty() && !work.isEmpty()) {
+				const QRectF target = work.adjusted(
+					kWorkAreaMarginMm, kWorkAreaMarginMm,
+					-kWorkAreaMarginMm, -kWorkAreaMarginMm);
+				const qreal s = qMin(target.width() / b.width(),
+									 target.height() / b.height());
+				QTransform t;
+				t.translate(-b.left(), -b.top());
+				t.scale(s, s);
+				const QRectF b2 = t.mapRect(b);
+				const QPointF delta = target.center() - b2.center();
+				t = QTransform::fromTranslate(delta.x(), delta.y()) * t;
+				applyGlobalTransformToDocument(doc, t);
+
+				// Update doc dimensions to match workspace
+				doc.width  = QString::number(work.width(), 'f', 3);
+				doc.height = QString::number(work.height(), 'f', 3);
+				doc.viewBox = QString("0 0 %1 %2")
+					.arg(QString::number(work.width(), 'f', 3),
+						 QString::number(work.height(), 'f', 3));
+			}
+		}
+
+		const QString svgText = laserapp::documentToSvg(doc);
+
+		editor_->blockSignals(true);
+		editor_->setPlainText(svgText);
+		editor_->blockSignals(false);
+
+		currentPath_.clear();
+		setDirty(true);
+		promptFitOnNextPreview_ = true;
+		refreshPreview();
+
+		statusBar()->showMessage(QString("Imported %1 (scaled to workspace)")
+			.arg(QFileInfo(resolvedPath).fileName()),
+			4000);
+		addToRecentFiles(resolvedPath);
+		return true;
+	}
+
 	QMessageBox::warning(this, "Unsupported Format", QString("File format not supported:\n%1").arg(path));
 
 	return false;
@@ -1042,9 +1229,9 @@ void MainWindow::importSvgIntoNewLayer() {
 
 	const QString path = QFileDialog::getOpenFileName(
 		this,
-		"Import SVG Into New Layer",
+		"Import Into New Layer",
 		QFileInfo(currentPath_).absolutePath(),
-		"SVG Files (*.svg);;All Files (*.*)");
+		"Vector Files (*.svg *.dxf *.xcs *.lbrn *.lbrn2 *.plt *.hpgl);;SVG Files (*.svg);;DXF Files (*.dxf);;XCS Files (*.xcs);;LightBurn Files (*.lbrn *.lbrn2);;HPGL/PLT Files (*.plt *.hpgl);;All Files (*.*)");
 
 	if (path.isEmpty()) {
 		return;
@@ -1059,7 +1246,150 @@ void MainWindow::importSvgIntoNewLayer() {
 
 	}
 
-	const QByteArray svg = f.readAll();
+	const QByteArray fileBytes = f.readAll();
+
+	const QString ext = QFileInfo(path).suffix().trimmed().toLower();
+
+	// --- DXF import path ---
+	if (ext == "dxf") {
+		QSettings settings;
+		bool flipY = settings.value("Import/DXF/flipY", true).toBool();
+		{
+			QMessageBox mb(this);
+			mb.setIcon(QMessageBox::Question);
+			mb.setWindowTitle("Import DXF");
+			mb.setText("DXF import options:");
+			auto *cb = new QCheckBox("Flip Y (DXF Y-up)");
+			cb->setChecked(flipY);
+			mb.setCheckBox(cb);
+			mb.setStandardButtons(QMessageBox::Ok | QMessageBox::Cancel);
+			mb.setDefaultButton(QMessageBox::Ok);
+			if (mb.exec() != QMessageBox::Ok) return;
+			flipY = cb->isChecked();
+			settings.setValue("Import/DXF/flipY", flipY);
+		}
+
+		laserapp::DxfImportOptions options;
+		options.flipY = flipY;
+		auto parsed = laserapp::tryParseDxfAscii(fileBytes, lastGcodeSettings_, options);
+		if (!parsed.doc.has_value()) {
+			QMessageBox::critical(this, "Import Failed",
+				parsed.reason.isEmpty() ? "Failed to import DXF." : parsed.reason);
+			return;
+		}
+
+		// Merge DXF shapes into current document
+		laserapp::SvgDocument after = *structuredDoc_;
+		const int existingLayerCount = after.layers.size();
+		const auto &importDoc = *parsed.doc;
+
+		if (importDoc.layers.isEmpty()) {
+			laserapp::SvgLayer newLayer;
+			newLayer.name = uniqueLayerName(QFileInfo(path).completeBaseName());
+			newLayer.color = Qt::cyan;
+			after.layers.push_back(newLayer);
+		} else {
+			for (const auto &importLayer : importDoc.layers) {
+				laserapp::SvgLayer newLayer = importLayer;
+				newLayer.name = uniqueLayerName(importLayer.name.isEmpty()
+					? QFileInfo(path).completeBaseName() : importLayer.name);
+				after.layers.push_back(newLayer);
+			}
+		}
+
+		QVector<int> newIndices;
+		newIndices.reserve(importDoc.shapes.size());
+		for (auto shape : importDoc.shapes) {
+			if (importDoc.layers.isEmpty()) {
+				shape.layerIndex = existingLayerCount;
+			} else {
+				const int li = std::clamp(shape.layerIndex, 0, int(importDoc.layers.size()) - 1);
+				shape.layerIndex = existingLayerCount + li;
+			}
+			newIndices.push_back(after.shapes.size());
+			after.shapes.push_back(std::move(shape));
+		}
+
+		pendingReselectIndices_ = newIndices;
+		undoStack_.push(new ReplaceDocumentCommand(this, "Import DXF Into New Layer", *structuredDoc_, after));
+		setDirty(true);
+		statusBar()->showMessage(QString("Imported DXF: %1 (%2 shapes)")
+			.arg(QFileInfo(path).fileName())
+			.arg(importDoc.shapes.size()), 2500);
+		return;
+	}
+
+	// --- XCS / LightBurn / HPGL import path ---
+	if (ext == "xcs" || ext == "lbrn" || ext == "lbrn2" || ext == "plt" || ext == "hpgl" || ext == "hp") {
+		laserapp::ParseResult parsed;
+		QString formatName;
+		if (ext == "xcs") {
+			const QString baseDir = QFileInfo(path).dir().absolutePath();
+			parsed = laserapp::tryParseXcsProjectJson(fileBytes, baseDir, lastGcodeSettings_);
+			formatName = QStringLiteral("XCS");
+		} else if (ext == "lbrn" || ext == "lbrn2") {
+			const QString baseDir = QFileInfo(path).absoluteDir().absolutePath();
+			parsed = laserapp::tryParseLightBurnProjectXml(fileBytes, baseDir, lastGcodeSettings_);
+			formatName = QStringLiteral("LightBurn");
+		} else {
+			laserapp::HpglImportOptions hpglOpts;
+			hpglOpts.unitsPerInch = 1016;
+			hpglOpts.flipY = false;
+			parsed = laserapp::tryParseHpgl(fileBytes, lastGcodeSettings_, hpglOpts);
+			formatName = QStringLiteral("HPGL");
+		}
+
+		if (!parsed.doc.has_value()) {
+			QMessageBox::critical(this, "Import Failed",
+				parsed.reason.isEmpty()
+					? QString("Failed to import %1 file.").arg(formatName)
+					: parsed.reason);
+			return;
+		}
+
+		laserapp::SvgDocument after = *structuredDoc_;
+		const int existingLayerCount = after.layers.size();
+		const auto &importDoc = *parsed.doc;
+
+		if (importDoc.layers.isEmpty()) {
+			laserapp::SvgLayer newLayer;
+			newLayer.name = uniqueLayerName(QFileInfo(path).completeBaseName());
+			newLayer.color = Qt::cyan;
+			after.layers.push_back(newLayer);
+		} else {
+			for (const auto &importLayer : importDoc.layers) {
+				laserapp::SvgLayer newLayer = importLayer;
+				newLayer.name = uniqueLayerName(importLayer.name.isEmpty()
+					? QFileInfo(path).completeBaseName() : importLayer.name);
+				after.layers.push_back(newLayer);
+			}
+		}
+
+		QVector<int> newIndices;
+		newIndices.reserve(importDoc.shapes.size());
+		for (auto shape : importDoc.shapes) {
+			if (importDoc.layers.isEmpty()) {
+				shape.layerIndex = existingLayerCount;
+			} else {
+				const int li = std::clamp(shape.layerIndex, 0, int(importDoc.layers.size()) - 1);
+				shape.layerIndex = existingLayerCount + li;
+			}
+			newIndices.push_back(after.shapes.size());
+			after.shapes.push_back(std::move(shape));
+		}
+
+		pendingReselectIndices_ = newIndices;
+		undoStack_.push(new ReplaceDocumentCommand(this,
+			QString("Import %1 Into New Layer").arg(formatName), *structuredDoc_, after));
+		setDirty(true);
+		statusBar()->showMessage(QString("Imported %1: %2 (%3 shapes)")
+			.arg(formatName, QFileInfo(path).fileName())
+			.arg(importDoc.shapes.size()), 2500);
+		return;
+	}
+
+	// --- SVG import path ---
+	const QByteArray &svg = fileBytes;
 
 	// Prompt import options
 	QDialog optDlg(this);
@@ -1589,6 +1919,80 @@ void MainWindow::dataMergeCsv() {
 
 	setDirty(true);
 
+}
+
+// ============================================================
+// SCALE TO FIT WORKSPACE
+// ============================================================
+
+bool MainWindow::maybePromptScaleToFitWorkspace(laserapp::SvgDocument &doc, const QString &title) {
+	auto boundsFromDoc = [&](bool onlyOutputEnabled, bool *anyOut) -> QRectF {
+		QRectF b;
+		bool any = false;
+		for (const auto &shape : doc.shapes) {
+			if (onlyOutputEnabled && !shape.outputEnabled) continue;
+			const QRectF r = shapeToScenePath(shape).boundingRect();
+			if (!r.isValid()) continue;
+			b = any ? b.united(r) : r;
+			any = true;
+		}
+		if (anyOut) *anyOut = any;
+		return b;
+	};
+
+	bool anyOut = false;
+	const QRectF bOut = boundsFromDoc(true, &anyOut);
+	const QRectF bAll = boundsFromDoc(false, nullptr);
+	const QRectF b = anyOut ? bOut : bAll;
+
+	if (!b.isValid() || b.isEmpty()) {
+		return false;
+	}
+
+	const QRectF work = workAreaRect();
+	const QRectF target = work.adjusted(
+		kWorkAreaMarginMm, kWorkAreaMarginMm,
+		-kWorkAreaMarginMm, -kWorkAreaMarginMm);
+
+	const qreal eps = 1e-6;
+	const QRectF workEps = work.adjusted(-eps, -eps, eps, eps);
+	const bool exceeds = (b.width() > work.width() + eps) || (b.height() > work.height() + eps) || !workEps.contains(b);
+
+	if (!exceeds) {
+		return false;
+	}
+
+	const auto res = QMessageBox::question(
+		this,
+		title,
+		QString("Artwork is outside the %1mm \u00d7 %2mm workspace.\n\nResize to fit workspace?")
+			.arg(QString::number(workAreaRect().width(), 'g', 12))
+			.arg(QString::number(workAreaRect().height(), 'g', 12)),
+		QMessageBox::Yes | QMessageBox::No,
+		QMessageBox::Yes);
+
+	if (res != QMessageBox::Yes) {
+		return false;
+	}
+
+	const qreal s = qMin(target.width() / b.width(), target.height() / b.height());
+	QTransform t;
+	t.translate(-b.left(), -b.top());
+	t.scale(s, s);
+	const QRectF b2 = t.mapRect(b);
+	const QPointF delta = target.center() - b2.center();
+	t = QTransform::fromTranslate(delta.x(), delta.y()) * t;
+	applyGlobalTransformToDocument(doc, t);
+
+	if (statusBar()) {
+		statusBar()->showMessage(
+			QString("Scaled artwork to fit %1mm \u00d7 %2mm workspace.")
+				.arg(QString::number(workAreaRect().width(), 'g', 12))
+				.arg(QString::number(workAreaRect().height(), 'g', 12)),
+			2500);
+	}
+
+	return true;
 }
 
 // ============================================================
