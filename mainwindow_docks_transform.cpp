@@ -1608,6 +1608,95 @@ void MainWindow::createTransformDock() {
 		textToolOverlay_->setVisible(false);
 	}
 
+	// =========================================================================
+	// Polygon tool overlay — floating compartment for polygon parameters
+	// =========================================================================
+	{
+		const int kPolyOverlayWidth = 220;
+		polygonToolOverlay_ = new QWidget(canvasContainer_);
+		polygonToolOverlay_->setObjectName(QStringLiteral("PolygonToolOverlay"));
+		polygonToolOverlay_->setAttribute(Qt::WA_StyledBackground, true);
+		polygonToolOverlay_->setFixedWidth(kPolyOverlayWidth);
+		polygonToolOverlay_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+		polygonToolOverlay_->setStyleSheet(
+			"QWidget#PolygonToolOverlay {"
+			"  background: qlineargradient(x1:0, y1:0, x2:0.3, y2:1,"
+			"    stop:0 rgba(18,22,32,0.96), stop:0.5 rgba(12,16,24,0.94),"
+			"    stop:1 rgba(8,10,18,0.92));"
+			"  border: 1px solid rgba(64,180,255,0.22);"
+			"  border-top: 1px solid rgba(100,200,255,0.30);"
+			"  border-radius: 12px;"
+			"}"
+			"QLabel { color: rgba(64,180,255,0.6); font-size: 9px; font-weight: 700; background: transparent; border: none; }"
+			"QSpinBox, QDoubleSpinBox {"
+			"  background: rgba(255,255,255,0.04); border: 1px solid rgba(64,180,255,0.12);"
+			"  border-radius: 4px; color: rgba(220,230,240,0.9); padding: 2px 4px;"
+			"  font-size: 11px; min-height: 20px;"
+			"}"
+			"QSpinBox:focus, QDoubleSpinBox:focus {"
+			"  border: 1px solid rgba(64,180,255,0.45);"
+			"}"
+		);
+
+		{
+			auto *shadow = new QGraphicsDropShadowEffect(polygonToolOverlay_);
+			shadow->setBlurRadius(24);
+			shadow->setColor(QColor(40, 150, 255, 100));
+			shadow->setOffset(0, 4);
+			polygonToolOverlay_->setGraphicsEffect(shadow);
+		}
+
+		auto *polyRoot = new QVBoxLayout(polygonToolOverlay_);
+		polyRoot->setContentsMargins(10, 8, 10, 8);
+		polyRoot->setSpacing(5);
+
+		auto *polyTitle = new QLabel("POLYGON", polygonToolOverlay_);
+		polyTitle->setStyleSheet("color: rgba(64,180,255,0.85); font-size: 9px; font-weight: 700; letter-spacing: 1.5px;");
+		polyRoot->addWidget(polyTitle);
+
+		auto *polyForm = new QFormLayout();
+		polyForm->setContentsMargins(0, 0, 0, 0);
+		polyForm->setSpacing(4);
+		polyForm->setLabelAlignment(Qt::AlignLeft);
+
+		polygonSidesSpin_ = new QSpinBox(polygonToolOverlay_);
+		polygonSidesSpin_->setRange(3, 200);
+		polygonSidesSpin_->setValue(6);
+		polygonSidesSpin_->setKeyboardTracking(false);
+		polyForm->addRow(QStringLiteral("Sides"), polygonSidesSpin_);
+
+		polygonRadiusSpin_ = new QDoubleSpinBox(polygonToolOverlay_);
+		polygonRadiusSpin_->setDecimals(2);
+		polygonRadiusSpin_->setRange(0.1, 20000.0);
+		polygonRadiusSpin_->setSingleStep(1.0);
+		polygonRadiusSpin_->setSuffix(QStringLiteral(" mm"));
+		polygonRadiusSpin_->setValue(20.0);
+		polygonRadiusSpin_->setKeyboardTracking(false);
+		polyForm->addRow(QStringLiteral("Radius"), polygonRadiusSpin_);
+
+		polygonRotationSpin_ = new QDoubleSpinBox(polygonToolOverlay_);
+		polygonRotationSpin_->setDecimals(1);
+		polygonRotationSpin_->setRange(-360.0, 360.0);
+		polygonRotationSpin_->setSingleStep(5.0);
+		polygonRotationSpin_->setSuffix(QString::fromUtf8("\xC2\xB0"));
+		polygonRotationSpin_->setValue(0.0);
+		polygonRotationSpin_->setKeyboardTracking(false);
+		polyForm->addRow(QStringLiteral("Rotation"), polygonRotationSpin_);
+
+		polyRoot->addLayout(polyForm);
+
+		// Connect spins to live preview
+		connect(polygonSidesSpin_, QOverload<int>::of(&QSpinBox::valueChanged),
+			this, &MainWindow::updatePolygonLivePreview);
+		connect(polygonRadiusSpin_, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
+			this, &MainWindow::updatePolygonLivePreview);
+		connect(polygonRotationSpin_, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
+			this, &MainWindow::updatePolygonLivePreview);
+
+		polygonToolOverlay_->adjustSize();
+		polygonToolOverlay_->setVisible(false);
+	}
+
 	traceSelectedImageButton_ = new QPushButton("Image Tools…", container);
 
 	traceSelectedImageButton_->setVisible(false);

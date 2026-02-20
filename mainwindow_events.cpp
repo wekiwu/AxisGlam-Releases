@@ -869,10 +869,34 @@ void MainWindow::keyPressEvent(QKeyEvent *event) {
 
 	if (event->key() == Qt::Key_Escape) {
 
+		// Close polygon overlay on ESC
+		if (polygonToolActive_) {
+			hidePolygonOverlay();
+			event->accept();
+			return;
+		}
+
+		// Close text tool overlay on ESC
+		if (textToolActive_) {
+			hideTextToolOverlay();
+			event->accept();
+			return;
+		}
+
 		// Close layer properties compartment on ESC
 		if (layerPropsCompartmentVisible_) {
 			setLayerPropertiesVisible(false);
 			layerPropsCompartmentLayerIndex_ = -1;
+			event->accept();
+			return;
+		}
+	}
+
+	// Enter commits polygon overlay
+	if ((event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)
+		&& event->modifiers() == Qt::NoModifier) {
+		if (polygonToolActive_) {
+			commitPolygonFromOverlay();
 			event->accept();
 			return;
 		}

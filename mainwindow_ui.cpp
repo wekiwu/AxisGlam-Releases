@@ -4,6 +4,7 @@
 #include "mainwindow.h"
 #include "svg_view.h"
 #include "layer_toolbar_compartment.h"
+#include "commands.h"
 
 // Qt includes for UI creation
 #include <QStatusBar>
@@ -24,8 +25,10 @@
 #include <QLineEdit>
 #include <QFontComboBox>
 #include <QDoubleSpinBox>
+#include <QSpinBox>
 #include <QCheckBox>
 #include <QComboBox>
+#include <cmath>
 
 // ============================================================
 // STATUS BAR CREATION
@@ -831,6 +834,116 @@ void MainWindow::commitTextFromOverlay() {
 	// Reset text input for next placement
 	textToolActive_ = false;
 	if (textToolOverlay_) textToolOverlay_->setVisible(false);
+}
+
+// ============================================================
+// POLYGON TOOL OVERLAY
+// ============================================================
+
+void MainWindow::showPolygonOverlay() {
+	if (!polygonToolOverlay_ || !canvasContainer_) return;
+
+	// Load last settings from QSettings
+	QSettings s(QStringLiteral("AxisGlam"), QStringLiteral("AxisGlam"));
+	const int sides = std::clamp(s.value(QStringLiteral("Generators/Polygon/sides"), 6).toInt(), 3, 200);
+	const double radius = std::clamp(s.value(QStringLiteral("Generators/Polygon/radius"), 20.0).toDouble(), 0.1, 20000.0);
+	const double rotation = std::clamp(s.value(QStringLiteral("Generators/Polygon/rotation"), 0.0).toDouble(), -360.0, 360.0);
+
+	if (polygonSidesSpin_) polygonSidesSpin_->setValue(sides);
+	if (polygonRadiusSpin_) polygonRadiusSpin_->setValue(radius);
+	if (polygonRotationSpin_) polygonRotationSpin_->setValue(rotation);
+
+	polygonToolActive_ = true;
+
+	// Position at bottom-center of canvas
+	polygonToolOverlay_->adjustSize();
+	const int margin = 10;
+	const int processButtonWidth = 180;
+	const int overlayWidth = polygonToolOverlay_->width();
+	const int overlayHeight = polygonToolOverlay_->height();
+	const int x = (canvasContainer_->width() - overlayWidth - processButtonWidth) / 2;
+	const int y = canvasContainer_->height() - overlayHeight - margin;
+	polygonToolOverlay_->move(x, y);
+	polygonToolOverlay_->setVisible(true);
+	polygonToolOverlay_->raise();
+
+	if (polygonSidesSpin_) {
+		polygonSidesSpin_->setFocus();
+		polygonSidesSpin_->selectAll();
+	}
+
+	updatePolygonLivePreview();
+}
+
+void MainWindow::hidePolygonOverlay() {
+	polygonToolActive_ = false;
+	if (polygonToolOverlay_) polygonToolOverlay_->setVisible(false);
+	if (preview_) preview_->clearExternalPreview(this, QStringLiteral("polygon-preview"));
+}
+
+void MainWindow::updatePolygonLivePreview() {
+	if (!polygonToolActive_ || !preview_) return;
+
+	const int sides = polygonSidesSpin_ ? polygonSidesSpin_->value() : 6;
+	const double radius = polygonRadiusSpin_ ? polygonRadiusSpin_->value() : 20.0;
+	const double rotDeg = polygonRotationSpin_ ? polygonRotationSpin_->value() : 0.0;
+
+	if (sides < 3 || radius <= 0.0) {
+		preview_->clearExternalPreview(this, QStringLiteral("polygon-preview"));
+		return;
+	}
+
+	const QPointF center = workAreaRect().center();
+	const double rotRad = rotDeg * M_PI / 180.0;
+	const double step = 2.0 * M_PI / double(sides);
+
+	QPainterPath path;
+	for (int i = 0; i <= sides; ++i) {
+		const double angle = rotRad + double(i % sides) * step;
+		const QPointF pt(center.x() + radius * std::cos(angle),
+		                 center.y() + radius * std::sin(angle));
+		if (i == 0)
+			path.moveTo(pt);
+		else
+			path.lineTo(pt);
+	}
+	path.closeSubpath();
+
+	preview_->setExternalPreview(this, QStringLiteral("polygon-preview"),
+		QVector<QPainterPath>{path}, QVector<QColor>{QColor(64, 180, 255)}, false);
+}
+
+void MainWindow::commitPolygonFromOverlay() {
+	if (!polygonToolActive_ || !structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) return;
+
+	const int sides = polygonSidesSpin_ ? polygonSidesSpin_->value() : 6;
+	const double radius = polygonRadiusSpin_ ? polygonRadiusSpin_->value() : 20.0;
+	const double rotDeg = polygonRotationSpin_ ? polygonRotationSpin_->value() : 0.0;
+
+	if (sides < 3 || radius <= 0.0) return;
+
+	// Save settings
+	QSettings s(QStringLiteral("AxisGlam"), QStringLiteral("AxisGlam"));
+	s.setValue(QStringLiteral("Generators/Polygon/sides"), sides);
+	s.setValue(QStringLiteral("Generators/Polygon/radius"), radius);
+	s.setValue(QStringLiteral("Generators/Polygon/rotation"), rotDeg);
+
+	// Compute vertices
+	const QPointF center = workAreaRect().center();
+	const double rotRad = rotDeg * M_PI / 180.0;
+	const double step = 2.0 * M_PI / double(sides);
+
+	QVector<QPointF> pts;
+	pts.reserve(sides);
+	for (int i = 0; i < sides; ++i) {
+		const double angle = rotRad + double(i) * step;
+		pts.push_back(QPointF(center.x() + radius * std::cos(angle),
+		                      center.y() + radius * std::sin(angle)));
+	}
+
+	laserapp::SvgShape shape = makePolygonShape(pts);
+	hidePolygonOverlay();
+	addShape(shape);
 }
 
 void MainWindow::installAdvanceOnEnter(QWidget *root) {

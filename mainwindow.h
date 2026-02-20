@@ -339,6 +339,10 @@ private:
 	void hideTextToolOverlay();
 	void updateTextLivePreview();
 	void commitTextFromOverlay();
+	void showPolygonOverlay();
+	void hidePolygonOverlay();
+	void updatePolygonLivePreview();
+	void commitPolygonFromOverlay();
 	void installAdvanceOnEnter(QWidget *root);
 	void syncLayerPaletteUiFromDoc();
 	void pulseLayerPreview(int layerIndex);
@@ -1304,6 +1308,13 @@ private:
 	QCheckBox *textToolWeldCheck_ = nullptr;
 	QPointF textToolPlacementPos_;
 	bool textToolActive_ = false;
+
+	// Polygon tool overlay
+	QWidget *polygonToolOverlay_ = nullptr;
+	QSpinBox *polygonSidesSpin_ = nullptr;
+	QDoubleSpinBox *polygonRadiusSpin_ = nullptr;
+	QDoubleSpinBox *polygonRotationSpin_ = nullptr;
+	bool polygonToolActive_ = false;
 
 	QLabel *selectionInfoLabel_ = nullptr;
 	QCheckBox *outputEnabledCheck_ = nullptr;
