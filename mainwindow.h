@@ -1160,7 +1160,7 @@ private:
 	// Toolbars
 	QToolBar *mainToolbar_ = nullptr;
 	QToolBar *machineToolbar_ = nullptr;
-	QToolBar *tabsToolbar_ = nullptr;
+	QWidget *projectTabsOverlay_ = nullptr;
 	QToolBar *editToolbar_ = nullptr;
 	QToolBar *viewToolbar_ = nullptr;
 	QToolButton *materialProfileButton_ = nullptr;

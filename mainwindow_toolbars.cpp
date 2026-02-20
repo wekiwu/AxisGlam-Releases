@@ -21,7 +21,10 @@
 #include <QStackedWidget>
 #include <QPropertyAnimation>
 #include <QGridLayout>
+#include <QHBoxLayout>
 #include <QFrame>
+#include <QTimer>
+#include <QSettings>
 
 void MainWindow::createToolBar() {
 
@@ -69,119 +72,127 @@ void MainWindow::createToolBar() {
 
 
 
-		// Row 0: Project Tabs
+		// Project tabs as floating overlay on canvas
+		projectTabsOverlay_ = new QWidget(canvasContainer_);
+		projectTabsOverlay_->setObjectName(QStringLiteral("ProjectTabsOverlay"));
+		projectTabsOverlay_->setAttribute(Qt::WA_StyledBackground, true);
+		projectTabsOverlay_->setProperty("compartmentIgnoreDismiss", true);
+		projectTabsOverlay_->setStyleSheet(QStringLiteral(
+			"#ProjectTabsOverlay {"
+			" background: rgba(20, 28, 40, 0.65);"
+			" border: 1px solid rgba(80, 160, 255, 0.2);"
+			" border-radius: 8px;"
+			"}"));
+		{
+			auto *shadow = new QGraphicsDropShadowEffect(projectTabsOverlay_);
+			shadow->setBlurRadius(12);
+			shadow->setOffset(0, 2);
+			shadow->setColor(QColor(0, 0, 0, 100));
+			projectTabsOverlay_->setGraphicsEffect(shadow);
+		}
 
-		tabsToolbar_ = addToolBar("Projects");
+		auto *tabsLayout = new QHBoxLayout(projectTabsOverlay_);
+		tabsLayout->setContentsMargins(6, 5, 6, 5);
+		tabsLayout->setSpacing(0);
 
-		tabsToolbar_->setObjectName("ProjectsToolbar");
-
-		configureToolbar(tabsToolbar_);
-
-		projectTabsBar_ = new QTabBar(this);
-
+		projectTabsBar_ = new QTabBar(projectTabsOverlay_);
 		projectTabsBar_->setDocumentMode(true);
-
 		projectTabsBar_->setTabsClosable(true);
-
 		projectTabsBar_->setMovable(false);
-
 		projectTabsBar_->setElideMode(Qt::ElideMiddle);
-
 		projectTabsBar_->setUsesScrollButtons(true);
-
 		projectTabsBar_->setExpanding(false);
-
 		projectTabsBar_->setStyleSheet(QStringLiteral(
-
 			"QTabBar { background: transparent; border: none; }"
-
 			"QTabBar::tab {"
-
-			" background: rgba(30, 40, 55, 0.85);"
-
+			" background: rgba(30, 40, 55, 0.75);"
 			" color: #a0aec0;"
-
 			" border: 1px solid rgba(80, 160, 255, 0.15);"
-
-			" border-bottom: none;"
-
-			" border-top-left-radius: 8px;"
-
-			" border-top-right-radius: 8px;"
-
-			" padding: 5px 14px 4px 14px;"
-
-			" margin-right: 2px;"
-
+			" border-radius: 6px;"
+			" padding: 7px 14px;"
+			" margin-right: 3px;"
 			" min-width: 80px;"
-
 			" font-size: 11px;"
-
 			"}"
-
 			"QTabBar::tab:selected {"
-
 			" background: qlineargradient(x1:0,y1:0,x2:0,y2:1,"
-
 			"   stop:0 rgba(50,120,220,0.95), stop:1 rgba(35,80,170,0.95));"
-
 			" color: #ffffff;"
-
 			" border: 1px solid rgba(80, 160, 255, 0.5);"
-
-			" border-bottom: none;"
-
 			"}"
-
 			"QTabBar::tab:hover:!selected {"
-
 			" background: rgba(40, 60, 90, 0.9);"
-
 			" color: #d0d8e8;"
-
 			"}"
-
+			"QTabBar::tab:last {"
+			" min-width: 0px;"
+			" padding: 5px 8px;"
+			" font-size: 14px;"
+			" font-weight: bold;"
+			" color: rgba(160, 174, 192, 0.7);"
+			" background: rgba(255, 255, 255, 0.06);"
+			" border: 1px solid rgba(255, 255, 255, 0.08);"
+			"}"
+			"QTabBar::tab:last:hover {"
+			" color: #d0d8e8;"
+			" background: rgba(40, 60, 90, 0.9);"
+			" border: 1px solid rgba(80, 160, 255, 0.3);"
+			"}"
 			"QTabBar::close-button {"
-
-			" image: url(none);"  // use subcontrol-position to show a small ×
-
+			" image: url(none);"
 			" subcontrol-position: right;"
-
 			" padding: 2px;"
-
 			"}"
-
+			"QTabBar::close-button:last {"
+			" width: 0px; max-width: 0px; padding: 0px; margin: 0px;"
+			"}"
 		));
 
-		tabsToolbar_->addWidget(projectTabsBar_);
+		tabsLayout->addWidget(projectTabsBar_);
 
-		connect(projectTabsBar_, &QTabBar::currentChanged, this, [this](int idx) {
+		// Helper: resize overlay to exactly fit tab bar contents.
+		auto resizeTabsOverlay = [this]() {
+			if (!projectTabsOverlay_ || !projectTabsBar_) return;
+			const QSize bar = projectTabsBar_->sizeHint();
+			// margins: 6+6 horizontal, 5+5 vertical, +2 for border
+			projectTabsOverlay_->setFixedSize(bar.width() + 14, bar.height() + 12);
+		};
 
-			if (switchingTabs_) return;
+		// Catch LayoutRequest on the tab bar — fires on tab insert/remove/resize
+		projectTabsBar_->installEventFilter(this);
 
-			if (isPlusTabIndex(idx)) {
-
-				createNewTab();
-
-				return;
-
+		if (compartmentManager_) {
+			compartmentManager_->registerCompartment("ProjectTabs", projectTabsOverlay_, 60);
+			// Clear any stale saved position so the new default is used
+			{
+				QSettings s("AxisGlam", "AxisGlam");
+				s.remove(QStringLiteral("ui/compartments/ProjectTabs/x"));
+				s.remove(QStringLiteral("ui/compartments/ProjectTabs/y"));
 			}
+			QTimer::singleShot(0, this, [this, resizeTabsOverlay]() {
+				if (!canvasContainer_ || !projectTabsOverlay_ || !compartmentManager_) return;
+				resizeTabsOverlay();
+				const int cx = (canvasContainer_->width() - projectTabsOverlay_->width()) / 2;
+				compartmentManager_->setCompartmentDefaultPosition("ProjectTabs", QPointF(qMax(0, cx), 26));
+				compartmentManager_->setCompartmentPosition("ProjectTabs", QPointF(qMax(0, cx), 26), true);
+			});
+		}
 
+		connect(projectTabsBar_, &QTabBar::currentChanged, this, [this, resizeTabsOverlay](int idx) {
+			// Deferred resize so the tab bar has settled its layout
+			QTimer::singleShot(0, this, resizeTabsOverlay);
+			if (switchingTabs_) return;
+			if (isPlusTabIndex(idx)) {
+				createNewTab();
+				return;
+			}
 			switchToTab(idx);
-
 		});
 
 		connect(projectTabsBar_, &QTabBar::tabCloseRequested, this, [this](int idx) {
-
 			if (isPlusTabIndex(idx)) return;
-
 			closeTab(idx);
-
 		});
-
-
-
-		addToolBarBreak();
 
 
 
@@ -1637,11 +1648,6 @@ void MainWindow::createToolBar() {
 		// Hide permanently - raster compartment handles this now
 		imagePropsToolbar_->setMaximumHeight(0);
 
-		// Keep project tabs visible - restore for user projects
-		if (tabsToolbar_) {
-			tabsToolbar_->setVisible(true);
-			// Don't hide the height - let it render normally
-		}
 		if (mainToolbar_) {
 			mainToolbar_->setVisible(false);
 			mainToolbar_->setMaximumHeight(0);

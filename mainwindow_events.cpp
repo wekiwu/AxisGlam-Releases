@@ -45,6 +45,15 @@
 
 bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
 
+	// Resize the project-tabs overlay whenever the tab bar layout changes
+	if (obj == projectTabsBar_ && event->type() == QEvent::LayoutRequest) {
+		QTimer::singleShot(0, this, [this]() {
+			if (!projectTabsOverlay_ || !projectTabsBar_) return;
+			const QSize bar = projectTabsBar_->sizeHint();
+			projectTabsOverlay_->setFixedSize(bar.width() + 14, bar.height() + 12);
+		});
+	}
+
 	// Handle output pill click in selection compartment
 	if (obj == compartmentOutputPill_ && event->type() == QEvent::MouseButtonRelease) {
 		auto *me = static_cast<QMouseEvent *>(event);

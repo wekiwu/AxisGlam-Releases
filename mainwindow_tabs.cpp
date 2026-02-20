@@ -83,6 +83,9 @@ void MainWindow::ensurePlusTab() {
 	if (idx >= 0) {
 		projectTabsBar_->setTabToolTip(idx, QStringLiteral("New Tab"));
 		projectTabsBar_->setTabWhatsThis(idx, QStringLiteral("New Tab"));
+		// Hide close button on the "+" tab
+		projectTabsBar_->setTabButton(idx, QTabBar::RightSide, nullptr);
+		projectTabsBar_->setTabButton(idx, QTabBar::LeftSide, nullptr);
 	}
 }
 

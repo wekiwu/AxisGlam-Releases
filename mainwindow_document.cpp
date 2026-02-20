@@ -153,42 +153,67 @@ bool MainWindow::openFilePath(const QString &path) {
 			return false;
 		}
 		const QByteArray bytes = file.readAll();
-		laserapp::ParseResult parsed;
+		file.close();
 
-		if (ext == "pdf") {
-			laserapp::PdfImportOptions pdfOpts;
-			parsed = laserapp::tryParsePdfDocument(bytes, lastGcodeSettings_, pdfOpts);
-		} else if (ext == "ai") {
-			laserapp::AiImportOptions aiOpts;
-			parsed = laserapp::tryParseAiDocument(bytes, lastGcodeSettings_, aiOpts);
-		} else if (ext == "eps") {
-			laserapp::AiImportOptions epsOpts;
-			parsed = laserapp::tryParseEpsDocument(bytes, lastGcodeSettings_, epsOpts);
-		}
+		const auto extCopy = ext;
+		const auto gcsCopy = lastGcodeSettings_;
 
-		if (!parsed.doc.has_value()) {
-			QMessageBox::critical(this, QStringLiteral("Import Failed"),
-				parsed.reason.isEmpty() ? QStringLiteral("Failed to import file.") : parsed.reason);
-			return false;
-		}
+		statusBar()->showMessage(QString("Importing %1...").arg(QFileInfo(resolvedPath).fileName()));
 
-		laserapp::SvgDocument doc = *parsed.doc;
-		separateImageShapesIntoOwnLayers(doc);
-		const bool scaled = maybePromptScaleToFitWorkspace(doc, "Open PDF/AI/EPS");
-		const QString svgText = laserapp::documentToSvg(doc);
-		editor_->blockSignals(true);
-		editor_->setPlainText(svgText);
-		editor_->blockSignals(false);
-		currentPath_.clear();
-		setDirty(true);
-		promptFitOnNextPreview_ = true;
-		refreshPreview();
-		statusBar()->showMessage(
-			QString("Imported %1%2")
-				.arg(QFileInfo(resolvedPath).fileName())
-				.arg(scaled ? " (scaled)" : ""),
-			4000);
-		addToRecentFiles(resolvedPath);
+		// Run parsing in a background thread to avoid blocking the UI.
+		struct VectorResult {
+			laserapp::ParseResult parsed;
+		};
+
+		auto worker = [bytes, extCopy, gcsCopy]() -> VectorResult {
+			VectorResult r;
+			if (extCopy == "pdf") {
+				laserapp::PdfImportOptions pdfOpts;
+				r.parsed = laserapp::tryParsePdfDocument(bytes, gcsCopy, pdfOpts);
+			} else if (extCopy == "ai") {
+				laserapp::AiImportOptions aiOpts;
+				r.parsed = laserapp::tryParseAiDocument(bytes, gcsCopy, aiOpts);
+			} else if (extCopy == "eps") {
+				laserapp::AiImportOptions epsOpts;
+				r.parsed = laserapp::tryParseEpsDocument(bytes, gcsCopy, epsOpts);
+			}
+			return r;
+		};
+
+		QFuture<VectorResult> future = QtConcurrent::run(worker);
+		QFutureWatcher<VectorResult> *watcher = new QFutureWatcher<VectorResult>(this);
+
+		connect(watcher, &QFutureWatcher<VectorResult>::finished, this, [this, watcher, resolvedPath]() {
+			const auto result = watcher->future().result();
+
+			if (!result.parsed.doc.has_value()) {
+				QMessageBox::critical(this, QStringLiteral("Import Failed"),
+					result.parsed.reason.isEmpty() ? QStringLiteral("Failed to import file.") : result.parsed.reason);
+				threadSafeDeleteLater(watcher);
+				return;
+			}
+
+			laserapp::SvgDocument doc = *result.parsed.doc;
+			separateImageShapesIntoOwnLayers(doc);
+			const bool scaled = maybePromptScaleToFitWorkspace(doc, "Open PDF/AI/EPS");
+			const QString svgText = laserapp::documentToSvg(doc);
+			editor_->blockSignals(true);
+			editor_->setPlainText(svgText);
+			editor_->blockSignals(false);
+			currentPath_.clear();
+			setDirty(true);
+			promptFitOnNextPreview_ = true;
+			refreshPreview();
+			statusBar()->showMessage(
+				QString("Imported %1%2")
+					.arg(QFileInfo(resolvedPath).fileName())
+					.arg(scaled ? " (scaled)" : ""),
+				4000);
+			addToRecentFiles(resolvedPath);
+			threadSafeDeleteLater(watcher);
+		});
+
+		watcher->setFuture(future);
 		return true;
 	}
 

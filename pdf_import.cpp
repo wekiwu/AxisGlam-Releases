@@ -10,6 +10,8 @@
 #include <QtGui/QColor>
 #include <QtGui/QTransform>
 
+#include <QtCore/QRectF>
+
 #include <array>
 #include <cmath>
 #include <cstring>
@@ -713,16 +715,39 @@ static void findObjectNumber(const QByteArray &pdf, int streamPos, int *objNum, 
 
 static QByteArray decompressFlateDecode(const QByteArray &compressed) {
 	if (compressed.isEmpty()) return {};
+	// Safety: refuse to decompress huge blobs (content streams are typically small)
+	if (compressed.size() > 2 * 1024 * 1024) return {};
 
 	// qUncompress expects a 4-byte big-endian size prefix before standard zlib data.
 	// We don't know the real uncompressed size, so provide a generous hint.
-	// qUncompress retries with doubling buffer on Z_BUF_ERROR.
-	const quint32 hint = qMax(quint32(compressed.size() * 10), quint32(65536));
+	// Cap the hint to avoid excessive allocation.
+	const quint32 hint = qMin(quint32(qMax(qint64(compressed.size()) * 10, qint64(65536))),
+							  quint32(20 * 1024 * 1024)); // 20 MB cap
 	QByteArray prefixed;
 	prefixed.resize(4);
 	qToBigEndian(hint, prefixed.data());
 	prefixed.append(compressed);
 	return qUncompress(prefixed);
+}
+
+// Parse /Length value from a PDF dictionary region.
+// Returns -1 if not found.
+static int parseDictLength(const QByteArray &dictRegion) {
+	int lp = dictRegion.indexOf("/Length");
+	if (lp < 0) return -1;
+	lp += 7; // skip "/Length"
+	const char *d = dictRegion.constData();
+	const int dLen = dictRegion.size();
+	// skip whitespace
+	while (lp < dLen && (d[lp] == ' ' || d[lp] == '\t' || d[lp] == '\r' || d[lp] == '\n'))
+		++lp;
+	if (lp >= dLen || d[lp] < '0' || d[lp] > '9') return -1;
+	int val = 0;
+	while (lp < dLen && d[lp] >= '0' && d[lp] <= '9') {
+		val = val * 10 + (d[lp] - '0');
+		++lp;
+	}
+	return val;
 }
 
 // Scan the PDF binary for all stream..endstream blocks.
@@ -740,6 +765,12 @@ static QVector<QByteArray> extractDecompressedStreams(const QByteArray &pdf) {
 		encInfo.fileKey = computePdfFileKey(encInfo);
 	}
 
+	// Content streams are small (path/text operators). Skip large resource
+	// streams (images, fonts, ICC profiles) that the simple heuristics below
+	// might not catch.
+	static constexpr int kMaxContentStreamBytes = 1024 * 1024; // 1 MB
+	static constexpr int kMaxStreams = 2000;
+
 	int pos = 0;
 
 	while (pos < len) {
@@ -747,15 +778,63 @@ static QVector<QByteArray> extractDecompressedStreams(const QByteArray &pdf) {
 		int streamPos = pdf.indexOf("stream", pos);
 		if (streamPos < 0) break;
 
-		// The "stream" keyword must be preceded by whitespace or >>
-		// and followed by \r\n or \n (per PDF spec)
+		// Validate: "stream" must be preceded by >> (end of dict) within
+		// a reasonable distance, otherwise it's a false match in binary data.
+		bool validKeyword = false;
+		{
+			int checkBack = qMax(0, streamPos - 32);
+			for (int j = streamPos - 1; j >= checkBack; --j) {
+				const char c = data[j];
+				if (c == '>' && j > 0 && data[j - 1] == '>') {
+					validKeyword = true;
+					break;
+				}
+				// Allow only whitespace between >> and stream
+				if (c != ' ' && c != '\t' && c != '\r' && c != '\n') break;
+			}
+		}
+		if (!validKeyword) {
+			pos = streamPos + 6;
+			continue;
+		}
+
+		// The "stream" keyword must be followed by \r\n or \n (per PDF spec)
 		int dataStart = streamPos + 6; // skip "stream"
 		if (dataStart < len && data[dataStart] == '\r') ++dataStart;
 		if (dataStart < len && data[dataStart] == '\n') ++dataStart;
 
-		// Find matching "endstream"
-		int endPos = pdf.indexOf("endstream", dataStart);
+		// Look backwards from "stream" to find the dictionary for this stream.
+		int dictStart = qMax(0, streamPos - 512);
+		QByteArray dictRegion = pdf.mid(dictStart, streamPos - dictStart);
+
+		// Try to use /Length from dictionary for precise stream bounds.
+		int declaredLength = parseDictLength(dictRegion);
+
+		int endPos = -1;
+		if (declaredLength > 0 && dataStart + declaredLength <= len) {
+			// Use declared length — look for "endstream" near the expected end.
+			int expectedEnd = dataStart + declaredLength;
+			// Search within a small window around expected end
+			int searchFrom = qMax(dataStart, expectedEnd - 4);
+			int searchTo = qMin(len, expectedEnd + 32);
+			int e = pdf.indexOf("endstream", searchFrom);
+			if (e >= 0 && e <= searchTo) {
+				endPos = e;
+			}
+		}
+		if (endPos < 0) {
+			// Fallback: scan for "endstream"
+			endPos = pdf.indexOf("endstream", dataStart);
+		}
 		if (endPos < 0) break;
+
+		int streamLength = endPos - dataStart;
+
+		// Skip streams that are too large to be content streams
+		if (streamLength > kMaxContentStreamBytes) {
+			pos = endPos + 9;
+			continue;
+		}
 
 		// Trim trailing whitespace before endstream
 		int dataEnd = endPos;
@@ -764,19 +843,16 @@ static QVector<QByteArray> extractDecompressedStreams(const QByteArray &pdf) {
 
 		QByteArray streamData = pdf.mid(dataStart, dataEnd - dataStart);
 
-		// Look backwards from "stream" to find the dictionary for this stream.
-		// We check for /FlateDecode in the ~512 bytes before "stream".
-		int dictStart = qMax(0, streamPos - 512);
-		QByteArray dictRegion = pdf.mid(dictStart, streamPos - dictStart);
-
 		bool isFlate = dictRegion.contains("/FlateDecode");
 		bool isImage = dictRegion.contains("/Subtype /Image") || dictRegion.contains("/Subtype/Image");
 		bool isFont = dictRegion.contains("/FontDescriptor") || dictRegion.contains("/FontFile");
 		bool isObjStm = dictRegion.contains("/Type /ObjStm") || dictRegion.contains("/Type/ObjStm");
 		bool isXRef = dictRegion.contains("/Type /XRef") || dictRegion.contains("/Type/XRef");
+		bool isICC = dictRegion.contains("/N ") && dictRegion.contains("/Alternate");
+		bool isMetadata = dictRegion.contains("/Type /Metadata") || dictRegion.contains("/Type/Metadata");
 
-		// Skip image, font, object stream, and XRef streams
-		if (!isImage && !isFont && !isObjStm && !isXRef) {
+		// Skip non-content streams
+		if (!isImage && !isFont && !isObjStm && !isXRef && !isICC && !isMetadata) {
 			// Decrypt if PDF is encrypted
 			if (encInfo.encrypted && !encInfo.fileKey.isEmpty()) {
 				int objNum = 0, genNum = 0;
@@ -798,9 +874,53 @@ static QVector<QByteArray> extractDecompressedStreams(const QByteArray &pdf) {
 		}
 
 		pos = endPos + 9; // skip past "endstream"
+
+		if (results.size() >= kMaxStreams) break;
 	}
 
 	return results;
+}
+
+// ---------------------------------------------------------------------------
+// MediaBox parser: extract page dimensions from the PDF
+// ---------------------------------------------------------------------------
+
+// Parse a /MediaBox or /CropBox array like [0 0 612 792] and return
+// the rectangle.  Returns a null QRectF when not found.
+static QRectF parsePdfPageBox(const QByteArray &pdf, const char *key) {
+	int idx = pdf.indexOf(key);
+	if (idx < 0) return {};
+	idx += int(strlen(key));
+	const char *d = pdf.constData();
+	const int len = pdf.size();
+	// skip whitespace
+	while (idx < len && (d[idx] == ' ' || d[idx] == '\t' || d[idx] == '\r' || d[idx] == '\n'))
+		++idx;
+	if (idx >= len || d[idx] != '[') return {};
+	++idx; // skip '['
+	// parse up to 4 numbers
+	double vals[4] = {0, 0, 0, 0};
+	int nv = 0;
+	while (idx < len && nv < 4) {
+		while (idx < len && (d[idx] == ' ' || d[idx] == '\t' || d[idx] == '\r' || d[idx] == '\n'))
+			++idx;
+		if (idx >= len || d[idx] == ']') break;
+		int start = idx;
+		if (d[idx] == '-' || d[idx] == '+') ++idx;
+		bool hasDot = false;
+		while (idx < len && ((d[idx] >= '0' && d[idx] <= '9') || (d[idx] == '.' && !hasDot))) {
+			if (d[idx] == '.') hasDot = true;
+			++idx;
+		}
+		if (idx > start) {
+			bool ok;
+			double v = QByteArray(d + start, idx - start).toDouble(&ok);
+			if (ok) vals[nv++] = v;
+		}
+	}
+	if (nv < 4) return {};
+	// vals = [llx, lly, urx, ury]
+	return QRectF(vals[0], vals[1], vals[2] - vals[0], vals[3] - vals[1]);
 }
 
 // ---------------------------------------------------------------------------
@@ -811,7 +931,8 @@ struct GfxState {
 	QTransform ctm;
 };
 
-static QVector<QPainterPath> tokenizeContentStreams(const QVector<QByteArray> &streams, bool flipY) {
+static QVector<QPainterPath> tokenizeContentStreams(const QVector<QByteArray> &streams,
+                                                    bool flipY, double pageHeight) {
 	QVector<QPainterPath> paths;
 	QVector<double> stack;
 	QStack<GfxState> stateStack;
@@ -837,11 +958,18 @@ static QVector<QPainterPath> tokenizeContentStreams(const QVector<QByteArray> &s
 	};
 
 	auto transformPoint = [&](double x, double y) -> QPointF {
-		if (flipY) y = -y;
-		return currentState.ctm.map(QPointF(x, y));
+		// Apply CTM first (local coords → page coords), then flip Y
+		QPointF pt = currentState.ctm.map(QPointF(x, y));
+		if (flipY) pt.setY(pageHeight - pt.y());
+		return pt;
 	};
 
 	for (const auto &streamBytes : streams) {
+		// Reset graphics state for each stream to prevent CTM leakage
+		currentState = GfxState();
+		stateStack.clear();
+		stack.clear();
+
 		// Parse tokens from the decompressed content stream
 		const char *data = streamBytes.constData();
 		const int len = streamBytes.size();
@@ -1080,8 +1208,16 @@ ParseResult tryParsePdfDocument(const QByteArray &pdfBytes, const GcodeSettings 
 		// Step 1: Extract and decompress all content streams
 		auto streams = extractDecompressedStreams(pdfBytes);
 
+		// Step 1b: Parse page dimensions from MediaBox/CropBox
+		// CropBox takes priority over MediaBox per PDF spec.
+		QRectF pageBox = parsePdfPageBox(pdfBytes, "/CropBox");
+		if (pageBox.isNull())
+			pageBox = parsePdfPageBox(pdfBytes, "/MediaBox");
+		// Default to US Letter (612 x 792 points) if not found
+		const double pageHeight = pageBox.isNull() ? 792.0 : pageBox.height();
+
 		// Step 2: Parse content streams with proper tokenizer
-		auto paths = tokenizeContentStreams(streams, options.flipY);
+		auto paths = tokenizeContentStreams(streams, options.flipY, pageHeight);
 
 		if (paths.isEmpty()) {
 			result.reason = "No vector paths found in PDF.";
@@ -1090,6 +1226,19 @@ ParseResult tryParsePdfDocument(const QByteArray &pdfBytes, const GcodeSettings 
 
 		// Step 3: Convert paths to SvgDocument
 		auto doc = std::make_optional<SvgDocument>();
+
+		// Set document dimensions from page box (in PDF points, scaled by unitScale)
+		{
+			double w = pageBox.isNull() ? 612.0 : pageBox.width();
+			double h = pageBox.isNull() ? 792.0 : pageBox.height();
+			if (options.unitScale != 1.0) {
+				w *= options.unitScale;
+				h *= options.unitScale;
+			}
+			doc->width = QString::number(w, 'f', 2);
+			doc->height = QString::number(h, 'f', 2);
+			doc->viewBox = QStringLiteral("0 0 %1 %2").arg(w, 0, 'f', 2).arg(h, 0, 'f', 2);
+		}
 
 		SvgLayer layer;
 		layer.name = "PDF Import";
