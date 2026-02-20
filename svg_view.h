@@ -97,6 +97,13 @@ public:
 
 	std::function<void(const laserapp::SvgShape &)> onShapeCreated;
 
+	// Called when user clicks on canvas with Text tool (scene coordinates)
+	std::function<void(const QPointF &scenePos)> onTextPlacementClicked;
+
+	// Live text preview on canvas
+	void setTextPreviewPath(const QPainterPath &path, const QPointF &scenePos);
+	void clearTextPreview();
+
 	// Called when image files are dropped on the canvas (paths to image files)
 	std::function<void(const QStringList &)> onImagesDropped;
 
@@ -366,6 +373,7 @@ public:
 	QPointF pencilLastScene_{0, 0};
 	bool pencilHasLast_ = false;
 	QGraphicsPathItem *drawPreview_ = nullptr;
+	QGraphicsPathItem *textPreviewItem_ = nullptr;
 	QGraphicsPathItem *externalPreview_ = nullptr;
 	QVector<QGraphicsPathItem *> externalPreviewItems_;
 

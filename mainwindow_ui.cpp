@@ -2,6 +2,7 @@
 // Extracted from main.cpp to improve compilation performance
 
 #include "mainwindow.h"
+#include "svg_view.h"
 #include "layer_toolbar_compartment.h"
 
 // Qt includes for UI creation
@@ -20,6 +21,11 @@
 #include <QGuiApplication>
 #include <QActionGroup>
 #include <QTimer>
+#include <QLineEdit>
+#include <QFontComboBox>
+#include <QDoubleSpinBox>
+#include <QCheckBox>
+#include <QComboBox>
 
 // ============================================================
 // STATUS BAR CREATION
@@ -712,6 +718,120 @@ void MainWindow::addShape(laserapp::SvgShape shape) {
 	setDirty(true);
 }
 
+// ============================================================
+// TEXT TOOL OVERLAY
+// ============================================================
+
+void MainWindow::showTextToolOverlay(const QPointF &scenePos) {
+	if (!textToolOverlay_ || !canvasContainer_) return;
+
+	textToolPlacementPos_ = scenePos;
+	textToolActive_ = true;
+
+	// Position at bottom-center of canvas
+	textToolOverlay_->adjustSize();
+	const int margin = 10;
+	const int processButtonWidth = 180;
+	const int overlayWidth = textToolOverlay_->width();
+	const int overlayHeight = textToolOverlay_->height();
+	const int x = (canvasContainer_->width() - overlayWidth - processButtonWidth) / 2;
+	const int y = canvasContainer_->height() - overlayHeight - margin;
+	textToolOverlay_->move(x, y);
+	textToolOverlay_->setVisible(true);
+	textToolOverlay_->raise();
+
+	// Focus text input and select all
+	if (textToolEdit_) {
+		textToolEdit_->setFocus();
+		textToolEdit_->selectAll();
+	}
+
+	updateTextLivePreview();
+}
+
+void MainWindow::hideTextToolOverlay() {
+	textToolActive_ = false;
+	if (textToolOverlay_) textToolOverlay_->setVisible(false);
+	if (preview_) preview_->clearTextPreview();
+}
+
+void MainWindow::updateTextLivePreview() {
+	if (!textToolActive_ || !preview_ || !textToolEdit_) return;
+
+	const QString text = textToolEdit_->text();
+	if (text.trimmed().isEmpty()) {
+		preview_->clearTextPreview();
+		return;
+	}
+
+	// Build a temporary shape to get the outline path
+	laserapp::SvgShape shape;
+	shape.type = laserapp::SvgShapeType::Text;
+	shape.p1 = QPointF(0, 0); // origin — we'll translate in setTextPreviewPath
+	shape.text = text;
+	shape.fontSize = textToolSizeSpin_ ? textToolSizeSpin_->value() : 24.0;
+	shape.fontFamily = textToolFontBox_ ? textToolFontBox_->currentFont().family() : QString();
+	shape.fontBold = textToolBoldCheck_ ? textToolBoldCheck_->isChecked() : false;
+	shape.fontItalic = textToolItalicCheck_ ? textToolItalicCheck_->isChecked() : false;
+	shape.letterSpacing = textToolLetterSpacingSpin_ ? textToolLetterSpacingSpin_->value() : 0.0;
+	shape.lineHeight = textToolLineHeightSpin_ ? textToolLineHeightSpin_->value() : 0.0;
+	shape.textVertical = textToolVerticalCheck_ ? textToolVerticalCheck_->isChecked() : false;
+	shape.textWeldEnabled = textToolWeldCheck_ ? textToolWeldCheck_->isChecked() : false;
+
+	QPainterPath outlinePath = textShapeToOutlineLocalPath(shape);
+	preview_->setTextPreviewPath(outlinePath, textToolPlacementPos_);
+}
+
+void MainWindow::commitTextFromOverlay() {
+	if (!textToolActive_ || !textToolEdit_) return;
+
+	const QString text = textToolEdit_->text();
+	if (text.trimmed().isEmpty()) {
+		hideTextToolOverlay();
+		return;
+	}
+
+	// Save state to SvgView's last* fields for consistency
+	if (preview_) {
+		preview_->lastText_ = text;
+		preview_->lastTextSize_ = textToolSizeSpin_ ? textToolSizeSpin_->value() : 24.0;
+		preview_->lastTextFamily_ = textToolFontBox_ ? textToolFontBox_->currentFont().family() : QString();
+		preview_->lastTextBold_ = textToolBoldCheck_ ? textToolBoldCheck_->isChecked() : false;
+		preview_->lastTextItalic_ = textToolItalicCheck_ ? textToolItalicCheck_->isChecked() : false;
+		preview_->lastTextAlign_ = laserapp::TextAlign(textToolAlignCombo_ ? textToolAlignCombo_->currentData().toInt() : 0);
+		preview_->lastTextLetterSpacing_ = textToolLetterSpacingSpin_ ? textToolLetterSpacingSpin_->value() : 0.0;
+		preview_->lastTextLineHeight_ = textToolLineHeightSpin_ ? textToolLineHeightSpin_->value() : 0.0;
+		preview_->lastTextVertical_ = textToolVerticalCheck_ ? textToolVerticalCheck_->isChecked() : false;
+		preview_->lastTextWeld_ = textToolWeldCheck_ ? textToolWeldCheck_->isChecked() : false;
+	}
+
+	laserapp::SvgShape shape;
+	shape.type = laserapp::SvgShapeType::Text;
+	shape.p1 = textToolPlacementPos_;
+	shape.text = text;
+	shape.fontSize = textToolSizeSpin_ ? textToolSizeSpin_->value() : 24.0;
+	shape.fontFamily = textToolFontBox_ ? textToolFontBox_->currentFont().family() : QString();
+	shape.fontBold = textToolBoldCheck_ ? textToolBoldCheck_->isChecked() : false;
+	shape.fontItalic = textToolItalicCheck_ ? textToolItalicCheck_->isChecked() : false;
+	shape.textAlign = laserapp::TextAlign(textToolAlignCombo_ ? textToolAlignCombo_->currentData().toInt() : 0);
+	shape.letterSpacing = textToolLetterSpacingSpin_ ? textToolLetterSpacingSpin_->value() : 0.0;
+	shape.lineHeight = textToolLineHeightSpin_ ? textToolLineHeightSpin_->value() : 0.0;
+	shape.textVertical = textToolVerticalCheck_ ? textToolVerticalCheck_->isChecked() : false;
+	shape.textWeldEnabled = textToolWeldCheck_ ? textToolWeldCheck_->isChecked() : false;
+	shape.translate = QPointF(0, 0);
+	shape.transform = QTransform();
+
+	// Clear preview before adding shape
+	if (preview_) preview_->clearTextPreview();
+	textToolActive_ = false;
+
+	addShape(shape);
+
+	// Keep overlay visible for rapid placement — user clicks again to place more text
+	// Reset text input for next placement
+	textToolActive_ = false;
+	if (textToolOverlay_) textToolOverlay_->setVisible(false);
+}
 
 void MainWindow::installAdvanceOnEnter(QWidget *root) {
 

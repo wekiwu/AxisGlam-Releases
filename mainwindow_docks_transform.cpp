@@ -14,6 +14,7 @@
 #include <QDoubleSpinBox>
 #include <QSpinBox>
 #include <QLineEdit>
+#include <QFontComboBox>
 #include <QToolButton>
 #include <QPushButton>
 #include <QSlider>
@@ -649,7 +650,7 @@ void MainWindow::createTransformDock() {
 	selectionOverlay_ = new QWidget(canvasContainer_);
 	selectionOverlay_->setObjectName(QStringLiteral("SelectionOverlay"));
 	selectionOverlay_->setAttribute(Qt::WA_StyledBackground, true);
-	selectionOverlay_->setFixedWidth(200);
+	selectionOverlay_->setFixedWidth(224);
 	selectionOverlay_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
 	selectionOverlay_->setStyleSheet(
 		"QWidget#SelectionOverlay {"
@@ -688,26 +689,24 @@ void MainWindow::createTransformDock() {
 		selectionOverlay_->setGraphicsEffect(shadow);
 	}
 
-	auto *selRoot = new QVBoxLayout(selectionOverlay_);
-	selRoot->setContentsMargins(8, 5, 8, 5);
+	auto *selRoot = new QHBoxLayout(selectionOverlay_);
+	selRoot->setContentsMargins(6, 4, 6, 4);
 	selRoot->setSpacing(4);
 
-	// Row 1: OUT pill (left) + lock aspect (right)
-	auto *topRow = new QHBoxLayout();
-	topRow->setContentsMargins(0, 0, 0, 0);
-	topRow->setSpacing(4);
+	// Left column: output toggle + lock aspect toggle (stacked vertically)
+	auto *leftCol = new QVBoxLayout();
+	leftCol->setContentsMargins(0, 0, 0, 0);
+	leftCol->setSpacing(2);
 
-	compartmentOutputPill_ = new QLabel("OUT", selectionOverlay_);
+	compartmentOutputPill_ = new QLabel(QString::fromUtf8("\xe2\x8f\xbb"), selectionOverlay_); // ⏻ power icon
 	compartmentOutputPill_->setAlignment(Qt::AlignCenter);
-	compartmentOutputPill_->setFixedSize(36, 18);
+	compartmentOutputPill_->setFixedSize(18, 18);
 	compartmentOutputPill_->setCursor(Qt::PointingHandCursor);
 	compartmentOutputPill_->setToolTip("Toggle output for selection");
 	compartmentOutputPill_->installEventFilter(this);
 	compartmentOutputState_ = true;
 	setCompartmentPillLit(compartmentOutputPill_, true);
-	topRow->addWidget(compartmentOutputPill_);
-
-	topRow->addStretch();
+	leftCol->addWidget(compartmentOutputPill_);
 
 	lockAspectCheck_->setParent(selectionOverlay_);
 	lockAspectCheck_->setText(QString::fromUtf8("\xf0\x9f\x94\x97")); // 🔗
@@ -772,11 +771,17 @@ void MainWindow::createTransformDock() {
 		preview_->setDrawAspectLocked(lockAspectCheck_->isChecked());
 	}
 
-	topRow->addWidget(lockAspectCheck_);
+	leftCol->addWidget(lockAspectCheck_);
+	leftCol->addStretch();
 
-	selRoot->addLayout(topRow);
+	selRoot->addLayout(leftCol);
 
-	// Row 2: W [value] × H [value]
+	// Right section: dimension fields
+	auto *rightCol = new QVBoxLayout();
+	rightCol->setContentsMargins(0, 0, 0, 0);
+	rightCol->setSpacing(2);
+
+	// W [value] × H [value] ∠ [rotation°]
 	auto *dimRow = new QHBoxLayout();
 	dimRow->setContentsMargins(0, 0, 0, 0);
 	dimRow->setSpacing(3);
@@ -835,7 +840,8 @@ void MainWindow::createTransformDock() {
 	selRotationSpin_->setEnabled(false);
 	dimRow->addWidget(selRotationSpin_);
 
-	selRoot->addLayout(dimRow);
+	rightCol->addLayout(dimRow);
+	selRoot->addLayout(rightCol);
 
 	installAdvanceOnEnter(selectionOverlay_);
 
@@ -1452,6 +1458,155 @@ void MainWindow::createTransformDock() {
 	rasterOverridesOverlay_->adjustSize();
 	rasterOverridesOverlay_->setVisible(false);
 	applyCompactValueInputs(rasterOverridesBox_);
+
+	// =========================================================================
+	// Text tool overlay — floating compartment for text input + settings
+	// =========================================================================
+	{
+		const int kTextOverlayWidth = 280;
+		textToolOverlay_ = new QWidget(canvasContainer_);
+		textToolOverlay_->setObjectName(QStringLiteral("TextToolOverlay"));
+		textToolOverlay_->setAttribute(Qt::WA_StyledBackground, true);
+		textToolOverlay_->setFixedWidth(kTextOverlayWidth);
+		textToolOverlay_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+		textToolOverlay_->setStyleSheet(
+			"QWidget#TextToolOverlay {"
+			"  background: qlineargradient(x1:0, y1:0, x2:0.3, y2:1,"
+			"    stop:0 rgba(18,22,32,0.96), stop:0.5 rgba(12,16,24,0.94),"
+			"    stop:1 rgba(8,10,18,0.92));"
+			"  border: 1px solid rgba(64,180,255,0.22);"
+			"  border-top: 1px solid rgba(100,200,255,0.30);"
+			"  border-radius: 12px;"
+			"}"
+			"QLabel { color: rgba(64,180,255,0.6); font-size: 9px; font-weight: 700; background: transparent; border: none; }"
+			"QLineEdit, QDoubleSpinBox, QComboBox, QFontComboBox {"
+			"  background: rgba(255,255,255,0.04); border: 1px solid rgba(64,180,255,0.12);"
+			"  border-radius: 4px; color: rgba(220,230,240,0.9); padding: 2px 4px;"
+			"  font-size: 11px; min-height: 20px;"
+			"}"
+			"QLineEdit:focus, QDoubleSpinBox:focus, QComboBox:focus, QFontComboBox:focus {"
+			"  border: 1px solid rgba(64,180,255,0.45);"
+			"}"
+			"QCheckBox { color: rgba(180,200,220,0.8); font-size: 10px; spacing: 4px; background: transparent; border: none; }"
+			"QCheckBox::indicator { width: 12px; height: 12px; }"
+		);
+
+		{
+			auto *shadow = new QGraphicsDropShadowEffect(textToolOverlay_);
+			shadow->setBlurRadius(24);
+			shadow->setColor(QColor(40, 150, 255, 100));
+			shadow->setOffset(0, 4);
+			textToolOverlay_->setGraphicsEffect(shadow);
+		}
+
+		auto *root = new QVBoxLayout(textToolOverlay_);
+		root->setContentsMargins(10, 8, 10, 8);
+		root->setSpacing(5);
+
+		// Title
+		auto *titleLabel = new QLabel("TEXT", textToolOverlay_);
+		titleLabel->setStyleSheet("color: rgba(64,180,255,0.85); font-size: 9px; font-weight: 700; letter-spacing: 1.5px;");
+		root->addWidget(titleLabel);
+
+		// Text input
+		textToolEdit_ = new QLineEdit("Text", textToolOverlay_);
+		textToolEdit_->setPlaceholderText("Enter text...");
+		root->addWidget(textToolEdit_);
+
+		// Font + size row
+		auto *fontRow = new QHBoxLayout();
+		fontRow->setContentsMargins(0, 0, 0, 0);
+		fontRow->setSpacing(4);
+
+		textToolFontBox_ = new QFontComboBox(textToolOverlay_);
+		textToolFontBox_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+		fontRow->addWidget(textToolFontBox_);
+
+		textToolSizeSpin_ = new QDoubleSpinBox(textToolOverlay_);
+		textToolSizeSpin_->setRange(1.0, 1000.0);
+		textToolSizeSpin_->setDecimals(1);
+		textToolSizeSpin_->setValue(24.0);
+		textToolSizeSpin_->setSuffix("pt");
+		textToolSizeSpin_->setButtonSymbols(QAbstractSpinBox::NoButtons);
+		textToolSizeSpin_->setFixedWidth(55);
+		fontRow->addWidget(textToolSizeSpin_);
+		root->addLayout(fontRow);
+
+		// Bold, Italic, Align row
+		auto *styleRow = new QHBoxLayout();
+		styleRow->setContentsMargins(0, 0, 0, 0);
+		styleRow->setSpacing(6);
+
+		textToolBoldCheck_ = new QCheckBox("B", textToolOverlay_);
+		textToolBoldCheck_->setStyleSheet(
+			"QCheckBox { font-weight: 900; font-size: 11px; }"
+			"QCheckBox::indicator { width: 0; height: 0; }"
+		);
+		textToolBoldCheck_->setCursor(Qt::PointingHandCursor);
+		styleRow->addWidget(textToolBoldCheck_);
+
+		textToolItalicCheck_ = new QCheckBox("I", textToolOverlay_);
+		textToolItalicCheck_->setStyleSheet(
+			"QCheckBox { font-style: italic; font-size: 11px; }"
+			"QCheckBox::indicator { width: 0; height: 0; }"
+		);
+		textToolItalicCheck_->setCursor(Qt::PointingHandCursor);
+		styleRow->addWidget(textToolItalicCheck_);
+
+		styleRow->addStretch();
+
+		textToolAlignCombo_ = new QComboBox(textToolOverlay_);
+		textToolAlignCombo_->addItem("Left", int(laserapp::TextAlign::Left));
+		textToolAlignCombo_->addItem("Center", int(laserapp::TextAlign::Center));
+		textToolAlignCombo_->addItem("Right", int(laserapp::TextAlign::Right));
+		textToolAlignCombo_->setFixedWidth(70);
+		styleRow->addWidget(textToolAlignCombo_);
+		root->addLayout(styleRow);
+
+		// Spacing row
+		auto *spacingRow = new QHBoxLayout();
+		spacingRow->setContentsMargins(0, 0, 0, 0);
+		spacingRow->setSpacing(4);
+
+		auto *lsLabel = new QLabel("Spacing", textToolOverlay_);
+		spacingRow->addWidget(lsLabel);
+		textToolLetterSpacingSpin_ = new QDoubleSpinBox(textToolOverlay_);
+		textToolLetterSpacingSpin_->setRange(-50.0, 200.0);
+		textToolLetterSpacingSpin_->setDecimals(1);
+		textToolLetterSpacingSpin_->setValue(0.0);
+		textToolLetterSpacingSpin_->setButtonSymbols(QAbstractSpinBox::NoButtons);
+		textToolLetterSpacingSpin_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+		spacingRow->addWidget(textToolLetterSpacingSpin_);
+
+		auto *lhLabel = new QLabel("Line H", textToolOverlay_);
+		spacingRow->addWidget(lhLabel);
+		textToolLineHeightSpin_ = new QDoubleSpinBox(textToolOverlay_);
+		textToolLineHeightSpin_->setRange(0.0, 2000.0);
+		textToolLineHeightSpin_->setDecimals(1);
+		textToolLineHeightSpin_->setValue(0.0);
+		textToolLineHeightSpin_->setToolTip("0 = auto");
+		textToolLineHeightSpin_->setButtonSymbols(QAbstractSpinBox::NoButtons);
+		textToolLineHeightSpin_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+		spacingRow->addWidget(textToolLineHeightSpin_);
+		root->addLayout(spacingRow);
+
+		// Options row
+		auto *optRow = new QHBoxLayout();
+		optRow->setContentsMargins(0, 0, 0, 0);
+		optRow->setSpacing(8);
+
+		textToolVerticalCheck_ = new QCheckBox("Vertical", textToolOverlay_);
+		optRow->addWidget(textToolVerticalCheck_);
+
+		textToolWeldCheck_ = new QCheckBox("Weld", textToolOverlay_);
+		optRow->addWidget(textToolWeldCheck_);
+
+		optRow->addStretch();
+		root->addLayout(optRow);
+
+		textToolOverlay_->adjustSize();
+		textToolOverlay_->setVisible(false);
+	}
 
 	traceSelectedImageButton_ = new QPushButton("Image Tools…", container);
 

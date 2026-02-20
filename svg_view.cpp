@@ -6803,109 +6803,8 @@ void SvgView::mousePressEvent(QMouseEvent *event) {
 	if (event->button() == Qt::LeftButton && structuredMode_ && tool_ == Tool::Text) {
 		QPointF scenePos = mapToScene(event->position().toPoint());
 		scenePos = snapScenePoint(scenePos);
-
-		QDialog dlg(this);
-		dlg.setWindowTitle("Add Text");
-		QFormLayout *form = new QFormLayout(&dlg);
-
-		QLineEdit *textEdit = new QLineEdit(lastText_, &dlg);
-		textEdit->selectAll();
-		textEdit->setFocus();
-		form->addRow("Text:", textEdit);
-
-		QFontComboBox *fontBox = new QFontComboBox(&dlg);
-		if (!lastTextFamily_.trimmed().isEmpty()) {
-			fontBox->setCurrentFont(QFont(lastTextFamily_.trimmed()));
-		}
-		form->addRow("Font:", fontBox);
-
-		QDoubleSpinBox *sizeSpin = new QDoubleSpinBox(&dlg);
-		sizeSpin->setRange(1.0, 1000.0);
-		sizeSpin->setDecimals(1);
-		sizeSpin->setValue(lastTextSize_);
-		form->addRow("Font size:", sizeSpin);
-
-		auto *boldCheck = new QCheckBox("Bold", &dlg);
-		boldCheck->setChecked(lastTextBold_);
-		form->addRow("", boldCheck);
-
-		auto *italicCheck = new QCheckBox("Italic", &dlg);
-		italicCheck->setChecked(lastTextItalic_);
-		form->addRow("", italicCheck);
-
-		auto *alignCombo = new QComboBox(&dlg);
-		alignCombo->addItem("Left", int(laserapp::TextAlign::Left));
-		alignCombo->addItem("Center", int(laserapp::TextAlign::Center));
-		alignCombo->addItem("Right", int(laserapp::TextAlign::Right));
-		alignCombo->setCurrentIndex(alignCombo->findData(int(lastTextAlign_)));
-		form->addRow("Align:", alignCombo);
-
-		auto *letterSpin = new QDoubleSpinBox(&dlg);
-		letterSpin->setRange(-50.0, 200.0);
-		letterSpin->setDecimals(2);
-		letterSpin->setValue(lastTextLetterSpacing_);
-		letterSpin->setSuffix(" units");
-		form->addRow("Letter spacing:", letterSpin);
-
-		auto *lineHeightSpin = new QDoubleSpinBox(&dlg);
-		lineHeightSpin->setRange(0.0, 2000.0);
-		lineHeightSpin->setDecimals(2);
-		lineHeightSpin->setValue(lastTextLineHeight_);
-		lineHeightSpin->setSuffix(" units");
-		lineHeightSpin->setToolTip("0 = auto line height");
-		form->addRow("Line height:", lineHeightSpin);
-
-		auto *verticalCheck = new QCheckBox("Vertical text", &dlg);
-		verticalCheck->setChecked(lastTextVertical_);
-		form->addRow("", verticalCheck);
-
-		auto *weldCheck = new QCheckBox("Weld text", &dlg);
-		weldCheck->setChecked(lastTextWeld_);
-		form->addRow("", weldCheck);
-
-		QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
-		QObject::connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
-		QObject::connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
-		form->addRow(buttons);
-
-		if (dlg.exec() != QDialog::Accepted) {
-			event->accept();
-			return;
-		}
-
-		const QString t = textEdit->text();
-		if (t.trimmed().isEmpty()) {
-			event->accept();
-			return;
-		}
-		lastText_ = t;
-		lastTextSize_ = sizeSpin->value();
-		lastTextFamily_ = fontBox->currentFont().family();
-		lastTextBold_ = boldCheck->isChecked();
-		lastTextItalic_ = italicCheck->isChecked();
-		lastTextAlign_ = laserapp::TextAlign(alignCombo->currentData().toInt());
-		lastTextLetterSpacing_ = letterSpin->value();
-		lastTextLineHeight_ = lineHeightSpin->value();
-		lastTextVertical_ = verticalCheck->isChecked();
-		lastTextWeld_ = weldCheck->isChecked();
-
-		laserapp::SvgShape shape;
-		shape.type = laserapp::SvgShapeType::Text;
-		shape.p1 = scenePos;
-		shape.text = t;
-		shape.fontSize = lastTextSize_;
-		shape.fontFamily = lastTextFamily_;
-		shape.fontBold = lastTextBold_;
-		shape.fontItalic = lastTextItalic_;
-		shape.textAlign = lastTextAlign_;
-		shape.letterSpacing = lastTextLetterSpacing_;
-		shape.lineHeight = lastTextLineHeight_;
-		shape.textVertical = lastTextVertical_;
-		shape.textWeldEnabled = lastTextWeld_;
-		shape.translate = QPointF(0, 0);
-		shape.transform = QTransform();
-		if (onShapeCreated) {
-			onShapeCreated(shape);
+		if (onTextPlacementClicked) {
+			onTextPlacementClicked(scenePos);
 		}
 		event->accept();
 		return;
@@ -9125,4 +9024,28 @@ void SvgView::setProcessButtonVisible(bool visible) {
 
 bool SvgView::isProcessButtonVisible() const {
 	return processButton_ ? processButton_->isVisible() : false;
+}
+
+void SvgView::setTextPreviewPath(const QPainterPath &path, const QPointF &scenePos) {
+	if (!scene()) return;
+	if (!textPreviewItem_) {
+		textPreviewItem_ = new QGraphicsPathItem();
+		textPreviewItem_->setZValue(9999);
+		scene()->addItem(textPreviewItem_);
+	}
+	QPainterPath translated = path;
+	translated.translate(scenePos);
+	textPreviewItem_->setPath(translated);
+	QPen pen(QColor(64, 180, 255, 180), 0.5, Qt::DashLine);
+	textPreviewItem_->setPen(pen);
+	textPreviewItem_->setBrush(QColor(64, 180, 255, 30));
+	textPreviewItem_->setVisible(true);
+}
+
+void SvgView::clearTextPreview() {
+	if (textPreviewItem_) {
+		if (scene()) scene()->removeItem(textPreviewItem_);
+		delete textPreviewItem_;
+		textPreviewItem_ = nullptr;
+	}
 }

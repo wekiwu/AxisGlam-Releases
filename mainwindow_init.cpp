@@ -61,6 +61,8 @@
 #include <QPushButton>
 #include <QSlider>
 #include <QComboBox>
+#include <QLineEdit>
+#include <QFontComboBox>
 #include <QFileDialog>
 #include <QDockWidget>
 #include <QTextStream>
@@ -1355,6 +1357,14 @@ MainWindow::MainWindow() {
 		} else if (tool == SvgView::Tool::Crop && toolCropAction_) {
 			toolCropAction_->setChecked(true);
 		}
+		// Hide text overlay when switching away from Text tool
+		if (tool != SvgView::Tool::Text) {
+			if (textToolActive_ && textToolEdit_ && !textToolEdit_->text().trimmed().isEmpty()) {
+				commitTextFromOverlay();
+			} else {
+				hideTextToolOverlay();
+			}
+		}
 	};
 
 	preview_->onMeasureDistanceChanged = [this](double mm) {
@@ -2280,6 +2290,39 @@ MainWindow::MainWindow() {
 
 	createTransformDock();
 
+	// Wire text tool overlay signals for live preview
+	if (textToolEdit_) {
+		connect(textToolEdit_, &QLineEdit::textChanged, this, &MainWindow::updateTextLivePreview);
+		connect(textToolEdit_, &QLineEdit::returnPressed, this, &MainWindow::commitTextFromOverlay);
+	}
+	if (textToolFontBox_) {
+		connect(textToolFontBox_, &QFontComboBox::currentFontChanged, this, [this]() { updateTextLivePreview(); });
+	}
+	if (textToolSizeSpin_) {
+		connect(textToolSizeSpin_, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this]() { updateTextLivePreview(); });
+	}
+	if (textToolBoldCheck_) {
+		connect(textToolBoldCheck_, &QCheckBox::toggled, this, [this]() { updateTextLivePreview(); });
+	}
+	if (textToolItalicCheck_) {
+		connect(textToolItalicCheck_, &QCheckBox::toggled, this, [this]() { updateTextLivePreview(); });
+	}
+	if (textToolAlignCombo_) {
+		connect(textToolAlignCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this]() { updateTextLivePreview(); });
+	}
+	if (textToolLetterSpacingSpin_) {
+		connect(textToolLetterSpacingSpin_, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this]() { updateTextLivePreview(); });
+	}
+	if (textToolLineHeightSpin_) {
+		connect(textToolLineHeightSpin_, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this]() { updateTextLivePreview(); });
+	}
+	if (textToolVerticalCheck_) {
+		connect(textToolVerticalCheck_, &QCheckBox::toggled, this, [this]() { updateTextLivePreview(); });
+	}
+	if (textToolWeldCheck_) {
+		connect(textToolWeldCheck_, &QCheckBox::toggled, this, [this]() { updateTextLivePreview(); });
+	}
+
 	createRasterSettingsDock();
 
 	{
@@ -2382,6 +2425,14 @@ MainWindow::MainWindow() {
 
 		addShape(shape);
 
+	};
+
+	preview_->onTextPlacementClicked = [this](const QPointF &scenePos) {
+		// If text overlay is already active, commit the current text first
+		if (textToolActive_ && textToolEdit_ && !textToolEdit_->text().trimmed().isEmpty()) {
+			commitTextFromOverlay();
+		}
+		showTextToolOverlay(scenePos);
 	};
 
 	preview_->onShapeEdited = [this](int shapeIndex, const laserapp::SvgShape &shape, QString label) {
@@ -7060,11 +7111,11 @@ void MainWindow::setCompartmentPillLit(QLabel *pill, bool lit) {
 		if (!pill) return;
 		pill->setStyleSheet(lit
 			? "QLabel { background: rgba(64,180,255,0.20); color: rgba(140,210,255,0.95);"
-			  " border: 1px solid rgba(64,180,255,0.5); border-radius: 11px;"
-			  " font-size: 9px; font-weight: 700; padding: 1px 4px; letter-spacing: 0.5px; }"
+			  " border: 1px solid rgba(64,180,255,0.5); border-radius: 9px;"
+			  " font-size: 12px; font-weight: 700; padding: 0px; }"
 			: "QLabel { background: rgba(255,255,255,0.03); color: rgba(140,160,180,0.45);"
-			  " border: 1px solid rgba(255,255,255,0.06); border-radius: 11px;"
-			  " font-size: 9px; font-weight: 600; padding: 1px 4px; letter-spacing: 0.5px; }");
+			  " border: 1px solid rgba(255,255,255,0.06); border-radius: 9px;"
+			  " font-size: 12px; font-weight: 600; padding: 0px; }");
 	}
 
 void MainWindow::setGroupBoxIcon(QGroupBox *groupBox, const QString &iconPath, const QString &text) {

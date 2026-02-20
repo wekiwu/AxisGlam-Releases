@@ -59,6 +59,7 @@ class QSpinBox;
 class QSlider;
 class QPushButton;
 class QLineEdit;
+class QFontComboBox;
 class QDockWidget;
 class QListWidget;
 class QTableWidget;
@@ -334,6 +335,10 @@ private:
 	void switchToCompartment(int compartmentIndex);
 	void setLayerPropertiesVisible(bool visible);
 	void setObjectPropertiesVisible(bool visible);
+	void showTextToolOverlay(const QPointF &scenePos);
+	void hideTextToolOverlay();
+	void updateTextLivePreview();
+	void commitTextFromOverlay();
 	void installAdvanceOnEnter(QWidget *root);
 	void syncLayerPaletteUiFromDoc();
 	void pulseLayerPreview(int layerIndex);
@@ -1284,6 +1289,22 @@ private:
 	QWidget *rasterSettingsDock_ = nullptr;
 	QWidget *selectionOverlay_ = nullptr;
 	QWidget *rasterOverridesOverlay_ = nullptr;
+
+	// Text tool overlay
+	QWidget *textToolOverlay_ = nullptr;
+	QLineEdit *textToolEdit_ = nullptr;
+	QFontComboBox *textToolFontBox_ = nullptr;
+	QDoubleSpinBox *textToolSizeSpin_ = nullptr;
+	QCheckBox *textToolBoldCheck_ = nullptr;
+	QCheckBox *textToolItalicCheck_ = nullptr;
+	QComboBox *textToolAlignCombo_ = nullptr;
+	QDoubleSpinBox *textToolLetterSpacingSpin_ = nullptr;
+	QDoubleSpinBox *textToolLineHeightSpin_ = nullptr;
+	QCheckBox *textToolVerticalCheck_ = nullptr;
+	QCheckBox *textToolWeldCheck_ = nullptr;
+	QPointF textToolPlacementPos_;
+	bool textToolActive_ = false;
+
 	QLabel *selectionInfoLabel_ = nullptr;
 	QCheckBox *outputEnabledCheck_ = nullptr;
 	QWidget *objectPropsHeaderRow_ = nullptr;
