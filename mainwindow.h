@@ -1503,6 +1503,7 @@ private:
 	QPoint layerSwatchDragStartPos_;
 	bool layerSwatchDragging_ = false;
 	QLabel *layerSwatchDragHint_ = nullptr;
+	QWidget *layerSwatchDropIndicator_ = nullptr;
 	int hoverPreviewLayerIndex_ = -1;
 	int lastActiveLayerIndex_ = -1;
 	laserapp::LayerOperationType defaultLayerOpType_;

@@ -583,13 +583,74 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
 
 					layerSwatchDragging_ = true;
 
-					// UI feedback for drag
+					// Lazily create drag ghost (colored swatch that follows cursor)
+					if (!layerSwatchDragHint_) {
+						layerSwatchDragHint_ = new QLabel(this);
+						layerSwatchDragHint_->setAttribute(Qt::WA_TransparentForMouseEvents);
+						layerSwatchDragHint_->setAlignment(Qt::AlignCenter);
+					}
+					// Lazily create drop indicator (thin line showing insertion point)
+					if (!layerSwatchDropIndicator_) {
+						layerSwatchDropIndicator_ = new QWidget(this);
+						layerSwatchDropIndicator_->setAttribute(Qt::WA_TransparentForMouseEvents);
+						layerSwatchDropIndicator_->setFixedHeight(3);
+						layerSwatchDropIndicator_->setStyleSheet(
+							QStringLiteral("background: qlineargradient(x1:0, y1:0, x2:1, y2:0, "
+							"stop:0 transparent, stop:0.15 rgba(64,180,255,0.9), "
+							"stop:0.85 rgba(64,180,255,0.9), stop:1 transparent); "
+							"border-radius: 1px;"));
+					}
+					// Style the ghost with the dragged layer's color
+					if (structuredDoc_.has_value() && layerSwatchDragIndex_ >= 0 &&
+						layerSwatchDragIndex_ < structuredDoc_->layers.size()) {
+						const auto &layer = structuredDoc_->layers[layerSwatchDragIndex_];
+						const QString name = layer.name.trimmed().isEmpty()
+							? QString("Layer %1").arg(layerSwatchDragIndex_ + 1) : layer.name;
+						layerSwatchDragHint_->setText(name);
+						layerSwatchDragHint_->setStyleSheet(
+							QString("background: %1; color: %2; border: 2px solid rgba(255,255,255,0.7); "
+							"border-radius: 6px; padding: 2px 8px; font-size: 10px; font-weight: 600;")
+							.arg(layer.color.name())
+							.arg(layer.color.lightnessF() > 0.6 ? "black" : "white"));
+						layerSwatchDragHint_->adjustSize();
+					}
+				}
+
+				if (layerSwatchDragging_) {
+					// Move ghost near cursor
 					if (layerSwatchDragHint_) {
-						layerSwatchDragHint_->setText(QString("Reorder to position..."));
-						layerSwatchDragHint_->move(QCursor::pos() + QPoint(10, 10));
+						const QPoint local = mapFromGlobal(me->globalPosition().toPoint());
+						layerSwatchDragHint_->move(local + QPoint(14, -layerSwatchDragHint_->height() / 2));
 						layerSwatchDragHint_->show();
 						layerSwatchDragHint_->raise();
 					}
+					// Show drop indicator at target position
+					int targetIdx = computeLayerReorderTargetIndex(me->globalPosition().toPoint());
+					if (targetIdx >= 0 && layerPaletteBar_ && !layerPaletteActions_.isEmpty() && layerSwatchDropIndicator_) {
+						// Position the indicator between swatches
+						int indicatorY = 0;
+						QWidget *refWidget = nullptr;
+						if (targetIdx <= 0) {
+							refWidget = layerPaletteBar_->widgetForAction(layerPaletteActions_.first());
+							if (refWidget) indicatorY = refWidget->mapToGlobal(QPoint(0, 0)).y() - 2;
+						} else if (targetIdx >= layerPaletteActions_.size()) {
+							refWidget = layerPaletteBar_->widgetForAction(layerPaletteActions_.last());
+							if (refWidget) indicatorY = refWidget->mapToGlobal(QPoint(0, refWidget->height())).y() - 1;
+						} else {
+							refWidget = layerPaletteBar_->widgetForAction(layerPaletteActions_[targetIdx]);
+							if (refWidget) indicatorY = refWidget->mapToGlobal(QPoint(0, 0)).y() - 2;
+						}
+						if (refWidget) {
+							const QPoint localInd = mapFromGlobal(QPoint(refWidget->mapToGlobal(QPoint(0, 0)).x(), indicatorY));
+							layerSwatchDropIndicator_->setFixedWidth(refWidget->width());
+							layerSwatchDropIndicator_->move(localInd);
+							layerSwatchDropIndicator_->show();
+							layerSwatchDropIndicator_->raise();
+						}
+					}
+					// Dim the source swatch
+					auto *srcWidget = qobject_cast<QWidget *>(obj);
+					if (srcWidget) srcWidget->setWindowOpacity(0.4);
 				}
 			}
 		}
@@ -619,6 +680,12 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
 				if (layerSwatchDragHint_) {
 					layerSwatchDragHint_->hide();
 				}
+				if (layerSwatchDropIndicator_) {
+					layerSwatchDropIndicator_->hide();
+				}
+				// Restore source swatch opacity
+				auto *srcWidget = qobject_cast<QWidget *>(obj);
+				if (srcWidget) srcWidget->setWindowOpacity(1.0);
 
 #ifdef Q_OS_ANDROID
 				// On Android, handle ALL simple taps here and consume the event.
