@@ -2,6 +2,7 @@
 #include "gcode_raster_export.h"
 #include "gcode_vector_export.h"
 #include "gcode_path_optimizer.h"
+#include "height_map_compensator.h"
 
 #include <QRegularExpression>
 #include <QtCore/QBuffer>
@@ -914,6 +915,18 @@ GcodeResult generateGrblLaserGcode(const SvgDocument &doc, const GcodeSettings &
 	}
 
 	out.gcode = lines.join('\n') + "\n";
+
+	// Height-map surface compensation: post-process all G1 moves to insert Z
+	if (s.heightMapCompensation && s.heightMapData) {
+		HeightMapCompensator::Config hmc;
+		hmc.referenceZ = s.heightMapReferenceZ;
+		hmc.maxCorrectionMm = s.heightMapMaxCorrectionMm;
+		hmc.maxSegmentMm = s.heightMapMaxSegmentMm;
+		HeightMapCompensator compensator(s.heightMapData, hmc);
+		if (compensator.isReady())
+			out.gcode = compensator.compensateGcode(out.gcode);
+	}
+
 	out.warnings = warnings.join('\n');
 	return out;
 }

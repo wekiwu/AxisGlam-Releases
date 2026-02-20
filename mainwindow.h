@@ -39,6 +39,18 @@
 #include "machine_library_compartment.h"
 #include "materials_library_compartment.h"
 #include "gear_animator_dialog.h"
+#include "generator_overlay_host.h"
+
+class GeneratorOverlay;
+class CameraDockWidget;
+class HeightMapCompartment;
+
+namespace laserapp {
+class CameraManager;
+class SensorManager;
+class HeightMap;
+class HeightMapScanner;
+} // namespace laserapp
 
 // Qt Widgets includes
 #include <QTextEdit>
@@ -158,7 +170,7 @@ enum class DocumentUnits {
 // QR Code error correction level
 enum class QrEccLevel { L = 0, M = 1, Q = 2, H = 3 };
 
-class MainWindow final : public QMainWindow {
+class MainWindow final : public QMainWindow, public GeneratorOverlayHost {
 
 	// Friend declarations for commands that need access to private members
 	friend class MoveShapeCommand;
@@ -166,15 +178,55 @@ class MainWindow final : public QMainWindow {
 	friend class TransformShapeCommand;
 	friend class ImageHrefCommand;
 	friend class ReplaceDocumentCommand;
+	friend class GeneratorOverlay;
+	friend class BoxGeneratorOverlay;
+	friend class KerfTestOverlay;
+	friend class PuzzleOverlay;
+	friend class BearingOverlay;
+	friend class ShaftOverlay;
+	friend class LivingHingeOverlay;
+	friend class MountingPlateOverlay;
+	friend class MaterialTestOverlay;
+	friend class CardboardBoxOverlay;
+	friend class PlanetaryGearsOverlay;
+	friend class QrCodeOverlay;
+	friend class BarcodeOverlay;
+	friend class MapSignOverlay;
+	friend class OrnamentOverlay;
+	friend class Slices3dOverlay;
+	friend class GearTrainOverlay;
+	friend class GearAnimatorOverlay;
 
 public:
 	// Public methods
 	void importImageAtPath(const QString &path);
-	void generateQrCode();
-	void generateBarcode(int presetTypeIndex = -1);
 	void showRotarySetupWizard();
 	void showGrblSettingsViewer();
 	void showFirmwareUpdateDialog();
+
+	// GeneratorOverlayHost interface
+	SvgView *canvasPreview() const override;
+	QRectF hostWorkAreaRect() const override;
+	bool hasStructuredDoc() const override;
+	laserapp::SvgDocument currentDocument() const override;
+	laserapp::SvgDocument makeGeneratorBaseDoc() const override;
+	QVector<int> ensureGenLayers(laserapp::SvgDocument &doc, int count,
+								 const QString &baseName) override;
+	void pushGeneratorCommand(const QString &label,
+							  const laserapp::SvgDocument &before,
+							  const laserapp::SvgDocument &after,
+							  const QVector<int> &selectIndices = {}) override;
+	void showStatusMessage(const QString &msg, int ms = 4000) override;
+	int activeLayerIndex() const override;
+	double mmPerDocUnit() const override;
+	bool usesInches() const override;
+	bool ensureStructuredForGenerator(const QString &title) override;
+	int ensureTraceLayerInDoc(laserapp::SvgDocument &doc, int baseLayer,
+							  const QString &name, const QColor &color) override;
+
+	// Generator overlay management
+	void showGeneratorOverlay(const QString &id);
+	void hideActiveGeneratorOverlay();
 
 	// Nested structures
 	struct GrblJob {
@@ -386,6 +438,7 @@ private:
 	void createDiscoveredMachinesCompartment();
 	void createMachineEditorCompartment();
 	void createAiToolsCompartment();
+	void createHeightMapCompartment();
 	void createCameraDock();
 	void createAiToolsDock();
 	void createShapeLibraryDock();
@@ -407,22 +460,7 @@ private:
 	void setDocumentUnits(DocumentUnits u);
 
 	// Generator functions
-	void generateBox();
-	void generateCardboardBox();
-	void generateMapSign();
-	void generateOrnament();
-	void generateOrnamentShapes(bool sendToMachine);
-	void generateKerfTest();
-	void generatePuzzle();
-	void generate3dSlices();
-	void generateMaterialTest();
-	void generateLivingHingePattern();
-	void generateBearing();
-	void generateShaftCrossSection();
-	void generateMountingPlate();
 	void showGearAnimator();
-	void generatePlanetaryGears();
-	void generateGearTrainSolver();
 
 	// Machine control
 	void toggleRuidaEmulator(bool on);
@@ -567,12 +605,10 @@ private:
 	static void appendGearHubCircle(QVector<laserapp::SvgShape> &shapes, int teeth, double moduleMm, double boreDiameterMm, double clearanceMm, double hubOuterDiameterMm);
 	static void appendGearLighteningHoles(QVector<laserapp::SvgShape> &shapes, int teeth, double moduleMm, double boreDiameterMm, double clearanceMm, int holeCount, double boltCircleDiameterMm, double holeDiameterMm);
 	QVector<laserapp::SvgShape> makeRackShapes(double lengthMm, double moduleMm, double pressureAngleDeg, double backlashMm, double clearanceMm, double rackHeightMm) const;
-	void showLayerShapeDialog(int layerIndex);
 	static QVector<QRectF> makeSlotRects(double w, double h, double thickness, double fingerSizeOverride, double kerfMm, bool slotTop, bool slotRight, bool slotBottom, bool slotLeft);
 	static QPainterPath makePuzzleEdge(double length, bool hasTab, bool tabOut, double tabSize, double tabNeck);
 	static QPainterPath makeTabbedRectPath(double w, double h, double thickness, double fingerSizeOverride, bool tabTop, bool tabRight, bool tabBottom, bool tabLeft);
 	static int fingerCountForEdge(double edgeLen, double thickness, double fingerSizeOverride);
-	static QFormLayout *createScrollableGeneratorForm(QDialog &dlg, QVBoxLayout **outOuterLayout);
 	double mmPerDocumentUnit() const;
 	QStringList loadRecentFiles();
 	QString grblSessionDisplayName(const GrblSession &s) const;
@@ -858,7 +894,6 @@ private:
 	void showQuickStartWizard();
 
 	// Image tracing
-	int ensureTraceLayerInDoc(laserapp::SvgDocument &doc, int baseLayerIndex, const QString &traceName, const QColor &layerColor);
 	void traceSelectedImageBitmapQuick();
 	void traceSelectedImage();
 	void traceSelectedImageAlphaOutline();
@@ -874,10 +909,8 @@ private:
 	QColor generatorAccent(int hueOffsetDeg = 0, double neutralMix = 0.15) const;
 	QColor generatorNeutral(double mix = 0.5) const;
 	QColor generatorBestInkOnWindow(std::initializer_list<QColor> options) const;
-	void positionGeneratorDialog(QWidget *dlg);
 	QWidget *createSliderSpinBox(QDoubleSpinBox *spin, double min, double max, double initial);
 	bool encodeBarcodeBits(int symbology, const QString &text, QString &outBits, QString &outHuman, QString &outError);
-	bool ensureStructuredForGenerator(const QString &label);
 	static bool generateQrMatrix(const QString &text, QrEccLevel ecc, int minVersion, int maxVersion, bool boostEcl,
 	                               QVector<QVector<bool>> &outMatrix, QVector<QVector<bool>> *outFunctionMask,
 	                               int *outVersion, int *outMask, QString *outEccUsed, QString &outError);
@@ -1229,6 +1262,16 @@ private:
 	QWidget *fileOpsCompartment_ = nullptr;
 	QWidget *profilesCompartment_ = nullptr;
 
+	// Camera & sensor management
+	laserapp::CameraManager *cameraManager_ = nullptr;
+	laserapp::SensorManager *sensorManager_ = nullptr;
+
+	// Height map & scanner
+	laserapp::HeightMap *activeHeightMap_ = nullptr;
+	laserapp::HeightMapScanner *heightMapScanner_ = nullptr;
+	HeightMapCompartment *heightMapCompartment_ = nullptr;
+	QAction *toggleHeightMapAction_ = nullptr;
+
 	// Selection toolbar
 	QToolBar *selectionToolbar_ = nullptr;
 	QCheckBox *selectionOutputCheck_ = nullptr;
@@ -1315,6 +1358,11 @@ private:
 	QDoubleSpinBox *polygonRadiusSpin_ = nullptr;
 	QDoubleSpinBox *polygonRotationSpin_ = nullptr;
 	bool polygonToolActive_ = false;
+
+	// Generator overlay system
+	GeneratorOverlay *activeGeneratorOverlay_ = nullptr;
+	QHash<QString, GeneratorOverlay*> generatorOverlays_;
+	GeneratorOverlay *createGeneratorOverlay(const QString &id);
 
 	QLabel *selectionInfoLabel_ = nullptr;
 	QCheckBox *outputEnabledCheck_ = nullptr;
@@ -1577,6 +1625,7 @@ private:
 	QDockWidget *grblConsoleDock_ = nullptr;
 	QDockWidget *runJobDock_ = nullptr;
 	QWidget *cameraDock_ = nullptr;
+	CameraDockWidget *cameraDockWidget_ = nullptr;
 	QDockWidget *main3dControlsDock_ = nullptr;
 	QDockWidget *materialPreviewDock_ = nullptr;
 	QDockWidget *aiToolsDock_ = nullptr;

@@ -8,6 +8,7 @@
 
 #include "svg_image_utils.h"
 #include "camera_overlay_item.h"
+#include "height_map_overlay.h"
 #include "misc_helpers.h"
 
 #include <QtCore/QBuffer>
@@ -5642,6 +5643,30 @@ void SvgView::setCameraOverlayOpacity(double opacity) {
 }
 
 double SvgView::cameraOverlayOpacity() const { return cameraOverlayOpacity_; }
+
+// ─── Height-map overlay ──────────────────────────────────────────────────────
+
+void SvgView::setHeightMapOverlay(HeightMapOverlayItem *item) {
+	if (heightMapOverlayItem_ == item) return;
+	clearHeightMapOverlay();
+	heightMapOverlayItem_ = item;
+	if (heightMapOverlayItem_ && scene()) {
+		scene()->addItem(heightMapOverlayItem_);
+		heightMapOverlayItem_->setZValue(900); // Above shapes, below camera overlay
+	}
+}
+
+HeightMapOverlayItem *SvgView::heightMapOverlay() const {
+	return heightMapOverlayItem_;
+}
+
+void SvgView::clearHeightMapOverlay() {
+	if (heightMapOverlayItem_ && scene()) {
+		scene()->removeItem(heightMapOverlayItem_);
+		delete heightMapOverlayItem_;
+		heightMapOverlayItem_ = nullptr;
+	}
+}
 
 // ---------- resizeEvent: handle deferred fitToView on first real layout ----------
 void SvgView::resizeEvent(QResizeEvent *event) {

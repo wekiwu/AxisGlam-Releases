@@ -1,43 +1,27 @@
 #include "mainwindow.h"
+#include "camera_dock_widget.h"
+#include "camera_manager.h"
 
 void MainWindow::createCameraDock() {
 
-	// Camera overlay (non-multimedia fallback) – floats on canvas
-	cameraDock_ = new QWidget(canvasContainer_);
-	cameraDock_->setObjectName(QStringLiteral("CameraOverlay"));
-	cameraDock_->setAttribute(Qt::WA_StyledBackground, true);
-	cameraDock_->setStyleSheet(
-		"QWidget#CameraOverlay { background: rgba(0,0,0,0.6); "
+	// Multi-camera dock widget – floats on canvas
+	cameraDockWidget_ = new CameraDockWidget(cameraManager_, preview_, canvasContainer_);
+	cameraDockWidget_->setObjectName(QStringLiteral("CameraDockWidget"));
+	cameraDockWidget_->setAttribute(Qt::WA_StyledBackground, true);
+	cameraDockWidget_->setStyleSheet(
+		"QWidget#CameraDockWidget { background: rgba(0,0,0,0.6); "
 		"border: 1px solid rgba(79,170,255,0.25); border-radius: 10px; }");
-	cameraDock_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+	cameraDockWidget_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
 
-	auto *layout = new QVBoxLayout(cameraDock_);
-	layout->setContentsMargins(10, 10, 10, 10);
-	layout->setSpacing(10);
-
-	auto *msg = new QLabel(
-
-		"Camera panel is disabled because Qt6 Multimedia is not installed.\n\n"
-
-		"To enable camera registration / alignment:\n"
-
-		"- Install MSYS2 package: mingw-w64-x86_64-qt6-multimedia\n"
-
-		"- Reconfigure + rebuild LaserApp\n",
-
-		cameraDock_);
-
-	msg->setWordWrap(true);
-	msg->setStyleSheet("QLabel { color: rgba(255,255,255,0.7); font-size: 11px; background: transparent; border: none; }");
-
-	layout->addWidget(msg);
+	// Alias for toggle action compatibility
+	cameraDock_ = cameraDockWidget_;
 
 	// Stack onto canvas grid cell (1,1) aligned to bottom
 	if (auto *cGrid = qobject_cast<QGridLayout*>(canvasContainer_->layout())) {
-		cGrid->addWidget(cameraDock_, 1, 1, Qt::AlignBottom | Qt::AlignHCenter);
+		cGrid->addWidget(cameraDockWidget_, 1, 1, Qt::AlignBottom | Qt::AlignHCenter);
 	}
-	cameraDock_->raise();
-	cameraDock_->hide();
+	cameraDockWidget_->raise();
+	cameraDockWidget_->hide();
 
 	if (toggleCameraDockAction_) {
 
@@ -47,11 +31,11 @@ void MainWindow::createCameraDock() {
 
 		connect(toggleCameraDockAction_, &QAction::toggled, this, [this](bool visible) {
 
-			if (cameraDock_) {
+			if (cameraDockWidget_) {
 
-				cameraDock_->setVisible(visible);
+				cameraDockWidget_->setVisible(visible);
 
-				if (visible) cameraDock_->raise();
+				if (visible) cameraDockWidget_->raise();
 
 			}
 

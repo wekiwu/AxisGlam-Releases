@@ -817,6 +817,11 @@ AiToolsPanel::Operation AiToolsPanel::currentOperation() const {
 	return static_cast<Operation>(operationCombo_->currentData().toInt());
 }
 
+void AiToolsPanel::setCurrentOperation(Operation op) {
+	const int idx = operationCombo_->findData(static_cast<int>(op));
+	if (idx >= 0) operationCombo_->setCurrentIndex(idx);
+}
+
 BackgroundRemovalSettings AiToolsPanel::backgroundRemovalSettings() const {
 	BackgroundRemovalSettings s;
 	s.threshold = thresholdSlider_->value() / 100.0;

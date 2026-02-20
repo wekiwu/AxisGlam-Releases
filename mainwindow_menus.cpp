@@ -2,6 +2,7 @@
 // Extracted from main.cpp to improve compilation performance
 
 #include "mainwindow.h"
+#include "height_map_compartment.h"
 
 // Icon helpers
 #include "icons_helpers.h"
@@ -1190,7 +1191,7 @@ void MainWindow::createActions() {
 
 		connect(showGearAnimatorAction_, &QAction::triggered, this, [this] {
 
-			showGearAnimator();
+			showGeneratorOverlay(QStringLiteral("gear-animator"));
 
 		});
 
@@ -1202,7 +1203,7 @@ void MainWindow::createActions() {
 
 		connect(generatePlanetaryGearAction_, &QAction::triggered, this, [this] {
 
-			generatePlanetaryGears();
+			showGeneratorOverlay(QStringLiteral("planetary-gears"));
 
 		});
 
@@ -1214,7 +1215,7 @@ void MainWindow::createActions() {
 
 		connect(generateGearTrainSolverAction_, &QAction::triggered, this, [this] {
 
-			generateGearTrainSolver();
+			showGeneratorOverlay(QStringLiteral("gear-train"));
 
 		});
 
@@ -1224,7 +1225,7 @@ void MainWindow::createActions() {
 
 		generateBearingAction_->setEnabled(false);
 
-		connect(generateBearingAction_, &QAction::triggered, this, [this] { generateBearing(); });
+		connect(generateBearingAction_, &QAction::triggered, this, [this] { showGeneratorOverlay(QStringLiteral("bearing")); });
 
 
 
@@ -1232,7 +1233,7 @@ void MainWindow::createActions() {
 
 		generateShaftAction_->setEnabled(false);
 
-		connect(generateShaftAction_, &QAction::triggered, this, [this] { generateShaftCrossSection(); });
+		connect(generateShaftAction_, &QAction::triggered, this, [this] { showGeneratorOverlay(QStringLiteral("shaft")); });
 
 
 
@@ -1240,7 +1241,7 @@ void MainWindow::createActions() {
 
 		generateMountingPlateAction_->setEnabled(false);
 
-		connect(generateMountingPlateAction_, &QAction::triggered, this, [this] { generateMountingPlate(); });
+		connect(generateMountingPlateAction_, &QAction::triggered, this, [this] { showGeneratorOverlay(QStringLiteral("mounting-plate")); });
 
 
 
@@ -1250,7 +1251,7 @@ void MainWindow::createActions() {
 
 		connect(generateBoxAction_, &QAction::triggered, this, [this] {
 
-			generateBox();
+			showGeneratorOverlay(QStringLiteral("box"));
 
 		});
 
@@ -1262,7 +1263,7 @@ void MainWindow::createActions() {
 
 		connect(generateCardboardBoxAction_, &QAction::triggered, this, [this] {
 
-			generateCardboardBox();
+			showGeneratorOverlay(QStringLiteral("cardboard-box"));
 
 		});
 
@@ -1274,7 +1275,7 @@ void MainWindow::createActions() {
 
 		connect(generateMapSignAction_, &QAction::triggered, this, [this] {
 
-			generateMapSign();
+			showGeneratorOverlay(QStringLiteral("map-sign"));
 
 		});
 
@@ -1286,7 +1287,7 @@ void MainWindow::createActions() {
 
 		connect(generateOrnamentAction_, &QAction::triggered, this, [this] {
 
-			generateOrnament();
+			showGeneratorOverlay(QStringLiteral("ornament"));
 
 		});
 
@@ -1298,7 +1299,7 @@ void MainWindow::createActions() {
 
 		connect(generateKerfTestAction_, &QAction::triggered, this, [this] {
 
-			generateKerfTest();
+			showGeneratorOverlay(QStringLiteral("kerf-test"));
 
 		});
 
@@ -1312,7 +1313,7 @@ void MainWindow::createActions() {
 
 		connect(generate3dSlicesAction_, &QAction::triggered, this, [this] {
 
-			generate3dSlices();
+			showGeneratorOverlay(QStringLiteral("3d-slices"));
 
 		});
 
@@ -1324,7 +1325,7 @@ void MainWindow::createActions() {
 
 		connect(generateQrCodeAction_, &QAction::triggered, this, [this] {
 
-			generateQrCode();
+			showGeneratorOverlay(QStringLiteral("qr-code"));
 
 		});
 
@@ -1336,7 +1337,7 @@ void MainWindow::createActions() {
 
 		connect(generateBarcodeAction_, &QAction::triggered, this, [this] {
 
-			generateBarcode();
+			showGeneratorOverlay(QStringLiteral("barcode"));
 
 		});
 
@@ -1348,7 +1349,7 @@ void MainWindow::createActions() {
 
 		connect(generateDataMatrixAction_, &QAction::triggered, this, [this] {
 
-			generateBarcode(4);
+			showGeneratorOverlay(QStringLiteral("barcode"));
 
 		});
 
@@ -1360,7 +1361,7 @@ void MainWindow::createActions() {
 
 		connect(generateAztecAction_, &QAction::triggered, this, [this] {
 
-			generateBarcode(5);
+			showGeneratorOverlay(QStringLiteral("barcode"));
 
 		});
 
@@ -1372,7 +1373,7 @@ void MainWindow::createActions() {
 
 		connect(generateMicroQrAction_, &QAction::triggered, this, [this] {
 
-			generateBarcode(6);
+			showGeneratorOverlay(QStringLiteral("barcode"));
 
 		});
 
@@ -1383,22 +1384,20 @@ void MainWindow::createActions() {
 		generatePuzzleAction_->setEnabled(false);
 
 		connect(generatePuzzleAction_, &QAction::triggered, this, [this] {
-
-			generatePuzzle();
-
+			showGeneratorOverlay(QStringLiteral("puzzle"));
 		});
 
 		// --- New module actions (MeerK40t-inspired) ---
 		generateMaterialTestAction_ = new QAction("Generate Material &Test Grid…", this);
 		generateMaterialTestAction_->setEnabled(false);
 		connect(generateMaterialTestAction_, &QAction::triggered, this, [this] {
-			generateMaterialTest();
+			showGeneratorOverlay(QStringLiteral("material-test"));
 		});
 
 		generateLivingHingeAction_ = new QAction("Generate Li&ving Hinge…", this);
 		generateLivingHingeAction_->setEnabled(false);
 		connect(generateLivingHingeAction_, &QAction::triggered, this, [this] {
-			generateLivingHingePattern();
+			showGeneratorOverlay(QStringLiteral("living-hinge"));
 		});
 
 		toggleRuidaEmulatorAction_ = new QAction("Ruida &Emulator Server", this);
@@ -2791,6 +2790,21 @@ void MainWindow::createMenus() {
 			});
 		}
 		viewMenu->addSeparator();
+
+		// Height Map compartment toggle
+		if (!toggleHeightMapAction_) {
+			toggleHeightMapAction_ = new QAction("&Height Map", this);
+			toggleHeightMapAction_->setCheckable(true);
+			toggleHeightMapAction_->setChecked(false);
+			connect(toggleHeightMapAction_, &QAction::toggled, this, [this](bool on) {
+				if (heightMapCompartment_) {
+					heightMapCompartment_->setVisible(on);
+					if (on) heightMapCompartment_->raise();
+				}
+			});
+		}
+		viewMenu->addAction(toggleHeightMapAction_);
+
 		viewMenu->addAction(resetCanvasCompartmentsAction_);
 
 

@@ -148,7 +148,8 @@ public:
 	};
 
 	Operation currentOperation() const;
-	
+	void setCurrentOperation(Operation op);
+
 	// Settings getters
 	BackgroundRemovalSettings backgroundRemovalSettings() const;
 	UpscaleSettings upscaleSettings() const;

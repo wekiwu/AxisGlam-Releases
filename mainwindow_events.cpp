@@ -1,6 +1,7 @@
 #include "mainwindow.h"
 #include "shortcut_overlay.h"
 #include "autosave_helpers.h"
+#include "generator_overlay.h"
 
 // Qt Gui for event handling
 #include <QEvent>
@@ -869,6 +870,14 @@ void MainWindow::keyPressEvent(QKeyEvent *event) {
 
 	if (event->key() == Qt::Key_Escape) {
 
+		// Close active generator overlay on ESC
+		if (activeGeneratorOverlay_ && activeGeneratorOverlay_->isActive()) {
+			activeGeneratorOverlay_->deactivate();
+			activeGeneratorOverlay_ = nullptr;
+			event->accept();
+			return;
+		}
+
 		// Close polygon overlay on ESC
 		if (polygonToolActive_) {
 			hidePolygonOverlay();
@@ -892,9 +901,15 @@ void MainWindow::keyPressEvent(QKeyEvent *event) {
 		}
 	}
 
-	// Enter commits polygon overlay
+	// Enter commits active overlay
 	if ((event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)
 		&& event->modifiers() == Qt::NoModifier) {
+		if (activeGeneratorOverlay_ && activeGeneratorOverlay_->isActive()) {
+			activeGeneratorOverlay_->commitAndClose();
+			activeGeneratorOverlay_ = nullptr;
+			event->accept();
+			return;
+		}
 		if (polygonToolActive_) {
 			commitPolygonFromOverlay();
 			event->accept();

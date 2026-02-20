@@ -38,6 +38,7 @@
 #include <QtCore/QHash>
 
 class CameraOverlayItem;
+class HeightMapOverlayItem;
 
 /// @brief Interactive SVG visualization and editing widget with support for
 /// multiple editing tools (Select, Draw, Edit, Text, Crop, Measure), transform
@@ -236,6 +237,11 @@ public:
 	QTransform cameraOverlayImageToSceneTransform() const;
 	void setCameraOverlayOpacity(double opacity);
 	double cameraOverlayOpacity() const;
+
+	// Height-map heatmap overlay on canvas.
+	void setHeightMapOverlay(HeightMapOverlayItem *item);
+	HeightMapOverlayItem *heightMapOverlay() const;
+	void clearHeightMapOverlay();
 
 	// Flush any pending node edit commit to the document
 	void flushPendingNodeCommit();
@@ -524,6 +530,7 @@ public:
 	QImage cameraOverlayImage_;
 	QTransform cameraOverlayImageToScene_;
 	CameraOverlayItem *cameraOverlayItem_ = nullptr;
+	HeightMapOverlayItem *heightMapOverlayItem_ = nullptr;
 	QString lastText_ = "Text";
 	double lastTextSize_ = 24.0;
 	QString lastTextFamily_;

@@ -6,6 +6,8 @@
 
 namespace laserapp {
 
+class HeightMap; // forward declaration for height-map compensation
+
 enum class MachineType {
 	// GRBL-based machines
 	GrblLaser,
@@ -198,6 +200,14 @@ struct GcodeSettings {
 	double cylinderDiameterMm = 50.0;  // diameter of cylindrical surface
 	bool cylinderCorrectionXAxis = true; // true = horizontal cylinder
 	bool cylinderCorrectionMirror = false;
+
+	// Height-map surface compensation (auto-focus / bed leveling).
+	// When enabled, Z moves are inserted to follow the measured surface profile.
+	bool heightMapCompensation = false;
+	double heightMapReferenceZ = 0.0;      // Z datum subtracted from map values
+	double heightMapMaxSegmentMm = 5.0;     // Max XY distance between Z updates
+	double heightMapMaxCorrectionMm = 5.0;  // Clamp Z correction to +/- this value
+	const HeightMap *heightMapData = nullptr; // pointer to active height map (nullptr disables)
 };
 
 struct PathOptimizationStats {

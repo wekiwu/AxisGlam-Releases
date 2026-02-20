@@ -10,6 +10,11 @@
 #include "controller_registry.h"
 #include "penbox.h"
 #include "machine_database.h"
+#include "height_map_compartment.h"
+#include "height_map_overlay.h"
+#include "height_map.h"
+#include "height_map_scanner.h"
+#include "sensor_manager.h"
 
 // Standard library
 #include <utility>
@@ -176,6 +181,8 @@
 #include "discovered_machines_compartment.h"
 #include "machine_editor_compartment.h"
 #include "ai_tools_compartment.h"
+#include "camera_manager.h"
+#include "sensor_manager.h"
 #include "shape_library_panel.h"
 #include "raster_toolchain.h"
 #include "apply_futuristic_theme.h"
@@ -308,6 +315,15 @@ MainWindow::MainWindow() {
 
 	// Initialize compartment manager for z-order control
 	compartmentManager_ = new CanvasCompartmentManager(canvasContainer_);
+
+	// Initialize camera & sensor managers
+	cameraManager_ = new laserapp::CameraManager(this);
+	sensorManager_ = new laserapp::SensorManager(this);
+	{
+		QSettings s(QStringLiteral("AxisGlam"), QStringLiteral("AxisGlam"));
+		cameraManager_->loadConfiguration(s);
+		sensorManager_->loadConfiguration(s);
+	}
 
 	// When compartments are dismissed by click-outside, sync MainWindow state
 	connect(compartmentManager_, &CanvasCompartmentManager::compartmentDismissed, this, [this](const QString &id) {
@@ -2353,6 +2369,7 @@ MainWindow::MainWindow() {
 	createDiscoveredMachinesCompartment();
 	createMachineEditorCompartment();
 	createAiToolsCompartment();
+	createHeightMapCompartment();
 
 	createCameraDock();
 
@@ -6398,33 +6415,107 @@ void MainWindow::createAiToolsCompartment() {
 		aiToolsCompartment_->setVisible(false);  // Start hidden, toggle by clicking AI button
 		aiToolsCompartment_->raise();
 		
-		// Connect signals to existing AI actions
-		connect(aiToolsCompartment_, &AiToolsCompartment::removeBackgroundRequested, this, [this]() {
-			if (aiRemoveBackgroundAction_) {
-				aiRemoveBackgroundAction_->trigger();
-			}
-		});
-		
-		connect(aiToolsCompartment_, &AiToolsCompartment::upscale2xRequested, this, [this]() {
-			if (aiUpscaleImage2xAction_) {
-				aiUpscaleImage2xAction_->trigger();
-			}
-		});
-		
-		connect(aiToolsCompartment_, &AiToolsCompartment::upscale4xRequested, this, [this]() {
-			// Trigger 2x twice or implement 4x action
-			if (aiUpscaleImage2xAction_) {
-				aiUpscaleImage2xAction_->trigger();
-			}
-		});
-		
-		connect(aiToolsCompartment_, &AiToolsCompartment::autoEnhanceRequested, this, [this]() {
-			// Placeholder - implement auto enhance
-			if (statusBar()) {
-				statusBar()->showMessage("Auto Enhance coming soon...", 2000);
+		// Any button opens the AI Tools dock with the selected operation
+		connect(aiToolsCompartment_, &AiToolsCompartment::operationRequested, this, [this](int opIndex) {
+			if (!aiToolsDock_ || !aiToolsPanel_) return;
+			auto op = static_cast<laserapp::ai::AiToolsPanel::Operation>(opIndex);
+			aiToolsPanel_->setCurrentOperation(op);
+			aiToolsDock_->setVisible(true);
+			aiToolsDock_->raise();
+			updateAiToolsPanelForSelection();
+			if (toggleAiToolsDockAction_) {
+				QSignalBlocker b(toggleAiToolsDockAction_);
+				toggleAiToolsDockAction_->setChecked(true);
 			}
 		});
 	}
+
+void MainWindow::createHeightMapCompartment() {
+	heightMapCompartment_ = new HeightMapCompartment(canvasContainer_);
+
+	// Register with compartment manager
+	if (compartmentManager_) {
+		compartmentManager_->registerCompartment("HeightMap", heightMapCompartment_, 56);
+	}
+
+	heightMapCompartment_->setVisible(false);
+	heightMapCompartment_->raise();
+
+	// Wire up scanner and height map
+	heightMapCompartment_->setContext(heightMapScanner_, sensorManager_, preview_, activeHeightMap_);
+
+	// Create overlay item and attach to view
+	auto *overlayItem = new HeightMapOverlayItem();
+	preview_->setHeightMapOverlay(overlayItem);
+	heightMapCompartment_->setOverlayItem(overlayItem);
+
+	// Handle scan requests
+	connect(heightMapCompartment_, &HeightMapCompartment::scanRequested,
+	        this, [this](const QRectF &area, int cols, int rows,
+	                     double feed, double safeZ, double settleMs, int avgCount) {
+		if (!heightMapScanner_ || !sensorManager_) return;
+		auto *sensor = sensorManager_->primarySensor();
+		if (!sensor || !getActiveController()) return;
+
+		laserapp::HeightMapScanConfig config;
+		config.areaMm = area;
+		config.cols = cols;
+		config.rows = rows;
+		config.probeFeedMmPerMin = feed;
+		config.safeZMm = safeZ;
+		config.settleTimeMs = settleMs;
+		config.averagingCount = avgCount;
+
+		heightMapScanner_->startScan(config, getActiveController(), sensor);
+	});
+
+	// Handle scan completion: copy map data to active
+	connect(heightMapScanner_, &laserapp::HeightMapScanner::scanCompleted,
+	        this, [this](const laserapp::HeightMap &map) {
+		if (activeHeightMap_) {
+			*activeHeightMap_ = map;
+			heightMapCompartment_->updateStats();
+		}
+	});
+
+	// Save/load
+	connect(heightMapCompartment_, &HeightMapCompartment::saveRequested,
+	        this, [this]() {
+		if (!activeHeightMap_) return;
+		const QString path = QFileDialog::getSaveFileName(
+			this, "Save Height Map", QString(), "Height Map JSON (*.json)");
+		if (!path.isEmpty())
+			activeHeightMap_->saveToFile(path);
+	});
+
+	connect(heightMapCompartment_, &HeightMapCompartment::loadRequested,
+	        this, [this]() {
+		const QString path = QFileDialog::getOpenFileName(
+			this, "Load Height Map", QString(), "Height Map JSON (*.json)");
+		if (path.isEmpty()) return;
+		auto loaded = laserapp::HeightMap::loadFromFile(path);
+		if (!loaded.isEmpty() && activeHeightMap_) {
+			*activeHeightMap_ = loaded;
+			heightMapCompartment_->updateStats();
+		}
+	});
+
+	// Pause/cancel
+	connect(heightMapCompartment_, &HeightMapCompartment::scanPauseToggled,
+	        this, [this]() {
+		if (!heightMapScanner_) return;
+		if (heightMapScanner_->state() == laserapp::HeightMapScanner::ScanState::Running)
+			heightMapScanner_->pauseScan();
+		else if (heightMapScanner_->state() == laserapp::HeightMapScanner::ScanState::Paused)
+			heightMapScanner_->resumeScan();
+	});
+
+	connect(heightMapCompartment_, &HeightMapCompartment::scanCancelled,
+	        this, [this]() {
+		if (heightMapScanner_)
+			heightMapScanner_->cancelScan();
+	});
+}
 
 void MainWindow::insertShapeFromAsset(const laserapp::ShapeAsset &asset) {
 		if (!structuredDoc_.has_value()) {

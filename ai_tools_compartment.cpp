@@ -1,144 +1,112 @@
+#include "pch.h"
 #include "ai_tools_compartment.h"
-#include <QVBoxLayout>
+#include "ai/ai_tools_panel.h"
+
 #include <QLabel>
+#include <QPushButton>
+#include <QVBoxLayout>
+
+using Op = laserapp::ai::AiToolsPanel::Operation;
+
+// ─── Button style ───────────────────────────────────────────────────────────
+
+static const char *kButtonStyle =
+	"QPushButton { "
+	"  color: rgba(220, 190, 255, 0.95); "
+	"  background: rgba(160, 80, 255, 0.15); "
+	"  border: 1px solid rgba(160, 80, 255, 0.35); "
+	"  border-radius: 5px; "
+	"  padding: 6px 10px; "
+	"  font-size: 10px; "
+	"  font-weight: 600; "
+	"  text-align: left; "
+	"} "
+	"QPushButton:hover { "
+	"  background: rgba(160, 80, 255, 0.25); "
+	"  border: 1px solid rgba(160, 80, 255, 0.55); "
+	"  color: #fff; "
+	"} "
+	"QPushButton:pressed { "
+	"  background: rgba(160, 80, 255, 0.35); "
+	"}";
+
+static const char *kSectionStyle =
+	"QLabel { "
+	"  color: rgba(200, 180, 240, 0.55); "
+	"  font-size: 8px; "
+	"  font-weight: 700; "
+	"  letter-spacing: 1px; "
+	"  background: transparent; "
+	"  border: none; "
+	"  padding: 0px; "
+	"}";
+
+// ─── Helpers ────────────────────────────────────────────────────────────────
+
+static QPushButton *makeButton(const QString &text, Op op, QWidget *parent,
+							   AiToolsCompartment *compartment) {
+	auto *btn = new QPushButton(text, parent);
+	btn->setStyleSheet(QLatin1String(kButtonStyle));
+	btn->setCursor(Qt::PointingHandCursor);
+	btn->setMinimumHeight(34);
+	QObject::connect(btn, &QPushButton::clicked, compartment, [compartment, op]() {
+		emit compartment->operationRequested(static_cast<int>(op));
+	});
+	return btn;
+}
+
+static QLabel *makeSectionLabel(const QString &text, QWidget *parent) {
+	auto *lbl = new QLabel(text, parent);
+	lbl->setStyleSheet(QLatin1String(kSectionStyle));
+	return lbl;
+}
+
+// ─── Construction ───────────────────────────────────────────────────────────
 
 AiToolsCompartment::AiToolsCompartment(QWidget *parent)
 	: CanvasCompartment(parent) {
 	createContent();
-	setCompartmentStyle("AI TOOLS", QColor(160, 80, 255), 220, 320);  // Purple accent for AI theme
+	setCompartmentStyle(QStringLiteral("AI TOOLS"), QColor(160, 80, 255), 230, 700);
 }
 
 void AiToolsCompartment::createContent() {
 	auto *layout = contentLayout();
-	
-	// Description
-	auto *descLabel = new QLabel("AI-powered image enhancements", getContentWidget());
-	descLabel->setStyleSheet(
-		"QLabel { "
-		"  color: rgba(200, 180, 240, 0.7); "
-		"  font-size: 9px; "
-		"  background: transparent; "
-		"  border: none; "
-		"  padding: 2px; "
-		"}");
-	descLabel->setWordWrap(true);
-	layout->addWidget(descLabel);
-	
-	layout->addSpacing(8);
-	
-	// === Remove Background Button ===
-	removeBgButton_ = new QPushButton("Remove Background", getContentWidget());
-	removeBgButton_->setStyleSheet(
-		"QPushButton { "
-		"  color: rgba(220, 190, 255, 0.95); "
-		"  background: rgba(160, 80, 255, 0.15); "
-		"  border: 1px solid rgba(160, 80, 255, 0.35); "
-		"  border-radius: 6px; "
-		"  padding: 12px; "
-		"  font-size: 11px; "
-		"  font-weight: 600; "
-		"  text-align: left; "
-		"} "
-		"QPushButton:hover { "
-		"  background: rgba(160, 80, 255, 0.25); "
-		"  border: 1px solid rgba(160, 80, 255, 0.55); "
-		"  color: #fff; "
-		"} "
-		"QPushButton:pressed { "
-		"  background: rgba(160, 80, 255, 0.35); "
-		"}");
-	removeBgButton_->setCursor(Qt::PointingHandCursor);
-	removeBgButton_->setMinimumHeight(44);
-	layout->addWidget(removeBgButton_);
-	
-	connect(removeBgButton_, &QPushButton::clicked, this, &AiToolsCompartment::removeBackgroundRequested);
-	
+	auto *w = getContentWidget();
+
+	// ── Image Enhancement ──
+	layout->addWidget(makeSectionLabel(QStringLiteral("IMAGE ENHANCEMENT"), w));
+	layout->addSpacing(2);
+	layout->addWidget(makeButton(QStringLiteral("Remove Background"), Op::BackgroundRemoval, w, this));
+	layout->addWidget(makeButton(QStringLiteral("Upscale"),           Op::Upscale,           w, this));
+	layout->addWidget(makeButton(QStringLiteral("Denoise"),           Op::Denoise,           w, this));
+	layout->addWidget(makeButton(QStringLiteral("Colorize"),          Op::Colorize,          w, this));
+	layout->addWidget(makeButton(QStringLiteral("Face Enhance"),      Op::FaceEnhance,       w, this));
+
 	layout->addSpacing(6);
-	
-	// === Upscale 2x Button ===
-	upscale2xButton_ = new QPushButton("Upscale 2×", getContentWidget());
-	upscale2xButton_->setStyleSheet(
-		"QPushButton { "
-		"  color: rgba(220, 190, 255, 0.95); "
-		"  background: rgba(160, 80, 255, 0.15); "
-		"  border: 1px solid rgba(160, 80, 255, 0.35); "
-		"  border-radius: 6px; "
-		"  padding: 12px; "
-		"  font-size: 11px; "
-		"  font-weight: 600; "
-		"  text-align: left; "
-		"} "
-		"QPushButton:hover { "
-		"  background: rgba(160, 80, 255, 0.25); "
-		"  border: 1px solid rgba(160, 80, 255, 0.55); "
-		"  color: #fff; "
-		"} "
-		"QPushButton:pressed { "
-		"  background: rgba(160, 80, 255, 0.35); "
-		"}");
-	upscale2xButton_->setCursor(Qt::PointingHandCursor);
-	upscale2xButton_->setMinimumHeight(44);
-	layout->addWidget(upscale2xButton_);
-	
-	connect(upscale2xButton_, &QPushButton::clicked, this, &AiToolsCompartment::upscale2xRequested);
-	
+
+	// ── Style & Depth ──
+	layout->addWidget(makeSectionLabel(QStringLiteral("STYLE & DEPTH"), w));
+	layout->addSpacing(2);
+	layout->addWidget(makeButton(QStringLiteral("Style Transfer"), Op::StyleTransfer,    w, this));
+	layout->addWidget(makeButton(QStringLiteral("Depth Map"),      Op::DepthEstimation,  w, this));
+
 	layout->addSpacing(6);
-	
-	// === Upscale 4x Button ===
-	upscale4xButton_ = new QPushButton("Upscale 4×", getContentWidget());
-	upscale4xButton_->setStyleSheet(
-		"QPushButton { "
-		"  color: rgba(220, 190, 255, 0.95); "
-		"  background: rgba(160, 80, 255, 0.15); "
-		"  border: 1px solid rgba(160, 80, 255, 0.35); "
-		"  border-radius: 6px; "
-		"  padding: 12px; "
-		"  font-size: 11px; "
-		"  font-weight: 600; "
-		"  text-align: left; "
-		"} "
-		"QPushButton:hover { "
-		"  background: rgba(160, 80, 255, 0.25); "
-		"  border: 1px solid rgba(160, 80, 255, 0.55); "
-		"  color: #fff; "
-		"} "
-		"QPushButton:pressed { "
-		"  background: rgba(160, 80, 255, 0.35); "
-		"}");
-	upscale4xButton_->setCursor(Qt::PointingHandCursor);
-	upscale4xButton_->setMinimumHeight(44);
-	layout->addWidget(upscale4xButton_);
-	
-	connect(upscale4xButton_, &QPushButton::clicked, this, &AiToolsCompartment::upscale4xRequested);
-	
+
+	// ── Detection & Analysis ──
+	layout->addWidget(makeSectionLabel(QStringLiteral("DETECTION & ANALYSIS"), w));
+	layout->addSpacing(2);
+	layout->addWidget(makeButton(QStringLiteral("Text Detection (OCR)"),  Op::TextDetection,       w, this));
+	layout->addWidget(makeButton(QStringLiteral("Object Detection"),      Op::ObjectDetection,     w, this));
+	layout->addWidget(makeButton(QStringLiteral("Segmentation"),          Op::ObjectSegmentation,  w, this));
+	layout->addWidget(makeButton(QStringLiteral("Material Classify"),     Op::MaterialClassify,    w, this));
+
 	layout->addSpacing(6);
-	
-	// === Auto Enhance Button ===
-	enhanceButton_ = new QPushButton("Auto Enhance", getContentWidget());
-	enhanceButton_->setStyleSheet(
-		"QPushButton { "
-		"  color: rgba(220, 190, 255, 0.95); "
-		"  background: rgba(160, 80, 255, 0.15); "
-		"  border: 1px solid rgba(160, 80, 255, 0.35); "
-		"  border-radius: 6px; "
-		"  padding: 12px; "
-		"  font-size: 11px; "
-		"  font-weight: 600; "
-		"  text-align: left; "
-		"} "
-		"QPushButton:hover { "
-		"  background: rgba(160, 80, 255, 0.25); "
-		"  border: 1px solid rgba(160, 80, 255, 0.55); "
-		"  color: #fff; "
-		"} "
-		"QPushButton:pressed { "
-		"  background: rgba(160, 80, 255, 0.35); "
-		"}");
-	enhanceButton_->setCursor(Qt::PointingHandCursor);
-	enhanceButton_->setMinimumHeight(44);
-	layout->addWidget(enhanceButton_);
-	
-	connect(enhanceButton_, &QPushButton::clicked, this, &AiToolsCompartment::autoEnhanceRequested);
-	
+
+	// ── Editing ──
+	layout->addWidget(makeSectionLabel(QStringLiteral("EDITING"), w));
+	layout->addSpacing(2);
+	layout->addWidget(makeButton(QStringLiteral("Inpaint"),       Op::Inpaint,   w, this));
+	layout->addWidget(makeButton(QStringLiteral("AI Vectorize"),  Op::Vectorize, w, this));
+
 	layout->addStretch();
 }
