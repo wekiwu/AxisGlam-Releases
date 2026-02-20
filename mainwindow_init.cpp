@@ -1435,7 +1435,7 @@ MainWindow::MainWindow() {
 
 		}
 
-
+		if (cropToShapeAction_) menu.addAction(cropToShapeAction_);
 
 		QMenu *arrangeMenu = menu.addMenu("Arrange");
 
@@ -6823,6 +6823,7 @@ void MainWindow::createDefaultCompartment() {
 		if (boolUnionBtn_) boolUnionBtn_->installEventFilter(this);
 		if (boolSubtractBtn_) boolSubtractBtn_->installEventFilter(this);
 		if (boolIntersectBtn_) boolIntersectBtn_->installEventFilter(this);
+		if (cropToShapeAction_) addIconBtn(shapeLayout, cropToShapeAction_->icon(), "Crop to Shape", cropToShapeAction_);
 		reversePathBtn_ = addIconBtn(shapeLayout, makeArrowDownIcon(boolAccent, boolStroke), "Reverse Path", reversePathAction_);
 		releasePathBtn_ = addIconBtn(shapeLayout, makeArrowUpIcon(boolAccent, boolStroke), "Release Path", releasePathAction_);
 		

@@ -54,6 +54,16 @@ void MainWindow::updateBooleanPanelVisibility(const QVector<int> &indices) {
 
 	}
 
+	// Crop to Shape: enabled when 2+ shapes selected, topmost is not an image
+	bool canCrop = false;
+	if (structuredDoc_.has_value() && indices.size() >= 2) {
+		int maxIdx = *std::max_element(indices.begin(), indices.end());
+		if (maxIdx >= 0 && maxIdx < structuredDoc_->shapes.size()) {
+			canCrop = (structuredDoc_->shapes[maxIdx].type != laserapp::SvgShapeType::Image);
+		}
+	}
+	if (cropToShapeAction_) cropToShapeAction_->setEnabled(canCrop);
+
 }
 
 
@@ -1402,5 +1412,125 @@ void MainWindow::doBoolean(BooleanOp op) {
 
 	statusBar()->showMessage("Boolean operation applied.", 2000);
 
+}
+
+// ============================================================================
+// Crop to Shape
+// ============================================================================
+
+void MainWindow::cropToShape() {
+	if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
+		statusBar()->showMessage("Crop to Shape requires structured edit.", 2500);
+		return;
+	}
+
+	QVector<int> indices = preview_->selectedShapeIndices();
+	if (indices.size() < 2) {
+		statusBar()->showMessage("Select at least 2 shapes for Crop to Shape.", 2500);
+		return;
+	}
+	std::sort(indices.begin(), indices.end());
+	indices.erase(std::unique(indices.begin(), indices.end()), indices.end());
+
+	// Topmost (highest z-index) is the cutter
+	const int cutterIdx = indices.last();
+	if (cutterIdx < 0 || cutterIdx >= structuredDoc_->shapes.size()) return;
+
+	const auto &cutterShape = structuredDoc_->shapes[cutterIdx];
+	if (cutterShape.type == laserapp::SvgShapeType::Image) {
+		statusBar()->showMessage("Crop to Shape: the cutter (topmost shape) cannot be an image.", 2500);
+		return;
+	}
+
+	QPainterPath cutterScenePath = shapeToScenePath(cutterShape);
+	if (cutterScenePath.isEmpty()) {
+		statusBar()->showMessage("Crop to Shape: cutter shape has no geometry.", 2500);
+		return;
+	}
+
+	const laserapp::SvgDocument before = *structuredDoc_;
+	laserapp::SvgDocument after = *structuredDoc_;
+
+	// Build cropped results for each target shape (all selected except cutter)
+	QVector<laserapp::SvgShape> croppedResults;
+	int processedCount = 0;
+
+	for (int idx : indices) {
+		if (idx == cutterIdx) continue;
+		if (idx < 0 || idx >= after.shapes.size()) continue;
+
+		laserapp::SvgShape shape = after.shapes[idx]; // copy
+
+		if (shape.type == laserapp::SvgShapeType::Image) {
+			// Image: apply clip-path mask in image-local coords
+			QTransform toLocal = QTransform::fromTranslate(
+				-shape.translate.x(), -shape.translate.y());
+			QPainterPath clipLocal = toLocal.map(cutterScenePath);
+			clipLocal.setFillRule(Qt::WindingFill);
+			clipLocal = clipLocal.simplified();
+
+			// If image already has a clip, intersect with existing
+			if (shape.hasClipPath && !shape.clipPath.isEmpty()) {
+				clipLocal = clipLocal.intersected(shape.clipPath);
+				clipLocal = clipLocal.simplified();
+			}
+
+			shape.hasClipPath = true;
+			shape.clipPath = clipLocal;
+			croppedResults.push_back(std::move(shape));
+			++processedCount;
+
+		} else if (shape.type == laserapp::SvgShapeType::Text) {
+			// Skip text, keep as-is
+			croppedResults.push_back(std::move(shape));
+
+		} else {
+			// Vector: boolean intersection with cutter
+			QPainterPath targetPath = shapeToScenePath(after.shapes[idx]);
+			targetPath.setFillRule(Qt::OddEvenFill);
+
+			QPainterPath cutterCopy = cutterScenePath;
+			cutterCopy.setFillRule(Qt::OddEvenFill);
+
+			QPainterPath result = targetPath.intersected(cutterCopy);
+			result = result.simplified();
+
+			if (!result.isEmpty()) {
+				shape.type = laserapp::SvgShapeType::Path;
+				shape.path = result;
+				shape.path.setFillRule(shape.style.fillRule);
+				shape.translate = QPointF(0, 0);
+				shape.transform = QTransform();
+				shape.rect = QRectF();
+				shape.points.clear();
+				croppedResults.push_back(std::move(shape));
+			}
+			++processedCount;
+		}
+	}
+
+	if (processedCount == 0) {
+		statusBar()->showMessage("Crop to Shape: no shapes were modified.", 2500);
+		return;
+	}
+
+	// Remove all selected shapes from 'after' (descending order)
+	for (int i = indices.size() - 1; i >= 0; --i) {
+		const int idx = indices[i];
+		if (idx >= 0 && idx < after.shapes.size())
+			after.shapes.removeAt(idx);
+	}
+
+	// Append cropped results
+	QVector<int> newSel;
+	for (auto &s : croppedResults) {
+		after.shapes.push_back(std::move(s));
+		newSel.push_back(after.shapes.size() - 1);
+	}
+
+	pendingReselectIndices_ = newSel;
+	undoStack_.push(new ReplaceDocumentCommand(this, QStringLiteral("Crop to Shape"), before, after));
+	statusBar()->showMessage(
+		QStringLiteral("Crop to Shape applied to %1 shape(s).").arg(processedCount), 2000);
 }
 

@@ -18,6 +18,8 @@
 #include <QSettings>
 #include <QApplication>
 #include <QClipboard>
+#include <QPainter>
+#include <QPixmap>
 #include <QCursor>
 #include <QTimer>
 #include <QKeySequence>
@@ -823,6 +825,37 @@ void MainWindow::createActions() {
 
 			doBoolean(BooleanOp::Intersect);
 
+		});
+
+		// Crop to Shape action
+		cropToShapeAction_ = new QAction("Crop to S&hape", this);
+		{
+			QPixmap pm(18, 18);
+			pm.fill(Qt::transparent);
+			QPainter ip(&pm);
+			ip.setRenderHint(QPainter::Antialiasing, true);
+			// Dimmed rect outline (content being cropped)
+			QPen dimPen(toolbarStroke, 1.0, Qt::DotLine);
+			dimPen.setColor(QColor(toolbarStroke.red(), toolbarStroke.green(), toolbarStroke.blue(), 80));
+			ip.setPen(dimPen);
+			ip.setBrush(Qt::NoBrush);
+			ip.drawRect(QRectF(1, 3, 11, 12));
+			// Cutter circle outline
+			ip.setPen(QPen(toolbarAccent, 1.5));
+			ip.drawEllipse(QRectF(5, 1, 12, 12));
+			// Filled intersection area
+			QPainterPath rp, cp;
+			rp.addRect(QRectF(1, 3, 11, 12));
+			cp.addEllipse(QRectF(5, 1, 12, 12));
+			ip.setPen(Qt::NoPen);
+			ip.setBrush(QColor(toolbarAccent.red(), toolbarAccent.green(), toolbarAccent.blue(), 120));
+			ip.drawPath(rp.intersected(cp));
+			ip.end();
+			cropToShapeAction_->setIcon(QIcon(pm));
+		}
+		cropToShapeAction_->setEnabled(false);
+		connect(cropToShapeAction_, &QAction::triggered, this, [this] {
+			cropToShape();
 		});
 
 
@@ -2550,6 +2583,8 @@ void MainWindow::createMenus() {
 			if (boolSubtractAction_) pathMenu->addAction(boolSubtractAction_);
 
 			if (boolIntersectAction_) pathMenu->addAction(boolIntersectAction_);
+
+			if (cropToShapeAction_) pathMenu->addAction(cropToShapeAction_);
 
 			pathMenu->addSeparator();
 

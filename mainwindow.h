@@ -790,6 +790,7 @@ private:
 
 	// Document management
 	void doBoolean(BooleanOp op);
+	void cropToShape();
 	void releaseSelection();
 	void reverseSelectedPaths();
 
@@ -1097,6 +1098,7 @@ private:
 	QAction *boolUnionAction_ = nullptr;
 	QAction *boolSubtractAction_ = nullptr;
 	QAction *boolIntersectAction_ = nullptr;
+	QAction *cropToShapeAction_ = nullptr;
 
 	// Actions - Center operations
 	QAction *centerXAction_ = nullptr;
