@@ -35,11 +35,12 @@ struct GcodePreviewSegment {
 	QColor getSegmentColor() const {
 		if (rapid) return QColor(0, 191, 255);    // Cyan for rapid
 		if (!laserOn) return QColor(0, 191, 255); // Cyan for travel
-		// If power is at/near max, treat as cut regardless of layer op
-		if (powerS >= 900) return QColor(255, 60, 60);
+		// Explicit layer op takes priority
 		if (layerOp == GcodeLayerOp::Cut) return QColor(255, 60, 60);     // Red for cutting
 		if (layerOp == GcodeLayerOp::Engrave) return QColor(0, 255, 120); // Green for engraving
-		// Fallback when layer op not known
+		if (layerOp == GcodeLayerOp::Tool) return QColor(255, 200, 60);   // Orange for tool
+		// Fallback when layer op is Unknown: guess from power level
+		if (powerS >= 900) return QColor(255, 60, 60);
 		if (powerS > 200) return QColor(255, 60, 60);
 		return QColor(0, 255, 120);
 	}

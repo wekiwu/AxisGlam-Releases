@@ -613,29 +613,42 @@ QVector<SplitComponent> autoSplitImage(const QImage &img_, int minComponentArea,
 	QVector<SplitComponent> out;
 	if (w == 0 || h == 0) return out;
 
-	// 1) Estimate background/dominant border color by sampling 1-pixel border pixels
+	// 1) Estimate background/dominant border color by sampling OPAQUE border pixels only.
+	// Transparent border pixels (common in PNGs) have meaningless RGB and would bias
+	// the average toward black, incorrectly classifying dark opaque pixels as background.
 	qint64 r=0,g=0,b=0,count=0;
+	int totalBorder=0;
+	auto sampleBorder = [&](QRgb px) {
+		++totalBorder;
+		if (qAlpha(px) >= 128) {
+			r += qRed(px); g += qGreen(px); b += qBlue(px); ++count;
+		}
+	};
 	for (int x = 0; x < w; ++x) {
-		QRgb p1 = img.pixel(x,0); QRgb p2 = img.pixel(x,h-1);
-		r += qRed(p1); g += qGreen(p1); b += qBlue(p1); ++count;
-		r += qRed(p2); g += qGreen(p2); b += qBlue(p2); ++count;
+		sampleBorder(img.pixel(x,0));
+		sampleBorder(img.pixel(x,h-1));
 	}
 	for (int y = 1; y < h-1; ++y) {
-		QRgb p1 = img.pixel(0,y); QRgb p2 = img.pixel(w-1,y);
-		r += qRed(p1); g += qGreen(p1); b += qBlue(p1); ++count;
-		r += qRed(p2); g += qGreen(p2); b += qBlue(p2); ++count;
+		sampleBorder(img.pixel(0,y));
+		sampleBorder(img.pixel(w-1,y));
 	}
-	if (count == 0) return out;
-	QRgb bg = qRgb(int(r/count), int(g/count), int(b/count));
+	if (totalBorder == 0) return out;
+	// If most border pixels are transparent, use alpha-only foreground detection.
+	const bool alphaOnlyMode = (count < totalBorder / 4);
+	QRgb bg = (count > 0) ? qRgb(int(r/count), int(g/count), int(b/count)) : qRgb(0,0,0);
 	const int tol2 = colorTolerance*colorTolerance;
 
-	// 2) Build a binary foreground mask: pixel is foreground if color distance > tol OR alpha < 255 (non-bg)
+	// 2) Build a binary foreground mask.
+	// In alpha-only mode (transparent-bg images): any pixel with alpha > 16 is foreground.
+	// Otherwise: foreground if color distance > tol OR alpha < 255 (non-bg).
 	QVector<uint8_t> maskData(w*h);
 	for (int y=0;y<h;++y) {
 		const QRgb *line = reinterpret_cast<const QRgb *>(img.constScanLine(y));
 		for (int x=0;x<w;++x) {
 			QRgb px = line[x];
-			if (qAlpha(px) != 255) {
+			if (alphaOnlyMode) {
+				maskData[y*w + x] = (qAlpha(px) > 16) ? 1 : 0;
+			} else if (qAlpha(px) != 255) {
 				maskData[y*w + x] = (qAlpha(px) > 16) ? 1 : 0;
 			} else {
 				int d2 = sqDistRgb(px, bg);

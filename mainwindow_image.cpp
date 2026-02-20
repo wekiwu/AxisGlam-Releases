@@ -4,6 +4,7 @@
 #include <cmath>
 #include <algorithm>
 #include "potrace_curve_fit.h"
+#include "main_parts/offset_helpers.h"
 
 void MainWindow::traceSelectedImageBitmapQuick() {
 
@@ -253,7 +254,17 @@ void MainWindow::traceSelectedImageAlphaOutline() {
 		return;
 	}
 
-	const QRectF r = shape.rect.normalized();
+	// shape.rect is always the FULL uncropped display rect.
+	// When the image is cropped, compute the display rect for the cropped portion.
+	QRectF r = shape.rect.normalized();
+	if (shape.cropEnabled && shape.cropRect01.isValid() &&
+		shape.cropRect01.width() > 1e-9 && shape.cropRect01.height() > 1e-9) {
+		const QRectF cr = shape.cropRect01;
+		r = QRectF(r.x() + cr.x() * r.width(),
+				   r.y() + cr.y() * r.height(),
+				   cr.width() * r.width(),
+				   cr.height() * r.height());
+	}
 	if (r.width() <= 0.0 || r.height() <= 0.0) {
 		statusBar()->showMessage("Alpha Outline: image has non-positive bounds.", 2500);
 		return;
@@ -308,15 +319,78 @@ void MainWindow::traceSelectedImageAlphaOutline() {
 		return;
 	}
 
+	// Apply a small outward offset so the cut outline is slightly bigger than the design.
+	constexpr double kOutlineOffsetMm = 0.5;
+	{
+		const QList<QPolygonF> subpolys = traced.toSubpathPolygons();
+		QVector<QPolygonF> closedPolys;
+		closedPolys.reserve(subpolys.size());
+		for (const QPolygonF &p : subpolys) {
+			if (p.size() >= 3) closedPolys.push_back(p);
+		}
+		if (!closedPolys.isEmpty()) {
+			QPainterPath offsetResult = main_parts::offset_helpers::computeOffsetFromClosedPolygons(
+				closedPolys, kOutlineOffsetMm, CornerStyle::Round,
+				2.0, 0.05, Qt::WindingFill);
+			if (!offsetResult.isEmpty()) {
+				traced = offsetResult;
+			}
+		}
+	}
+
 	const laserapp::SvgDocument before = *structuredDoc_;
 	laserapp::SvgDocument after = *structuredDoc_;
+
+	// Set up layer separation: outline on a Cut layer, source image on an Engrave layer.
+	// Find or create an Engrave layer for the source image.
+	int engraveLayerIdx = -1;
+	for (int i = 0; i < after.layers.size(); ++i) {
+		if (after.layers[i].opType == laserapp::LayerOperationType::Engrave) {
+			engraveLayerIdx = i;
+			break;
+		}
+	}
+	if (engraveLayerIdx < 0) {
+		laserapp::SvgLayer engraveLayer;
+		engraveLayer.name = QStringLiteral("Engrave");
+		engraveLayer.opType = laserapp::LayerOperationType::Engrave;
+		engraveLayer.color = QColor(0, 200, 100);
+		engraveLayer.powerS = 750; // 75%
+		engraveLayer.feedRateMmPerMin = 1000.0;
+		engraveLayerIdx = after.layers.size();
+		after.layers.push_back(engraveLayer);
+	}
+
+	// Find or create a Cut layer for the outline.
+	int cutLayerIdx = -1;
+	for (int i = 0; i < after.layers.size(); ++i) {
+		if (after.layers[i].opType == laserapp::LayerOperationType::Cut) {
+			cutLayerIdx = i;
+			break;
+		}
+	}
+	if (cutLayerIdx < 0) {
+		laserapp::SvgLayer cutLayer;
+		cutLayer.name = QStringLiteral("Cut");
+		cutLayer.opType = laserapp::LayerOperationType::Cut;
+		cutLayer.color = QColor(255, 60, 60);
+		cutLayer.powerS = 1000; // 100%
+		cutLayer.feedRateMmPerMin = 800.0;
+		cutLayerIdx = after.layers.size();
+		after.layers.push_back(cutLayer);
+	}
+
+	// Move the source image to the Engrave layer (so it gets engraved, not cut).
+	after.shapes[idx].layerIndex = engraveLayerIdx;
+
 	laserapp::SvgShape ns;
 	ns.type = laserapp::SvgShapeType::Path;
 	ns.id.clear();
 	ns.style = laserapp::SvgStyle();
 	ns.style.fillNone = true;
 	ns.style.strokeWidth = 1.0;
-	ns.layerIndex = shape.layerIndex;
+	ns.style.stroke = after.layers[cutLayerIdx].color;
+	ns.layerIndex = cutLayerIdx;
 	ns.groupId = 0;
 	ns.outputEnabled = true;
 	ns.translate = shape.translate;

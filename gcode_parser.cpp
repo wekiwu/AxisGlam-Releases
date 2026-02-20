@@ -182,7 +182,8 @@ QVector<GcodePreviewSegment> parseGcodeForPreview(const QString &gcode,
 		if (trimmedRaw.startsWith(';')) {
 			const QString name = parseLayerNameFromMarker(trimmedRaw);
 			if (!name.isEmpty()) currentLayer = name;
-			currentLayerOp = parseLayerOpFromMarker(trimmedRaw);
+			const GcodeLayerOp parsedOp = parseLayerOpFromMarker(trimmedRaw);
+			if (parsedOp != GcodeLayerOp::Unknown) currentLayerOp = parsedOp;
 			continue;
 		}
 		line = stripGcodeComments(line).trimmed();

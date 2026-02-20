@@ -178,7 +178,17 @@ void emitImageRasterLaser(QStringList &lines,
 	}
 
 	// Map pixel grid to the SVG rect.
-	const QRectF r = shape.rect.normalized();
+	// shape.rect is always the full uncropped display rect.
+	// When the image is cropped, compute the display rect for the cropped portion.
+	QRectF r = shape.rect.normalized();
+	if (shape.cropEnabled && shape.cropRect01.isValid() &&
+		shape.cropRect01.width() > 1e-9 && shape.cropRect01.height() > 1e-9) {
+		const QRectF cr = shape.cropRect01;
+		r = QRectF(r.x() + cr.x() * r.width(),
+				   r.y() + cr.y() * r.height(),
+				   cr.width() * r.width(),
+				   cr.height() * r.height());
+	}
 	if (r.width() <= 0.0 || r.height() <= 0.0) {
 		warnings.push_back("Image has non-positive width/height in SVG; skipping.");
 		return;

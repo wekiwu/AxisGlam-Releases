@@ -8929,28 +8929,17 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 					
 
-					// Use getSegmentColor() logic: Cut = Red, Engrave = Green
-
+					// Use getSegmentColor() logic: layer op takes priority over power heuristic
 					bool isCut = false;
-
-					if (s.powerS >= 900) {
-
-						isCut = true; // High power treated as cut
-
-					} else if (s.layerOp == GcodeLayerOp::Cut) {
-
+					if (s.layerOp == GcodeLayerOp::Cut) {
 						isCut = true;
-
 					} else if (s.layerOp == GcodeLayerOp::Engrave) {
-
 						isCut = false;
-
+					} else if (s.layerOp == GcodeLayerOp::Tool) {
+						isCut = false;
 					} else {
-
-						// Fallback for unknown op: power > 200 treated as cut
-
-						isCut = (s.powerS > 200);
-
+						// Fallback for unknown op: guess from power level
+						isCut = (s.powerS >= 900) || (s.powerS > 200);
 					}
 
 					
