@@ -169,6 +169,7 @@ bool MainWindow::openFilePath(const QString &path) {
 			VectorResult r;
 			if (extCopy == "pdf") {
 				laserapp::PdfImportOptions pdfOpts;
+				pdfOpts.unitScale = 25.4 / 72.0; // PDF points → mm
 				r.parsed = laserapp::tryParsePdfDocument(bytes, gcsCopy, pdfOpts);
 			} else if (extCopy == "ai") {
 				laserapp::AiImportOptions aiOpts;

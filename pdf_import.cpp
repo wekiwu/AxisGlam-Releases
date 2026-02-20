@@ -964,15 +964,19 @@ static QVector<QPainterPath> tokenizeContentStreams(const QVector<QByteArray> &s
 		return pt;
 	};
 
-	for (const auto &streamBytes : streams) {
-		// Reset graphics state for each stream to prevent CTM leakage
-		currentState = GfxState();
-		stateStack.clear();
-		stack.clear();
+	// Per PDF spec, a page's content stream array is treated as one
+	// concatenated stream.  Merge them so graphics state (CTM, q/Q)
+	// carries across stream boundaries correctly.
+	QByteArray allBytes;
+	for (const auto &s : streams) {
+		allBytes.append(s);
+		allBytes.append('\n');
+	}
 
-		// Parse tokens from the decompressed content stream
-		const char *data = streamBytes.constData();
-		const int len = streamBytes.size();
+	{
+		// Parse tokens from the concatenated content stream
+		const char *data = allBytes.constData();
+		const int len = allBytes.size();
 		int i = 0;
 
 		while (i < len) {
@@ -1049,7 +1053,7 @@ static QVector<QPainterPath> tokenizeContentStreams(const QVector<QByteArray> &s
 					if (data[i] == '.') hasDot = true;
 					++i;
 				}
-				QByteArray numStr = streamBytes.mid(start, i - start);
+				QByteArray numStr = allBytes.mid(start, i - start);
 				bool ok;
 				double val = numStr.toDouble(&ok);
 				if (ok) {
@@ -1066,7 +1070,7 @@ static QVector<QPainterPath> tokenizeContentStreams(const QVector<QByteArray> &s
 				   data[i] != '(' && data[i] != '<' && data[i] != '>' &&
 				   data[i] != '%')
 				++i;
-			QByteArray op = streamBytes.mid(start, i - start);
+			QByteArray op = allBytes.mid(start, i - start);
 
 			// --- Path construction operators ---
 			if (op == "m") {
