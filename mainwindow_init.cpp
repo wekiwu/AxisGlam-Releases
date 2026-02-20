@@ -894,9 +894,36 @@ MainWindow::MainWindow() {
 
 	editNodesStatusLabel_->setVisible(false);
 
-	editNodesStatusLabel_->setText("Edit Nodes: drag node • double-click segment to add • Del to delete • B curve • L line • C smooth/cusp • Esc cancel");
+	editNodesStatusLabel_->setText("Edit Nodes: drag node \xe2\x80\xa2 double-click segment to add \xe2\x80\xa2 Del to delete \xe2\x80\xa2 B curve \xe2\x80\xa2 L line \xe2\x80\xa2 C smooth/cusp \xe2\x80\xa2 F fillet (Shift+F drag, Ctrl+F all) \xe2\x80\xa2 Esc cancel");
 
 	statusBar()->addPermanentWidget(editNodesStatusLabel_);
+
+	// Fillet radius spinbox (visible in Edit Nodes mode)
+	filletRadiusLabel_ = new QLabel("Fillet R:", this);
+	filletRadiusLabel_->setVisible(false);
+	statusBar()->addPermanentWidget(filletRadiusLabel_);
+
+	filletRadiusSpin_ = new QDoubleSpinBox(this);
+	filletRadiusSpin_->setDecimals(2);
+	filletRadiusSpin_->setRange(0.1, 1000.0);
+	filletRadiusSpin_->setValue(2.0);
+	filletRadiusSpin_->setSuffix(" mm");
+	filletRadiusSpin_->setKeyboardTracking(false);
+	filletRadiusSpin_->setMaximumWidth(90);
+	filletRadiusSpin_->setToolTip("Fillet radius for corner rounding (F to apply, Shift+F to drag, Ctrl+F all corners)");
+	filletRadiusSpin_->setVisible(false);
+	statusBar()->addPermanentWidget(filletRadiusSpin_);
+
+	connect(filletRadiusSpin_, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
+		this, [this](double r) {
+		if (preview_) preview_->filletRadiusMm_ = r;
+	});
+
+	preview_->onFilletRadiusPreview = [this](double r) {
+		if (filletRadiusSpin_ && !filletRadiusSpin_->hasFocus()) {
+			filletRadiusSpin_->setValue(r);
+		}
+	};
 
 	// Moved xTool Wi-Fi status to process window
 	// xtoolWifiStatusLabel_ = new QLabel(this);
@@ -6552,6 +6579,8 @@ void MainWindow::createDefaultCompartment() {
 				if (act) act->setChecked(true);
 				if (measureStatusLabel_) measureStatusLabel_->setVisible(false);
 				if (editNodesStatusLabel_) editNodesStatusLabel_->setVisible(false);
+				if (filletRadiusLabel_) filletRadiusLabel_->setVisible(false);
+				if (filletRadiusSpin_) filletRadiusSpin_->setVisible(false);
 			});
 			toolBtns.push_back({btn, act});
 		};
@@ -6590,6 +6619,8 @@ void MainWindow::createDefaultCompartment() {
 			if (toolBezierPenAction_) toolBezierPenAction_->setChecked(true);
 			if (measureStatusLabel_) measureStatusLabel_->setVisible(false);
 			if (editNodesStatusLabel_) editNodesStatusLabel_->setVisible(false);
+			if (filletRadiusLabel_) filletRadiusLabel_->setVisible(false);
+			if (filletRadiusSpin_) filletRadiusSpin_->setVisible(false);
 			statusBar()->showMessage("Pen: Click to add points, drag for curves, Enter to finish, Esc to cancel", 5000);
 		});
 		toolBtns.push_back({penBtn, toolBezierPenAction_});
@@ -6610,6 +6641,8 @@ void MainWindow::createDefaultCompartment() {
 				measureStatusLabel_->setText("Measure: 0.000 mm");
 			}
 			if (editNodesStatusLabel_) editNodesStatusLabel_->setVisible(false);
+			if (filletRadiusLabel_) filletRadiusLabel_->setVisible(false);
+			if (filletRadiusSpin_) filletRadiusSpin_->setVisible(false);
 		});
 		toolBtns.push_back({measBtn, toolMeasureAction_});
 		
@@ -6749,6 +6782,8 @@ void MainWindow::createDefaultCompartment() {
 			if (toolEditNodesAction_) toolEditNodesAction_->setChecked(true);
 			if (measureStatusLabel_) measureStatusLabel_->setVisible(false);
 			if (editNodesStatusLabel_) editNodesStatusLabel_->setVisible(true);
+			if (filletRadiusLabel_) filletRadiusLabel_->setVisible(true);
+			if (filletRadiusSpin_) filletRadiusSpin_->setVisible(true);
 		});
 		toolBtns.push_back({nodesBtn, toolEditNodesAction_});
 		shapeLayout->addSpacing(4);

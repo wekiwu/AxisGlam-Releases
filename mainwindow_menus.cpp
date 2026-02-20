@@ -1017,6 +1017,20 @@ void MainWindow::createActions() {
 
 
 
+		alphaOutlineAction_ = new QAction("Alpha &Outline", this);
+
+		alphaOutlineAction_->setIcon(neonIcon(QStyle::SP_FileDialogDetailedView));
+
+		alphaOutlineAction_->setToolTip("Outline non-transparent regions of a selected image");
+
+		connect(alphaOutlineAction_, &QAction::triggered, this, [this] {
+
+			traceSelectedImageAlphaOutline();
+
+		});
+
+
+
 		maskImageWithSelectionAction_ = new QAction("Mask &Image With Selection", this);
 
 		maskImageWithSelectionAction_->setIcon(neonIcon(QStyle::SP_DialogApplyButton));
@@ -2564,6 +2578,8 @@ void MainWindow::createMenus() {
 			auto *imageMenu = designMenu->addMenu("&Image");
 
 			if (traceImageAction_) imageMenu->addAction(traceImageAction_);
+
+			if (alphaOutlineAction_) imageMenu->addAction(alphaOutlineAction_);
 
 			imageMenu->addSeparator();
 

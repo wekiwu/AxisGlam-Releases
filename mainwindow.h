@@ -849,6 +849,7 @@ private:
 	int ensureTraceLayerInDoc(laserapp::SvgDocument &doc, int baseLayerIndex, const QString &traceName, const QColor &layerColor);
 	void traceSelectedImageBitmapQuick();
 	void traceSelectedImage();
+	void traceSelectedImageAlphaOutline();
 
 	// Path offset and tabs
 	void offsetSelection();
@@ -991,6 +992,7 @@ private:
 
 	// Actions - Image
 	QAction *traceImageAction_ = nullptr;
+	QAction *alphaOutlineAction_ = nullptr;
 	QAction *maskImageWithSelectionAction_ = nullptr;
 	QAction *maskImageWithSelectionEvenOddAction_ = nullptr;
 	QAction *clearImageMaskAction_ = nullptr;
@@ -1253,6 +1255,8 @@ private:
 	// Status labels
 	QLabel *measureStatusLabel_ = nullptr;
 	QLabel *editNodesStatusLabel_ = nullptr;
+	QLabel *filletRadiusLabel_ = nullptr;
+	QDoubleSpinBox *filletRadiusSpin_ = nullptr;
 	QLabel *xtoolWifiStatusLabel_ = nullptr;
 
 	// xTool Wi-Fi

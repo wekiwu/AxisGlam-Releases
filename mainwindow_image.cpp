@@ -227,3 +227,103 @@ void MainWindow::traceSelectedImageBitmapQuick() {
 		undoStack_.push(new ReplaceDocumentCommand(this, "Trace Bitmap", before, after));
 
 	}
+
+void MainWindow::traceSelectedImageAlphaOutline() {
+	if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
+		statusBar()->showMessage("Alpha Outline requires structured edit (simple SVG).", 2500);
+		return;
+	}
+
+	const int idx = selectedImageShapeIndex();
+	if (idx < 0 || idx >= structuredDoc_->shapes.size()) {
+		statusBar()->showMessage("Select exactly one image to outline.", 2500);
+		return;
+	}
+
+	auto &shape = structuredDoc_->shapes[idx];
+	if (shape.type != laserapp::SvgShapeType::Image) {
+		statusBar()->showMessage("Selected shape is not an image.", 2500);
+		return;
+	}
+
+	QImage src = loadImageFromHref(shape.href);
+	src = applyImageCropIfEnabled(std::move(src), shape);
+	if (src.isNull()) {
+		statusBar()->showMessage("Alpha Outline: failed to load image.", 2500);
+		return;
+	}
+
+	const QRectF r = shape.rect.normalized();
+	if (r.width() <= 0.0 || r.height() <= 0.0) {
+		statusBar()->showMessage("Alpha Outline: image has non-positive bounds.", 2500);
+		return;
+	}
+
+	QImage img = src.convertToFormat(QImage::Format_ARGB32);
+
+	// Scale to a reasonable resolution for tracing
+	constexpr int kMaxDim = 1200;
+	int targetW = img.width();
+	int targetH = img.height();
+	if (std::max(targetW, targetH) > kMaxDim) {
+		const double s = double(kMaxDim) / double(std::max(targetW, targetH));
+		targetW = std::max(1, int(std::lround(double(targetW) * s)));
+		targetH = std::max(1, int(std::lround(double(targetH) * s)));
+	}
+	if (img.width() != targetW || img.height() != targetH) {
+		img = img.scaled(targetW, targetH, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+	}
+	if (img.isNull() || img.width() <= 1 || img.height() <= 1) {
+		statusBar()->showMessage("Alpha Outline: image too small.", 2500);
+		return;
+	}
+
+	if (shape.hasClipPath && !shape.clipPath.isEmpty()) {
+		img = laserapp::applyClipPathMask(std::move(img), shape.clipPath, r);
+	}
+
+	// Trace purely by alpha channel — any non-transparent pixel is "on"
+	const QPainterPath rawTraced = laserapp::traceAlphaOutlinePath(img, r);
+	if (rawTraced.isEmpty()) {
+		statusBar()->showMessage("Alpha Outline: no opaque regions found.", 2500);
+		return;
+	}
+
+	// Apply Potrace-style cubic Bezier curve fitting to smooth the polylines.
+	QPainterPath traced;
+	{
+		const QList<QPolygonF> subpolys = rawTraced.toSubpathPolygons();
+		laserapp::CurveFitOptions cfOpts;
+		cfOpts.alphaMax = 1.0;
+		cfOpts.optimizeCurves = true;
+		cfOpts.optTolerance = 0.2;
+		for (const QPolygonF &poly : subpolys) {
+			if (poly.size() < 4) continue;
+			traced.addPath(laserapp::fitCurvesToPolygon(poly, cfOpts));
+		}
+	}
+
+	if (traced.isEmpty()) {
+		statusBar()->showMessage("Alpha Outline: no geometry produced.", 2500);
+		return;
+	}
+
+	const laserapp::SvgDocument before = *structuredDoc_;
+	laserapp::SvgDocument after = *structuredDoc_;
+	laserapp::SvgShape ns;
+	ns.type = laserapp::SvgShapeType::Path;
+	ns.id.clear();
+	ns.style = laserapp::SvgStyle();
+	ns.style.fillNone = true;
+	ns.style.strokeWidth = 1.0;
+	ns.layerIndex = shape.layerIndex;
+	ns.groupId = 0;
+	ns.outputEnabled = true;
+	ns.translate = shape.translate;
+	ns.transform = shape.transform;
+	ns.path = traced;
+	after.shapes.push_back(ns);
+
+	pendingReselectIndices_ = QVector<int>{int(after.shapes.size() - 1)};
+	undoStack_.push(new ReplaceDocumentCommand(this, "Alpha Outline", before, after));
+}

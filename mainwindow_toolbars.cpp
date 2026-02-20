@@ -975,6 +975,8 @@ void MainWindow::createToolBar() {
 
 		auto *traceAct = imageMenu->addAction("Trace Image…");
 
+		auto *alphaOutlineAct = imageMenu->addAction("Alpha Outline");
+
 		auto *autoSplitAct = imageMenu->addAction("Auto-split (preview)…");
 
 		auto *hueSplitAct = imageMenu->addAction("Split into hue layers");
@@ -984,6 +986,8 @@ void MainWindow::createToolBar() {
 		auto *imagePropsAct = imageMenu->addAction("Image Properties…");
 
 		connect(traceAct, &QAction::triggered, this, [this] { traceSelectedImage(); });
+
+		connect(alphaOutlineAct, &QAction::triggered, this, [this] { traceSelectedImageAlphaOutline(); });
 
 		connect(autoSplitAct, &QAction::triggered, this, [this] { autoSplitSelectedImagePreview(); });
 
@@ -2072,6 +2076,9 @@ void MainWindow::createLeftToolBar() {
 
 			if (editNodesStatusLabel_) editNodesStatusLabel_->setVisible(false);
 
+			if (filletRadiusLabel_) filletRadiusLabel_->setVisible(false);
+			if (filletRadiusSpin_) filletRadiusSpin_->setVisible(false);
+
 		});
 
 		connect(toolEditNodesAction_, &QAction::triggered, this, [this] {
@@ -2081,6 +2088,9 @@ void MainWindow::createLeftToolBar() {
 			if (measureStatusLabel_) measureStatusLabel_->setVisible(false);
 
 			if (editNodesStatusLabel_) editNodesStatusLabel_->setVisible(true);
+
+			if (filletRadiusLabel_) filletRadiusLabel_->setVisible(true);
+			if (filletRadiusSpin_) filletRadiusSpin_->setVisible(true);
 
 		});
 
@@ -2099,6 +2109,9 @@ void MainWindow::createLeftToolBar() {
 
 			if (editNodesStatusLabel_) editNodesStatusLabel_->setVisible(false);
 
+			if (filletRadiusLabel_) filletRadiusLabel_->setVisible(false);
+			if (filletRadiusSpin_) filletRadiusSpin_->setVisible(false);
+
 		});
 
 		connect(toolMeasureAction_, &QAction::triggered, this, [this] {
@@ -2115,6 +2128,9 @@ void MainWindow::createLeftToolBar() {
 
 			if (editNodesStatusLabel_) editNodesStatusLabel_->setVisible(false);
 
+			if (filletRadiusLabel_) filletRadiusLabel_->setVisible(false);
+			if (filletRadiusSpin_) filletRadiusSpin_->setVisible(false);
+
 		});
 
 		connect(toolRectAction_, &QAction::triggered, this, [this] {
@@ -2124,6 +2140,9 @@ void MainWindow::createLeftToolBar() {
 			if (measureStatusLabel_) measureStatusLabel_->setVisible(false);
 
 			if (editNodesStatusLabel_) editNodesStatusLabel_->setVisible(false);
+
+			if (filletRadiusLabel_) filletRadiusLabel_->setVisible(false);
+			if (filletRadiusSpin_) filletRadiusSpin_->setVisible(false);
 
 		});
 
@@ -2135,6 +2154,9 @@ void MainWindow::createLeftToolBar() {
 
 			if (editNodesStatusLabel_) editNodesStatusLabel_->setVisible(false);
 
+			if (filletRadiusLabel_) filletRadiusLabel_->setVisible(false);
+			if (filletRadiusSpin_) filletRadiusSpin_->setVisible(false);
+
 		});
 
 		connect(toolLineAction_, &QAction::triggered, this, [this] {
@@ -2144,6 +2166,9 @@ void MainWindow::createLeftToolBar() {
 			if (measureStatusLabel_) measureStatusLabel_->setVisible(false);
 
 			if (editNodesStatusLabel_) editNodesStatusLabel_->setVisible(false);
+
+			if (filletRadiusLabel_) filletRadiusLabel_->setVisible(false);
+			if (filletRadiusSpin_) filletRadiusSpin_->setVisible(false);
 
 		});
 
@@ -2155,6 +2180,9 @@ void MainWindow::createLeftToolBar() {
 
 			if (editNodesStatusLabel_) editNodesStatusLabel_->setVisible(false);
 
+			if (filletRadiusLabel_) filletRadiusLabel_->setVisible(false);
+			if (filletRadiusSpin_) filletRadiusSpin_->setVisible(false);
+
 		});
 
 		connect(toolBezierPenAction_, &QAction::triggered, this, [this] {
@@ -2164,6 +2192,9 @@ void MainWindow::createLeftToolBar() {
 			if (measureStatusLabel_) measureStatusLabel_->setVisible(false);
 
 			if (editNodesStatusLabel_) editNodesStatusLabel_->setVisible(false);
+
+			if (filletRadiusLabel_) filletRadiusLabel_->setVisible(false);
+			if (filletRadiusSpin_) filletRadiusSpin_->setVisible(false);
 
 			statusBar()->showMessage("Pen: Click to add points, drag for curves, Enter to finish, Esc to cancel", 5000);
 
@@ -2176,6 +2207,9 @@ void MainWindow::createLeftToolBar() {
 			if (measureStatusLabel_) measureStatusLabel_->setVisible(false);
 
 			if (editNodesStatusLabel_) editNodesStatusLabel_->setVisible(false);
+
+			if (filletRadiusLabel_) filletRadiusLabel_->setVisible(false);
+			if (filletRadiusSpin_) filletRadiusSpin_->setVisible(false);
 
 		});
 

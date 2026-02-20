@@ -1501,6 +1501,8 @@ void MainWindow::createTransformDock() {
 
 			QAction *traceAct = menu.addAction("Trace Image…");
 
+			QAction *alphaOutlineAct = menu.addAction("Alpha Outline");
+
 			QAction *autoSplitAct = menu.addAction("Auto-split image (preview)…");
 
 			QAction *hueSplitAct = menu.addAction("Split into hue layers");
@@ -1509,6 +1511,8 @@ void MainWindow::createTransformDock() {
 
 			traceAct->setEnabled(hasImageSelection);
 
+			alphaOutlineAct->setEnabled(hasImageSelection);
+
 			autoSplitAct->setEnabled(hasImageSelection);
 
 			hueSplitAct->setEnabled(hasImageSelection);
@@ -1516,6 +1520,12 @@ void MainWindow::createTransformDock() {
 			connect(traceAct, &QAction::triggered, this, [this] {
 
 				traceSelectedImage();
+
+			});
+
+			connect(alphaOutlineAct, &QAction::triggered, this, [this] {
+
+				traceSelectedImageAlphaOutline();
 
 			});
 

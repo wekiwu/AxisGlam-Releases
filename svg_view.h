@@ -85,6 +85,8 @@ public:
 	std::function<void(QVector<int>, QTransform, QString)> onSelectionTransformCommitted;
 	// Called during rotation drag with the current absolute angle in degrees.
 	std::function<void(double)> onRotationAnglePreview;
+	// Called during interactive fillet drag with the current radius in mm.
+	std::function<void(double)> onFilletRadiusPreview;
 	// Called when the scene selection changes. Bounds are in scene units (mm).
 	std::function<void(QVector<int>, QRectF)> onSelectionChanged;
 	// Called when user drags the bend handle on a text item.
@@ -393,6 +395,13 @@ public:
 	bool nodeEditPendingCommit_ = false;
 	laserapp::SvgShape nodeShapeStart_;
 	laserapp::SvgShape nodeShapeEdited_;
+
+	// Fillet (corner rounding) state
+	bool filletDragging_ = false;
+	QPointF filletAnchorScene_{0, 0};
+	int filletAnchorElement_ = -1;
+	double filletRadiusMm_ = 2.0;
+
 	QGraphicsLineItem *measureLine_ = nullptr;
 	QGraphicsSimpleTextItem *measureText_ = nullptr;
 	bool measuring_ = false;

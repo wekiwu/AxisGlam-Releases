@@ -44,6 +44,11 @@ QImage applyBinaryThreshold(QImage img, const RasterThresholdSettings &s, bool i
 // The resulting path is in the coordinate space of targetRect.
 QPainterPath traceBinaryMaskToPath(const QImage &binaryMask, const QRectF &targetRect);
 
+// Traces the alpha channel outline of an image into a vector path.
+// A pixel is considered "on" if alpha > alphaThreshold, regardless of color/brightness.
+// Useful for getting the silhouette of images with transparent backgrounds.
+QPainterPath traceAlphaOutlinePath(const QImage &img, const QRectF &targetRect, int alphaThreshold = 8);
+
 // Applies a vector clip path by rasterizing it to an alpha mask and multiplying the image alpha.
 // clipPath and targetRect must be in the same coordinate space.
 QImage applyClipPathMask(QImage img, const QPainterPath &clipPath, const QRectF &targetRect);

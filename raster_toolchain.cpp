@@ -449,6 +449,104 @@ QPainterPath traceBinaryMaskToPath(const QImage &binaryMaskIn, const QRectF &tar
 	return out;
 }
 
+QPainterPath traceAlphaOutlinePath(const QImage &imgIn, const QRectF &targetRect, int alphaThreshold) {
+	QPainterPath out;
+	if (imgIn.isNull() || imgIn.width() <= 0 || imgIn.height() <= 0) return out;
+	if (targetRect.width() <= 0.0 || targetRect.height() <= 0.0) return out;
+
+	QImage img = imgIn;
+	if (img.format() != QImage::Format_ARGB32 && img.format() != QImage::Format_RGB32)
+		img = img.convertToFormat(QImage::Format_ARGB32);
+
+	const int w = img.width();
+	const int h = img.height();
+	auto isOn = [&](int x, int y) -> bool {
+		if (x < 0 || x >= w || y < 0 || y >= h) return false;
+		return qAlpha(img.pixel(x, y)) > alphaThreshold;
+	};
+
+	std::unordered_map<uint64_t, std::vector<uint64_t>> next;
+	next.reserve(size_t(w) * size_t(h) / 4);
+	auto addEdge = [&](int x0, int y0, int x1, int y1) {
+		next[keyForPoint(x0, y0)].push_back(keyForPoint(x1, y1));
+	};
+
+	for (int y = 0; y < h; ++y) {
+		for (int x = 0; x < w; ++x) {
+			if (!isOn(x, y)) continue;
+			if (!isOn(x, y - 1)) addEdge(x, y, x + 1, y);
+			if (!isOn(x + 1, y)) addEdge(x + 1, y, x + 1, y + 1);
+			if (!isOn(x, y + 1)) addEdge(x + 1, y + 1, x, y + 1);
+			if (!isOn(x - 1, y)) addEdge(x, y + 1, x, y);
+		}
+	}
+
+	const double sx = targetRect.width() / double(w);
+	const double sy = targetRect.height() / double(h);
+	auto toPoint = [&](const QPoint &p) -> QPointF {
+		return QPointF(targetRect.left() + double(p.x()) * sx, targetRect.top() + double(p.y()) * sy);
+	};
+
+	auto popNext = [&](uint64_t from, uint64_t &to) -> bool {
+		auto it = next.find(from);
+		if (it == next.end() || it->second.empty()) return false;
+		to = it->second.back();
+		it->second.pop_back();
+		if (it->second.empty()) next.erase(it);
+		return true;
+	};
+
+	while (!next.empty()) {
+		const uint64_t start = next.begin()->first;
+		uint64_t cur = start;
+		uint64_t nxt = 0;
+		if (!popNext(cur, nxt)) {
+			next.erase(next.begin());
+			continue;
+		}
+
+		std::vector<QPoint> pts;
+		pts.reserve(256);
+		pts.push_back(pointForKey(cur));
+		cur = nxt;
+		int guard = 0;
+		while (cur != start && guard++ < (w + h) * 16) {
+			pts.push_back(pointForKey(cur));
+			uint64_t nn = 0;
+			if (!popNext(cur, nn)) break;
+			cur = nn;
+		}
+		if (cur == start) pts.push_back(pointForKey(start));
+		if (pts.size() < 4) continue;
+
+		// Simplify collinear points
+		std::vector<QPoint> simp;
+		simp.reserve(pts.size());
+		for (size_t i = 0; i < pts.size(); ++i) {
+			const QPoint p = pts[i];
+			while (simp.size() >= 2) {
+				const QPoint p0 = simp[simp.size() - 2];
+				const QPoint p1 = simp[simp.size() - 1];
+				const QPoint v0 = p1 - p0;
+				const QPoint v1 = p - p1;
+				if (v0.x() * v1.y() - v0.y() * v1.x() == 0)
+					simp.pop_back();
+				else
+					break;
+			}
+			simp.push_back(p);
+		}
+		if (simp.size() < 4) continue;
+
+		out.moveTo(toPoint(simp[0]));
+		for (size_t i = 1; i < simp.size(); ++i)
+			out.lineTo(toPoint(simp[i]));
+		out.closeSubpath();
+	}
+
+	return out;
+}
+
 QImage applyClipPathMask(QImage img, const QPainterPath &clipPath, const QRectF &targetRect) {
 	if (img.isNull() || img.width() <= 0 || img.height() <= 0) {
 		return img;

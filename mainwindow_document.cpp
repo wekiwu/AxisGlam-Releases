@@ -7,6 +7,8 @@
 #include "hpgl_import.h"
 #include "lightburn_import.h"
 #include "xcs_import.h"
+#include "pdf_import.h"
+#include "ai_import.h"
 
 // Qt includes for file and document operations
 #include <QFile>
@@ -25,7 +27,6 @@
 #include <QCryptographicHash>
 #include <QtConcurrent>
 #include <QFutureWatcher>
-#include <QProcess>
 #include <QDateTime>
 #include <QSvgRenderer>
 #include <QUrl>
@@ -126,61 +127,6 @@ bool MainWindow::openFilePath(const QString &path) {
 		return false;
 	}
 
-	auto convertVectorToSvgViaInkscape = [](const QString &srcPath, QString *errorOut) -> QString {
-
-		const QString cacheDir = QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)).filePath("import_cache");
-
-		QDir().mkpath(cacheDir);
-
-		const QString base = QFileInfo(srcPath).completeBaseName();
-
-		const QString outPath = QDir(cacheDir).filePath(QString("%1_%2.svg").arg(base).arg(QDateTime::currentMSecsSinceEpoch()));
-
-		auto runInkscape = [&](const QStringList &args) -> bool {
-
-			QProcess proc;
-
-			proc.setProgram(QStringLiteral("inkscape"));
-
-			proc.setArguments(args);
-
-			proc.start();
-
-			if (!proc.waitForFinished(60000)) {
-				if (errorOut) *errorOut = QStringLiteral("Inkscape timed out while converting file.");
-				return false;
-			}
-
-			if (proc.exitStatus() != QProcess::NormalExit || proc.exitCode() != 0) {
-				if (errorOut) *errorOut = QStringLiteral("Inkscape failed: %1").arg(QString::fromLocal8Bit(proc.readAllStandardError()));
-				return false;
-			}
-
-			return QFileInfo::exists(outPath);
-
-		};
-
-		QStringList args;
-
-		args << srcPath << "--export-plain-svg" << "--export-filename" << outPath;
-
-		if (runInkscape(args)) return outPath;
-
-		// Legacy inkscape CLI fallback
-		args.clear();
-
-		args << srcPath << QStringLiteral("--export-plain-svg=%1").arg(outPath);
-
-		if (runInkscape(args)) return outPath;
-
-		if (errorOut && errorOut->isEmpty()) {
-			*errorOut = QStringLiteral("Failed to convert file to SVG using Inkscape. Ensure Inkscape is installed and on PATH.");
-		}
-
-		return QString();
-
-	};
-
 	QString resolvedPath = path;
 
 	QString ext = QFileInfo(resolvedPath).suffix().trimmed().toLower();
@@ -200,22 +146,49 @@ bool MainWindow::openFilePath(const QString &path) {
 	const bool isVectorConvert = (ext == "pdf" || ext == "ai" || ext == "eps");
 
 	if (isVectorConvert) {
+		QFile file(resolvedPath);
+		if (!file.open(QIODevice::ReadOnly)) {
+			QMessageBox::critical(this, QStringLiteral("Open Failed"),
+				QString("Failed to open file:\n%1").arg(resolvedPath));
+			return false;
+		}
+		const QByteArray bytes = file.readAll();
+		laserapp::ParseResult parsed;
 
-		QString err;
+		if (ext == "pdf") {
+			laserapp::PdfImportOptions pdfOpts;
+			parsed = laserapp::tryParsePdfDocument(bytes, lastGcodeSettings_, pdfOpts);
+		} else if (ext == "ai") {
+			laserapp::AiImportOptions aiOpts;
+			parsed = laserapp::tryParseAiDocument(bytes, lastGcodeSettings_, aiOpts);
+		} else if (ext == "eps") {
+			laserapp::AiImportOptions epsOpts;
+			parsed = laserapp::tryParseEpsDocument(bytes, lastGcodeSettings_, epsOpts);
+		}
 
-		const QString svgPath = convertVectorToSvgViaInkscape(resolvedPath, &err);
-
-		if (svgPath.isEmpty()) {
-			QMessageBox::critical(this, QStringLiteral("Import Failed"), err.isEmpty() ? QStringLiteral("Failed to convert file to SVG.") : err);
+		if (!parsed.doc.has_value()) {
+			QMessageBox::critical(this, QStringLiteral("Import Failed"),
+				parsed.reason.isEmpty() ? QStringLiteral("Failed to import file.") : parsed.reason);
 			return false;
 		}
 
-		resolvedPath = svgPath;
-
-		ext = QStringLiteral("svg");
-
-		isSvg = true;
-
+		laserapp::SvgDocument doc = *parsed.doc;
+		const bool scaled = maybePromptScaleToFitWorkspace(doc, "Open PDF/AI/EPS");
+		const QString svgText = laserapp::documentToSvg(doc);
+		editor_->blockSignals(true);
+		editor_->setPlainText(svgText);
+		editor_->blockSignals(false);
+		currentPath_.clear();
+		setDirty(true);
+		promptFitOnNextPreview_ = true;
+		refreshPreview();
+		statusBar()->showMessage(
+			QString("Imported %1%2")
+				.arg(QFileInfo(resolvedPath).fileName())
+				.arg(scaled ? " (scaled)" : ""),
+			4000);
+		addToRecentFiles(resolvedPath);
+		return true;
 	}
 
 	if (isRaster) {

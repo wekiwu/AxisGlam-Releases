@@ -1,4 +1,5 @@
 #include "ai_import.h"
+#include "pdf_import.h"
 
 #include <QtCore/QByteArray>
 #include <QtCore/QString>
@@ -138,11 +139,11 @@ ParseResult tryParseAiDocument(const QByteArray &aiOrEpsBytes, const GcodeSettin
 			// EPS format
 			return tryParseEpsDocument(aiOrEpsBytes, defaults, options);
 		} else if (aiOrEpsBytes.startsWith("%PDF")) {
-			// Modern AI file (PDF-based) - use PDF parser
-			// TODO: Implement PDF parsing for AI files
-			result.reason = "Modern AI files (PDF-based) require PDF parsing module. "
-				"Export as PDF or SVG from Illustrator instead.";
-			return result;
+			// Modern AI file (PDF-based) — use PDF parser
+			PdfImportOptions pdfOpts;
+			pdfOpts.flipY = options.flipY;
+			pdfOpts.unitScale = options.unitScale;
+			return tryParsePdfDocument(aiOrEpsBytes, defaults, pdfOpts);
 		}
 	}
 	
