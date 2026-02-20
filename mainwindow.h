@@ -62,6 +62,7 @@ class QLineEdit;
 class QDockWidget;
 class QListWidget;
 class QTableWidget;
+class ReorderableOperationsTable;
 class QAbstractButton;
 class QGroupBox;
 class QTabWidget;
@@ -529,6 +530,7 @@ private:
 	static bool isDefaultSvgTemplatePlaceholderDoc(const laserapp::SvgDocument &doc);
 	QString uniqueLayerName(const QString &baseName) const;
 	static QString uniqueLayerName(const QVector<laserapp::SvgLayer> &layers, const QString &baseName);
+	void separateImageShapesIntoOwnLayers(laserapp::SvgDocument &doc) const;
 	QVector<int> ensureGeneratorLayers(laserapp::SvgDocument &doc, int count, const QString &baseName);
 	laserapp::SvgDocument makeGeneratorBaseDocument() const;
 	QVector<laserapp::SvgShape> makeBoxPanelShapes(double w, double h, double d, double thickness, double fingerSizeOverride, double kerfMm, BoxJointMode mode, bool includeTopBottom) const;
@@ -1439,7 +1441,7 @@ private:
 	// Layers dock
 	QWidget *layersDock_ = nullptr;
 	QListWidget *layersList_ = nullptr;
-	QTableWidget *layersTable_ = nullptr;
+	ReorderableOperationsTable *layersTable_ = nullptr;
 	QAbstractButton *addLayerButton_ = nullptr;
 	QAbstractButton *deleteLayerButton_ = nullptr;
 	QAbstractButton *moveToLayerButton_ = nullptr;

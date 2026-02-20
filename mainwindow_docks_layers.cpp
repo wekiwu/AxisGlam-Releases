@@ -80,7 +80,7 @@ void MainWindow::createLayersDock() {
 
 	// Create table widget for layers with resizable columns
 
-	layersTable_ = new QTableWidget(container);
+	layersTable_ = new ReorderableOperationsTable(container);
 
 	layersTable_->setColumnCount(7);
 
@@ -152,12 +152,19 @@ void MainWindow::createLayersDock() {
 
 	);
 
-	layersTable_->setItemDelegate(layerDelegate);
+	layersTable_->setItemDelegateForColumn(0, layerDelegate);
+	layersTable_->setItemDelegateForColumn(6, layerDelegate);
+	layersTable_->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
 
 
 
 	layout->addWidget(layersTable_, 1);
 
+	// Wire drag-drop reordering for the overlay layers table
+	layersTable_->onMove = [this](int fromRow, int toRow) {
+		if (syncingOperationsUi_) return;
+		reorderLayersByMove(fromRow, toRow);
+	};
 
 
 	auto *actionsRow = new QWidget(container);
@@ -620,95 +627,8 @@ void MainWindow::createOperationsDock() {
 
 
 	opsTable->onMove = [this](int fromRow, int toRow) {
-
 		if (syncingOperationsUi_) return;
-
-		if (!structuredDoc_.has_value()) return;
-
-		const auto before = *structuredDoc_;
-
-		const int n = before.layers.size();
-
-		if (n < 2) return;
-
-		if (fromRow < 0 || fromRow >= n) return;
-
-		if (toRow < 0 || toRow >= n) return;
-
-		if (fromRow == toRow) return;
-
-
-
-		QVector<int> order;
-
-		order.reserve(n);
-
-		for (int i = 0; i < n; ++i) order.push_back(i);
-
-		const int moved = order.takeAt(fromRow);
-
-		order.insert(toRow, moved);
-
-
-
-		QVector<laserapp::SvgLayer> newLayers;
-
-		newLayers.reserve(n);
-
-		QVector<int> oldToNew(n, -1);
-
-		for (int i = 0; i < n; ++i) {
-
-			newLayers.push_back(before.layers[order[i]]);
-
-			oldToNew[order[i]] = i;
-
-		}
-
-
-
-		auto after = before;
-
-		after.layers = std::move(newLayers);
-
-		for (auto &s : after.shapes) {
-
-			if (s.layerIndex >= 0 && s.layerIndex < oldToNew.size() && oldToNew[s.layerIndex] != -1) {
-
-				s.layerIndex = oldToNew[s.layerIndex];
-
-				if (s.type != laserapp::SvgShapeType::Image) {
-
-					s.style.stroke = after.layers[s.layerIndex].color;
-
-				}
-
-			}
-
-		}
-
-
-
-		// Preserve which layer is active after reorder.
-
-		int newActive = activeLayerIndex_;
-
-		if (newActive >= 0 && newActive < oldToNew.size() && oldToNew[newActive] != -1) {
-
-			newActive = oldToNew[newActive];
-
-		} else {
-
-			newActive = qBound(0, toRow, after.layers.size() - 1);
-
-		}
-
-		activeLayerIndex_ = newActive;
-
-
-
-		undoStack_.push(new ReplaceDocumentCommand(this, "Reorder Layers", before, after));
-
+		reorderLayersByMove(fromRow, toRow);
 	};
 
 
@@ -1656,12 +1576,33 @@ QColor MainWindow::nextLayerColor(int index) const {
 
 int MainWindow::computeLayerReorderTargetIndex(const QPoint &globalPos) {
 	// Compute target layer index based on global mouse position
-	// during layer drag-and-drop reordering
-	if (!layersList_) return -1;
-	QPoint local = layersList_->mapFromGlobal(globalPos);
-	QListWidgetItem *item = layersList_->itemAt(local);
-	if (!item) return layersList_->count();
-	return layersList_->row(item);
+	// during layer swatch drag-and-drop reordering.
+	// Walk the swatch buttons and find which one the cursor is closest to.
+	if (!layerPaletteBar_ || layerPaletteActions_.isEmpty()) return -1;
+	for (int i = 0; i < layerPaletteActions_.size(); ++i) {
+		QWidget *w = layerPaletteBar_->widgetForAction(layerPaletteActions_[i]);
+		if (!w) continue;
+		const QRect r = QRect(w->mapToGlobal(QPoint(0, 0)), w->size());
+		if (r.contains(globalPos)) {
+			// Cursor is over swatch i — decide above or below by midpoint
+			const int midY = r.top() + r.height() / 2;
+			return (globalPos.y() < midY) ? i : qMin(i + 1, layerPaletteActions_.size() - 1);
+		}
+	}
+	// If cursor is past the last swatch, return last index
+	if (!layerPaletteActions_.isEmpty()) {
+		QWidget *last = layerPaletteBar_->widgetForAction(layerPaletteActions_.last());
+		if (last) {
+			const QRect r = QRect(last->mapToGlobal(QPoint(0, 0)), last->size());
+			if (globalPos.y() > r.bottom()) return layerPaletteActions_.size() - 1;
+		}
+		QWidget *first = layerPaletteBar_->widgetForAction(layerPaletteActions_.first());
+		if (first) {
+			const QRect r = QRect(first->mapToGlobal(QPoint(0, 0)), first->size());
+			if (globalPos.y() < r.top()) return 0;
+		}
+	}
+	return -1;
 }
 
 void MainWindow::syncLayerPaletteUiFromDoc() {
@@ -2816,15 +2757,15 @@ void MainWindow::syncLayerToolbarFromDoc() {
 	}
 void MainWindow::syncLayersUiFromDoc() {
 
-		if (layersList_) {
-
-			layersList_->clear();
-
-		}
-
 		if (!structuredDoc_.has_value() || structuredDoc_->layers.isEmpty()) {
 
 			activeLayerIndex_ = 0;
+
+			if (layersTable_) {
+				const QSignalBlocker blk(layersTable_);
+				layersTable_->clearContents();
+				layersTable_->setRowCount(0);
+			}
 
 			if (!syncingOperationsUi_) {
 				syncOperationsUiFromDoc();
@@ -2836,66 +2777,76 @@ void MainWindow::syncLayersUiFromDoc() {
 
 		}
 
-
-
-		if (layersList_) {
+		// Populate the overlay layers table
+		if (layersTable_) {
+			const QSignalBlocker blk(layersTable_);
+			layersTable_->clearContents();
+			layersTable_->setRowCount(structuredDoc_->layers.size());
 
 			for (int i = 0; i < structuredDoc_->layers.size(); ++i) {
-
 				const auto &layer = structuredDoc_->layers[i];
-
 				const QString displayName = layer.name.trimmed().isEmpty() ? QString("Layer %1").arg(i + 1) : layer.name;
 
-				auto *item = new QListWidgetItem(displayName, layersList_);
-
-				
-
-			// Check if this layer contains any image shapes
-
-			bool hasImages = false;
-
-			for (const auto &shape : structuredDoc_->shapes) {
-
-				if (shape.layerIndex == i && shape.type == laserapp::SvgShapeType::Image) {
-
-					hasImages = true;
-
-					break;
-
+				// Check if this layer contains any image shapes
+				bool hasImages = false;
+				for (const auto &shape : structuredDoc_->shapes) {
+					if (shape.layerIndex == i && shape.type == laserapp::SvgShapeType::Image) {
+						hasImages = true;
+						break;
+					}
 				}
 
-			}
+				auto *nameItem = new QTableWidgetItem(displayName);
+				nameItem->setForeground(layersTable_->palette().brush(QPalette::Text));
+				nameItem->setData(Qt::UserRole + 1, layer.color);        // Color
+				nameItem->setData(Qt::UserRole + 2, layer.visible);      // Visibility
+				nameItem->setData(Qt::UserRole + 3, layer.locked);       // Lock
+				nameItem->setData(Qt::UserRole + 4, (int)layer.opType);  // Operation type
+				nameItem->setData(Qt::UserRole + 5, hasImages);          // Has images
+				nameItem->setData(Qt::UserRole, i);
+				nameItem->setFlags(nameItem->flags() | Qt::ItemIsEditable | Qt::ItemIsDragEnabled | Qt::ItemIsDropEnabled);
+				layersTable_->setItem(i, 0, nameItem);
 
-			
+				// Type column
+				auto *typeItem = new QTableWidgetItem(opTypeToDisplayName(layer.opType));
+				typeItem->setFlags((typeItem->flags() & ~Qt::ItemIsEditable) | Qt::ItemIsDragEnabled | Qt::ItemIsDropEnabled);
+				layersTable_->setItem(i, 1, typeItem);
 
-			// Set icon (small color swatch)
+				// Mode column
+				const QString modeStr = (layer.opType == laserapp::LayerOperationType::Engrave)
+					? engraveModeToDisplayName(layer.engraveMode)
+					: engraveModeToDisplayName(laserapp::EngraveMode::Line);
+				auto *modeItem = new QTableWidgetItem(modeStr);
+				modeItem->setFlags((modeItem->flags() & ~Qt::ItemIsEditable) | Qt::ItemIsDragEnabled | Qt::ItemIsDropEnabled);
+				layersTable_->setItem(i, 2, modeItem);
 
-			QPixmap pix(14, 14);
+				// Interval column
+				auto *intervalItem = new QTableWidgetItem(
+					layer.engraveFillIntervalMm > 0.0 ? QString::number(layer.engraveFillIntervalMm, 'f', 3) : "");
+				intervalItem->setFlags((intervalItem->flags() & ~Qt::ItemIsEditable) | Qt::ItemIsDragEnabled | Qt::ItemIsDropEnabled);
+				layersTable_->setItem(i, 3, intervalItem);
 
-			pix.fill(layer.color);
+				// Speed column (convert mm/min to mm/s for display)
+				auto *speedItem = new QTableWidgetItem(QString::number(layer.feedRateMmPerMin / 60.0, 'f', 1));
+				speedItem->setFlags((speedItem->flags() & ~Qt::ItemIsEditable) | Qt::ItemIsDragEnabled | Qt::ItemIsDropEnabled);
+				layersTable_->setItem(i, 4, speedItem);
 
-			item->setIcon(QIcon(pix));
+				// Power column (S value as percentage: S/10)
+				auto *powerItem = new QTableWidgetItem(QString::number(layer.powerS / 10.0, 'f', 1));
+				powerItem->setFlags((powerItem->flags() & ~Qt::ItemIsEditable) | Qt::ItemIsDragEnabled | Qt::ItemIsDropEnabled);
+				layersTable_->setItem(i, 5, powerItem);
 
-			item->setForeground(layersList_->palette().brush(QPalette::Text));
+				// Flags column (visibility + lock icons rendered by delegate)
+				auto *flagsItem = new QTableWidgetItem();
+				flagsItem->setData(Qt::UserRole + 2, layer.visible);
+				flagsItem->setData(Qt::UserRole + 3, layer.locked);
+				flagsItem->setFlags((flagsItem->flags() & ~Qt::ItemIsEditable) | Qt::ItemIsDragEnabled | Qt::ItemIsDropEnabled);
+				layersTable_->setItem(i, 6, flagsItem);
 
-			
-
-			// Store layer visual data in user roles for the custom delegate
-
-			item->setData(Qt::UserRole + 1, layer.color);        // Color
-
-			item->setData(Qt::UserRole + 2, layer.visible);      // Visibility
-
-			item->setData(Qt::UserRole + 3, layer.locked);       // Lock
-
-			item->setData(Qt::UserRole + 4, (int)layer.opType);  // Operation type
-
-			item->setData(Qt::UserRole + 5, hasImages);          // Has images
-
+				layersTable_->setRowHeight(i, 32);
 			}
 
 			layersTable_->setCurrentCell(activeLayerIndex_, 0);
-
 		}
 
 		if (!syncingOperationsUi_) {

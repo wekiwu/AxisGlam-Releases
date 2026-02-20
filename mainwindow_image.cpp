@@ -354,7 +354,7 @@ void MainWindow::traceSelectedImageAlphaOutline() {
 		laserapp::SvgLayer engraveLayer;
 		engraveLayer.name = QStringLiteral("Engrave");
 		engraveLayer.opType = laserapp::LayerOperationType::Engrave;
-		engraveLayer.color = QColor(0, 200, 100);
+		engraveLayer.color = nextLayerColor(after.layers.size());
 		engraveLayer.powerS = 750; // 75%
 		engraveLayer.feedRateMmPerMin = 1000.0;
 		engraveLayerIdx = after.layers.size();
@@ -373,7 +373,7 @@ void MainWindow::traceSelectedImageAlphaOutline() {
 		laserapp::SvgLayer cutLayer;
 		cutLayer.name = QStringLiteral("Cut");
 		cutLayer.opType = laserapp::LayerOperationType::Cut;
-		cutLayer.color = QColor(255, 60, 60);
+		cutLayer.color = nextLayerColor(after.layers.size());
 		cutLayer.powerS = 1000; // 100%
 		cutLayer.feedRateMmPerMin = 800.0;
 		cutLayerIdx = after.layers.size();

@@ -6,8 +6,9 @@
 class QDragEnterEvent;
 class QDragMoveEvent;
 class QDropEvent;
+class QMouseEvent;
 
-class ReorderableOperationsTable final : public QTableWidget {
+class ReorderableOperationsTable : public QTableWidget {
 public:
 	using MoveCallback = std::function<void(int fromRow, int toRow)>;
 	static constexpr const char *kMimeType = "application/x-laserapp-ops-row";
@@ -17,6 +18,8 @@ public:
 	MoveCallback onMove;
 
 protected:
+	void mousePressEvent(QMouseEvent *event) override;
+	void mouseMoveEvent(QMouseEvent *event) override;
 	void dragEnterEvent(QDragEnterEvent *event) override;
 	void dragMoveEvent(QDragMoveEvent *event) override;
 	void startDrag(Qt::DropActions supportedActions) override;
@@ -24,4 +27,5 @@ protected:
 
 private:
 	int dragRow_ = -1;
+	QPoint dragStartPos_;
 };

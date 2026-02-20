@@ -173,6 +173,7 @@ bool MainWindow::openFilePath(const QString &path) {
 		}
 
 		laserapp::SvgDocument doc = *parsed.doc;
+		separateImageShapesIntoOwnLayers(doc);
 		const bool scaled = maybePromptScaleToFitWorkspace(doc, "Open PDF/AI/EPS");
 		const QString svgText = laserapp::documentToSvg(doc);
 		editor_->blockSignals(true);
@@ -657,6 +658,7 @@ bool MainWindow::openFilePath(const QString &path) {
 			return false;
 		}
 		laserapp::SvgDocument doc = *parsed.doc;
+		separateImageShapesIntoOwnLayers(doc);
 		const bool scaled = maybePromptScaleToFitWorkspace(doc, "Open LightBurn");
 		const QString svgText = laserapp::documentToSvg(doc);
 		editor_->blockSignals(true);
@@ -690,6 +692,7 @@ bool MainWindow::openFilePath(const QString &path) {
 			return false;
 		}
 		laserapp::SvgDocument doc = *parsed.doc;
+		separateImageShapesIntoOwnLayers(doc);
 		const bool scaled = maybePromptScaleToFitWorkspace(doc, "Open HPGL");
 		const QString svgText = laserapp::documentToSvg(doc);
 		editor_->blockSignals(true);
@@ -722,7 +725,9 @@ bool MainWindow::openFilePath(const QString &path) {
 					.arg(resolvedPath, parsed.reason));
 			return false;
 		}
-		const QString svgText = laserapp::documentToSvg(parsed.doc.value());
+		laserapp::SvgDocument xcsDoc = parsed.doc.value();
+		separateImageShapesIntoOwnLayers(xcsDoc);
+		const QString svgText = laserapp::documentToSvg(xcsDoc);
 		editor_->blockSignals(true);
 		editor_->setPlainText(svgText);
 		editor_->blockSignals(false);
@@ -1290,7 +1295,7 @@ void MainWindow::importSvgIntoNewLayer() {
 		if (importDoc.layers.isEmpty()) {
 			laserapp::SvgLayer newLayer;
 			newLayer.name = uniqueLayerName(QFileInfo(path).completeBaseName());
-			newLayer.color = Qt::cyan;
+			newLayer.color = nextLayerColor(after.layers.size());
 			after.layers.push_back(newLayer);
 		} else {
 			for (const auto &importLayer : importDoc.layers) {
@@ -1358,7 +1363,7 @@ void MainWindow::importSvgIntoNewLayer() {
 		if (importDoc.layers.isEmpty()) {
 			laserapp::SvgLayer newLayer;
 			newLayer.name = uniqueLayerName(QFileInfo(path).completeBaseName());
-			newLayer.color = Qt::cyan;
+			newLayer.color = nextLayerColor(after.layers.size());
 			after.layers.push_back(newLayer);
 		} else {
 			for (const auto &importLayer : importDoc.layers) {
@@ -1383,6 +1388,7 @@ void MainWindow::importSvgIntoNewLayer() {
 		}
 
 		pendingReselectIndices_ = newIndices;
+		separateImageShapesIntoOwnLayers(after);
 		undoStack_.push(new ReplaceDocumentCommand(this,
 			QString("Import %1 Into New Layer").arg(formatName), *structuredDoc_, after));
 		setDirty(true);
@@ -1510,7 +1516,7 @@ void MainWindow::importSvgIntoNewLayer() {
 			if (bDoc.layers.isEmpty()) {
 				laserapp::SvgLayer newLayer;
 				newLayer.name = uniqueLayerName(QStringLiteral("Paths"));
-				newLayer.color = Qt::cyan;
+				newLayer.color = nextLayerColor(after.layers.size());
 				after.layers.push_back(newLayer);
 			} else {
 				for (const auto &importLayer : bDoc.layers) {
@@ -1589,6 +1595,7 @@ void MainWindow::importSvgIntoNewLayer() {
 	}
 
 	pendingReselectIndices_ = newIndices;
+	separateImageShapesIntoOwnLayers(after);
 	undoStack_.push(new ReplaceDocumentCommand(this, "Import SVG Into New Layer", *structuredDoc_, after));
 	setDirty(true);
 
@@ -1658,7 +1665,7 @@ void MainWindow::importImageIntoNewLayer() {
 
 	newLayer.name = uniqueLayerName(QString("%1 (Image)").arg(parentLayer.name));
 
-	newLayer.color = parentLayer.color;
+	newLayer.color = nextLayerColor(after.layers.size());
 
 	newLayer.opType = laserapp::LayerOperationType::Engrave;
 
@@ -2335,6 +2342,48 @@ QString MainWindow::uniqueLayerName(const QString &baseName) const {
 
 	return name + QStringLiteral(" (999+)");
 
+}
+
+// ============================================================
+// IMAGE/PATH LAYER SEPARATION
+// ============================================================
+
+void MainWindow::separateImageShapesIntoOwnLayers(laserapp::SvgDocument &doc) const {
+	// Scan each layer for mixed content (both image and non-image shapes).
+	// For any such layer, move the image shapes to a new dedicated layer.
+	const int originalLayerCount = doc.layers.size();
+	for (int li = 0; li < originalLayerCount; ++li) {
+		bool hasImages = false;
+		bool hasNonImages = false;
+		for (const auto &shape : doc.shapes) {
+			if (shape.layerIndex != li) continue;
+			if (shape.type == laserapp::SvgShapeType::Image) {
+				hasImages = true;
+			} else {
+				hasNonImages = true;
+			}
+			if (hasImages && hasNonImages) break;
+		}
+		if (!hasImages || !hasNonImages) continue;
+
+		// Create a new layer for the images
+		laserapp::SvgLayer imgLayer = doc.layers[li];
+		const QString baseName = imgLayer.name.trimmed().isEmpty()
+			? QString("Layer %1").arg(li + 1) : imgLayer.name;
+		imgLayer.name = uniqueLayerName(doc.layers, QString("%1 (Image)").arg(baseName));
+		imgLayer.color = nextLayerColor(doc.layers.size());
+		imgLayer.opType = laserapp::LayerOperationType::Engrave;
+		imgLayer.engraveMode = laserapp::EngraveMode::Fill;
+		const int newLayerIndex = doc.layers.size();
+		doc.layers.push_back(imgLayer);
+
+		// Move image shapes to the new layer
+		for (auto &shape : doc.shapes) {
+			if (shape.layerIndex == li && shape.type == laserapp::SvgShapeType::Image) {
+				shape.layerIndex = newLayerIndex;
+			}
+		}
+	}
 }
 
 // ============================================================

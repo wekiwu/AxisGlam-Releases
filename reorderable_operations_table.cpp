@@ -1,11 +1,13 @@
 #include "reorderable_operations_table.h"
 #include <QAbstractItemView>
+#include <QApplication>
 #include <QDragEnterEvent>
 #include <QDragMoveEvent>
 #include <QDropEvent>
 #include <QDrag>
 #include <QMimeData>
 #include <QModelIndex>
+#include <QMouseEvent>
 
 ReorderableOperationsTable::ReorderableOperationsTable(QWidget *parent) : QTableWidget(parent) {
 	setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -18,6 +20,25 @@ ReorderableOperationsTable::ReorderableOperationsTable(QWidget *parent) : QTable
 	setDragDropMode(QAbstractItemView::DragDrop);
 	setDefaultDropAction(Qt::MoveAction);
 	setDragDropOverwriteMode(false);
+}
+
+void ReorderableOperationsTable::mousePressEvent(QMouseEvent *event) {
+	if (event->button() == Qt::LeftButton) {
+		dragStartPos_ = event->pos();
+	}
+	QTableWidget::mousePressEvent(event);
+}
+
+void ReorderableOperationsTable::mouseMoveEvent(QMouseEvent *event) {
+	if ((event->buttons() & Qt::LeftButton) &&
+	    (event->pos() - dragStartPos_).manhattanLength() >= QApplication::startDragDistance()) {
+		const int row = rowAt(dragStartPos_.y());
+		if (row >= 0 && row < rowCount()) {
+			startDrag(Qt::MoveAction);
+			return;
+		}
+	}
+	QTableWidget::mouseMoveEvent(event);
 }
 
 void ReorderableOperationsTable::dragEnterEvent(QDragEnterEvent *event) {
@@ -91,26 +112,24 @@ void ReorderableOperationsTable::dropEvent(QDropEvent *event) {
 
 	// Determine which row we're dropping at. indexAt() can return -1 when
 	// hovering over cell widgets; rowAt(y) is more robust.
+	// Note: we compute the position directly instead of using
+	// dropIndicatorPosition(), because our dragMoveEvent override skips
+	// the base class for internal drags, leaving the indicator stale.
 	int baseRow = rowAt(event->position().toPoint().y());
-	int insertPos = rowCount();
-	switch (dropIndicatorPosition()) {
-		case QAbstractItemView::AboveItem:
-			insertPos = baseRow;
-			break;
-		case QAbstractItemView::BelowItem:
-			insertPos = baseRow + 1;
-			break;
-		case QAbstractItemView::OnItem:
-			insertPos = baseRow;
-			break;
-		case QAbstractItemView::OnViewport:
-		default:
-			insertPos = rowCount();
-			break;
-	}
-	// If we couldn't resolve a base row, treat it as a drop at the end.
+	int insertPos;
 	if (baseRow < 0) {
+		// Dropped below all rows → append
 		insertPos = rowCount();
+	} else {
+		// Determine above/below by comparing to the midpoint of the target row
+		const QModelIndex idx = model()->index(baseRow, 0);
+		const QRect r = visualRect(idx);
+		const int midY = r.top() + r.height() / 2;
+		if (event->position().toPoint().y() < midY) {
+			insertPos = baseRow;       // above
+		} else {
+			insertPos = baseRow + 1;   // below
+		}
 	}
 	if (insertPos < 0) insertPos = 0;
 	if (insertPos > rowCount()) insertPos = rowCount();

@@ -1495,14 +1495,42 @@ MainWindow::MainWindow() {
 
 		QMenu *layerMenu = menu.addMenu("Layer");
 
-		layerMenu->addAction(moveSelectionUpLayerAction_);
+		if (structuredDoc_.has_value() && preview_ && preview_->isStructuredMode()) {
+			const auto &layers = structuredDoc_->layers;
+			// Determine which layer(s) the selected shapes are currently on
+			QSet<int> currentLayers;
+			const QVector<int> sel = preview_->selectedShapeIndices();
+			for (int si : sel) {
+				if (si >= 0 && si < structuredDoc_->shapes.size())
+					currentLayers.insert(structuredDoc_->shapes[si].layerIndex);
+			}
+			const bool hasSelection = !sel.isEmpty();
 
-		layerMenu->addAction(moveSelectionDownLayerAction_);
+			for (int i = 0; i < layers.size(); ++i) {
+				QString name = layers[i].name.trimmed();
+				if (name.isEmpty()) name = QString("Layer %1").arg(i + 1);
+				QPixmap swatch(12, 12);
+				swatch.fill(layers[i].color);
+				QAction *action = layerMenu->addAction(QIcon(swatch), name);
+				action->setEnabled(hasSelection && !currentLayers.contains(i));
+				if (currentLayers.contains(i)) {
+					action->setCheckable(true);
+					action->setChecked(true);
+				}
+				connect(action, &QAction::triggered, this, [this, i]() {
+					moveSelectionToLayer(i);
+				});
+			}
+
+			layerMenu->addSeparator();
+			QAction *newLayerAction = layerMenu->addAction("+ New Layer");
+			newLayerAction->setEnabled(hasSelection);
+			connect(newLayerAction, &QAction::triggered, this, [this]() {
+				moveSelectionToNewLayer();
+			});
+		}
 
 		layerMenu->addSeparator();
-
-		layerMenu->addAction(moveSelectionNewLayerAction_);
-
 		layerMenu->addAction(maskSelectionAction_);
 
 

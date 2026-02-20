@@ -64,6 +64,11 @@ void LayerItemDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opt
 			hasImages = imageData.toBool();
 		}
 
+		// Subtle tinted background for image layers
+		if (hasImages) {
+			painter->fillRect(option.rect, QColor(40, 80, 120, 40));
+		}
+
 		auto highContrastFgForBg = [](const QColor &bg, const QColor &fallback) -> QColor {
 			if (!bg.isValid()) {
 				return fallback;

@@ -50,7 +50,7 @@ int main(int argc, char **argv) {
 		if (!debugLogFile) {
 			debugLogPath = QStandardPaths::writableLocation(QStandardPaths::TempLocation) + "/AxisGlam_debug.log";
 			debugLogFile = new QFile(debugLogPath);
-			if (debugLogFile->open(QIODevice::WriteOnly | QIODevice::Text | QIODevice::Append)) {
+			if (debugLogFile->open(QIODevice::WriteOnly | QIODevice::Text | QIODevice::Truncate)) {
 				QTextStream stream(debugLogFile);
 				stream << "\n\n=== NEW SESSION " << QDateTime::currentDateTime().toString("yyyy-MM-dd hh:mm:ss") << " ===\n";
 				stream << "Log file location: " << debugLogPath << "\n";
