@@ -2737,46 +2737,6 @@ void MainWindow::updateImageRasterOverrideUi(const QVector<int> &indices) {
 
 		int idx = -1;
 
-		
-
-		// Debug logging for crash investigation
-
-		{
-
-			QFile debugFile("ai_debug.txt");
-
-			if (debugFile.open(QIODevice::Append | QIODevice::Text)) {
-
-				QTextStream out(&debugFile);
-
-				out << "updateImageRasterOverrideUi called - canEdit:" << canEdit 
-
-					<< " indices.size():" << indices.size()
-
-					<< " structuredDoc_.has_value():" << structuredDoc_.has_value() << "\n";
-
-				if (structuredDoc_.has_value() && !indices.isEmpty()) {
-
-					int testIdx = indices.first();
-
-					out << "  testIdx:" << testIdx << " shapes.size():" << structuredDoc_->shapes.size() << "\n";
-
-					if (testIdx >= 0 && testIdx < structuredDoc_->shapes.size()) {
-
-						out << "  shape.type:" << int(structuredDoc_->shapes[testIdx].type) << " (Image=8)\n";
-
-					}
-
-				}
-
-				debugFile.close();
-
-			}
-
-		}
-
-		
-
 		if (canEdit && indices.size() == 1 && structuredDoc_.has_value()) {
 
 			idx = indices.first();

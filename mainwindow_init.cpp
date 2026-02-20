@@ -325,6 +325,10 @@ MainWindow::MainWindow() {
 		sensorManager_->loadConfiguration(s);
 	}
 
+	// Initialize height-map subsystem
+	activeHeightMap_ = new laserapp::HeightMap();
+	heightMapScanner_ = new laserapp::HeightMapScanner(this);
+
 	// When compartments are dismissed by click-outside, sync MainWindow state
 	connect(compartmentManager_, &CanvasCompartmentManager::compartmentDismissed, this, [this](const QString &id) {
 		if (id == QStringLiteral("LayerToolbar") || id == QStringLiteral("LayerPalette")) {
@@ -1613,21 +1617,6 @@ MainWindow::MainWindow() {
 		if (inSelectionChanged) return;
 
 		inSelectionChanged = true;
-
-
-		QFile debugFile("ai_debug.txt");
-
-		const bool opened = debugFile.open(QIODevice::Append | QIODevice::Text);
-
-		if (opened) {
-
-			QTextStream out(&debugFile);
-
-			out << "Selection changed callback called with indices size:" << indices.size() << "\n";
-
-			debugFile.close();
-
-		}
 
 		lastSelectionIndices_ = indices;
 
@@ -6029,29 +6018,9 @@ void MainWindow::createAiToolsDock() {
 
 		aiToolsPanel_->onSettingsChanged = [this]() {
 
-			QFile debugFile("ai_debug.txt");
+			if (aiToolsPanel_->isLivePreviewEnabled()) {
 
-			const bool opened = debugFile.open(QIODevice::Append | QIODevice::Text);
-
-			if (opened) {
-
-				QTextStream out(&debugFile);
-
-				out << "AI settings changed callback called\n";
-
-				if (aiToolsPanel_->isLivePreviewEnabled()) {
-
-					out << "Live preview is enabled, calling aiGenerateLivePreview\n";
-
-					aiGenerateLivePreview(aiToolsPanel_->currentOperation());
-
-				} else {
-
-					out << "Live preview is NOT enabled\n";
-
-				}
-
-				debugFile.close();
+				aiGenerateLivePreview(aiToolsPanel_->currentOperation());
 
 			}
 
