@@ -2219,7 +2219,37 @@ QIcon icons_helpers::makeAiToolsIcon(const QColor &accent, const QColor &stroke)
     p.drawEllipse(QPointF(3, 12), 0.8, 0.8);
     p.drawEllipse(QPointF(17, 8), 0.8, 0.8);
     p.drawEllipse(QPointF(17, 12), 0.8, 0.8);
-    
+
+    p.end();
+    return QIcon(pm);
+}
+
+QIcon icons_helpers::makeHamburgerIcon(const QColor &accent, const QColor &stroke) {
+    QPixmap pm(20, 20);
+    pm.fill(Qt::transparent);
+    QPainter p(&pm);
+    p.setRenderHint(QPainter::Antialiasing, true);
+
+    QPen pen(QColor(245, 245, 255, 220));
+    pen.setWidthF(2.0);
+    pen.setCapStyle(Qt::RoundCap);
+    p.setPen(pen);
+
+    // Three horizontal lines
+    p.drawLine(QPointF(4, 6), QPointF(16, 6));
+    p.drawLine(QPointF(4, 10), QPointF(16, 10));
+    p.drawLine(QPointF(4, 14), QPointF(16, 14));
+
+    // Subtle glow
+    QPen glowPen(accent);
+    glowPen.setWidthF(2.0);
+    glowPen.setCapStyle(Qt::RoundCap);
+    glowPen.setColor(QColor(accent.red(), accent.green(), accent.blue(), 40));
+    p.setPen(glowPen);
+    p.drawLine(QPointF(4, 6), QPointF(16, 6));
+    p.drawLine(QPointF(4, 10), QPointF(16, 10));
+    p.drawLine(QPointF(4, 14), QPointF(16, 14));
+
     p.end();
     return QIcon(pm);
 }

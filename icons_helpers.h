@@ -53,6 +53,7 @@ namespace icons_helpers {
     QIcon makeAiToolsIcon(const QColor &accent, const QColor &stroke);
     QIcon makeVisibilityToggleIcon(bool isVisible, const QColor &color);
     QIcon makeLockToggleIcon(bool isLocked, const QColor &color);
+    QIcon makeHamburgerIcon(const QColor &accent, const QColor &stroke);
 
     // Templated overloads to accept enum types from MainWindow without
     // requiring callers to cast to int.
@@ -117,3 +118,4 @@ inline QIcon makeAiToolsIcon(const QColor &accent, const QColor &stroke) { retur
 inline QIcon makeRasterSettingsIcon(const QColor &accent, const QColor &stroke) { return icons_helpers::makeRasterSettingsIcon(accent, stroke); }
 inline QIcon makeVisibilityToggleIcon(bool isVisible, const QColor &color) { return icons_helpers::makeVisibilityToggleIcon(isVisible, color); }
 inline QIcon makeLockToggleIcon(bool isLocked, const QColor &color) { return icons_helpers::makeLockToggleIcon(isLocked, color); }
+inline QIcon makeHamburgerIcon(const QColor &accent, const QColor &stroke) { return icons_helpers::makeHamburgerIcon(accent, stroke); }

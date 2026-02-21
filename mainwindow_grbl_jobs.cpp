@@ -5009,6 +5009,61 @@ void MainWindow::showFrameSettingsDialog() {
 			return {};
 		}
 
+		// Clamp outline shapes to workspace bounds to prevent machine soft-limit errors.
+		{
+			const double unit = std::max(1e-9, frameSettings.mmPerSvgUnit);
+			const double maxSvgX = frameSettings.canvasWidthMm / unit;
+			const double maxSvgY = frameSettings.canvasHeightMm / unit;
+			const QRectF workspace(0, 0, maxSvgX, maxSvgY);
+
+			QVector<laserapp::SvgShape> clampedShapes;
+			clampedShapes.reserve(outlineShapes.size());
+
+			for (auto &shape : outlineShapes) {
+				// Compute the shape's scene-space bounding rect
+				QRectF shapeBounds;
+				if (shape.type == laserapp::SvgShapeType::Path && !shape.path.isEmpty()) {
+					QTransform m = QTransform::fromTranslate(shape.translate.x(), shape.translate.y()) * shape.transform;
+					shapeBounds = m.mapRect(shape.path.boundingRect());
+				} else {
+					QTransform m = QTransform::fromTranslate(shape.translate.x(), shape.translate.y()) * shape.transform;
+					shapeBounds = m.mapRect(shape.rect);
+				}
+
+				// Skip shapes entirely outside workspace
+				if (!shapeBounds.intersects(workspace)) continue;
+
+				// If shape is entirely inside workspace, keep as-is
+				if (workspace.contains(shapeBounds)) {
+					clampedShapes.push_back(std::move(shape));
+					continue;
+				}
+
+				// Shape partially outside: clip to workspace using QPainterPath intersection
+				QPainterPath scenePath = shapeToScenePath(shape);
+				if (scenePath.isEmpty()) {
+					scenePath.addRect(shapeBounds);
+				}
+				QPainterPath workspacePath;
+				workspacePath.addRect(workspace);
+				QPainterPath clipped = scenePath.intersected(workspacePath);
+				if (clipped.isEmpty()) continue;
+
+				shape.type = laserapp::SvgShapeType::Path;
+				shape.path = clipped;
+				shape.translate = QPointF(0, 0);
+				shape.transform = QTransform();
+				clampedShapes.push_back(std::move(shape));
+			}
+
+			if (clampedShapes.isEmpty()) {
+				if (warningsOut) *warningsOut = QStringLiteral("Frame outlines entirely outside workspace.");
+				return {};
+			}
+
+			outlineShapes = std::move(clampedShapes);
+		}
+
 		doc.shapes = std::move(outlineShapes);
 		qDebug() << "[Frame Outline] Generating G-code for" << doc.shapes.size() << "shape outlines";
 

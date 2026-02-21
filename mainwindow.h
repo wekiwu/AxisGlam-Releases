@@ -127,6 +127,7 @@ class MachineLIbraryCompartment;
 class DiscoveredMachinesCompartment;
 class MachineEditorCompartment;
 class AiToolsCompartment;
+class MenuCompartment;
 
 namespace laserapp {
 	class GrblController;
@@ -448,6 +449,7 @@ private:
 	void createMachineEditorCompartment();
 	void createAiToolsCompartment();
 	void createHeightMapCompartment();
+	void createMenuCompartment();
 	void createCameraDock();
 	void createAiToolsDock();
 	void createShapeLibraryDock();
@@ -1009,6 +1011,8 @@ private:
 	QAction *processJobAction_ = nullptr;
 	QAction *printDesignAction_ = nullptr;
 	QAction *printPreviewDesignAction_ = nullptr;
+	QAction *exitAction_ = nullptr;
+	QAction *keyboardShortcutsAction_ = nullptr;
 	QAction *frameXtoolWifiAction_ = nullptr;
 	QAction *frameSelectionAction_ = nullptr;  // F7
 	QAction *frameAllAction_ = nullptr;        // F8
@@ -1272,6 +1276,8 @@ private:
 	AiToolsCompartment *aiToolsCompartment_ = nullptr;
 	QWidget *fileOpsCompartment_ = nullptr;
 	QWidget *profilesCompartment_ = nullptr;
+	MenuCompartment *menuCompartment_ = nullptr;
+	QToolButton *menuHamburgerBtn_ = nullptr;
 
 	// Camera & sensor management
 	laserapp::CameraManager *cameraManager_ = nullptr;

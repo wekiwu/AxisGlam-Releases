@@ -11,6 +11,7 @@
 #include "penbox.h"
 #include "machine_database.h"
 #include "height_map_compartment.h"
+#include "menu_compartment.h"
 #include "height_map_overlay.h"
 #include "height_map.h"
 #include "height_map_scanner.h"
@@ -2290,6 +2291,8 @@ MainWindow::MainWindow() {
 	loadRecentFiles();
 
 	createMenus();
+
+	createMenuCompartment();
 
 	updateMachineStatus();
 
@@ -6569,6 +6572,126 @@ void MainWindow::refreshMachineManagerCompartment() {
 		machineManagerCompartment_->refreshMachineList(machineNames, activeMachine);
 	}
 	
+void MainWindow::createMenuCompartment() {
+	menuCompartment_ = new MenuCompartment(canvasContainer_);
+	menuCompartment_->setProperty("compartmentIgnoreDismiss", true);
+	menuCompartment_->move(60, 10);
+
+	// Populate FILE section
+	menuCompartment_->populateFileSection(
+		newAction_, openAction_, openGcodeProcessAction_,
+		recentFilesMenu_,
+		saveAction_, saveAsAction_,
+		{importIntoLayerAction_, importImageIntoLayerAction_},
+		{exportGcodeAction_, exportBatchGcodeCsvAction_,
+		 exportSvgTextOutlinedAction_, exportDspInterchangeAction_, uploadDspAction_},
+		printDesignAction_, printPreviewDesignAction_,
+		exitAction_);
+
+	// Populate EDIT section
+	menuCompartment_->populateEditSection(
+		undoAction_, redoAction_, undoHistoryAction_,
+		copyAction_, pasteAction_, deleteSelectionAction_,
+		groupAction_, ungroupAction_,
+		preferencesAction_);
+
+	// Populate DESIGN section
+	menuCompartment_->populateDesignSection(
+		/* shapes */ {toolRectAction_, toolCircleAction_, toolLineAction_,
+					  addPolygonAction_, toolTextAction_, toolPencilAction_},
+		/* generators */ {generateBoxAction_, generateCardboardBoxAction_,
+						  showGearAnimatorAction_, generatePlanetaryGearAction_,
+						  generateGearTrainSolverAction_,
+						  generateBearingAction_, generateShaftAction_,
+						  generateMountingPlateAction_,
+						  generatePuzzleAction_, generateOrnamentAction_,
+						  generateKerfTestAction_, generate3dSlicesAction_,
+						  generateQrCodeAction_, generateBarcodeAction_,
+						  generateDataMatrixAction_, generateAztecAction_,
+						  generateMicroQrAction_,
+						  generateMapSignAction_,
+						  generateMaterialTestAction_, generateLivingHingeAction_},
+		/* transform */ {resizeSelectionAction_, rotateSelectionAction_,
+						 rotate90CwAction_, rotate90CcwAction_,
+						 flipHorizontalAction_, flipVerticalAction_,
+						 arrayCopyAction_, autoArrangeAction_},
+		/* align */ {alignLeftAction_, alignHCenterAction_, alignRightAction_,
+					 alignTopAction_, alignVCenterAction_, alignBottomAction_,
+					 distributeHCentersAction_, distributeVCentersAction_},
+		/* arrange */ {bringForwardAction_, sendBackwardAction_,
+					   bringToFrontAction_, sendToBackAction_},
+		/* path */ {offsetSelectionAction_, addTabsAction_,
+					boolUnionAction_, boolSubtractAction_, boolIntersectAction_,
+					cropToShapeAction_, releasePathAction_, breakApartPathAction_,
+					reversePathAction_, weldJoinAction_, joinPathsAction_,
+					weldCloseOpenPathsAction_},
+		/* image */ {traceImageAction_, alphaOutlineAction_,
+					 aiRemoveBackgroundAction_, aiUpscaleImage2xAction_,
+					 maskImageWithSelectionAction_, clearImageMaskAction_},
+		/* text */ {textOnPathAction_, variableTextAction_, textToOutlineAction_},
+		resizeDocumentAction_);
+
+	// Populate VIEW section
+	menuCompartment_->populateViewSection(
+		zoomInAction_, zoomOutAction_, zoomResetAction_, zoomFitAction_,
+		toggle3dViewAction_,
+		/* grid & snap */ {showGridAction_, gridSettingsAction_, snapAction_, snapToObjectsAction_},
+		/* rulers & guides */ {showRulersAction_, showGuidesAction_, clearGuidesAction_},
+		showKerfPreviewAction_, showPathOrderAction_, lighterCanvasAction_,
+		/* units */ {unitsMmAction_, unitsInAction_},
+		/* panels */ {toggleToolsBarAction_, toggleOperationsDockAction_,
+					  toggleMaterialsDockAction_, togglePropertiesDockAction_,
+					  toggleRunJobDockAction_, toggleCameraDockAction_,
+					  toggleGrblConnectionDockAction_, toggleGrblMovementDockAction_,
+					  toggleGrblQueueDockAction_, toggleGrblConsoleDockAction_,
+					  toggleAiToolsDockAction_, toggle3dControlsDockAction_,
+					  toggleShapeLibraryDockAction_, resetPanelsLayoutAction_},
+		toggleHeightMapAction_,
+		resetCanvasCompartmentsAction_);
+
+	// Populate LASER section
+	menuCompartment_->populateLaserSection(
+		selectMachineAction_, manageMachinesAction_,
+		rotarySetupWizardAction_, firmwareUpdateAction_,
+		processJobAction_, exportGcodeAction_,
+		{frameXtoolWifiAction_, frameSelectionAction_, frameAllAction_, frameOutlineAction_},
+		grblSettingsViewerAction_, toggleRuidaEmulatorAction_);
+
+	// Populate HELP section
+	menuCompartment_->populateHelpSection(keyboardShortcutsAction_);
+
+	// Register with compartment manager
+	if (compartmentManager_) {
+		compartmentManager_->registerCompartment(QStringLiteral("MenuCompartment"), menuCompartment_, 70);
+		compartmentManager_->setCompartmentDefaultPosition(QStringLiteral("MenuCompartment"), QPointF(60, 10));
+	}
+
+	menuCompartment_->setVisible(false);
+
+	// Connect hamburger button to toggle menu compartment
+	if (menuHamburgerBtn_) {
+		connect(menuHamburgerBtn_, &QToolButton::toggled, this, [this](bool checked) {
+			if (compartmentManager_) {
+				compartmentManager_->setCompartmentVisible(QStringLiteral("MenuCompartment"), checked);
+			}
+			if (menuCompartment_) {
+				menuCompartment_->setVisible(checked);
+			}
+		});
+	}
+
+	// Sync hamburger button state when compartment is dismissed externally
+	if (compartmentManager_ && menuHamburgerBtn_) {
+		connect(compartmentManager_, &CanvasCompartmentManager::compartmentDismissed,
+				this, [this](const QString &id) {
+			if (id == QStringLiteral("MenuCompartment")) {
+				QSignalBlocker blocker(menuHamburgerBtn_);
+				menuHamburgerBtn_->setChecked(false);
+			}
+		});
+	}
+}
+
 void MainWindow::createDefaultCompartment() {
 		defaultCompartment_ = new QWidget();
 		defaultCompartment_->setAttribute(Qt::WA_StyledBackground, true);
@@ -6578,6 +6701,42 @@ void MainWindow::createDefaultCompartment() {
 		auto *layout = new QVBoxLayout(defaultCompartment_);
 		layout->setContentsMargins(4, 4, 4, 4);
 		layout->setSpacing(2);
+
+		// Hamburger menu button - toggles the main menu compartment
+		menuHamburgerBtn_ = new QToolButton(defaultCompartment_);
+		menuHamburgerBtn_->setToolTip(QStringLiteral("Menu"));
+		menuHamburgerBtn_->setIcon(makeHamburgerIcon(QColor(64, 180, 255), QColor(245, 245, 255)));
+		menuHamburgerBtn_->setIconSize(QSize(18, 18));
+		menuHamburgerBtn_->setFixedSize(40, 40);
+		menuHamburgerBtn_->setCheckable(true);
+		menuHamburgerBtn_->setCursor(Qt::PointingHandCursor);
+		menuHamburgerBtn_->setStyleSheet(
+			"QToolButton {"
+			"  background: rgba(64, 180, 255, 0.05);"
+			"  border: 1px solid rgba(64, 180, 255, 0.15);"
+			"  border-radius: 6px;"
+			"  padding: 2px;"
+			"}"
+			"QToolButton:hover {"
+			"  background: rgba(64, 180, 255, 0.12);"
+			"  border: 1px solid rgba(64, 180, 255, 0.35);"
+			"}"
+			"QToolButton:checked {"
+			"  background: rgba(64, 180, 255, 0.22);"
+			"  border: 1px solid rgba(64, 180, 255, 0.60);"
+			"}"
+			"QToolButton:pressed {"
+			"  background: rgba(64, 180, 255, 0.30);"
+			"}");
+		layout->addWidget(menuHamburgerBtn_, 0, Qt::AlignHCenter);
+
+		auto *menuDivider = new QFrame(defaultCompartment_);
+		menuDivider->setFixedHeight(1);
+		menuDivider->setStyleSheet(
+			"background: rgba(64, 180, 255, 0.18);"
+			"border: none; margin: 3px 6px;");
+		layout->addWidget(menuDivider);
+		layout->addSpacing(2);
 
 		// Global lock aspect ratio toggle - always visible at top
 		lockAspectRatioBtn_ = new QToolButton(defaultCompartment_);

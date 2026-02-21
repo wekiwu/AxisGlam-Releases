@@ -2356,7 +2356,7 @@ void MainWindow::createMenus() {
 
 		fileMenu->addSeparator();
 
-		auto *exitAction = new QAction("E&xit", this);
+		auto *exitAction = exitAction_ = new QAction("E&xit", this);
 
 		exitAction->setShortcut(QKeySequence::Quit);
 
@@ -2874,7 +2874,7 @@ void MainWindow::createMenus() {
 		auto *helpMenu = menuBar()->addMenu("&Help");
 
 	// Keyboard Shortcuts action
-	auto *keyboardShortcutsAction = new QAction("Keyboard &Shortcuts...", this);
+	auto *keyboardShortcutsAction = keyboardShortcutsAction_ = new QAction("Keyboard &Shortcuts...", this);
 	keyboardShortcutsAction->setShortcut(QKeySequence("?"));
 	connect(keyboardShortcutsAction, &QAction::triggered, this, [this]() {
 		ShortcutOverlay overlay(this);
@@ -2882,6 +2882,33 @@ void MainWindow::createMenus() {
 	});
 	helpMenu->addAction(keyboardShortcutsAction);
 	helpMenu->addSeparator();
+
+	// Hide menu bar (replaced by MenuCompartment overlay)
+	menuBar()->setVisible(false);
+	menuBar()->setMaximumHeight(0);
+
+	// Ensure all shortcut-bearing actions remain active
+	// (QActions need to be added to a visible widget for shortcuts to fire)
+	const QList<QAction*> shortcutActions = {
+		newAction_, openAction_, saveAction_, saveAsAction_,
+		undoAction_, redoAction_, copyAction_, pasteAction_,
+		deleteSelectionAction_, groupAction_, ungroupAction_,
+		preferencesAction_,
+		resizeSelectionAction_, rotateSelectionAction_,
+		rotate90CwAction_, rotate90CcwAction_,
+		flipHorizontalAction_, flipVerticalAction_,
+		bringForwardAction_, sendBackwardAction_,
+		bringToFrontAction_, sendToBackAction_,
+		zoomInAction_, zoomOutAction_,
+		frameSelectionAction_, frameAllAction_, frameOutlineAction_,
+		printDesignAction_,
+		exitAction_, keyboardShortcutsAction_
+	};
+	for (auto *act : shortcutActions) {
+		if (act && !actions().contains(act)) {
+			addAction(act);
+		}
+	}
 
 	}
 
