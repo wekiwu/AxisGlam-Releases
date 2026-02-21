@@ -248,7 +248,42 @@ void MainWindow::createRunJobDock() {
 
 		root->addLayout(btnRow);
 
+		runJobToolpathCheck_ = new QCheckBox(QStringLiteral("Show Toolpath"), container);
+		runJobToolpathCheck_->setToolTip(QStringLiteral("Overlay the computed G-code toolpath on the canvas to visualize pathing"));
+		root->addWidget(runJobToolpathCheck_);
 
+		// Start From / Job Origin quick controls
+		auto *originForm = new QFormLayout();
+		originForm->setContentsMargins(0, 0, 0, 0);
+		originForm->setSpacing(4);
+
+		runJobStartFromCombo_ = new QComboBox(container);
+		runJobStartFromCombo_->addItem(QStringLiteral("Absolute Coords"), int(laserapp::StartFrom::AbsoluteCoords));
+		runJobStartFromCombo_->addItem(QStringLiteral("Current Position"), int(laserapp::StartFrom::CurrentPosition));
+		runJobStartFromCombo_->addItem(QStringLiteral("User Origin"), int(laserapp::StartFrom::UserOrigin));
+		runJobStartFromCombo_->setCurrentIndex(runJobStartFromCombo_->findData(int(lastGcodeSettings_.startFrom)));
+		runJobStartFromCombo_->setToolTip(QStringLiteral("Absolute: use machine coordinates.\nCurrent Position: laser head position is job origin (uses G92).\nUser Origin: custom origin point."));
+		originForm->addRow(QStringLiteral("Start from:"), runJobStartFromCombo_);
+
+		runJobJobOriginCombo_ = new QComboBox(container);
+		runJobJobOriginCombo_->addItem(QStringLiteral("Top-Left"), int(laserapp::JobOrigin::TopLeft));
+		runJobJobOriginCombo_->addItem(QStringLiteral("Top"), int(laserapp::JobOrigin::Top));
+		runJobJobOriginCombo_->addItem(QStringLiteral("Top-Right"), int(laserapp::JobOrigin::TopRight));
+		runJobJobOriginCombo_->addItem(QStringLiteral("Left"), int(laserapp::JobOrigin::Left));
+		runJobJobOriginCombo_->addItem(QStringLiteral("Center"), int(laserapp::JobOrigin::Center));
+		runJobJobOriginCombo_->addItem(QStringLiteral("Right"), int(laserapp::JobOrigin::Right));
+		runJobJobOriginCombo_->addItem(QStringLiteral("Bottom-Left"), int(laserapp::JobOrigin::BottomLeft));
+		runJobJobOriginCombo_->addItem(QStringLiteral("Bottom"), int(laserapp::JobOrigin::Bottom));
+		runJobJobOriginCombo_->addItem(QStringLiteral("Bottom-Right"), int(laserapp::JobOrigin::BottomRight));
+		runJobJobOriginCombo_->setCurrentIndex(runJobJobOriginCombo_->findData(int(lastGcodeSettings_.jobOrigin)));
+		runJobJobOriginCombo_->setToolTip(QStringLiteral("Which point of the job bounds is the reference origin."));
+		originForm->addRow(QStringLiteral("Job origin:"), runJobJobOriginCombo_);
+
+		// Hide job origin when Absolute Coords is selected
+		const bool showOriginInit = (lastGcodeSettings_.startFrom != laserapp::StartFrom::AbsoluteCoords);
+		runJobJobOriginCombo_->setVisible(showOriginInit);
+
+		root->addLayout(originForm);
 
 		runJobAdvancedPanel_ = new QWidget(container);
 
@@ -562,6 +597,31 @@ void MainWindow::createRunJobDock() {
 
 			refreshRunJobDock(true);
 
+		});
+
+		connect(runJobToolpathCheck_, &QCheckBox::toggled, this, [this](bool checked) {
+			showToolpathPreview_ = checked;
+			if (checked) {
+				refreshRunJobDock(true);
+			} else if (preview_) {
+				preview_->clearExternalPreview(this, QStringLiteral("toolpath"));
+			}
+		});
+
+		connect(runJobStartFromCombo_, &QComboBox::activated, this, [this](int) {
+			lastGcodeSettings_.startFrom = laserapp::StartFrom(runJobStartFromCombo_->currentData().toInt());
+			lastGcodeSettings_.useAbsolute = true;
+			// Toggle job origin visibility
+			const bool showOrigin = (lastGcodeSettings_.startFrom != laserapp::StartFrom::AbsoluteCoords);
+			runJobJobOriginCombo_->setVisible(showOrigin);
+			saveMachineType();
+			refreshRunJobDock(true);
+		});
+
+		connect(runJobJobOriginCombo_, &QComboBox::activated, this, [this](int) {
+			lastGcodeSettings_.jobOrigin = laserapp::JobOrigin(runJobJobOriginCombo_->currentData().toInt());
+			saveMachineType();
+			refreshRunJobDock(true);
 		});
 
 		connect(runJobFixNextBtn_, &QPushButton::clicked, this, [this, performRunJobAction] {
@@ -918,6 +978,10 @@ void MainWindow::createRunJobDock() {
 
 				refreshRunJobDock(true);
 
+			} else if (preview_) {
+
+				preview_->clearExternalPreview(this, QStringLiteral("toolpath"));
+
 			}
 
 		});
@@ -1043,7 +1107,23 @@ void MainWindow::createRasterSettingsDock() {
 
 		form->addRow(QString(), rasterQuickBidirCheck_);
 
+		rasterQuickScanStrategyCombo_ = new QComboBox(container);
+		rasterQuickScanStrategyCombo_->addItem("Standard", 0);
+		rasterQuickScanStrategyCombo_->addItem("Skip Blanks", 1);
+		rasterQuickScanStrategyCombo_->addItem("Islands", 2);
+		rasterQuickScanStrategyCombo_->setCurrentIndex(1);
+		rasterQuickScanStrategyCombo_->setToolTip("Controls how the laser traverses blank regions during raster engraving");
+		form->addRow("Scan strategy:", rasterQuickScanStrategyCombo_);
 
+		rasterQuickSkipBlankGapSpin_ = new QDoubleSpinBox(container);
+		rasterQuickSkipBlankGapSpin_->setRange(0.1, 50.0);
+		rasterQuickSkipBlankGapSpin_->setSingleStep(0.5);
+		rasterQuickSkipBlankGapSpin_->setDecimals(1);
+		rasterQuickSkipBlankGapSpin_->setSuffix(" mm");
+		rasterQuickSkipBlankGapSpin_->setValue(5.0);
+		rasterQuickSkipBlankGapSpin_->setKeyboardTracking(false);
+		rasterQuickSkipBlankGapSpin_->setToolTip("Minimum blank gap (mm) before using a rapid move");
+		form->addRow("Min gap:", rasterQuickSkipBlankGapSpin_);
 
 		layout->addLayout(form);
 
@@ -1270,6 +1350,28 @@ void MainWindow::createRasterSettingsDock() {
 
 			});
 
+		}
+
+		if (rasterQuickScanStrategyCombo_) {
+			connect(rasterQuickScanStrategyCombo_, &QComboBox::activated, this, [this](int) {
+				if (syncingRasterUi_) return;
+				const int strategy = rasterQuickScanStrategyCombo_->currentData().toInt();
+				setRasterOverrideFieldForSelectedImage("Raster Scan Strategy", [strategy](laserapp::SvgShape &s) {
+					s.rasterScanStrategyOverride = strategy;
+				});
+				if (rasterQuickSkipBlankGapSpin_) {
+					rasterQuickSkipBlankGapSpin_->setVisible(strategy != 0);
+				}
+			});
+		}
+
+		if (rasterQuickSkipBlankGapSpin_) {
+			connect(rasterQuickSkipBlankGapSpin_, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this](double val) {
+				if (syncingRasterUi_) return;
+				setRasterOverrideFieldForSelectedImage("Raster Skip Blank Gap", [val](laserapp::SvgShape &s) {
+					s.rasterSkipBlankGapMmOverride = val;
+				});
+			});
 		}
 
 		if (rasterQuickThresholdSlider_ && rasterQuickThresholdSpin_) {

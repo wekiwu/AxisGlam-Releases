@@ -162,53 +162,40 @@ static QPointF jobOriginPoint(const QRectF &bounds, JobOrigin origin, bool inver
 static QRectF computeJobBoundsMm(const SvgDocument &doc, const ViewBox &vb, const GcodeSettings &s) {
 	QRectF bounds;
 	bool first = true;
-	
-	// Helper to process a single shape
+
+	// Workspace in machine mm — shapes extending outside this area are clipped
+	// so that off-canvas content (e.g. images at negative SVG coords) does not
+	// inflate the job origin calculation.
+	const QRectF workspaceMm(0.0, 0.0,
+	                         std::max(1.0, s.canvasWidthMm),
+	                         std::max(1.0, s.canvasHeightMm));
+
 	auto processShape = [&](const SvgShape &shape) {
 		if (!shape.outputEnabled) return;
+
 		QRectF shapeBounds;
-		switch (shape.type) {
-			case SvgShapeType::Rect:
-			case SvgShapeType::Image:
-				shapeBounds = shape.rect.translated(shape.translate);
-				break;
-			case SvgShapeType::Circle: {
-				const qreal r = shape.rect.width();
-				shapeBounds = QRectF(shape.p1.x() - r, shape.p1.y() - r, r * 2, r * 2);
-				break;
-			}
-			case SvgShapeType::Ellipse:
-				shapeBounds = QRectF(shape.p1.x() - shape.rect.width(),
-				                     shape.p1.y() - shape.rect.height(),
-				                     shape.rect.width() * 2, shape.rect.height() * 2);
-				break;
-			case SvgShapeType::Line:
-				shapeBounds = QRectF(shape.p1, shape.p2).normalized();
-				break;
-			case SvgShapeType::Path:
-				shapeBounds = shape.path.boundingRect();
-				break;
-			case SvgShapeType::Polyline:
-			case SvgShapeType::Polygon:
-				if (!shape.points.isEmpty()) {
-					shapeBounds = QPolygonF(shape.points).boundingRect();
-				}
-				break;
-			case SvgShapeType::Text:
-				shapeBounds = QRectF(shape.p1, QSizeF(50, 20)); // approximate
-				break;
-			default:
-				return;
+		if (shape.type == SvgShapeType::Image) {
+			// Image: rect already has transform baked in (applyTransformToShape
+			// maps the rect), so just add translate for the scene position.
+			shapeBounds = shape.rect.translated(shape.translate);
+		} else {
+			// Vector shapes: shapeToScenePath handles translate+transform
+			// correctly (translate first, then transform) for all shape types.
+			QPainterPath sp = shapeToScenePath(shape);
+			if (sp.isEmpty()) return;
+			shapeBounds = sp.boundingRect();
 		}
 		if (shapeBounds.isEmpty()) return;
-		// Apply shape transform if present
-		if (!shape.transform.isIdentity()) {
-			shapeBounds = shape.transform.mapRect(shapeBounds);
-		}
-		// Convert to machine coordinates
+
+		// Convert to machine mm
 		QPointF topLeftMm = svgToMachine(shapeBounds.topLeft(), vb, s);
 		QPointF bottomRightMm = svgToMachine(shapeBounds.bottomRight(), vb, s);
 		QRectF mmBounds = QRectF(topLeftMm, bottomRightMm).normalized();
+
+		// Clip to workspace so off-canvas shapes don't dominate the origin.
+		mmBounds = mmBounds.intersected(workspaceMm);
+		if (mmBounds.isEmpty()) return;
+
 		if (first) {
 			bounds = mmBounds;
 			first = false;
@@ -216,12 +203,11 @@ static QRectF computeJobBoundsMm(const SvgDocument &doc, const ViewBox &vb, cons
 			bounds = bounds.united(mmBounds);
 		}
 	};
-	
-	// Process all shapes in doc.shapes
+
 	for (const SvgShape &shape : doc.shapes) {
 		processShape(shape);
 	}
-	
+
 	return bounds;
 }
 
@@ -501,7 +487,7 @@ GcodeResult generateGrblLaserGcode(const SvgDocument &doc, const GcodeSettings &
 	boundsSettings.coordOffsetX = 0;
 	boundsSettings.coordOffsetY = 0;
 	QRectF jobBounds = computeJobBoundsMm(doc, vb, boundsSettings);
-	
+
 	// If no shapes or empty bounds, use origin at (0,0)
 	QPointF originPoint(0, 0);
 	if (jobBounds.isValid() && !jobBounds.isEmpty()) {
@@ -509,7 +495,7 @@ GcodeResult generateGrblLaserGcode(const SvgDocument &doc, const GcodeSettings &
 	} else {
 		warnings.push_back("Job bounds empty - using origin at (0,0)");
 	}
-	
+
 	// Compute the offset to apply to all coordinates
 	GcodeSettings finalSettings = settings;
 	finalSettings.coordOffsetX = 0.0;
@@ -708,6 +694,9 @@ GcodeResult generateGrblLaserGcode(const SvgDocument &doc, const GcodeSettings &
 							effective.rasterHeightMapDepthMm = shapePtr->rasterHeightMapDepthMmOverride;
 							effective.rasterHeightMapUseZ = shapePtr->rasterHeightMapUseZOverride;
 							effective.rasterHeightMapZSafeMm = shapePtr->rasterHeightMapZSafeMmOverride;
+							if (shapePtr->rasterScanStrategyOverride >= 0)
+								effective.rasterScanStrategy = RasterScanStrategy(shapePtr->rasterScanStrategyOverride);
+							effective.rasterSkipBlankGapMm = shapePtr->rasterSkipBlankGapMmOverride;
 					}
 						if (s.machineType == MachineType::GrblSpindle && effective.rasterMode != RasterMode::HeightMapRelief) {
 							warnings.push_back("Skipping image engraving in spindle mode (use Height-map mode to allow 3D raster).");

@@ -59,6 +59,8 @@ static constexpr const char *kRasterHeightStepsAttr = "data-laserapp-raster-heig
 static constexpr const char *kRasterHeightDepthAttr = "data-laserapp-raster-height-depth";
 static constexpr const char *kRasterHeightUseZAttr = "data-laserapp-raster-height-usez";
 static constexpr const char *kRasterHeightZSafeAttr = "data-laserapp-raster-height-zsafe";
+static constexpr const char *kRasterScanStrategyAttr = "data-laserapp-raster-scan-strategy";
+static constexpr const char *kRasterSkipBlankGapAttr = "data-laserapp-raster-skip-blank-gap";
 
 static constexpr const char *kCropAttr = "data-laserapp-crop";
 static constexpr const char *kCropPresetAttr = "data-laserapp-crop-preset";
@@ -2213,6 +2215,16 @@ ParseResult tryParseStructuredSvg(const QByteArray &svgUtf8, StructuredSvgMode m
 						const double zsafe = attrs.value(kRasterHeightZSafeAttr).toString().trimmed().toDouble(&ok);
 						if (ok) shape.rasterHeightMapZSafeMmOverride = std::max(0.0, zsafe);
 					}
+					{
+						bool ok = false;
+						const int strat = attrs.value(kRasterScanStrategyAttr).toString().trimmed().toInt(&ok);
+						if (ok && strat >= 0 && strat <= 2) shape.rasterScanStrategyOverride = strat;
+					}
+					{
+						bool ok = false;
+						const double gap = attrs.value(kRasterSkipBlankGapAttr).toString().trimmed().toDouble(&ok);
+						if (ok) shape.rasterSkipBlankGapMmOverride = std::max(0.0, gap);
+					}
 				}
 
 				// For images, preserve full affine transform by splitting translation into translate and keeping the rest.
@@ -2670,6 +2682,9 @@ QString documentToSvg(const SvgDocument &doc) {
 			attrs += QString(" %1=\"%2\"").arg(kRasterHeightDepthAttr, numberToSvg(std::max(0.0, shape.rasterHeightMapDepthMmOverride)));
 			attrs += QString(" %1=\"%2\"").arg(kRasterHeightUseZAttr, shape.rasterHeightMapUseZOverride ? "1" : "0");
 			attrs += QString(" %1=\"%2\"").arg(kRasterHeightZSafeAttr, numberToSvg(std::max(0.0, shape.rasterHeightMapZSafeMmOverride)));
+			if (shape.rasterScanStrategyOverride >= 0)
+				attrs += QString(" %1=\"%2\"").arg(kRasterScanStrategyAttr, QString::number(shape.rasterScanStrategyOverride));
+			attrs += QString(" %1=\"%2\"").arg(kRasterSkipBlankGapAttr, numberToSvg(std::max(0.0, shape.rasterSkipBlankGapMmOverride)));
 		}
 		if (shape.type == SvgShapeType::Image && shape.cropEnabled) {
 			const QRectF cr = shape.cropRect01;

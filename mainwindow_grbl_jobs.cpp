@@ -5522,6 +5522,15 @@ void MainWindow::updateMachineUi() {
 		}
 
 		// Baud defaults are commonly 115200 for GRBL, but keep list as-is.
+		if (runJobStartFromCombo_) {
+			const int idx = runJobStartFromCombo_->findData(int(lastGcodeSettings_.startFrom));
+			if (idx >= 0) runJobStartFromCombo_->setCurrentIndex(idx);
+		}
+		if (runJobJobOriginCombo_) {
+			const int idx = runJobJobOriginCombo_->findData(int(lastGcodeSettings_.jobOrigin));
+			if (idx >= 0) runJobJobOriginCombo_->setCurrentIndex(idx);
+			runJobJobOriginCombo_->setVisible(lastGcodeSettings_.startFrom != laserapp::StartFrom::AbsoluteCoords);
+		}
 		if (runJobDock_ && runJobDock_->isVisible()) {
 			refreshRunJobDock(false);
 		}
@@ -7261,9 +7270,9 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 		QString warningsActive = warnings;
 
-		const QString gcodeBase = gcode;
+		QString gcodeBase = gcode;
 
-		const QString warningsBase = warnings;
+		QString warningsBase = warnings;
 
 		double previewCanvasWidthMm = lastGcodeSettings_.canvasWidthMm;
 
@@ -8048,6 +8057,10 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 		std::function<void()> refreshTiledGcode;
 
+		std::function<void()> regenerateBaseGcode;
+
+		bool preserveViewOnRefresh = true;  // reset to false for major mode changes
+
 
 
 		QLabel *summaryTimeLabel = nullptr;
@@ -8290,6 +8303,49 @@ void MainWindow::processJob(bool pauseAtEnd) {
 		previewLayout->addWidget(jobSummaryRow);
 
 		// Legend row removed - legend info available via tooltips on preview
+
+		// Start From / Job Origin row (above the preview canvas)
+		auto *originRow = new QWidget(previewContainer);
+		auto *originRowLayout = new QHBoxLayout(originRow);
+		originRowLayout->setContentsMargins(4, 2, 4, 2);
+		originRowLayout->setSpacing(8);
+
+		auto *startFromLabel = new QLabel(QStringLiteral("Start from:"), originRow);
+		startFromLabel->setStyleSheet(QStringLiteral("color: #9ac8ff; font-size: 12px;"));
+		originRowLayout->addWidget(startFromLabel);
+
+		auto *startFromCombo = new QComboBox(originRow);
+		startFromCombo->addItem(QStringLiteral("Absolute Coords"), int(laserapp::StartFrom::AbsoluteCoords));
+		startFromCombo->addItem(QStringLiteral("Current Position"), int(laserapp::StartFrom::CurrentPosition));
+		startFromCombo->addItem(QStringLiteral("User Origin"), int(laserapp::StartFrom::UserOrigin));
+		startFromCombo->setCurrentIndex(startFromCombo->findData(int(exportSettings.startFrom)));
+		startFromCombo->setToolTip(QStringLiteral("Absolute: use machine coordinates.\nCurrent Position: laser head position is job origin (uses G92).\nUser Origin: custom origin point."));
+		originRowLayout->addWidget(startFromCombo);
+
+		auto *jobOriginLabel = new QLabel(QStringLiteral("Job origin:"), originRow);
+		jobOriginLabel->setStyleSheet(QStringLiteral("color: #9ac8ff; font-size: 12px;"));
+		originRowLayout->addWidget(jobOriginLabel);
+
+		auto *jobOriginCombo = new QComboBox(originRow);
+		jobOriginCombo->addItem(QStringLiteral("Top-Left"), int(laserapp::JobOrigin::TopLeft));
+		jobOriginCombo->addItem(QStringLiteral("Top"), int(laserapp::JobOrigin::Top));
+		jobOriginCombo->addItem(QStringLiteral("Top-Right"), int(laserapp::JobOrigin::TopRight));
+		jobOriginCombo->addItem(QStringLiteral("Left"), int(laserapp::JobOrigin::Left));
+		jobOriginCombo->addItem(QStringLiteral("Center"), int(laserapp::JobOrigin::Center));
+		jobOriginCombo->addItem(QStringLiteral("Right"), int(laserapp::JobOrigin::Right));
+		jobOriginCombo->addItem(QStringLiteral("Bottom-Left"), int(laserapp::JobOrigin::BottomLeft));
+		jobOriginCombo->addItem(QStringLiteral("Bottom"), int(laserapp::JobOrigin::Bottom));
+		jobOriginCombo->addItem(QStringLiteral("Bottom-Right"), int(laserapp::JobOrigin::BottomRight));
+		jobOriginCombo->setCurrentIndex(jobOriginCombo->findData(int(exportSettings.jobOrigin)));
+		jobOriginCombo->setToolTip(QStringLiteral("Job origin: which point of the job bounds is the reference"));
+		originRowLayout->addWidget(jobOriginCombo);
+
+		const bool showOriginInit = (exportSettings.startFrom != laserapp::StartFrom::AbsoluteCoords);
+		jobOriginLabel->setVisible(showOriginInit);
+		jobOriginCombo->setVisible(showOriginInit);
+
+		originRowLayout->addStretch(1);
+		previewLayout->addWidget(originRow);
 
 		auto *previewView = new GcodePreviewView(previewContainer);
 
@@ -9315,7 +9371,8 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 				const bool laserOnly = (previewModeIndex == 0);
 
-				renderPreview(laserOnly, true);
+				renderPreview(laserOnly, preserveViewOnRefresh);
+				preserveViewOnRefresh = true;  // reset to default
 
 				return;
 
@@ -9364,6 +9421,35 @@ void MainWindow::processJob(bool pauseAtEnd) {
 			renderPreview(laserOnly, false);
 
 		};
+
+		// Regenerate base G-code when Start From / Job Origin changes
+		regenerateBaseGcode = [&]() {
+			if (!hasExportDoc) return;
+			laserapp::GcodeResult res = laserapp::generateGrblLaserGcode(exportDoc, exportSettings);
+			gcodeBase = res.gcode;
+			warningsBase = res.warnings;
+			lastGcodeSettings_.startFrom = exportSettings.startFrom;
+			lastGcodeSettings_.jobOrigin = exportSettings.jobOrigin;
+			lastGcodeSettings_.useAbsolute = true;
+			saveMachineType();
+			preserveViewOnRefresh = false;  // fit view to new content after mode change
+			refreshTiledGcode();
+		};
+
+		// Connect Start From / Job Origin combo signals for live regeneration
+		QObject::connect(startFromCombo, QOverload<int>::of(&QComboBox::activated), &dlg, [&](int) {
+			exportSettings.startFrom = laserapp::StartFrom(startFromCombo->currentData().toInt());
+			exportSettings.useAbsolute = true;
+			const bool showOrigin = (exportSettings.startFrom != laserapp::StartFrom::AbsoluteCoords);
+			jobOriginLabel->setVisible(showOrigin);
+			jobOriginCombo->setVisible(showOrigin);
+			if (regenerateBaseGcode) regenerateBaseGcode();
+		});
+
+		QObject::connect(jobOriginCombo, QOverload<int>::of(&QComboBox::activated), &dlg, [&](int) {
+			exportSettings.jobOrigin = laserapp::JobOrigin(jobOriginCombo->currentData().toInt());
+			if (regenerateBaseGcode) regenerateBaseGcode();
+		});
 
 
 
@@ -13381,6 +13467,37 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 			" background: rgba(255, 196, 0, 0.28); }"
 
+			// Overlay combo boxes (Start From / Job Origin - above preview canvas)
+			"#processJobPreview QComboBox {"
+			" background: rgba(0,0,0,0.25);"
+			" border: 1px solid rgba(79,170,255,0.2);"
+			" border-radius: 6px;"
+			" padding: 4px 8px;"
+			" color: #e6f0ff;"
+			" min-height: 18px;"
+			" font-size: 12px;"
+			"}"
+			"#processJobPreview QComboBox:hover {"
+			" border-color: rgba(79,170,255,0.5);"
+			"}"
+			"#processJobPreview QComboBox::drop-down {"
+			" border: none;"
+			" width: 16px;"
+			"}"
+			"#processJobPreview QComboBox::down-arrow {"
+			" image: none;"
+			" border-left: 4px solid transparent;"
+			" border-right: 4px solid transparent;"
+			" border-top: 5px solid rgba(230,240,255,0.6);"
+			" margin-right: 4px;"
+			"}"
+			"#processJobPreview QComboBox QAbstractItemView {"
+			" background: rgba(20, 24, 32, 245);"
+			" border: 1px solid rgba(79,170,255,0.3);"
+			" color: #e6f0ff;"
+			" selection-background-color: rgba(56,189,248,0.25);"
+			"}"
+
 			"#processJobDialog QPushButton[chip=true], #processJobDialog QToolButton[chip=true] {"
 
 			" color: #e6edf3; background-color: rgba(20, 24, 32, 200);"
@@ -14335,6 +14452,40 @@ void MainWindow::refreshRunJobDock(bool recompute) {
 
 							else self->preview_->clearJobBoundsRect();
 
+						}
+
+						// Toolpath overlay on main canvas.
+						if (self->showToolpathPreview_ && self->preview_ && !er.segs.isEmpty()) {
+							QPainterPath rapidPath, cutPath, engravePath;
+							const bool invertY = self->lastGcodeSettings_.invertY;
+							const double canvasH = self->lastGcodeSettings_.canvasHeightMm;
+							auto mapPt = [invertY, canvasH](const QPointF &p) -> QPointF {
+								return invertY ? QPointF(p.x(), canvasH - p.y()) : p;
+							};
+							for (const auto &seg : er.segs) {
+								const QPointF a = mapPt(seg.a);
+								const QPointF b = mapPt(seg.b);
+								if (seg.rapid) {
+									rapidPath.moveTo(a);
+									rapidPath.lineTo(b);
+								} else if (seg.laserOn && seg.powerS > 0) {
+									if (seg.layerOp == GcodeLayerOp::Cut) {
+										cutPath.moveTo(a);
+										cutPath.lineTo(b);
+									} else {
+										engravePath.moveTo(a);
+										engravePath.lineTo(b);
+									}
+								}
+							}
+							QVector<QPainterPath> paths;
+							QVector<QColor> colors;
+							if (!rapidPath.isEmpty())  { paths << rapidPath;   colors << QColor(0, 200, 220, 120); }
+							if (!engravePath.isEmpty()){ paths << engravePath;  colors << QColor(0, 180,  60, 160); }
+							if (!cutPath.isEmpty())    { paths << cutPath;      colors << QColor(220, 40,  40, 160); }
+							self->preview_->setExternalPreview(self, QStringLiteral("toolpath"), paths, colors, false);
+						} else if (self->preview_) {
+							self->preview_->clearExternalPreview(self, QStringLiteral("toolpath"));
 						}
 
 						// Safely schedule deletion of the watchers.

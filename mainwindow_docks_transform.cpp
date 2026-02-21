@@ -1301,7 +1301,26 @@ void MainWindow::createTransformDock() {
 
 	advForm->addRow(QString(), rasterBidirCheck_);
 
+	rasterScanStrategyCombo_ = new QComboBox(rasterAdvancedGroup_);
+	rasterScanStrategyCombo_->addItem("Standard", 0);
+	rasterScanStrategyCombo_->addItem("Skip Blanks", 1);
+	rasterScanStrategyCombo_->addItem("Islands", 2);
+	rasterScanStrategyCombo_->setCurrentIndex(1); // default SkipBlanks
+	rasterScanStrategyCombo_->setToolTip("Controls how the laser traverses blank regions during raster engraving.\n"
+		"Standard: continuous G1 S0 feed moves across blanks.\n"
+		"Skip Blanks: G0 rapid over large blank gaps within scanlines.\n"
+		"Islands: detect separate image regions and raster each independently.");
+	advForm->addRow("Scan strategy:", rasterScanStrategyCombo_);
 
+	rasterSkipBlankGapSpin_ = new QDoubleSpinBox(rasterAdvancedGroup_);
+	rasterSkipBlankGapSpin_->setRange(0.1, 50.0);
+	rasterSkipBlankGapSpin_->setSingleStep(0.5);
+	rasterSkipBlankGapSpin_->setDecimals(1);
+	rasterSkipBlankGapSpin_->setSuffix(" mm");
+	rasterSkipBlankGapSpin_->setValue(5.0);
+	rasterSkipBlankGapSpin_->setKeyboardTracking(false);
+	rasterSkipBlankGapSpin_->setToolTip("Minimum blank gap (mm) before using a rapid move instead of a slow feed traverse.");
+	advForm->addRow("Min gap:", rasterSkipBlankGapSpin_);
 
 	rasterLayout->addWidget(rasterAdvancedGroup_);
 
@@ -2503,6 +2522,29 @@ void MainWindow::createTransformDock() {
 
 	}
 
+	if (rasterScanStrategyCombo_) {
+		connect(rasterScanStrategyCombo_, &QComboBox::activated, this, [this](int) {
+			if (syncingRasterUi_) return;
+			const int strategy = rasterScanStrategyCombo_->currentData().toInt();
+			setRasterOverrideFieldForSelectedImage("Raster Scan Strategy", [strategy](laserapp::SvgShape &s) {
+				s.rasterScanStrategyOverride = strategy;
+			});
+			// Show/hide gap spinner based on strategy
+			if (rasterSkipBlankGapSpin_) {
+				rasterSkipBlankGapSpin_->setVisible(strategy != 0);
+			}
+		});
+	}
+
+	if (rasterSkipBlankGapSpin_) {
+		connect(rasterSkipBlankGapSpin_, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this](double val) {
+			if (syncingRasterUi_) return;
+			setRasterOverrideFieldForSelectedImage("Raster Skip Blank Gap", [val](laserapp::SvgShape &s) {
+				s.rasterSkipBlankGapMmOverride = val;
+			});
+		});
+	}
+
 	QObject::connect(traceBitmapButton, &QPushButton::clicked, this, [this] {
 
 		traceSelectedImageBitmapQuick();
@@ -2988,6 +3030,17 @@ void MainWindow::updateImageRasterOverrideUi(const QVector<int> &indices) {
 
 		}
 
+		if (rasterScanStrategyCombo_) {
+			const int si = rasterScanStrategyCombo_->findData(s.rasterScanStrategyOverride);
+			rasterScanStrategyCombo_->setCurrentIndex(si >= 0 ? si : 1);
+			rasterScanStrategyCombo_->setEnabled(en);
+		}
+		if (rasterSkipBlankGapSpin_) {
+			rasterSkipBlankGapSpin_->setValue(s.rasterSkipBlankGapMmOverride);
+			rasterSkipBlankGapSpin_->setEnabled(en);
+			rasterSkipBlankGapSpin_->setVisible(s.rasterScanStrategyOverride != 0);
+		}
+
 		if (rasterQuickModeCombo_) {
 
 			const int mi = en ? rasterQuickModeCombo_->findData(s.rasterModeOverride)
@@ -3032,6 +3085,17 @@ void MainWindow::updateImageRasterOverrideUi(const QVector<int> &indices) {
 
 			rasterQuickBidirCheck_->setEnabled(en);
 
+		}
+
+		if (rasterQuickScanStrategyCombo_) {
+			const int si = rasterQuickScanStrategyCombo_->findData(s.rasterScanStrategyOverride);
+			rasterQuickScanStrategyCombo_->setCurrentIndex(si >= 0 ? si : 1);
+			rasterQuickScanStrategyCombo_->setEnabled(en);
+		}
+		if (rasterQuickSkipBlankGapSpin_) {
+			rasterQuickSkipBlankGapSpin_->setValue(s.rasterSkipBlankGapMmOverride);
+			rasterQuickSkipBlankGapSpin_->setEnabled(en);
+			rasterQuickSkipBlankGapSpin_->setVisible(s.rasterScanStrategyOverride != 0);
 		}
 
 		if (rasterQuickThresholdAutoCheck_) {

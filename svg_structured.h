@@ -147,6 +147,9 @@ struct SvgShape {
 	double rasterHeightMapDepthMmOverride = 1.0;
 	bool rasterHeightMapUseZOverride = false;
 	double rasterHeightMapZSafeMmOverride = 5.0;
+	// Scan strategy override (-1 = use global, 0..2 = RasterScanStrategy enum values).
+	int rasterScanStrategyOverride = -1;
+	double rasterSkipBlankGapMmOverride = 5.0;
 
 	// Optional clip-path applied when rendering (display-only; may be dropped on re-export).
 	bool hasClipPath = false;

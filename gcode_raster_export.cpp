@@ -225,6 +225,46 @@ void emitImageRasterLaser(QStringList &lines,
 		vbUse.height = std::max(0.0, gs.canvasHeightMm / unit);
 	}
 
+	// Clip the image raster area to the workspace.  Images positioned partially
+	// or fully outside the canvas (e.g. at negative SVG coords) would generate
+	// G-code moves that exceed machine limits.  Crop to the valid region.
+	{
+		const QRectF sceneRect(r.topLeft() + shape.translate, r.size());
+		const double mmUnit = std::max(1e-9, gs.mmPerSvgUnit);
+		const QRectF workspaceSvg = vbUse.valid
+			? QRectF(vbUse.minX, vbUse.minY, vbUse.width, vbUse.height)
+			: QRectF(0, 0, gs.canvasWidthMm / mmUnit, gs.canvasHeightMm / mmUnit);
+		const QRectF clippedScene = sceneRect.intersected(workspaceSvg);
+		if (clippedScene.width() < 1e-6 || clippedScene.height() < 1e-6) {
+			warnings.push_back("Image is entirely outside the workspace; skipping raster engraving.");
+			return;
+		}
+		if (clippedScene != sceneRect) {
+			const QRectF clippedLocal(clippedScene.topLeft() - shape.translate, clippedScene.size());
+			const double fx0 = std::clamp((clippedLocal.left() - r.left()) / r.width(), 0.0, 1.0);
+			const double fy0 = std::clamp((clippedLocal.top() - r.top()) / r.height(), 0.0, 1.0);
+			const double fx1 = std::clamp((clippedLocal.right() - r.left()) / r.width(), 0.0, 1.0);
+			const double fy1 = std::clamp((clippedLocal.bottom() - r.top()) / r.height(), 0.0, 1.0);
+			int px0 = int(std::floor(fx0 * img.width()));
+			int py0 = int(std::floor(fy0 * img.height()));
+			int px1 = int(std::ceil(fx1 * img.width()));
+			int py1 = int(std::ceil(fy1 * img.height()));
+			px0 = std::clamp(px0, 0, img.width());
+			py0 = std::clamp(py0, 0, img.height());
+			px1 = std::clamp(px1, std::min(px0 + 1, img.width()), img.width());
+			py1 = std::clamp(py1, std::min(py0 + 1, img.height()), img.height());
+			if (px1 - px0 <= 0 || py1 - py0 <= 0) {
+				return;
+			}
+			img = img.copy(px0, py0, px1 - px0, py1 - py0);
+			if (img.isNull() || img.width() <= 0 || img.height() <= 0) {
+				return;
+			}
+			r = clippedLocal;
+			warnings.push_back("Image extends outside canvas; raster area clipped to workspace.");
+		}
+	}
+
 	// Resample to requested raster DPI to control scanline density.
 	const int dpi = std::clamp(gs.rasterDpi, 50, 20000);
 	const double pxSizeMm = 25.4 / double(dpi);
@@ -328,10 +368,20 @@ void emitImageRasterLaser(QStringList &lines,
 	};
 
 	// Common emission for a raster pass (power grid => scanlines).
+	// Optional clip parameters restrict emission to a sub-region (used by
+	// Islands auto-split to emit per-component bounding boxes).
 	auto emitRasterPass = [&](const QVector<QVector<int>> &passPower,
 						const QString &passLabel,
 						bool useZPass,
-						double passDepthMm) {
+						double passDepthMm,
+						int clipTop = 0, int clipBot = -1,
+						int clipLeft = 0, int clipRight = -1) {
+		const int yStart = std::max(0, clipTop);
+		const int yEnd = (clipBot < 0) ? img.height() : std::min(clipBot, img.height());
+		const int xMin = std::max(0, clipLeft);
+		const int xMax = (clipRight < 0) ? img.width() : std::min(clipRight, img.width());
+		if (yStart >= yEnd || xMin >= xMax) return;
+
 		lines.push_back(QString("; image raster %1x%2 @%3dpi mode=%4%5 into rect %6x%7")
 				 .arg(img.width())
 				 .arg(img.height())
@@ -349,91 +399,177 @@ void emitImageRasterLaser(QStringList &lines,
 		const double maxOnSec = std::max(0.0, gs.maxContinuousLaserOnSec);
 		double onAccumSec = 0.0;
 
-		const int H = img.height();
-		QVector<char> rowHasOn(H, 0);
-		for (int yy = 0; yy < H; ++yy) {
-			for (int xx = 0; xx < img.width(); ++xx) {
-				if (passPower[yy][xx] > 0) { rowHasOn[yy] = 1; break; }
+		// Blank-gap skip threshold in pixels.  When the scan strategy is not
+		// Standard, blank runs wider than this trigger a G0 rapid instead of
+		// a continuous G1 S0 feed move.
+		const bool skipBlanks = (gs.rasterScanStrategy != RasterScanStrategy::Standard);
+		const double pixelMm = dx * std::max(1e-9, gs.mmPerSvgUnit);
+		const double gapThreshPx = skipBlanks
+			? std::max(1.0, gs.rasterSkipBlankGapMm / pixelMm) : 1e18;
+
+		QVector<char> rowHasOn(yEnd - yStart, 0);
+		for (int yy = yStart; yy < yEnd; ++yy) {
+			for (int xx = xMin; xx < xMax; ++xx) {
+				if (passPower[yy][xx] > 0) { rowHasOn[yy - yStart] = 1; break; }
 			}
 		}
 
-		for (int y = 0; y < H; ++y) {
-			if (!rowHasOn[y]) continue;
+		for (int y = yStart; y < yEnd; ++y) {
+			if (!rowHasOn[y - yStart]) continue;
 			const bool leftToRight = bidirectional ? ((y % 2) == 0) : true;
 			const double yLocal = r.top() + (y + 0.5) * dy;
 			// Compute leftmost/rightmost non-empty pixels for this row so we
 			// only traverse the meaningful span.
 			int leftMost = -1, rightMost = -1;
-			for (int xi = 0; xi < img.width(); ++xi) {
+			for (int xi = xMin; xi < xMax; ++xi) {
 				if (passPower[y][xi] > 0) {
 					if (leftMost < 0) leftMost = xi;
 					rightMost = xi;
 				}
 			}
 			if (leftMost < 0) continue;
-			const int firstX = leftToRight ? leftMost : rightMost;
-			const int lastX = leftToRight ? rightMost : leftMost;
 
-			const double xStartBoundary = leftToRight ? (r.left() + firstX * dx) : (r.left() + (firstX + 1) * dx);
-			const double xEndBoundary = leftToRight ? (r.left() + (lastX + 1) * dx) : (r.left() + lastX * dx);
-			double xPre = xStartBoundary;
-			double xPost = xEndBoundary;
-			if (overscanSvg > 1e-9) {
-				xPre = xStartBoundary + (leftToRight ? -overscanSvg : overscanSvg);
-				xPost = xEndBoundary + (leftToRight ? overscanSvg : -overscanSvg);
+			// Determine scan segments for this row.  In Standard mode there
+			// is one segment covering the full [leftMost..rightMost] span.
+			// In SkipBlanks/Islands mode, contiguous non-blank groups are
+			// found and merged when the gap between them is smaller than the
+			// configured threshold.
+			struct ScanSeg { int first, last; };
+			QVector<ScanSeg> segments;
+			if (skipBlanks) {
+				int x = leftMost;
+				while (x <= rightMost) {
+					while (x <= rightMost && passPower[y][x] <= 0) ++x;
+					if (x > rightMost) break;
+					int segStart = x;
+					while (x <= rightMost && passPower[y][x] > 0) ++x;
+					int segEnd = x - 1;
+					if (!segments.isEmpty() &&
+						(segStart - segments.last().last - 1) < gapThreshPx) {
+						segments.last().last = segEnd; // merge small gap
+					} else {
+						segments.push_back({segStart, segEnd});
+					}
+				}
 			}
-			QPointF startSvg = mapImageLocalToSvgScene(shape, QPointF(xPre, yLocal));
-			QPointF startMm = svgToMachine(startSvg, vbUse, gs);
-			appendMove(lines, curMm, startMm, rapid, absolute);
-			onAccumSec = 0.0;
-			if (overscanSvg > 1e-9) {
-				QPointF entrySvg = mapImageLocalToSvgScene(shape, QPointF(xStartBoundary, yLocal));
-				QPointF entryMm = svgToMachine(entrySvg, vbUse, gs);
-				appendCutLineWithS(lines, curMm, entryMm, feed, 0, absolute);
+			if (segments.isEmpty()) {
+				segments.push_back({leftMost, rightMost});
+			}
+			if (!leftToRight) {
+				std::reverse(segments.begin(), segments.end());
 			}
 
-			const int x0 = firstX;
-			const int xEndExclusive = leftToRight ? (lastX + 1) : (lastX - 1);
-			const int step = leftToRight ? 1 : -1;
+			// Emit each segment with its own overscan entry/exit.
+			for (const ScanSeg &seg : segments) {
+				const int segFirst = leftToRight ? seg.first : seg.last;
+				const int segLast = leftToRight ? seg.last : seg.first;
 
-			int runPower = passPower[y][x0];
-			int runLast = x0;
-			for (int x = x0; x != xEndExclusive; x += step) {
-				const int p = passPower[y][x];
-				const bool isFirst = (x == x0);
-				if (isFirst) {
+				const double xStartBoundary = leftToRight
+					? (r.left() + segFirst * dx) : (r.left() + (segFirst + 1) * dx);
+				const double xEndBoundary = leftToRight
+					? (r.left() + (segLast + 1) * dx) : (r.left() + segLast * dx);
+				double xPre = xStartBoundary;
+				double xPost = xEndBoundary;
+				if (overscanSvg > 1e-9) {
+					xPre = xStartBoundary + (leftToRight ? -overscanSvg : overscanSvg);
+					xPost = xEndBoundary + (leftToRight ? overscanSvg : -overscanSvg);
+				}
+				QPointF startSvg = mapImageLocalToSvgScene(shape, QPointF(xPre, yLocal));
+				QPointF startMm = svgToMachine(startSvg, vbUse, gs);
+				appendMove(lines, curMm, startMm, rapid, absolute);
+				onAccumSec = 0.0;
+				if (overscanSvg > 1e-9) {
+					QPointF entrySvg = mapImageLocalToSvgScene(shape, QPointF(xStartBoundary, yLocal));
+					QPointF entryMm = svgToMachine(entrySvg, vbUse, gs);
+					appendCutLineWithS(lines, curMm, entryMm, feed, 0, absolute);
+				}
+
+				const int x0 = segFirst;
+				const int xEndExclusive = leftToRight ? (segLast + 1) : (segLast - 1);
+				const int step = leftToRight ? 1 : -1;
+
+				int runPower = passPower[y][x0];
+				int runLast = x0;
+				for (int x = x0; x != xEndExclusive; x += step) {
+					const int p = passPower[y][x];
+					const bool isFirst = (x == x0);
+					if (isFirst) {
+						runPower = p;
+						runLast = x;
+						continue;
+					}
+					if (p == runPower) {
+						runLast = x;
+						continue;
+					}
+
+					// Emit previous run ending at the boundary after runLast.
+					double xBoundary;
+					if (leftToRight) {
+						xBoundary = r.left() + (runLast + 1) * dx;
+					} else {
+						xBoundary = r.left() + (runLast) * dx;
+					}
+					QPointF endSvg = mapImageLocalToSvgScene(shape, QPointF(xBoundary, yLocal));
+					QPointF endMm = svgToMachine(endSvg, vbUse, gs);
+					if (runPower <= 0) {
+						if (maxOnSec > 0.0) {
+							onAccumSec = 0.0;
+						}
+						appendCutLineWithS(lines, curMm, endMm, feed, 0, absolute);
+					} else {
+						// Enforce optional max continuous on-time by splitting long segments.
+						QPointF target = endMm;
+						while (true) {
+							const double segSec = segmentTimeSec(curMm, target, feed);
+							if (maxOnSec <= 0.0) {
+								appendCutLineWithS(lines, curMm, target, feed, runPower, absolute);
+								break;
+							}
+							double remaining = maxOnSec - onAccumSec;
+							if (remaining <= 1e-9) {
+								enforceMaxLaserOnIfNeeded(lines, useM4, onAccumSec, maxOnSec);
+								remaining = maxOnSec;
+							}
+							if (segSec <= remaining + 1e-9) {
+								appendCutLineWithS(lines, curMm, target, feed, runPower, absolute);
+								onAccumSec += segSec;
+								break;
+							}
+
+							// Split at the time limit.
+							const double t = (segSec > 1e-12) ? (remaining / segSec) : 1.0;
+							const QPointF mid(curMm.x() + (target.x() - curMm.x()) * t,
+										curMm.y() + (target.y() - curMm.y()) * t);
+							appendCutLineWithS(lines, curMm, mid, feed, runPower, absolute);
+							onAccumSec += remaining;
+							enforceMaxLaserOnIfNeeded(lines, useM4, onAccumSec, maxOnSec);
+							// Continue remaining portion to original target.
+						}
+					}
+
 					runPower = p;
 					runLast = x;
-					continue;
-				}
-				if (p == runPower) {
-					runLast = x;
-					continue;
 				}
 
-				// Emit previous run ending at the boundary after runLast.
-				double xBoundary;
+				// Emit final run to the segment's last non-empty pixel boundary.
+				double xBoundaryFinal;
 				if (leftToRight) {
-					xBoundary = r.left() + (runLast + 1) * dx;
+					xBoundaryFinal = r.left() + (segLast + 1) * dx;
 				} else {
-					xBoundary = r.left() + (runLast) * dx;
+					xBoundaryFinal = r.left() + (segLast) * dx;
 				}
-				QPointF endSvg = mapImageLocalToSvgScene(shape, QPointF(xBoundary, yLocal));
+				QPointF endSvg = mapImageLocalToSvgScene(shape, QPointF(xBoundaryFinal, yLocal));
 				QPointF endMm = svgToMachine(endSvg, vbUse, gs);
-				// For blank (S==0) runs, use rapid moves instead of feeding across empty space.
 				if (runPower <= 0) {
-					// Use a feed move with S0 instead of a rapid G0 so the
-					// controller will treat this as a continuous feed line
-					// (reducing G0/G1 switching and accelerations).
 					if (maxOnSec > 0.0) {
 						onAccumSec = 0.0;
 					}
 					appendCutLineWithS(lines, curMm, endMm, feed, 0, absolute);
 				} else {
-					// Enforce optional max continuous on-time by splitting long segments.
 					QPointF target = endMm;
 					while (true) {
-						const double segSec = segmentTimeSec(curMm, target, feed);
+						const double segSec2 = segmentTimeSec(curMm, target, feed);
 						if (maxOnSec <= 0.0) {
 							appendCutLineWithS(lines, curMm, target, feed, runPower, absolute);
 							break;
@@ -443,74 +579,25 @@ void emitImageRasterLaser(QStringList &lines,
 							enforceMaxLaserOnIfNeeded(lines, useM4, onAccumSec, maxOnSec);
 							remaining = maxOnSec;
 						}
-						if (segSec <= remaining + 1e-9) {
+						if (segSec2 <= remaining + 1e-9) {
 							appendCutLineWithS(lines, curMm, target, feed, runPower, absolute);
-							onAccumSec += segSec;
+							onAccumSec += segSec2;
 							break;
 						}
-
-						// Split at the time limit.
-						const double t = (segSec > 1e-12) ? (remaining / segSec) : 1.0;
+						const double t = (segSec2 > 1e-12) ? (remaining / segSec2) : 1.0;
 						const QPointF mid(curMm.x() + (target.x() - curMm.x()) * t,
-									curMm.y() + (target.y() - curMm.y()) * t);
+										curMm.y() + (target.y() - curMm.y()) * t);
 						appendCutLineWithS(lines, curMm, mid, feed, runPower, absolute);
 						onAccumSec += remaining;
 						enforceMaxLaserOnIfNeeded(lines, useM4, onAccumSec, maxOnSec);
-						// Continue remaining portion to original target.
 					}
 				}
-
-				runPower = p;
-				runLast = x;
-			}
-
-			// Emit final run to the row's last non-empty pixel boundary.
-			double xBoundaryFinal;
-			if (leftToRight) {
-				xBoundaryFinal = r.left() + (lastX + 1) * dx;
-			} else {
-				xBoundaryFinal = r.left() + (lastX) * dx;
-			}
-			QPointF endSvg = mapImageLocalToSvgScene(shape, QPointF(xBoundaryFinal, yLocal));
-			QPointF endMm = svgToMachine(endSvg, vbUse, gs);
-			if (runPower <= 0) {
-				// Use feed+S0 here as well to avoid rapid repositioning inside
-				// the same scanline.
-				if (maxOnSec > 0.0) {
-					onAccumSec = 0.0;
+				if (overscanSvg > 1e-9) {
+					QPointF postSvg = mapImageLocalToSvgScene(shape, QPointF(xPost, yLocal));
+					QPointF postMm = svgToMachine(postSvg, vbUse, gs);
+					appendCutLineWithS(lines, curMm, postMm, feed, 0, absolute);
 				}
-				appendCutLineWithS(lines, curMm, endMm, feed, 0, absolute);
-			} else {
-				QPointF target = endMm;
-				while (true) {
-					const double segSec = segmentTimeSec(curMm, target, feed);
-					if (maxOnSec <= 0.0) {
-						appendCutLineWithS(lines, curMm, target, feed, runPower, absolute);
-						break;
-					}
-					double remaining = maxOnSec - onAccumSec;
-					if (remaining <= 1e-9) {
-						enforceMaxLaserOnIfNeeded(lines, useM4, onAccumSec, maxOnSec);
-						remaining = maxOnSec;
-					}
-					if (segSec <= remaining + 1e-9) {
-						appendCutLineWithS(lines, curMm, target, feed, runPower, absolute);
-						onAccumSec += segSec;
-						break;
-					}
-					const double t = (segSec > 1e-12) ? (remaining / segSec) : 1.0;
-					const QPointF mid(curMm.x() + (target.x() - curMm.x()) * t,
-									curMm.y() + (target.y() - curMm.y()) * t);
-					appendCutLineWithS(lines, curMm, mid, feed, runPower, absolute);
-					onAccumSec += remaining;
-					enforceMaxLaserOnIfNeeded(lines, useM4, onAccumSec, maxOnSec);
-				}
-			}
-			if (overscanSvg > 1e-9) {
-				QPointF postSvg = mapImageLocalToSvgScene(shape, QPointF(xPost, yLocal));
-				QPointF postMm = svgToMachine(postSvg, vbUse, gs);
-				appendCutLineWithS(lines, curMm, postMm, feed, 0, absolute);
-			}
+			} // end segment loop
 		}
 
 		lines.push_back("M5");
@@ -1007,11 +1094,12 @@ void emitImageRasterLaser(QStringList &lines,
 		}
 	}
 
-	// Optionally auto-split the raster image into components and mask out
-	// pixels outside the components to avoid emitting scanlines over empty
-	// regions (reduces travel across blank areas).
-	const bool autoSplitAllowed = (mode == RasterMode::GrayscalePower || mode == RasterMode::GrayscaleFixedPower);
-	if (gs.rasterAutoSplit && autoSplitAllowed) {
+	// Islands strategy: auto-split the raster image into connected components
+	// and emit each component's bounding box separately to avoid traversing
+	// empty regions.  Works for all modes except HeightMapRelief (which has
+	// its own multi-pass depth emission).
+	const bool autoSplitAllowed = (mode != RasterMode::HeightMapRelief);
+	if (gs.rasterScanStrategy == RasterScanStrategy::Islands && autoSplitAllowed) {
 		QVector<SplitComponent> comps = autoSplitImage(img, 64, 24);
 		if (!comps.isEmpty()) {
 			const int w = img.width();
@@ -1039,152 +1127,21 @@ void emitImageRasterLaser(QStringList &lines,
 				}
 			}
 
-			// Emit per-component raster passes limited to each component bbox so
-			// the head doesn't traverse empty regions across the whole image.
+			// Emit per-component raster passes limited to each component bbox
+			// so the head doesn't traverse empty regions across the whole image.
+			// Uses emitRasterPass with clip parameters for full segment/overscan
+			// support instead of duplicating the emission logic.
 			for (const SplitComponent &c : comps) {
 				const QRect &bb = c.bbox;
-				// Skip tiny components
 				if (bb.width() <= 0 || bb.height() <= 0) continue;
-
-				// Local emit similar to emitRasterPass but restricted to bbox
-				lines.push_back(QString("; image raster component bbox %1,%2 %3x%4")
-								.arg(bb.left()).arg(bb.top()).arg(bb.width()).arg(bb.height()));
-				lines.push_back(useM4 ? QString("M4 S0") : QString("M3 S0"));
-				const double maxOnSec = std::max(0.0, s.maxContinuousLaserOnSec);
-				double onAccumSec = 0.0;
-
-				// Precompute which rows inside this component bbox have any "on" pixels
-				const int bh = bb.height();
-				QVector<char> localRowHasOn(bh, 0);
-				for (int yy = 0; yy < bh; ++yy) {
-					const int gy = bb.top() + yy;
-					for (int gx = bb.left(); gx < bb.left() + bb.width(); ++gx) {
-						if (power[gy][gx] > 0) { localRowHasOn[yy] = 1; break; }
-					}
-				}
-
-				for (int y = bb.top(); y < bb.top() + bb.height(); ++y) {
-					if (!localRowHasOn[y - bb.top()]) continue;
-					const bool leftToRight = bidirectional ? ((y % 2) == 0) : true;
-					const double yLocal = r.top() + (y + 0.5) * dy;
-
-					// Compute leftmost/rightmost non-empty pixels inside bbox
-					int leftMostLocal = -1, rightMostLocal = -1;
-					for (int xx = bb.left(); xx < bb.left() + bb.width(); ++xx) {
-						if (power[y][xx] > 0) {
-							if (leftMostLocal < 0) leftMostLocal = xx;
-							rightMostLocal = xx;
-						}
-					}
-					if (leftMostLocal < 0) continue;
-					const int firstLocal = leftToRight ? leftMostLocal : rightMostLocal;
-					const int lastLocal = leftToRight ? rightMostLocal : leftMostLocal;
-
-					const double xCenter = r.left() + (firstLocal + 0.5) * dx;
-					QPointF startSvg = mapImageLocalToSvgScene(shape, QPointF(xCenter, yLocal));
-					QPointF startMm = svgToMachine(startSvg, vbUse, gs);
-					appendMove(lines, curMm, startMm, rapid, absolute);
-					onAccumSec = 0.0;
-
-					const int x0 = firstLocal;
-					const int xEndExclusive = leftToRight ? (lastLocal + 1) : (lastLocal - 1);
-					const int step = leftToRight ? 1 : -1;
-
-					int runPower = power[y][x0];
-					int runLast = x0;
-					for (int x = x0; x != xEndExclusive; x += step) {
-						const int p = power[y][x];
-						const bool isFirst = (x == x0);
-						if (isFirst) { runPower = p; runLast = x; continue; }
-						if (p == runPower) { runLast = x; continue; }
-
-						double xBoundary;
-						if (leftToRight) {
-							xBoundary = r.left() + (runLast + 1) * dx;
-						} else {
-							xBoundary = r.left() + (runLast) * dx;
-						}
-						QPointF endSvg = mapImageLocalToSvgScene(shape, QPointF(xBoundary, yLocal));
-						QPointF endMm = svgToMachine(endSvg, vbUse, gs);
-						if (runPower <= 0) {
-							if (maxOnSec > 0.0) onAccumSec = 0.0;
-							appendMove(lines, curMm, endMm, rapid, absolute);
-						} else {
-							QPointF target = endMm;
-							while (true) {
-								const double segSec = segmentTimeSec(curMm, target, feed);
-								if (maxOnSec <= 0.0) {
-									appendCutLineWithS(lines, curMm, target, feed, runPower, absolute);
-									break;
-								}
-								double remaining = maxOnSec - onAccumSec;
-								if (remaining <= 1e-9) {
-									enforceMaxLaserOnIfNeeded(lines, useM4, onAccumSec, maxOnSec);
-									remaining = maxOnSec;
-								}
-								if (segSec <= remaining + 1e-9) {
-									appendCutLineWithS(lines, curMm, target, feed, runPower, absolute);
-									onAccumSec += segSec;
-									break;
-								}
-								const double t = (segSec > 1e-12) ? (remaining / segSec) : 1.0;
-								const QPointF mid(curMm.x() + (target.x() - curMm.x()) * t,
-												curMm.y() + (target.y() - curMm.y()) * t);
-								appendCutLineWithS(lines, curMm, mid, feed, runPower, absolute);
-								onAccumSec += remaining;
-								enforceMaxLaserOnIfNeeded(lines, useM4, onAccumSec, maxOnSec);
-							}
-						}
-
-						runPower = p;
-						runLast = x;
-					}
-
-					// Final run to the row's last non-empty pixel within the bbox
-					double xBoundaryFinal;
-					if (leftToRight) {
-						xBoundaryFinal = r.left() + (lastLocal + 1) * dx;
-					} else {
-						xBoundaryFinal = r.left() + (lastLocal) * dx;
-					}
-					QPointF endSvg = mapImageLocalToSvgScene(shape, QPointF(xBoundaryFinal, yLocal));
-					QPointF endMm = svgToMachine(endSvg, vbUse, gs);
-					if (runPower <= 0) {
-						if (maxOnSec > 0.0) onAccumSec = 0.0;
-						appendMove(lines, curMm, endMm, rapid, absolute);
-					} else {
-						QPointF target = endMm;
-						while (true) {
-							const double segSec = segmentTimeSec(curMm, target, feed);
-							if (maxOnSec <= 0.0) {
-								appendCutLineWithS(lines, curMm, target, feed, runPower, absolute);
-								break;
-							}
-							double remaining = maxOnSec - onAccumSec;
-							if (remaining <= 1e-9) {
-								enforceMaxLaserOnIfNeeded(lines, useM4, onAccumSec, maxOnSec);
-								remaining = maxOnSec;
-							}
-							if (segSec <= remaining + 1e-9) {
-								appendCutLineWithS(lines, curMm, target, feed, runPower, absolute);
-								onAccumSec += segSec;
-								break;
-							}
-							const double t = (segSec > 1e-12) ? (remaining / segSec) : 1.0;
-							const QPointF mid(curMm.x() + (target.x() - curMm.x()) * t,
-											curMm.y() + (target.y() - curMm.y()) * t);
-							appendCutLineWithS(lines, curMm, mid, feed, runPower, absolute);
-							onAccumSec += remaining;
-							enforceMaxLaserOnIfNeeded(lines, useM4, onAccumSec, maxOnSec);
-						}
-					}
-				}
-				lines.push_back("M5");
+				const QString label = QString(" island %1,%2 %3x%4")
+					.arg(bb.left()).arg(bb.top()).arg(bb.width()).arg(bb.height());
+				emitRasterPass(power, label, /*useZPass=*/false, /*passDepthMm=*/0.0,
+					bb.top(), bb.top() + bb.height(),
+					bb.left(), bb.left() + bb.width());
 			}
 			return;
 		}
-	} else if (gs.rasterAutoSplit && !autoSplitAllowed) {
-		warnings.push_back("Auto-split disabled for this raster mode to avoid dropping fine details.");
 	}
 
 	// Fallback: emit full-image raster pass

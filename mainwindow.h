@@ -1377,6 +1377,8 @@ private:
 	QSpinBox *rasterQuickLevelsSpin_ = nullptr;
 	QCheckBox *rasterQuickInvertCheck_ = nullptr;
 	QCheckBox *rasterQuickBidirCheck_ = nullptr;
+	QComboBox *rasterQuickScanStrategyCombo_ = nullptr;
+	QDoubleSpinBox *rasterQuickSkipBlankGapSpin_ = nullptr;
 	QWidget *rasterQuickModeBox_ = nullptr;
 	QGroupBox *rasterQuickModeGroup_ = nullptr;
 	QLabel *rasterQuickThresholdLabel_ = nullptr;
@@ -1483,6 +1485,8 @@ private:
 	QSlider *rasterSharpenSlider_ = nullptr;
 	QSpinBox *rasterDespeckleSpin_ = nullptr;
 	QCheckBox *rasterBidirCheck_ = nullptr;
+	QComboBox *rasterScanStrategyCombo_ = nullptr;
+	QDoubleSpinBox *rasterSkipBlankGapSpin_ = nullptr;
 	QPushButton *rasterResetButton_ = nullptr;
 	QGroupBox *rasterAdvancedGroup_ = nullptr;
 
@@ -1687,6 +1691,10 @@ private:
 	bool runJobLastHasBounds_ = false;
 	GcodeEstimate runJobLastEstimate_;
 	QRectF runJobLastBounds_;
+	bool showToolpathPreview_ = false;
+	QCheckBox *runJobToolpathCheck_ = nullptr;
+	QComboBox *runJobStartFromCombo_ = nullptr;
+	QComboBox *runJobJobOriginCombo_ = nullptr;
 
 	// GRBL connection panel
 	QComboBox *grblPortCombo_ = nullptr;

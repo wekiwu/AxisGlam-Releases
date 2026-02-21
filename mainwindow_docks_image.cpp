@@ -297,6 +297,17 @@ void MainWindow::updateImageRasterOverrideUi(const QVector<int> &indices) {
 
 		}
 
+		if (rasterScanStrategyCombo_) {
+			const int si = rasterScanStrategyCombo_->findData(s.rasterScanStrategyOverride);
+			rasterScanStrategyCombo_->setCurrentIndex(si >= 0 ? si : 1);
+			rasterScanStrategyCombo_->setEnabled(en);
+		}
+		if (rasterSkipBlankGapSpin_) {
+			rasterSkipBlankGapSpin_->setValue(s.rasterSkipBlankGapMmOverride);
+			rasterSkipBlankGapSpin_->setEnabled(en);
+			rasterSkipBlankGapSpin_->setVisible(s.rasterScanStrategyOverride != 0);
+		}
+
 		if (rasterQuickModeCombo_) {
 
 			const int mi = en ? rasterQuickModeCombo_->findData(s.rasterModeOverride)
@@ -341,6 +352,17 @@ void MainWindow::updateImageRasterOverrideUi(const QVector<int> &indices) {
 
 			rasterQuickBidirCheck_->setEnabled(en);
 
+		}
+
+		if (rasterQuickScanStrategyCombo_) {
+			const int si = rasterQuickScanStrategyCombo_->findData(s.rasterScanStrategyOverride);
+			rasterQuickScanStrategyCombo_->setCurrentIndex(si >= 0 ? si : 1);
+			rasterQuickScanStrategyCombo_->setEnabled(en);
+		}
+		if (rasterQuickSkipBlankGapSpin_) {
+			rasterQuickSkipBlankGapSpin_->setValue(s.rasterSkipBlankGapMmOverride);
+			rasterQuickSkipBlankGapSpin_->setEnabled(en);
+			rasterQuickSkipBlankGapSpin_->setVisible(s.rasterScanStrategyOverride != 0);
 		}
 
 		if (rasterQuickThresholdAutoCheck_) {

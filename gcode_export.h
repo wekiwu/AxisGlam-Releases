@@ -66,6 +66,13 @@ enum class PathOptimizeMode {
 	ExactTsp = 4, // Held-Karp exact (small N only)
 };
 
+// Raster scan strategy: controls how the raster emitter traverses the image.
+enum class RasterScanStrategy {
+	Standard = 0,     // G1 S0 across blank gaps (current behavior)
+	SkipBlanks = 1,   // G0 rapid over blank gaps > threshold within scanlines
+	Islands = 2,      // Connected-component per-island scanning + gap skipping
+};
+
 // Job origin: which point of the job bounds is used as the reference.
 // Like LightBurn's 9-point grid.
 enum class JobOrigin {
@@ -180,6 +187,11 @@ struct GcodeSettings {
 	// Raster overscan distance (mm) for edge quality; 0 disables.
 	double rasterOverScanMm = 0.0;
 	RasterMode rasterMode = RasterMode::GrayscalePower;
+	// Raster scan strategy: how the emitter traverses the image.
+	RasterScanStrategy rasterScanStrategy = RasterScanStrategy::SkipBlanks;
+	// Minimum blank gap distance (mm) to trigger a G0 rapid instead of G1 S0.
+	// Used by SkipBlanks and Islands strategies.
+	double rasterSkipBlankGapMm = 5.0;
 
 	// If true, attempt to auto-split raster images into connected components
 	// and only emit scanlines inside those components to avoid travel over
