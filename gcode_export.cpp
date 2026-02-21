@@ -4,10 +4,14 @@
 #include "gcode_path_optimizer.h"
 #include "height_map_compensator.h"
 
+#include <QDebug>
 #include <QRegularExpression>
 #include <QtCore/QBuffer>
+#include <QtCore/QFile>
 #include <QtCore/QFileInfo>
 #include <QtCore/QRect>
+#include <QtCore/QStandardPaths>
+#include <QtCore/QTextStream>
 #include <QtCore/QUrl>
 #include <QtCore/QStringList>
 #include <QtGui/QImage>
@@ -158,14 +162,96 @@ static QPointF jobOriginPoint(const QRectF &bounds, JobOrigin origin, bool inver
 	}
 }
 
+// Compute tight SVG-local bounds for an Image shape by scanning pixel alpha.
+// Returns the sub-rect of shape.rect that contains opaque pixels, trimming
+// fully-transparent borders.  Falls back to shape.rect on any error.
+static QRectF computeImageContentRect(const SvgShape &shape) {
+	if (shape.type != SvgShapeType::Image || shape.href.isEmpty())
+		return shape.rect;
+
+	// Load image from href (data URI or file path)
+	QImage img;
+	{
+		const QString href = shape.href.trimmed();
+		if (href.startsWith(QStringLiteral("data:"), Qt::CaseInsensitive)) {
+			img = decodeImageFromDataHref(href);
+		} else {
+			QUrl url(href);
+			QString localPath = (url.isValid() && url.isLocalFile()) ? url.toLocalFile() : href;
+			if (!localPath.isEmpty() && QFileInfo::exists(localPath)) {
+				QImageReader reader(localPath);
+				reader.setAutoTransform(true);
+				img = reader.read();
+			}
+		}
+	}
+	if (img.isNull() || img.width() <= 0 || img.height() <= 0)
+		return shape.rect;
+
+	img = img.convertToFormat(QImage::Format_ARGB32);
+	if (img.isNull())
+		return shape.rect;
+
+	// Apply crop if enabled (same logic as gcode_raster_export.cpp)
+	if (shape.cropEnabled && shape.cropRect01.isValid() &&
+		shape.cropRect01.width() > 1e-9 && shape.cropRect01.height() > 1e-9) {
+		QRectF cr = shape.cropRect01.normalized();
+		const int pw = img.width(), ph = img.height();
+		const int ix0 = std::clamp(int(std::floor(cr.x() * pw)), 0, pw - 1);
+		const int iy0 = std::clamp(int(std::floor(cr.y() * ph)), 0, ph - 1);
+		const int ix1 = std::clamp(int(std::ceil((cr.x() + cr.width()) * pw)), ix0 + 1, pw);
+		const int iy1 = std::clamp(int(std::ceil((cr.y() + cr.height()) * ph)), iy0 + 1, ph);
+		QRect px(ix0, iy0, ix1 - ix0, iy1 - iy0);
+		if (px.isValid() && px.width() > 0 && px.height() > 0)
+			img = img.copy(px);
+	}
+
+	// Scan for opaque pixel bounds (alpha > 0)
+	const int w = img.width(), h = img.height();
+	int minX = w, minY = h, maxX = -1, maxY = -1;
+	for (int y = 0; y < h; ++y) {
+		const QRgb *row = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+		for (int x = 0; x < w; ++x) {
+			if (qAlpha(row[x]) > 0) {
+				if (x < minX) minX = x;
+				if (x > maxX) maxX = x;
+				if (y < minY) minY = y;
+				if (y > maxY) maxY = y;
+			}
+		}
+	}
+	if (maxX < minX || maxY < minY)
+		return QRectF(); // fully transparent
+
+	// Map from the display rect that the cropped image occupies
+	QRectF displayRect = shape.rect.normalized();
+	if (shape.cropEnabled && shape.cropRect01.isValid() &&
+		shape.cropRect01.width() > 1e-9 && shape.cropRect01.height() > 1e-9) {
+		const QRectF cr = shape.cropRect01;
+		displayRect = QRectF(displayRect.x() + cr.x() * displayRect.width(),
+							 displayRect.y() + cr.y() * displayRect.height(),
+							 cr.width() * displayRect.width(),
+							 cr.height() * displayRect.height());
+	}
+
+	const double sx = displayRect.width() / double(w);
+	const double sy = displayRect.height() / double(h);
+	return QRectF(displayRect.x() + minX * sx,
+				  displayRect.y() + minY * sy,
+				  (maxX - minX + 1) * sx,
+				  (maxY - minY + 1) * sy);
+}
+
 // Compute job bounds in machine mm coordinates.
 static QRectF computeJobBoundsMm(const SvgDocument &doc, const ViewBox &vb, const GcodeSettings &s) {
 	QRectF bounds;
 	bool first = true;
 
-	// Workspace in machine mm — shapes extending outside this area are clipped
-	// so that off-canvas content (e.g. images at negative SVG coords) does not
-	// inflate the job origin calculation.
+	// Workspace in machine mm — used only to exclude shapes that are
+	// completely off-canvas. We do NOT clip shape bounds to the workspace
+	// because that can pin the origin to the workspace edge (0,0) when
+	// shapes partially extend outside the canvas (e.g. images with
+	// transparent borders at negative SVG coords).
 	const QRectF workspaceMm(0.0, 0.0,
 	                         std::max(1.0, s.canvasWidthMm),
 	                         std::max(1.0, s.canvasHeightMm));
@@ -175,9 +261,11 @@ static QRectF computeJobBoundsMm(const SvgDocument &doc, const ViewBox &vb, cons
 
 		QRectF shapeBounds;
 		if (shape.type == SvgShapeType::Image) {
-			// Image: rect already has transform baked in (applyTransformToShape
-			// maps the rect), so just add translate for the scene position.
-			shapeBounds = shape.rect.translated(shape.translate);
+			// Use tight content bounds (excluding transparent borders) so the
+			// job origin aligns with visible content, not the full image rect.
+			QRectF contentLocal = computeImageContentRect(shape);
+			if (contentLocal.isEmpty()) return;
+			shapeBounds = contentLocal.translated(shape.translate);
 		} else {
 			// Vector shapes: shapeToScenePath handles translate+transform
 			// correctly (translate first, then transform) for all shape types.
@@ -192,9 +280,20 @@ static QRectF computeJobBoundsMm(const SvgDocument &doc, const ViewBox &vb, cons
 		QPointF bottomRightMm = svgToMachine(shapeBounds.bottomRight(), vb, s);
 		QRectF mmBounds = QRectF(topLeftMm, bottomRightMm).normalized();
 
-		// Clip to workspace so off-canvas shapes don't dominate the origin.
-		mmBounds = mmBounds.intersected(workspaceMm);
-		if (mmBounds.isEmpty()) return;
+		// Skip shapes completely outside the workspace.
+		if (!mmBounds.intersects(workspaceMm)) return;
+
+		// Clip extreme outliers: if a shape extends very far off-canvas
+		// (e.g. image with huge transparent border), clamp its contribution
+		// to the workspace extent. We use the intersection with the workspace
+		// only when the shape's center is off-canvas; otherwise use the full
+		// bounds so the origin reflects the actual content position.
+		const QPointF shapeCenter = mmBounds.center();
+		if (!workspaceMm.contains(shapeCenter)) {
+			// Center is off-canvas — use clipped bounds to avoid extreme offsets
+			mmBounds = mmBounds.intersected(workspaceMm);
+			if (mmBounds.isEmpty()) return;
+		}
 
 		if (first) {
 			bounds = mmBounds;
@@ -500,7 +599,13 @@ GcodeResult generateGrblLaserGcode(const SvgDocument &doc, const GcodeSettings &
 	GcodeSettings finalSettings = settings;
 	finalSettings.coordOffsetX = 0.0;
 	finalSettings.coordOffsetY = 0.0;
-	
+
+	qDebug() << "[generateGrblLaserGcode] startFrom=" << int(settings.startFrom)
+		<< "useAbsolute=" << settings.useAbsolute
+		<< "jobOrigin=" << int(settings.jobOrigin)
+		<< "originPoint=" << originPoint
+		<< "jobBounds=" << jobBounds;
+
 	if (settings.startFrom == StartFrom::CurrentPosition) {
 		// For current position mode, offset so job origin is at (0,0)
 		finalSettings.coordOffsetX = -originPoint.x();
@@ -511,6 +616,46 @@ GcodeResult generateGrblLaserGcode(const SvgDocument &doc, const GcodeSettings &
 		finalSettings.coordOffsetY = settings.userOriginY - originPoint.y();
 	}
 	// For AbsoluteCoords, coordOffset stays at 0
+
+	// Write debug log file for diagnostics
+	{
+		const QString logDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+		QFile debugLog(logDir + "/gcode_debug.txt");
+		if (debugLog.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+			QTextStream ts(&debugLog);
+			ts << "=== generateGrblLaserGcode debug ===\n";
+			ts << "startFrom(int)=" << int(settings.startFrom) << "\n";
+			ts << "useAbsolute=" << settings.useAbsolute << "\n";
+			ts << "jobOrigin(int)=" << int(settings.jobOrigin) << "\n";
+			ts << "invertY=" << settings.invertY << "\n";
+			ts << "mmPerSvgUnit=" << settings.mmPerSvgUnit << "\n";
+			ts << "canvasWidthMm=" << settings.canvasWidthMm << "\n";
+			ts << "canvasHeightMm=" << settings.canvasHeightMm << "\n";
+			ts << "originPoint=(" << originPoint.x() << ", " << originPoint.y() << ")\n";
+			ts << "jobBounds=(" << jobBounds.left() << ", " << jobBounds.top()
+			   << ", " << jobBounds.width() << ", " << jobBounds.height() << ")\n";
+			ts << "coordOffsetX=" << finalSettings.coordOffsetX << "\n";
+			ts << "coordOffsetY=" << finalSettings.coordOffsetY << "\n";
+			ts << "doc.shapes.size()=" << doc.shapes.size() << "\n";
+			ts << "viewBox.valid=" << vb.valid << " w=" << vb.width << " h=" << vb.height << "\n";
+			for (int i = 0; i < doc.shapes.size(); ++i) {
+				const auto &sh = doc.shapes[i];
+				ts << "shape[" << i << "]: type=" << int(sh.type)
+				   << " enabled=" << sh.outputEnabled
+				   << " layer=" << sh.layerIndex
+				   << " rect=(" << sh.rect.x() << "," << sh.rect.y()
+				   << "," << sh.rect.width() << "," << sh.rect.height() << ")"
+				   << " translate=(" << sh.translate.x() << "," << sh.translate.y() << ")";
+				if (sh.type == SvgShapeType::Image && sh.outputEnabled) {
+					QRectF cr = computeImageContentRect(sh);
+					ts << " contentRect=(" << cr.x() << "," << cr.y()
+					   << "," << cr.width() << "," << cr.height() << ")";
+				}
+				ts << "\n";
+			}
+			debugLog.close();
+		}
+	}
 
 	// Use finalSettings for all coordinate conversions from here on
 	const GcodeSettings &s = finalSettings;
@@ -530,15 +675,24 @@ GcodeResult generateGrblLaserGcode(const SvgDocument &doc, const GcodeSettings &
 	if (s.startFrom == StartFrom::UserOrigin) {
 		lines.push_back(QString("; User origin: X%1 Y%2").arg(fmt(s.userOriginX)).arg(fmt(s.userOriginY)));
 	}
-	// Show the final offset applied
-	if (s.coordOffsetX != 0.0 || s.coordOffsetY != 0.0) {
-		lines.push_back(QString("; Coordinate offset: X%1 Y%2")
-			.arg(fmt(s.coordOffsetX)).arg(fmt(s.coordOffsetY)));
+	// Always show coordinate offset and origin point for diagnostics
+	lines.push_back(QString("; Origin point: X%1 Y%2").arg(fmt(originPoint.x())).arg(fmt(originPoint.y())));
+	lines.push_back(QString("; Coordinate offset: X%1 Y%2")
+		.arg(fmt(s.coordOffsetX)).arg(fmt(s.coordOffsetY)));
+	// Count shapes contributing to bounds
+	int enabledShapeCount = 0;
+	for (const auto &shape : doc.shapes) {
+		if (shape.outputEnabled) ++enabledShapeCount;
 	}
-	lines.push_back(QString("; Job bounds (original): X%1 Y%2 to X%3 Y%4 (W%5 x H%6)")
+	lines.push_back(QString("; Shapes: %1 total, %2 enabled, bounds valid=%3")
+		.arg(doc.shapes.size()).arg(enabledShapeCount)
+		.arg(jobBounds.isValid() && !jobBounds.isEmpty() ? "yes" : "no"));
+	lines.push_back(QString("; Job bounds: X%1 Y%2 to X%3 Y%4 (W%5 x H%6)")
 		.arg(fmt(jobBounds.left())).arg(fmt(jobBounds.top()))
 		.arg(fmt(jobBounds.right())).arg(fmt(jobBounds.bottom()))
 		.arg(fmt(jobBounds.width())).arg(fmt(jobBounds.height())));
+	lines.push_back(QString("; Settings: invertY=%1 mmPerUnit=%2 startFrom(int)=%3")
+		.arg(s.invertY ? "true" : "false").arg(fmt(s.mmPerSvgUnit)).arg(int(s.startFrom)));
 	
 	if (s.rotaryEnabled) {
 		lines.push_back(QString("; Rotary mode: %1, object diameter=%.2fmm")
@@ -917,6 +1071,23 @@ GcodeResult generateGrblLaserGcode(const SvgDocument &doc, const GcodeSettings &
 	}
 
 	out.warnings = warnings.join('\n');
+
+	// Append first 40 lines of generated G-code to debug log for diagnostics
+	{
+		const QString logDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+		QFile debugLog(logDir + "/gcode_debug.txt");
+		if (debugLog.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text)) {
+			QTextStream ts(&debugLog);
+			ts << "\n=== First 40 lines of generated G-code ===\n";
+			const QStringList gcodeLines = out.gcode.split('\n');
+			const int count = std::min(40, int(gcodeLines.size()));
+			for (int i = 0; i < count; ++i) {
+				ts << gcodeLines[i] << "\n";
+			}
+			debugLog.close();
+		}
+	}
+
 	return out;
 }
 

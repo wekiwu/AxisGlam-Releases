@@ -7246,6 +7246,10 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 			hasExportDoc = true;
 
+			qDebug() << "[processJob] startFrom=" << int(exportSettings.startFrom)
+				<< "useAbsolute=" << exportSettings.useAbsolute
+				<< "jobOrigin=" << int(exportSettings.jobOrigin);
+
 			laserapp::GcodeResult res = laserapp::generateGrblLaserGcode(exportDoc, exportSettings);
 
 			gcode = res.gcode;
@@ -9425,6 +9429,9 @@ void MainWindow::processJob(bool pauseAtEnd) {
 		// Regenerate base G-code when Start From / Job Origin changes
 		regenerateBaseGcode = [&]() {
 			if (!hasExportDoc) return;
+			qDebug() << "[regenerateBaseGcode] startFrom=" << int(exportSettings.startFrom)
+				<< "useAbsolute=" << exportSettings.useAbsolute
+				<< "jobOrigin=" << int(exportSettings.jobOrigin);
 			laserapp::GcodeResult res = laserapp::generateGrblLaserGcode(exportDoc, exportSettings);
 			gcodeBase = res.gcode;
 			warningsBase = res.warnings;
@@ -14335,6 +14342,10 @@ void MainWindow::refreshRunJobDock(bool recompute) {
 				const auto docCopy = *structuredDoc_;
 
 				const auto settingsCopy = lastGcodeSettings_;
+
+				qDebug() << "[refreshRunJobDock] startFrom=" << int(settingsCopy.startFrom)
+					<< "useAbsolute=" << settingsCopy.useAbsolute
+					<< "jobOrigin=" << int(settingsCopy.jobOrigin);
 
 				// Show immediate feedback.
 
