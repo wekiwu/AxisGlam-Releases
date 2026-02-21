@@ -1510,6 +1510,8 @@ QRectF MainWindow::documentBoundsInScene(const laserapp::SvgDocument &doc) const
 
 		for (const auto &s : doc.shapes) {
 
+			if (!s.outputEnabled) continue;
+
 			const QRectF b = shapeToScenePath(s).boundingRect();
 
 			if (!b.isValid() || b.isEmpty()) {

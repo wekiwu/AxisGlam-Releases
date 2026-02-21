@@ -37,6 +37,10 @@
 #include <QFormLayout>
 #include <QStandardPaths>
 #include <QSaveFile>
+#include <QPrinter>
+#include <QPrintDialog>
+#include <QPrintPreviewDialog>
+#include <QTextDocument>
 
 void MainWindow::createActions() {
 
@@ -263,6 +267,19 @@ void MainWindow::createActions() {
 		processJobAction_->setToolTip("Preview and send the current job");
 
 		connect(processJobAction_, &QAction::triggered, this, &MainWindow::processJob);
+
+
+
+		printDesignAction_ = new QAction("&Print Design\u2026", this);
+		printDesignAction_->setIcon(neonIcon(QStyle::SP_DialogSaveButton));
+		printDesignAction_->setShortcut(QKeySequence::Print);
+		printDesignAction_->setToolTip("Print the design layout to a printer");
+		connect(printDesignAction_, &QAction::triggered, this, &MainWindow::printDesign);
+
+		printPreviewDesignAction_ = new QAction("Print Pre&view\u2026", this);
+		printPreviewDesignAction_->setIcon(neonIcon(QStyle::SP_FileDialogDetailedView));
+		printPreviewDesignAction_->setToolTip("Preview the design layout before printing");
+		connect(printPreviewDesignAction_, &QAction::triggered, this, &MainWindow::printPreviewDesign);
 
 
 
@@ -2334,6 +2351,11 @@ void MainWindow::createMenus() {
 
 		fileMenu->addSeparator();
 
+		if (printDesignAction_) fileMenu->addAction(printDesignAction_);
+		if (printPreviewDesignAction_) fileMenu->addAction(printPreviewDesignAction_);
+
+		fileMenu->addSeparator();
+
 		auto *exitAction = new QAction("E&xit", this);
 
 		exitAction->setShortcut(QKeySequence::Quit);
@@ -3476,3 +3498,218 @@ void MainWindow::editVariableTextForSelection() {
 		undoStack_.push(new ReplaceDocumentCommand(this, QStringLiteral("Variable Text"), before, after));
 
 	}
+
+// ---------- Printing support ----------
+
+// Returns: 0 = actual size, 1 = scale to fit, -1 = cancelled
+static int askScaleToFit(QWidget *parent) {
+	QMessageBox mb(parent);
+	mb.setWindowTitle(QStringLiteral("Print Scaling"));
+	mb.setText(QStringLiteral("How should the design be scaled for printing?"));
+	auto *actualBtn = mb.addButton(QStringLiteral("Actual Size"), QMessageBox::NoRole);
+	auto *fitBtn    = mb.addButton(QStringLiteral("Scale to Fit Page"), QMessageBox::YesRole);
+	mb.addButton(QMessageBox::Cancel);
+	mb.setDefaultButton(fitBtn);
+	mb.exec();
+	if (mb.clickedButton() == actualBtn)
+		return 0;
+	if (mb.clickedButton() == fitBtn)
+		return 1;
+	return -1;
+}
+
+void MainWindow::renderSceneToPrinter(QGraphicsScene *scene, const QRectF &contentRect,
+									  QPrinter *printer, bool scaleToFit) {
+	if (!scene || !printer || contentRect.isEmpty())
+		return;
+
+	QPainter painter(printer);
+	if (!painter.isActive())
+		return;
+
+	painter.setRenderHint(QPainter::Antialiasing, true);
+	painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+
+	const QRectF pageRect = printer->pageLayout().paintRectPixels(printer->resolution());
+
+	if (scaleToFit) {
+		// Uniform scale to fit, centred on page
+		const double scaleX = pageRect.width()  / contentRect.width();
+		const double scaleY = pageRect.height() / contentRect.height();
+		const double scale  = std::min(scaleX, scaleY);
+
+		const double targetW = contentRect.width()  * scale;
+		const double targetH = contentRect.height() * scale;
+		const double offX = (pageRect.width()  - targetW) / 2.0;
+		const double offY = (pageRect.height() - targetH) / 2.0;
+
+		const QRectF targetRect(pageRect.x() + offX, pageRect.y() + offY, targetW, targetH);
+		scene->render(&painter, targetRect, contentRect);
+	} else {
+		// Actual size: map scene units to physical mm
+		const double mmPerUnit = mmPerDocumentUnit();
+		const double dpi       = printer->resolution();
+		const double pxPerMm   = dpi / 25.4;
+		const double pxPerUnit = mmPerUnit * pxPerMm;
+
+		const double targetW = contentRect.width()  * pxPerUnit;
+		const double targetH = contentRect.height() * pxPerUnit;
+
+		// Centre on page (may clip if larger than page)
+		const double offX = (pageRect.width()  - targetW) / 2.0;
+		const double offY = (pageRect.height() - targetH) / 2.0;
+
+		const QRectF targetRect(pageRect.x() + offX, pageRect.y() + offY, targetW, targetH);
+		scene->render(&painter, targetRect, contentRect);
+	}
+
+	// Light border around page area
+	painter.setPen(QPen(Qt::lightGray, 0));
+	painter.setBrush(Qt::NoBrush);
+	painter.drawRect(pageRect.adjusted(1, 1, -1, -1));
+
+	// Title text
+	QString title = currentPath_.isEmpty() ? QStringLiteral("Untitled") : QFileInfo(currentPath_).fileName();
+	painter.setPen(Qt::darkGray);
+	QFont f = painter.font();
+	f.setPointSize(8);
+	painter.setFont(f);
+	painter.drawText(QPointF(pageRect.x() + 4, pageRect.y() + 12), title);
+
+	painter.end();
+}
+
+void MainWindow::printDesign() {
+	if (!preview_ || !preview_->scene()) {
+		statusBar()->showMessage(QStringLiteral("No design to print."), 2500);
+		return;
+	}
+
+	const int scaleChoice = askScaleToFit(this);
+	if (scaleChoice < 0) return;
+	const bool scaleToFit = (scaleChoice == 1);
+
+	QPrinter printer(QPrinter::HighResolution);
+	printer.setPageOrientation(QPageLayout::Landscape);
+
+	QPrintDialog dlg(&printer, this);
+	dlg.setWindowTitle(QStringLiteral("Print Design"));
+	if (dlg.exec() != QDialog::Accepted)
+		return;
+
+	const QRectF content = workAreaRect();
+	renderSceneToPrinter(preview_->scene(), content, &printer, scaleToFit);
+	statusBar()->showMessage(QStringLiteral("Design sent to printer."), 3000);
+}
+
+void MainWindow::printPreviewDesign() {
+	if (!preview_ || !preview_->scene()) {
+		statusBar()->showMessage(QStringLiteral("No design to preview."), 2500);
+		return;
+	}
+
+	const int scaleChoice = askScaleToFit(this);
+	if (scaleChoice < 0) return;
+	const bool scaleToFit = (scaleChoice == 1);
+	const QRectF content  = workAreaRect();
+
+	QPrinter printer(QPrinter::HighResolution);
+	printer.setPageOrientation(QPageLayout::Landscape);
+
+	QPrintPreviewDialog dlg(&printer, this);
+	dlg.setWindowTitle(QStringLiteral("Print Preview - Design"));
+	dlg.resize(900, 650);
+
+	connect(&dlg, &QPrintPreviewDialog::paintRequested, this,
+			[this, content, scaleToFit](QPrinter *p) {
+		renderSceneToPrinter(preview_->scene(), content, p, scaleToFit);
+	});
+
+	dlg.exec();
+}
+
+void MainWindow::printToolpath() {
+	if (!currentGcodePreviewView_ || !currentGcodePreviewView_->scene()) {
+		statusBar()->showMessage(QStringLiteral("No toolpath preview available. Open Process Job first."), 3000);
+		return;
+	}
+
+	const int scaleChoice = askScaleToFit(this);
+	if (scaleChoice < 0) return;
+	const bool scaleToFit = (scaleChoice == 1);
+
+	QPrinter printer(QPrinter::HighResolution);
+	printer.setPageOrientation(QPageLayout::Landscape);
+
+	QPrintDialog dlg(&printer, this);
+	dlg.setWindowTitle(QStringLiteral("Print Toolpath"));
+	if (dlg.exec() != QDialog::Accepted)
+		return;
+
+	const QRectF content = currentGcodePreviewView_->scene()->sceneRect();
+	renderSceneToPrinter(currentGcodePreviewView_->scene(), content, &printer, scaleToFit);
+	statusBar()->showMessage(QStringLiteral("Toolpath sent to printer."), 3000);
+}
+
+void MainWindow::printPreviewToolpath() {
+	if (!currentGcodePreviewView_ || !currentGcodePreviewView_->scene()) {
+		statusBar()->showMessage(QStringLiteral("No toolpath preview available. Open Process Job first."), 3000);
+		return;
+	}
+
+	const int scaleChoice = askScaleToFit(this);
+	if (scaleChoice < 0) return;
+	const bool scaleToFit = (scaleChoice == 1);
+	const QRectF content  = currentGcodePreviewView_->scene()->sceneRect();
+
+	QPrinter printer(QPrinter::HighResolution);
+	printer.setPageOrientation(QPageLayout::Landscape);
+
+	QPrintPreviewDialog dlg(&printer, this);
+	dlg.setWindowTitle(QStringLiteral("Print Preview - Toolpath"));
+	dlg.resize(900, 650);
+
+	connect(&dlg, &QPrintPreviewDialog::paintRequested, this,
+			[this, content, scaleToFit](QPrinter *p) {
+		renderSceneToPrinter(currentGcodePreviewView_->scene(), content, p, scaleToFit);
+	});
+
+	dlg.exec();
+}
+
+void MainWindow::printGcodeText(const QString &gcode) {
+	if (gcode.trimmed().isEmpty()) {
+		statusBar()->showMessage(QStringLiteral("No G-code to print."), 2500);
+		return;
+	}
+
+	QPrinter printer(QPrinter::HighResolution);
+	printer.setPageOrientation(QPageLayout::Portrait);
+
+	QPrintPreviewDialog dlg(&printer, this);
+	dlg.setWindowTitle(QStringLiteral("Print Preview - G-code"));
+	dlg.resize(900, 650);
+
+	connect(&dlg, &QPrintPreviewDialog::paintRequested, this,
+			[this, &gcode](QPrinter *p) {
+		QTextDocument doc;
+		QFont mono(QStringLiteral("Courier New"), 8);
+		mono.setStyleHint(QFont::Monospace);
+		doc.setDefaultFont(mono);
+
+		const int lineCount = gcode.count('\n') + 1;
+		QString title = currentPath_.isEmpty()
+			? QStringLiteral("Untitled")
+			: QFileInfo(currentPath_).fileName();
+		QString header = QStringLiteral("File: %1  |  Lines: %2  |  %3\n\n")
+			.arg(title)
+			.arg(lineCount)
+			.arg(QDateTime::currentDateTime().toString(Qt::ISODate));
+
+		doc.setPlainText(header + gcode);
+		doc.setPageSize(QSizeF(p->pageLayout().paintRect(QPageLayout::Point).size()));
+		doc.print(p);
+	});
+
+	dlg.exec();
+}

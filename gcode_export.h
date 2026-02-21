@@ -195,6 +195,9 @@ struct GcodeSettings {
 	// Minimum blank gap distance (mm) to trigger a G0 rapid instead of G1 S0.
 	// Used by SkipBlanks and Islands strategies.
 	double rasterSkipBlankGapMm = 5.0;
+	// If true, blank pixel runs within scanline segments use G0 rapid instead
+	// of G1 S0 at feed speed. Faster but may cause vibration on some machines.
+	bool rasterFastBlankTravel = true;
 
 	// If true, attempt to auto-split raster images into connected components
 	// and only emit scanlines inside those components to avoid travel over

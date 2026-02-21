@@ -527,7 +527,11 @@ void emitImageRasterLaser(QStringList &lines,
 						if (maxOnSec > 0.0) {
 							onAccumSec = 0.0;
 						}
-						appendMove(lines, curMm, endMm, rapid, absolute);
+						if (gs.rasterFastBlankTravel) {
+							appendMove(lines, curMm, endMm, rapid, absolute);
+						} else {
+							appendCutLineWithS(lines, curMm, endMm, feed, 0, absolute);
+						}
 					} else {
 						// Enforce optional max continuous on-time by splitting long segments.
 						QPointF target = endMm;

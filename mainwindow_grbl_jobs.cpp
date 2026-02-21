@@ -3759,6 +3759,8 @@ void MainWindow::saveMachineType() {
 
 	s.setValue("machine/rasterScanStrategy", int(lastGcodeSettings_.rasterScanStrategy));
 
+	s.setValue("machine/rasterFastBlankTravel", lastGcodeSettings_.rasterFastBlankTravel);
+
 	s.setValue("machine/userOriginX", lastGcodeSettings_.userOriginX);
 
 	s.setValue("machine/userOriginY", lastGcodeSettings_.userOriginY);
@@ -4665,6 +4667,19 @@ void MainWindow::showFrameSettingsDialog() {
 
 			}
 
+			// Clamp frame bounds to the workspace to prevent machine soft-limit errors.
+			{
+				const double unit = std::max(1e-9, frameSettings.mmPerSvgUnit);
+				const double maxSvgX = frameSettings.canvasWidthMm / unit;
+				const double maxSvgY = frameSettings.canvasHeightMm / unit;
+				const QRectF workspace(0, 0, maxSvgX, maxSvgY);
+				b = b.intersected(workspace);
+				if (b.width() <= 1e-9 || b.height() <= 1e-9) {
+					if (warningsOut) *warningsOut = "Frame bounds entirely outside workspace.";
+					return {};
+				}
+			}
+
 			laserapp::SvgShape r;
 
 			r.type = laserapp::SvgShapeType::Rect;
@@ -5012,6 +5027,16 @@ void MainWindow::showFrameSettingsDialog() {
 
 		}
 
+		// Clamp to workspace to prevent machine soft-limit errors.
+		const QRectF workspaceMm(0, 0,
+			std::max(1.0, lastGcodeSettings_.canvasWidthMm),
+			std::max(1.0, lastGcodeSettings_.canvasHeightMm));
+		QRectF clampedMm = boundsMm.intersected(workspaceMm);
+		if (clampedMm.width() <= 1e-9 || clampedMm.height() <= 1e-9) {
+			if (warningsOut) *warningsOut = QStringLiteral("Frame bounds entirely outside workspace.");
+			return {};
+		}
+
 		laserapp::SvgDocument doc;
 
 		laserapp::GcodeSettings frameSettings = makeFrameSettings();
@@ -5042,7 +5067,7 @@ void MainWindow::showFrameSettingsDialog() {
 
 		r.transform = QTransform();
 
-		r.rect = QRectF(boundsMm.x(), boundsMm.y(), boundsMm.width(), boundsMm.height());
+		r.rect = QRectF(clampedMm.x(), clampedMm.y(), clampedMm.width(), clampedMm.height());
 
 		r.style.fillNone = true;
 
@@ -5692,6 +5717,8 @@ void MainWindow::loadMachineType() {
 		lastGcodeSettings_.pathOptimizeLookahead = s.value("machine/pathOptimizeLookahead", lastGcodeSettings_.pathOptimizeLookahead).toInt();
 
 		lastGcodeSettings_.rasterScanStrategy = laserapp::RasterScanStrategy(s.value("machine/rasterScanStrategy", int(lastGcodeSettings_.rasterScanStrategy)).toInt());
+
+		lastGcodeSettings_.rasterFastBlankTravel = s.value("machine/rasterFastBlankTravel", lastGcodeSettings_.rasterFastBlankTravel).toBool();
 
 		lastGcodeSettings_.userOriginX = s.value("machine/userOriginX", lastGcodeSettings_.userOriginX).toDouble();
 
@@ -8398,6 +8425,14 @@ void MainWindow::processJob(bool pauseAtEnd) {
 			"Islands: per-island scanning with gap skipping."));
 		originRowLayout->addWidget(scanStratCombo);
 
+		auto *fastBlankCheck = new QCheckBox(QStringLiteral("Fast blank travel"), originRow);
+		fastBlankCheck->setChecked(exportSettings.rasterFastBlankTravel);
+		fastBlankCheck->setToolTip(QStringLiteral("Use G0 rapid for blank pixel runs within scanlines.\n"
+			"Faster engraving but may cause vibration on some machines.\n"
+			"Disable if you see banding artifacts at blank-to-engrave transitions."));
+		fastBlankCheck->setStyleSheet(QStringLiteral("color: #9ac8ff; font-size: 12px;"));
+		originRowLayout->addWidget(fastBlankCheck);
+
 		originRowLayout->addStretch(1);
 		previewLayout->addWidget(originRow);
 
@@ -9497,6 +9532,7 @@ void MainWindow::processJob(bool pauseAtEnd) {
 			lastGcodeSettings_.useAbsolute = true;
 			lastGcodeSettings_.pathOptimizeMode = exportSettings.pathOptimizeMode;
 			lastGcodeSettings_.rasterScanStrategy = exportSettings.rasterScanStrategy;
+			lastGcodeSettings_.rasterFastBlankTravel = exportSettings.rasterFastBlankTravel;
 			saveMachineType();
 			preserveViewOnRefresh = false;  // fit view to new content after mode change
 
@@ -9530,6 +9566,11 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 		QObject::connect(scanStratCombo, QOverload<int>::of(&QComboBox::activated), &dlg, [&](int) {
 			exportSettings.rasterScanStrategy = laserapp::RasterScanStrategy(scanStratCombo->currentData().toInt());
+			if (regenerateBaseGcode) regenerateBaseGcode();
+		});
+
+		QObject::connect(fastBlankCheck, &QCheckBox::toggled, &dlg, [&](bool checked) {
+			exportSettings.rasterFastBlankTravel = checked;
 			if (regenerateBaseGcode) regenerateBaseGcode();
 		});
 
@@ -12071,7 +12112,21 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 		buttonBarLayout->addStretch(1);
 
-		// Save G-code and Close buttons in the button bar (right side, after stretch)
+		// Save G-code, Print Preview, and Close buttons in the button bar (right side, after stretch)
+		auto *printPreviewBtn = new QPushButton(buttonBar);
+		printPreviewBtn->setText(QStringLiteral("Print Preview"));
+		printPreviewBtn->setCheckable(false);
+		printPreviewBtn->setStyleSheet(toggleBtnStyle);
+		printPreviewBtn->setToolTip(QStringLiteral("Print the toolpath preview to a printer"));
+		buttonBarLayout->addWidget(printPreviewBtn);
+
+		auto *printGcodeBtn = new QPushButton(buttonBar);
+		printGcodeBtn->setText(QStringLiteral("Print G-code"));
+		printGcodeBtn->setCheckable(false);
+		printGcodeBtn->setStyleSheet(toggleBtnStyle);
+		printGcodeBtn->setToolTip(QStringLiteral("Print the raw G-code text to a printer"));
+		buttonBarLayout->addWidget(printGcodeBtn);
+
 		auto *saveBtn = new QPushButton(buttonBar);
 		saveBtn->setText(QStringLiteral("Save G-code"));
 		saveBtn->setCheckable(false);
@@ -13655,6 +13710,10 @@ void MainWindow::processJob(bool pauseAtEnd) {
 		});
 
 		// Button bar Save/Close connections
+		connect(printPreviewBtn, &QPushButton::clicked, this, &MainWindow::printPreviewToolpath);
+		connect(printGcodeBtn, &QPushButton::clicked, this, [this, &gcodeActive]() {
+			printGcodeText(gcodeActive);
+		});
 		connect(saveBtn, &QPushButton::clicked, this, [saveGcode]() { saveGcode(); });
 		connect(closeBtn, &QPushButton::clicked, &dlg, &QDialog::reject);
 

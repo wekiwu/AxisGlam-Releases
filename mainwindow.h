@@ -89,6 +89,7 @@ class QWizard;
 class QStatusBar;
 class QDir;
 class QFormLayout;
+class QPrinter;
 
 // Qt Multimedia
 #if defined(LASERAPP_USE_QT_MULTIMEDIA)
@@ -374,6 +375,14 @@ private:
 	void processJob(bool pauseAtEnd = false);
 	void showDspUploadDialog();
 	void frameActiveMachine();
+
+	// Print operations
+	void printDesign();
+	void printPreviewDesign();
+	void printToolpath();
+	void printPreviewToolpath();
+	void renderSceneToPrinter(QGraphicsScene *scene, const QRectF &contentRect, QPrinter *printer, bool scaleToFit);
+	void printGcodeText(const QString &gcode);
 
 	// Session management
 	GrblSession &createGrblSession(const QString &name = QString());
@@ -998,6 +1007,8 @@ private:
 	QAction *exportGcodeAction_ = nullptr;
 	QAction *exportBatchGcodeCsvAction_ = nullptr;
 	QAction *processJobAction_ = nullptr;
+	QAction *printDesignAction_ = nullptr;
+	QAction *printPreviewDesignAction_ = nullptr;
 	QAction *frameXtoolWifiAction_ = nullptr;
 	QAction *frameSelectionAction_ = nullptr;  // F7
 	QAction *frameAllAction_ = nullptr;        // F8
