@@ -2518,6 +2518,7 @@ bool MainWindow::promptGcodeSettings(laserapp::GcodeSettings &settings) {
 	pathOpt->addItem("Greedy + 2-opt (better)", int(laserapp::PathOptimizeMode::GreedyTwoOpt));
 	pathOpt->addItem("Multi-start + 2-opt (best)", int(laserapp::PathOptimizeMode::MultiStartTwoOpt));
 	pathOpt->addItem("Exact TSP (small jobs)", int(laserapp::PathOptimizeMode::ExactTsp));
+	pathOpt->addItem("Greedy look-ahead (slower)", int(laserapp::PathOptimizeMode::GreedyLookahead));
 	pathOpt->setCurrentIndex(pathOpt->findData(int(settings.pathOptimizeMode)));
 	if (pathOpt->currentIndex() < 0) pathOpt->setCurrentIndex(1);
 	form->addRow("Path optimization", pathOpt);
@@ -2529,10 +2530,18 @@ bool MainWindow::promptGcodeSettings(laserapp::GcodeSettings &settings) {
 	form->addRow(multiStartsLabel, multiStarts);
 
 	auto *exactMax = new QSpinBox(content);
-	exactMax->setRange(4, 20);
-	exactMax->setValue(std::clamp(settings.pathOptimizeExactMaxShapes, 4, 20));
+	exactMax->setRange(4, 24);
+	exactMax->setValue(std::clamp(settings.pathOptimizeExactMaxShapes, 4, 24));
+	exactMax->setToolTip("Max shapes for exact TSP (Held-Karp). Values above 20 use significant memory.");
 	auto *exactMaxLabel = new QLabel("Exact TSP max shapes", content);
 	form->addRow(exactMaxLabel, exactMax);
+
+	auto *lookahead = new QSpinBox(content);
+	lookahead->setRange(1, 3);
+	lookahead->setValue(std::clamp(settings.pathOptimizeLookahead > 0 ? settings.pathOptimizeLookahead : 2, 1, 3));
+	lookahead->setToolTip("Look-ahead depth: 1 = fast, 3 = slow but better. Evaluates next k moves.");
+	auto *lookaheadLabel = new QLabel("Look-ahead depth (k)", content);
+	form->addRow(lookaheadLabel, lookahead);
 
 	auto *optReverse = new QCheckBox("Allow reversing paths (when optimizing)", content);
 	optReverse->setChecked(settings.optimizeAllowReverse);
@@ -2643,9 +2652,11 @@ bool MainWindow::promptGcodeSettings(laserapp::GcodeSettings &settings) {
 		const auto mode = laserapp::PathOptimizeMode(pathOpt->currentData().toInt());
 		const bool showMulti = (mode == laserapp::PathOptimizeMode::MultiStartTwoOpt);
 		const bool showExact = (mode == laserapp::PathOptimizeMode::ExactTsp);
+		const bool showLookahead = (mode == laserapp::PathOptimizeMode::GreedyLookahead);
 		const bool optEnabled = (mode != laserapp::PathOptimizeMode::Off);
 		setRowVisible(multiStartsLabel, multiStarts, showMulti);
 		setRowVisible(exactMaxLabel, exactMax, showExact);
+		setRowVisible(lookaheadLabel, lookahead, showLookahead);
 		optReverse->setEnabled(optEnabled);
 		optInnerFirst->setEnabled(optEnabled);
 	};
@@ -2665,6 +2676,7 @@ bool MainWindow::promptGcodeSettings(laserapp::GcodeSettings &settings) {
 	settings.pathOptimizeMode = laserapp::PathOptimizeMode(pathOpt->currentData().toInt());
 	settings.pathOptimizeMultiStarts = multiStarts->value();
 	settings.pathOptimizeExactMaxShapes = exactMax->value();
+	settings.pathOptimizeLookahead = lookahead->value();
 	settings.optimizeAllowReverse = optReverse->isChecked();
 	settings.optimizeInnerBeforeOuter = optInnerFirst->isChecked();
 	settings.passesPerShape = passesPerShape->isChecked();

@@ -32,11 +32,14 @@ void GcodePathOptimizer::computeEntryExit(const SvgShape *shapePtr, QPointF &ent
 	if (!shapePtr) return;
 	if (shapePtr->type == SvgShapeType::Image) {
 		const QRectF r = shapePtr->rect.normalized();
-		const QPointF cLocal = r.center();
-		const QPointF cSvg = mapImageLocalToSvgScene(*shapePtr, cLocal);
-		const QPointF cMm = svgToMachine(cSvg, vb_, s_);
-		entryMm = cMm;
-		exitMm = cMm;
+		// Entry: top-left (first scanline starts from left edge)
+		const QPointF entryLocal = r.topLeft();
+		const QPointF entrySvg = mapImageLocalToSvgScene(*shapePtr, entryLocal);
+		entryMm = svgToMachine(entrySvg, vb_, s_);
+		// Exit: bottom-left (bidirectional) or bottom-right (unidirectional)
+		const QPointF exitLocal = s_.rasterBidirectional ? r.bottomLeft() : r.bottomRight();
+		const QPointF exitSvg = mapImageLocalToSvgScene(*shapePtr, exitLocal);
+		exitMm = svgToMachine(exitSvg, vb_, s_);
 		return;
 	}
 	QPainterPath scenePath = shapeToScenePath(*shapePtr);
@@ -96,6 +99,70 @@ void GcodePathOptimizer::refineTwoOpt(QVector<const SvgShape *> &order) const {
 			}
 		}
 		if (!improved) break;
+	}
+}
+
+void GcodePathOptimizer::refineOrOpt(QVector<const SvgShape *> &order) const {
+	const int n = order.size();
+	if (n < 4) return;
+	const int maxPasses = 8;
+	for (int pass = 0; pass < maxPasses; ++pass) {
+		bool improved = false;
+		for (int segLen = 1; segLen <= 3 && !improved; ++segLen) {
+			for (int i = 0; i <= n - segLen && !improved; ++i) {
+				const SvgShape *predI = (i > 0) ? order[i - 1] : nullptr;
+				const SvgShape *first = order[i];
+				const SvgShape *last  = order[i + segLen - 1];
+				const SvgShape *succI = (i + segLen < n) ? order[i + segLen] : nullptr;
+
+				// Cost of edges anchoring the segment in its current position.
+				double removeCostI = 0.0;
+				if (predI) removeCostI += edgeCost2(predI, first);
+				if (succI) removeCostI += edgeCost2(last, succI);
+				// Cost of closing the gap left behind.
+				const double gapCostI = (predI && succI) ? edgeCost2(predI, succI) : 0.0;
+
+				for (int j = 0; j < n; ++j) {
+					// Skip positions that overlap with the segment.
+					if (j >= i - 1 && j < i + segLen) continue;
+					// We insert the segment between order[j] and order[j+1].
+					const SvgShape *predJ = order[j];
+					const int succIdx = j + 1;
+					if (succIdx >= i && succIdx < i + segLen) continue;
+					const SvgShape *succJ = (succIdx < n) ? order[succIdx] : nullptr;
+
+					const double removeCostJ = (succJ) ? edgeCost2(predJ, succJ) : 0.0;
+					const double insertCost = edgeCost2(predJ, first)
+						+ (succJ ? edgeCost2(last, succJ) : 0.0);
+
+					const double delta = (gapCostI + insertCost) - (removeCostI + removeCostJ);
+					if (delta + 1e-9 < 0.0) {
+						// Extract segment, insert at new position.
+						QVector<const SvgShape *> seg;
+						seg.reserve(segLen);
+						for (int s = 0; s < segLen; ++s)
+							seg.push_back(order[i + s]);
+						order.remove(i, segLen);
+						const int insertPos = (j < i) ? j + 1 : j + 1 - segLen;
+						for (int s = 0; s < segLen; ++s)
+							order.insert(insertPos + s, seg[s]);
+						improved = true;
+						break;
+					}
+				}
+			}
+		}
+		if (!improved) break;
+	}
+}
+
+void GcodePathOptimizer::refineLocal(QVector<const SvgShape *> &order) const {
+	const int maxRounds = 4;
+	for (int round = 0; round < maxRounds; ++round) {
+		const QVector<const SvgShape *> before = order;
+		refineTwoOpt(order);
+		refineOrOpt(order);
+		if (order == before) break;
 	}
 }
 
@@ -227,6 +294,81 @@ QVector<const SvgShape *> GcodePathOptimizer::greedyFromStart(const QVector<cons
 		QPointF entryMm, exitMm;
 		computeEntryExit(picked, entryMm, exitMm);
 		cursor = exitMm;
+	}
+	return order;
+}
+
+QVector<const SvgShape *> GcodePathOptimizer::greedyWithLookahead(
+	const QVector<const SvgShape *> &shapes, int startIdx, int lookahead) const
+{
+	const int n = shapes.size();
+	if (n <= 1 || lookahead < 1) return greedyFromStart(shapes, startIdx);
+	const int k = std::clamp(lookahead, 1, 3);
+
+	// Precompute entry/exit for all shapes.
+	struct EP { QPointF entry, exit; };
+	QVector<EP> ep(n);
+	for (int i = 0; i < n; ++i)
+		computeEntryExit(shapes[i], ep[i].entry, ep[i].exit);
+
+	auto cursorAfter = [&](int idx, const QPointF &cursor) -> QPointF {
+		if (s_.optimizeAllowReverse && shapes[idx]->type != SvgShapeType::Image) {
+			const double dExit = endpointDist2(cursor, ep[idx].exit);
+			const double dEntry = endpointDist2(cursor, ep[idx].entry);
+			return (dExit + 1e-9 < dEntry) ? ep[idx].entry : ep[idx].exit;
+		}
+		return ep[idx].exit;
+	};
+
+	auto stepCost = [&](int idx, const QPointF &cursor) -> double {
+		double d = endpointDist2(cursor, ep[idx].entry);
+		if (s_.optimizeAllowReverse && shapes[idx]->type != SvgShapeType::Image)
+			d = std::min(d, endpointDist2(cursor, ep[idx].exit));
+		return d;
+	};
+
+	QVector<bool> used(n, false);
+	QVector<const SvgShape *> order;
+	order.reserve(n);
+	order.push_back(shapes[startIdx]);
+	used[startIdx] = true;
+	QPointF cursor = cursorAfter(startIdx, QPointF(0, 0));
+
+	// Recursive greedy look-ahead: returns cost of greedy chain for 'depth' steps.
+	std::function<double(const QPointF &, QVector<bool> &, int)> lookAheadCost;
+	lookAheadCost = [&](const QPointF &cur, QVector<bool> &u, int depth) -> double {
+		if (depth <= 0) return 0.0;
+		int bestIdx = -1;
+		double bestScore = std::numeric_limits<double>::infinity();
+		for (int i = 0; i < n; ++i) {
+			if (u[i]) continue;
+			const double sc = stepCost(i, cur);
+			if (sc < bestScore) { bestScore = sc; bestIdx = i; }
+		}
+		if (bestIdx < 0) return 0.0;
+		u[bestIdx] = true;
+		const QPointF nxt = cursorAfter(bestIdx, cur);
+		const double rest = lookAheadCost(nxt, u, depth - 1);
+		u[bestIdx] = false;
+		return bestScore + rest;
+	};
+
+	while (order.size() < n) {
+		int bestIdx = -1;
+		double bestScore = std::numeric_limits<double>::infinity();
+		for (int i = 0; i < n; ++i) {
+			if (used[i]) continue;
+			const double immCost = stepCost(i, cursor);
+			used[i] = true;
+			const QPointF nxt = cursorAfter(i, cursor);
+			const double futureCost = lookAheadCost(nxt, used, k - 1);
+			used[i] = false;
+			const double totalScore = immCost + futureCost;
+			if (totalScore < bestScore) { bestScore = totalScore; bestIdx = i; }
+		}
+		used[bestIdx] = true;
+		order.push_back(shapes[bestIdx]);
+		cursor = cursorAfter(bestIdx, cursor);
 	}
 	return order;
 }
@@ -395,7 +537,7 @@ QVector<ShapePlan> GcodePathOptimizer::optimizeLayerStandard(const QVector<const
 		for (int t = 0; t < tries; ++t) {
 			const int startIdx = (t * n) / tries;
 			QVector<const SvgShape *> order = greedyFromStart(shapes, startIdx);
-			if (wantsTwoOpt()) refineTwoOpt(order);
+			if (wantsLocalRefinement()) refineLocal(order);
 			QVector<ShapePlan> plan = assignDirectionsFromCursor(order);
 			const double cost = travelCost(plan);
 			if (cost + 1e-9 < bestCost) {
@@ -403,9 +545,13 @@ QVector<ShapePlan> GcodePathOptimizer::optimizeLayerStandard(const QVector<const
 				bestOrder = order;
 			}
 		}
+	} else if (s_.pathOptimizeMode == PathOptimizeMode::GreedyLookahead) {
+		const int la = std::clamp(s_.pathOptimizeLookahead > 0 ? s_.pathOptimizeLookahead : 2, 1, 3);
+		bestOrder = greedyWithLookahead(shapes, 0, la);
+		if (wantsLocalRefinement()) refineLocal(bestOrder);
 	} else {
 		bestOrder = greedyFromStart(shapes, 0);
-		if (wantsTwoOpt()) refineTwoOpt(bestOrder);
+		if (wantsLocalRefinement()) refineLocal(bestOrder);
 	}
 
 	return assignDirectionsFromCursor(bestOrder);
@@ -418,6 +564,12 @@ bool GcodePathOptimizer::shouldOptimize() const {
 bool GcodePathOptimizer::wantsTwoOpt() const {
 	return s_.pathOptimizeMode == PathOptimizeMode::GreedyTwoOpt
 		|| s_.pathOptimizeMode == PathOptimizeMode::MultiStartTwoOpt;
+}
+
+bool GcodePathOptimizer::wantsLocalRefinement() const {
+	return s_.pathOptimizeMode == PathOptimizeMode::GreedyTwoOpt
+		|| s_.pathOptimizeMode == PathOptimizeMode::MultiStartTwoOpt
+		|| s_.pathOptimizeMode == PathOptimizeMode::GreedyLookahead;
 }
 
 QVector<QVector<ShapePlan>> GcodePathOptimizer::optimizeLayers(
@@ -467,13 +619,17 @@ QVector<QVector<ShapePlan>> GcodePathOptimizer::optimizeLayers(
 				stats_.method = "Greedy";
 				break;
 			case PathOptimizeMode::GreedyTwoOpt:
-				stats_.method = "Greedy + 2-opt";
+				stats_.method = "Greedy + 2-opt/Or-opt";
 				break;
 			case PathOptimizeMode::MultiStartTwoOpt:
-				stats_.method = QString("Multi-start (%1) + 2-opt").arg(s_.pathOptimizeMultiStarts);
+				stats_.method = QString("Multi-start (%1) + 2-opt/Or-opt").arg(s_.pathOptimizeMultiStarts);
 				break;
 			case PathOptimizeMode::ExactTsp:
 				stats_.method = "Exact TSP";
+				break;
+			case PathOptimizeMode::GreedyLookahead:
+				stats_.method = QString("Greedy look-ahead (k=%1) + 2-opt/Or-opt").arg(
+					std::clamp(s_.pathOptimizeLookahead > 0 ? s_.pathOptimizeLookahead : 2, 1, 3));
 				break;
 			default:
 				stats_.method = "Unknown";

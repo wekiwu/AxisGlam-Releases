@@ -9,6 +9,7 @@
 #include "raster_toolchain.h"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace laserapp {
 
@@ -375,7 +376,9 @@ void emitImageRasterLaser(QStringList &lines,
 						bool useZPass,
 						double passDepthMm,
 						int clipTop = 0, int clipBot = -1,
-						int clipLeft = 0, int clipRight = -1) {
+						int clipLeft = 0, int clipRight = -1,
+						bool startLeftToRight = true,
+						bool scanTopToBottom = true) {
 		const int yStart = std::max(0, clipTop);
 		const int yEnd = (clipBot < 0) ? img.height() : std::min(clipBot, img.height());
 		const int xMin = std::max(0, clipLeft);
@@ -404,8 +407,10 @@ void emitImageRasterLaser(QStringList &lines,
 		// a continuous G1 S0 feed move.
 		const bool skipBlanks = (gs.rasterScanStrategy != RasterScanStrategy::Standard);
 		const double pixelMm = dx * std::max(1e-9, gs.mmPerSvgUnit);
+		const double imageWidthMm = r.width() * std::max(1e-9, gs.mmPerSvgUnit);
+		const double effectiveGapMm = std::min(gs.rasterSkipBlankGapMm, imageWidthMm * 0.05);
 		const double gapThreshPx = skipBlanks
-			? std::max(1.0, gs.rasterSkipBlankGapMm / pixelMm) : 1e18;
+			? std::max(1.0, effectiveGapMm / pixelMm) : 1e18;
 
 		QVector<char> rowHasOn(yEnd - yStart, 0);
 		for (int yy = yStart; yy < yEnd; ++yy) {
@@ -414,9 +419,15 @@ void emitImageRasterLaser(QStringList &lines,
 			}
 		}
 
-		for (int y = yStart; y < yEnd; ++y) {
+		const int yFirst = scanTopToBottom ? yStart : (yEnd - 1);
+		const int yLast  = scanTopToBottom ? yEnd : (yStart - 1);
+		const int yStep  = scanTopToBottom ? 1 : -1;
+
+		for (int y = yFirst; y != yLast; y += yStep) {
 			if (!rowHasOn[y - yStart]) continue;
-			const bool leftToRight = bidirectional ? ((y % 2) == 0) : true;
+			const int rowIdx = scanTopToBottom ? (y - yStart) : (yEnd - 1 - y);
+			const bool baseDir = bidirectional ? ((rowIdx % 2) == 0) : true;
+			const bool leftToRight = startLeftToRight ? baseDir : !baseDir;
 			const double yLocal = r.top() + (y + 0.5) * dy;
 			// Compute leftmost/rightmost non-empty pixels for this row so we
 			// only traverse the meaningful span.
@@ -481,7 +492,7 @@ void emitImageRasterLaser(QStringList &lines,
 				if (overscanSvg > 1e-9) {
 					QPointF entrySvg = mapImageLocalToSvgScene(shape, QPointF(xStartBoundary, yLocal));
 					QPointF entryMm = svgToMachine(entrySvg, vbUse, gs);
-					appendCutLineWithS(lines, curMm, entryMm, feed, 0, absolute);
+					appendMove(lines, curMm, entryMm, rapid, absolute);
 				}
 
 				const int x0 = segFirst;
@@ -516,7 +527,7 @@ void emitImageRasterLaser(QStringList &lines,
 						if (maxOnSec > 0.0) {
 							onAccumSec = 0.0;
 						}
-						appendCutLineWithS(lines, curMm, endMm, feed, 0, absolute);
+						appendMove(lines, curMm, endMm, rapid, absolute);
 					} else {
 						// Enforce optional max continuous on-time by splitting long segments.
 						QPointF target = endMm;
@@ -553,20 +564,17 @@ void emitImageRasterLaser(QStringList &lines,
 				}
 
 				// Emit final run to the segment's last non-empty pixel boundary.
-				double xBoundaryFinal;
-				if (leftToRight) {
-					xBoundaryFinal = r.left() + (segLast + 1) * dx;
-				} else {
-					xBoundaryFinal = r.left() + (segLast) * dx;
-				}
-				QPointF endSvg = mapImageLocalToSvgScene(shape, QPointF(xBoundaryFinal, yLocal));
-				QPointF endMm = svgToMachine(endSvg, vbUse, gs);
-				if (runPower <= 0) {
-					if (maxOnSec > 0.0) {
-						onAccumSec = 0.0;
+				// If the final run is blank (power=0), skip it -- the next
+				// segment's G0 rapid or the overscan exit will reposition the head.
+				if (runPower > 0) {
+					double xBoundaryFinal;
+					if (leftToRight) {
+						xBoundaryFinal = r.left() + (segLast + 1) * dx;
+					} else {
+						xBoundaryFinal = r.left() + (segLast) * dx;
 					}
-					appendCutLineWithS(lines, curMm, endMm, feed, 0, absolute);
-				} else {
+					QPointF endSvg = mapImageLocalToSvgScene(shape, QPointF(xBoundaryFinal, yLocal));
+					QPointF endMm = svgToMachine(endSvg, vbUse, gs);
 					QPointF target = endMm;
 					while (true) {
 						const double segSec2 = segmentTimeSec(curMm, target, feed);
@@ -595,7 +603,7 @@ void emitImageRasterLaser(QStringList &lines,
 				if (overscanSvg > 1e-9) {
 					QPointF postSvg = mapImageLocalToSvgScene(shape, QPointF(xPost, yLocal));
 					QPointF postMm = svgToMachine(postSvg, vbUse, gs);
-					appendCutLineWithS(lines, curMm, postMm, feed, 0, absolute);
+					appendMove(lines, curMm, postMm, rapid, absolute);
 				}
 			} // end segment loop
 		}
@@ -1127,18 +1135,94 @@ void emitImageRasterLaser(QStringList &lines,
 				}
 			}
 
-			// Emit per-component raster passes limited to each component bbox
-			// so the head doesn't traverse empty regions across the whole image.
-			// Uses emitRasterPass with clip parameters for full segment/overscan
-			// support instead of duplicating the emission logic.
-			for (const SplitComponent &c : comps) {
-				const QRect &bb = c.bbox;
+			// Plan island emission order using nearest-neighbor from current head position.
+			// For each island, determine optimal entry corner (which sets scan direction
+			// and whether to scan top-to-bottom or bottom-to-top).
+			struct IslandPlan {
+				int compIndex;
+				bool startLeftToRight;
+				bool scanTopToBottom;
+			};
+			QVector<IslandPlan> plans;
+			plans.reserve(comps.size());
+
+			struct IslandCorners {
+				int compIndex;
+				QPointF topLeft, topRight, bottomLeft, bottomRight;
+			};
+			QVector<IslandCorners> islands;
+			islands.reserve(comps.size());
+			for (int i = 0; i < comps.size(); ++i) {
+				const QRect &bb = comps[i].bbox;
 				if (bb.width() <= 0 || bb.height() <= 0) continue;
+				IslandCorners ic;
+				ic.compIndex = i;
+				auto toMm = [&](int px, int py) {
+					QPointF local(r.left() + px * dx, r.top() + py * dy);
+					QPointF svg = mapImageLocalToSvgScene(shape, local);
+					return svgToMachine(svg, vbUse, gs);
+				};
+				ic.topLeft     = toMm(bb.left(), bb.top());
+				ic.topRight    = toMm(bb.left() + bb.width(), bb.top());
+				ic.bottomLeft  = toMm(bb.left(), bb.top() + bb.height());
+				ic.bottomRight = toMm(bb.left() + bb.width(), bb.top() + bb.height());
+				islands.push_back(ic);
+			}
+
+			// Greedy nearest-neighbor: pick closest corner, derive scan direction
+			QVector<bool> visited(islands.size(), false);
+			QPointF pos = curMm;
+			for (int iter = 0; iter < islands.size(); ++iter) {
+				int bestIdx = -1;
+				double bestDist = std::numeric_limits<double>::max();
+				bool bestIsLeft = true, bestIsTop = true;
+
+				for (int i = 0; i < islands.size(); ++i) {
+					if (visited[i]) continue;
+					const IslandCorners &c = islands[i];
+					struct { QPointF pt; bool isLeft; bool isTop; } corners[4] = {
+						{c.topLeft,     true,  true},
+						{c.topRight,    false, true},
+						{c.bottomLeft,  true,  false},
+						{c.bottomRight, false, false}
+					};
+					for (const auto &corner : corners) {
+						const double d = std::hypot(pos.x() - corner.pt.x(),
+													pos.y() - corner.pt.y());
+						if (d < bestDist) {
+							bestDist = d;
+							bestIdx = i;
+							bestIsLeft = corner.isLeft;
+							bestIsTop = corner.isTop;
+						}
+					}
+				}
+				if (bestIdx < 0) break;
+				visited[bestIdx] = true;
+
+				IslandPlan plan;
+				plan.compIndex = islands[bestIdx].compIndex;
+				plan.startLeftToRight = bestIsLeft;
+				plan.scanTopToBottom = bestIsTop;
+
+				const IslandCorners &c = islands[bestIdx];
+				if (plan.scanTopToBottom) {
+					pos = plan.startLeftToRight ? c.bottomLeft : c.bottomRight;
+				} else {
+					pos = plan.startLeftToRight ? c.topLeft : c.topRight;
+				}
+				plans.push_back(plan);
+			}
+
+			// Emit islands in optimized order
+			for (const auto &plan : plans) {
+				const QRect &bb = comps[plan.compIndex].bbox;
 				const QString label = QString(" island %1,%2 %3x%4")
 					.arg(bb.left()).arg(bb.top()).arg(bb.width()).arg(bb.height());
 				emitRasterPass(power, label, /*useZPass=*/false, /*passDepthMm=*/0.0,
 					bb.top(), bb.top() + bb.height(),
-					bb.left(), bb.left() + bb.width());
+					bb.left(), bb.left() + bb.width(),
+					plan.startLeftToRight, plan.scanTopToBottom);
 			}
 			return;
 		}

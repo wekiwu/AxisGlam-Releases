@@ -2,6 +2,7 @@
 #include "gcode_raster_export.h"
 #include "gcode_vector_export.h"
 #include "gcode_path_optimizer.h"
+#include "gcode_raster_optimizer.h"
 #include "height_map_compensator.h"
 
 #include <QDebug>
@@ -421,7 +422,10 @@ void appendMove(QStringList &lines, QPointF &curMm, const QPointF &targetMm, dou
 		curMm = targetMm;
 		*g_relativeFirstMoveAnchored = true;
 	}
-	const QPointF out = absolute ? targetMm : QPointF(targetMm.x() - curMm.x(), targetMm.y() - curMm.y());
+	// Skip zero-distance moves to avoid wasting GRBL command parsing time.
+	const QPointF delta = targetMm - curMm;
+	if (std::abs(delta.x()) < 1e-4 && std::abs(delta.y()) < 1e-4) return;
+	const QPointF out = absolute ? targetMm : delta;
 	lines.push_back(QString("G0 X%1 Y%2 F%3").arg(fmt(out.x()), fmt(out.y()), fmt(rapid)));
 	curMm = targetMm;
 }
@@ -544,6 +548,17 @@ GcodeResult generateGrblLaserGcode(const SvgDocument &doc, const GcodeSettings &
 	QStringList lines;
 	QStringList warnings;
 
+	// Log start of generation
+	{
+		const QString logDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+		QFile debugLog(logDir + "/raster_optimizer_debug.txt");
+		if (debugLog.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text)) {
+			QTextStream ts(&debugLog);
+			ts << QString("[GenerateGrblLaserGcode START] pathOptimizeMode=%1\n").arg(int(settings.pathOptimizeMode));
+			debugLog.close();
+		}
+	}
+
 	auto appendCustomBlock = [&](const QString &block, const QString &label) {
 		const QString trimmed = block.trimmed();
 		if (trimmed.isEmpty()) return;
@@ -627,6 +642,8 @@ GcodeResult generateGrblLaserGcode(const SvgDocument &doc, const GcodeSettings &
 			ts << "startFrom(int)=" << int(settings.startFrom) << "\n";
 			ts << "useAbsolute=" << settings.useAbsolute << "\n";
 			ts << "jobOrigin(int)=" << int(settings.jobOrigin) << "\n";
+			ts << "pathOptimizeMode(int)=" << int(settings.pathOptimizeMode) << "\n";
+			ts << "rasterScanStrategy(int)=" << int(settings.rasterScanStrategy) << "\n";
 			ts << "invertY=" << settings.invertY << "\n";
 			ts << "mmPerSvgUnit=" << settings.mmPerSvgUnit << "\n";
 			ts << "canvasWidthMm=" << settings.canvasWidthMm << "\n";
@@ -1071,6 +1088,25 @@ GcodeResult generateGrblLaserGcode(const SvgDocument &doc, const GcodeSettings &
 	}
 
 	out.warnings = warnings.join('\n');
+
+	// Post-process raster G-code to optimize move ordering if path optimization is enabled
+	{
+		const QString logDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+		QFile debugLog(logDir + "/raster_optimizer_debug.txt");
+		if (debugLog.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text)) {
+			QTextStream ts(&debugLog);
+			ts << QString("[GenGcode] pathOptimizeMode=%1, containsM4=%2\n")
+				.arg(int(s.pathOptimizeMode))
+				.arg(out.gcode.contains("M4", Qt::CaseInsensitive));
+			debugLog.close();
+		}
+	}
+
+	if (s.pathOptimizeMode != PathOptimizeMode::Off && out.gcode.contains("M4", Qt::CaseInsensitive)) {
+		// Optimize raster G-code by reordering islands/sections to minimize travel distance
+		// This preserves raster quality while reducing total travel time
+		out.gcode = optimizeRasterGcode(out.gcode, s.pathOptimizeMode);
+	}
 
 	// Append first 40 lines of generated G-code to debug log for diagnostics
 	{

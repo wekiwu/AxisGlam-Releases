@@ -3753,6 +3753,12 @@ void MainWindow::saveMachineType() {
 
 	s.setValue("machine/jobOrigin", int(lastGcodeSettings_.jobOrigin));
 
+	s.setValue("machine/pathOptimizeMode", int(lastGcodeSettings_.pathOptimizeMode));
+
+	s.setValue("machine/pathOptimizeLookahead", lastGcodeSettings_.pathOptimizeLookahead);
+
+	s.setValue("machine/rasterScanStrategy", int(lastGcodeSettings_.rasterScanStrategy));
+
 	s.setValue("machine/userOriginX", lastGcodeSettings_.userOriginX);
 
 	s.setValue("machine/userOriginY", lastGcodeSettings_.userOriginY);
@@ -5680,6 +5686,12 @@ void MainWindow::loadMachineType() {
 		lastGcodeSettings_.startFrom = laserapp::StartFrom(s.value("machine/startFrom", int(lastGcodeSettings_.startFrom)).toInt());
 
 		lastGcodeSettings_.jobOrigin = laserapp::JobOrigin(s.value("machine/jobOrigin", int(lastGcodeSettings_.jobOrigin)).toInt());
+
+		lastGcodeSettings_.pathOptimizeMode = laserapp::PathOptimizeMode(s.value("machine/pathOptimizeMode", int(lastGcodeSettings_.pathOptimizeMode)).toInt());
+
+		lastGcodeSettings_.pathOptimizeLookahead = s.value("machine/pathOptimizeLookahead", lastGcodeSettings_.pathOptimizeLookahead).toInt();
+
+		lastGcodeSettings_.rasterScanStrategy = laserapp::RasterScanStrategy(s.value("machine/rasterScanStrategy", int(lastGcodeSettings_.rasterScanStrategy)).toInt());
 
 		lastGcodeSettings_.userOriginX = s.value("machine/userOriginX", lastGcodeSettings_.userOriginX).toDouble();
 
@@ -8348,6 +8360,44 @@ void MainWindow::processJob(bool pauseAtEnd) {
 		jobOriginLabel->setVisible(showOriginInit);
 		jobOriginCombo->setVisible(showOriginInit);
 
+		originRowLayout->addSpacing(16);
+
+		auto *pathOptLabel = new QLabel(QStringLiteral("Path opt:"), originRow);
+		pathOptLabel->setStyleSheet(QStringLiteral("color: #9ac8ff; font-size: 12px;"));
+		originRowLayout->addWidget(pathOptLabel);
+
+		auto *pathOptCombo = new QComboBox(originRow);
+		pathOptCombo->addItem(QStringLiteral("Off"), int(laserapp::PathOptimizeMode::Off));
+		pathOptCombo->addItem(QStringLiteral("Greedy"), int(laserapp::PathOptimizeMode::Greedy));
+		pathOptCombo->addItem(QStringLiteral("Greedy + 2-opt"), int(laserapp::PathOptimizeMode::GreedyTwoOpt));
+		pathOptCombo->addItem(QStringLiteral("Multi-start + 2-opt"), int(laserapp::PathOptimizeMode::MultiStartTwoOpt));
+		pathOptCombo->addItem(QStringLiteral("Exact TSP"), int(laserapp::PathOptimizeMode::ExactTsp));
+		pathOptCombo->addItem(QStringLiteral("Greedy look-ahead"), int(laserapp::PathOptimizeMode::GreedyLookahead));
+		pathOptCombo->setCurrentIndex(pathOptCombo->findData(int(exportSettings.pathOptimizeMode)));
+		pathOptCombo->setToolTip(QStringLiteral("Path optimization for vector cut ordering.\n"
+			"Off: shapes in original order.\n"
+			"Greedy: nearest-neighbor (fast).\n"
+			"Greedy + 2-opt: better optimization with Or-opt.\n"
+			"Multi-start + 2-opt: best optimization with Or-opt.\n"
+			"Exact TSP: optimal for small jobs.\n"
+			"Greedy look-ahead: evaluates next k moves (slower)."));
+		originRowLayout->addWidget(pathOptCombo);
+
+		auto *scanStratLabel = new QLabel(QStringLiteral("Scan strategy:"), originRow);
+		scanStratLabel->setStyleSheet(QStringLiteral("color: #9ac8ff; font-size: 12px;"));
+		originRowLayout->addWidget(scanStratLabel);
+
+		auto *scanStratCombo = new QComboBox(originRow);
+		scanStratCombo->addItem(QStringLiteral("Standard"), int(laserapp::RasterScanStrategy::Standard));
+		scanStratCombo->addItem(QStringLiteral("Skip Blanks"), int(laserapp::RasterScanStrategy::SkipBlanks));
+		scanStratCombo->addItem(QStringLiteral("Islands"), int(laserapp::RasterScanStrategy::Islands));
+		scanStratCombo->setCurrentIndex(scanStratCombo->findData(int(exportSettings.rasterScanStrategy)));
+		scanStratCombo->setToolTip(QStringLiteral("Controls how the laser traverses blank regions during raster engraving.\n"
+			"Standard: G1 S0 across blank gaps.\n"
+			"Skip Blanks: G0 rapid over blank gaps.\n"
+			"Islands: per-island scanning with gap skipping."));
+		originRowLayout->addWidget(scanStratCombo);
+
 		originRowLayout->addStretch(1);
 		previewLayout->addWidget(originRow);
 
@@ -9432,14 +9482,29 @@ void MainWindow::processJob(bool pauseAtEnd) {
 			qDebug() << "[regenerateBaseGcode] startFrom=" << int(exportSettings.startFrom)
 				<< "useAbsolute=" << exportSettings.useAbsolute
 				<< "jobOrigin=" << int(exportSettings.jobOrigin);
+
+			// Show progress for optimization
+			if (previewInfo && exportSettings.pathOptimizeMode != laserapp::PathOptimizeMode::Off) {
+				previewInfo->setText("Optimizing G-code...");
+				QCoreApplication::processEvents();  // Update UI immediately
+			}
+
 			laserapp::GcodeResult res = laserapp::generateGrblLaserGcode(exportDoc, exportSettings);
 			gcodeBase = res.gcode;
 			warningsBase = res.warnings;
 			lastGcodeSettings_.startFrom = exportSettings.startFrom;
 			lastGcodeSettings_.jobOrigin = exportSettings.jobOrigin;
 			lastGcodeSettings_.useAbsolute = true;
+			lastGcodeSettings_.pathOptimizeMode = exportSettings.pathOptimizeMode;
+			lastGcodeSettings_.rasterScanStrategy = exportSettings.rasterScanStrategy;
 			saveMachineType();
 			preserveViewOnRefresh = false;  // fit view to new content after mode change
+
+			// Clear progress message
+			if (previewInfo) {
+				previewInfo->setText("");
+			}
+
 			refreshTiledGcode();
 		};
 
@@ -9455,6 +9520,16 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 		QObject::connect(jobOriginCombo, QOverload<int>::of(&QComboBox::activated), &dlg, [&](int) {
 			exportSettings.jobOrigin = laserapp::JobOrigin(jobOriginCombo->currentData().toInt());
+			if (regenerateBaseGcode) regenerateBaseGcode();
+		});
+
+		QObject::connect(pathOptCombo, QOverload<int>::of(&QComboBox::activated), &dlg, [&](int) {
+			exportSettings.pathOptimizeMode = laserapp::PathOptimizeMode(pathOptCombo->currentData().toInt());
+			if (regenerateBaseGcode) regenerateBaseGcode();
+		});
+
+		QObject::connect(scanStratCombo, QOverload<int>::of(&QComboBox::activated), &dlg, [&](int) {
+			exportSettings.rasterScanStrategy = laserapp::RasterScanStrategy(scanStratCombo->currentData().toInt());
 			if (regenerateBaseGcode) regenerateBaseGcode();
 		});
 

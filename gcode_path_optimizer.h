@@ -56,6 +56,8 @@ private:
 	double endpointDist2(const QPointF &a, const QPointF &b) const;
 	double edgeCost2(const SvgShape *aShape, const SvgShape *bShape) const;
 	void refineTwoOpt(QVector<const SvgShape *> &order) const;
+	void refineOrOpt(QVector<const SvgShape *> &order) const;
+	void refineLocal(QVector<const SvgShape *> &order) const;
 	
 	// Shape analysis
 	QVector<QPolygonF> shapeToPolygons(const SvgShape *sp) const;
@@ -69,6 +71,8 @@ private:
 	
 	// Greedy algorithm
 	QVector<const SvgShape *> greedyFromStart(const QVector<const SvgShape *> &shapes, int startIdx) const;
+	QVector<const SvgShape *> greedyWithLookahead(
+		const QVector<const SvgShape *> &shapes, int startIdx, int lookahead) const;
 	
 	// Layer optimization strategies
 	QVector<ShapePlan> optimizeLayerWithNesting(
@@ -84,6 +88,7 @@ private:
 	// Helper predicates
 	bool shouldOptimize() const;
 	bool wantsTwoOpt() const;
+	bool wantsLocalRefinement() const;
 	
 	const ViewBox &vb_;
 	const GcodeSettings &s_;

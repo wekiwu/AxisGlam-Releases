@@ -64,6 +64,7 @@ enum class PathOptimizeMode {
 	GreedyTwoOpt = 2,
 	MultiStartTwoOpt = 3,
 	ExactTsp = 4, // Held-Karp exact (small N only)
+	GreedyLookahead = 5, // nearest-neighbor with k-step look-ahead + local refinement
 };
 
 // Raster scan strategy: controls how the raster emitter traverses the image.
@@ -146,6 +147,8 @@ struct GcodeSettings {
 	int pathOptimizeMultiStarts = 8;
 	// Exact TSP params (used when mode == ExactTsp).
 	int pathOptimizeExactMaxShapes = 12;
+	// Look-ahead depth for GreedyLookahead mode (1-3; 0 = use default 2).
+	int pathOptimizeLookahead = 0;
 	// If true, the optimizer may reverse open paths to reduce travel.
 	bool optimizeAllowReverse = true;
 	// If true, cuts inner holes before outer boundaries (prevents parts from moving).
