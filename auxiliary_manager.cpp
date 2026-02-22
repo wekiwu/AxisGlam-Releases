@@ -1,0 +1,236 @@
+#include "pch.h"
+#include "auxiliary_manager.h"
+#include "auxiliary_controller.h"
+#include "text_protocol_controller.h"
+
+#if defined(LASERAPP_USE_QT_SERIALPORT)
+	#include <QSerialPortInfo>
+#endif
+
+namespace laserapp {
+
+QString auxEventLabel(AuxEvent event) {
+	switch (event) {
+	case AuxEvent::JobStarted:          return QStringLiteral("Job Started");
+	case AuxEvent::JobPaused:           return QStringLiteral("Job Paused");
+	case AuxEvent::JobResumed:          return QStringLiteral("Job Resumed");
+	case AuxEvent::JobCompletedSuccess: return QStringLiteral("Job Completed (Success)");
+	case AuxEvent::JobCompletedFailed:  return QStringLiteral("Job Completed (Failed)");
+	default: return QStringLiteral("Unknown");
+	}
+}
+
+AuxiliaryManager::AuxiliaryManager(QObject *parent)
+	: QObject(parent) {}
+
+AuxiliaryManager::~AuxiliaryManager() {
+	// Disconnect all devices
+	for (AuxiliaryController *dev : devices_) {
+		if (dev->isConnected()) {
+			dev->disconnectDevice();
+		}
+	}
+	qDeleteAll(devices_);
+	devices_.clear();
+}
+
+int AuxiliaryManager::deviceCount() const {
+	return devices_.size();
+}
+
+AuxiliaryController *AuxiliaryManager::deviceAt(int index) const {
+	if (index < 0 || index >= devices_.size()) return nullptr;
+	return devices_[index];
+}
+
+void AuxiliaryManager::addDevice(AuxiliaryController *device) {
+	if (!device || devices_.contains(device)) return;
+	device->setParent(this);
+	devices_.push_back(device);
+	emit devicesChanged();
+}
+
+void AuxiliaryManager::removeDevice(int index) {
+	if (index < 0 || index >= devices_.size()) return;
+	AuxiliaryController *dev = devices_.takeAt(index);
+	if (dev->isConnected()) {
+		dev->disconnectDevice();
+	}
+	dev->deleteLater();
+
+	// Adjust binding indices
+	for (int i = bindings_.size() - 1; i >= 0; --i) {
+		if (bindings_[i].deviceIndex == index) {
+			bindings_.removeAt(i);
+		} else if (bindings_[i].deviceIndex > index) {
+			bindings_[i].deviceIndex--;
+		}
+	}
+	emit devicesChanged();
+	emit bindingsChanged();
+}
+
+void AuxiliaryManager::removeDevice(AuxiliaryController *device) {
+	const int idx = devices_.indexOf(device);
+	if (idx >= 0) {
+		removeDevice(idx);
+	}
+}
+
+int AuxiliaryManager::bindingCount() const {
+	return bindings_.size();
+}
+
+const EventBinding &AuxiliaryManager::bindingAt(int index) const {
+	return bindings_[index];
+}
+
+void AuxiliaryManager::addBinding(const EventBinding &binding) {
+	bindings_.push_back(binding);
+	emit bindingsChanged();
+}
+
+void AuxiliaryManager::updateBinding(int index, const EventBinding &binding) {
+	if (index < 0 || index >= bindings_.size()) return;
+	bindings_[index] = binding;
+	emit bindingsChanged();
+}
+
+void AuxiliaryManager::removeBinding(int index) {
+	if (index < 0 || index >= bindings_.size()) return;
+	bindings_.removeAt(index);
+	emit bindingsChanged();
+}
+
+const QVector<EventBinding> &AuxiliaryManager::bindings() const {
+	return bindings_;
+}
+
+// --- Job lifecycle event handlers ---
+
+void AuxiliaryManager::onJobStarted() {
+	fireEvent(AuxEvent::JobStarted);
+}
+
+void AuxiliaryManager::onJobPaused() {
+	fireEvent(AuxEvent::JobPaused);
+}
+
+void AuxiliaryManager::onJobResumed() {
+	fireEvent(AuxEvent::JobResumed);
+}
+
+void AuxiliaryManager::onJobCompleted(bool success) {
+	fireEvent(success ? AuxEvent::JobCompletedSuccess : AuxEvent::JobCompletedFailed);
+}
+
+void AuxiliaryManager::fireBinding(int index) {
+	if (index < 0 || index >= bindings_.size()) return;
+	const EventBinding &b = bindings_[index];
+	if (!b.enabled) return;
+	AuxiliaryController *dev = deviceAt(b.deviceIndex);
+	if (!dev || !dev->isConnected()) return;
+	dev->sendCommandAsync(b.command);
+	emit eventFired(b.event, b.command);
+}
+
+void AuxiliaryManager::fireEvent(AuxEvent event) {
+	for (int i = 0; i < bindings_.size(); ++i) {
+		const EventBinding &b = bindings_[i];
+		if (b.event != event || !b.enabled) continue;
+		AuxiliaryController *dev = deviceAt(b.deviceIndex);
+		if (!dev || !dev->isConnected()) continue;
+		dev->sendCommandAsync(b.command);
+		emit eventFired(event, b.command);
+	}
+}
+
+// --- Persistence ---
+
+void AuxiliaryManager::saveSettings(QSettings &s) const {
+	s.beginGroup(QStringLiteral("AuxiliaryIO"));
+
+	// Save devices
+	s.beginWriteArray(QStringLiteral("Devices"), devices_.size());
+	for (int i = 0; i < devices_.size(); ++i) {
+		s.setArrayIndex(i);
+		s.setValue(QStringLiteral("name"), devices_[i]->deviceName());
+		// Save connection info for TextProtocolController
+		if (auto *tpc = qobject_cast<TextProtocolController *>(devices_[i])) {
+			s.setValue(QStringLiteral("portName"), tpc->portName());
+			s.setValue(QStringLiteral("baudRate"), tpc->baudRate());
+			s.setValue(QStringLiteral("transport"), QStringLiteral("serial"));
+		}
+	}
+	s.endArray();
+
+	// Save bindings
+	s.beginWriteArray(QStringLiteral("Bindings"), bindings_.size());
+	for (int i = 0; i < bindings_.size(); ++i) {
+		s.setArrayIndex(i);
+		s.setValue(QStringLiteral("event"), static_cast<int>(bindings_[i].event));
+		s.setValue(QStringLiteral("deviceIndex"), bindings_[i].deviceIndex);
+		s.setValue(QStringLiteral("command"), bindings_[i].command);
+		s.setValue(QStringLiteral("enabled"), bindings_[i].enabled);
+	}
+	s.endArray();
+
+	s.endGroup();
+}
+
+void AuxiliaryManager::loadSettings(QSettings &s) {
+	s.beginGroup(QStringLiteral("AuxiliaryIO"));
+
+	// Load devices
+	const int devCount = s.beginReadArray(QStringLiteral("Devices"));
+	for (int i = 0; i < devCount; ++i) {
+		s.setArrayIndex(i);
+		const QString transport = s.value(QStringLiteral("transport")).toString();
+		if (transport == QStringLiteral("serial")) {
+			auto *tpc = new TextProtocolController(this);
+			tpc->setPortName(s.value(QStringLiteral("portName")).toString());
+			tpc->setBaudRate(s.value(QStringLiteral("baudRate"), 115200).toInt());
+			devices_.push_back(tpc);
+		}
+	}
+	s.endArray();
+
+	// Load bindings
+	bindings_.clear();
+	const int bindCount = s.beginReadArray(QStringLiteral("Bindings"));
+	for (int i = 0; i < bindCount; ++i) {
+		s.setArrayIndex(i);
+		EventBinding b;
+		b.event = static_cast<AuxEvent>(s.value(QStringLiteral("event"), 0).toInt());
+		b.deviceIndex = s.value(QStringLiteral("deviceIndex"), 0).toInt();
+		b.command = s.value(QStringLiteral("command")).toString();
+		b.enabled = s.value(QStringLiteral("enabled"), true).toBool();
+		// Validate device index
+		if (b.deviceIndex >= 0 && b.deviceIndex < devices_.size()) {
+			bindings_.push_back(b);
+		}
+	}
+	s.endArray();
+
+	s.endGroup();
+
+	if (!devices_.isEmpty()) emit devicesChanged();
+	if (!bindings_.isEmpty()) emit bindingsChanged();
+}
+
+QStringList AuxiliaryManager::availableSerialPorts() {
+#if defined(LASERAPP_USE_QT_SERIALPORT)
+	QStringList result;
+	const auto ports = QSerialPortInfo::availablePorts();
+	result.reserve(ports.size());
+	for (const auto &p : ports) {
+		result.push_back(QStringLiteral("%1 (%2)").arg(p.portName(), p.description()));
+	}
+	result.sort();
+	return result;
+#else
+	return {};
+#endif
+}
+
+} // namespace laserapp

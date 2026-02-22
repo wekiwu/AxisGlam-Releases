@@ -5399,6 +5399,11 @@ void MainWindow::setActiveGrblIndex(int idx) {
 
 				prev->onCheckModeChanged = nullptr;
 
+				prev->onJobStarted = nullptr;
+				prev->onJobPaused = nullptr;
+				prev->onJobResumed = nullptr;
+				prev->onJobCompleted = nullptr;
+
 			}
 
 		}

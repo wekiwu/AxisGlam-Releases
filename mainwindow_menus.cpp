@@ -2543,6 +2543,20 @@ void MainWindow::createActions() {
 
 		toggleShapeLibraryDockAction_->setChecked(false);
 
+		toggleAuxiliaryDockAction_ = new QAction("Show Au&xiliary I/O", this);
+		toggleAuxiliaryDockAction_->setCheckable(true);
+		toggleAuxiliaryDockAction_->setChecked(false);
+		connect(toggleAuxiliaryDockAction_, &QAction::toggled, this, [this](bool visible) {
+			if (auxiliaryDock_) auxiliaryDock_->setVisible(visible);
+		});
+		if (auxiliaryDock_) {
+			connect(auxiliaryDock_, &QDockWidget::visibilityChanged, this, [this](bool visible) {
+				if (toggleAuxiliaryDockAction_) {
+					QSignalBlocker b(toggleAuxiliaryDockAction_);
+					toggleAuxiliaryDockAction_->setChecked(visible);
+				}
+			});
+		}
 
 
 		resetPanelsLayoutAction_ = new QAction("Reset Panel Layout", this);
@@ -3128,6 +3142,8 @@ void MainWindow::createMenus() {
 			if (toggle3dControlsDockAction_) panelsMenu->addAction(toggle3dControlsDockAction_);
 
 			if (toggleShapeLibraryDockAction_) panelsMenu->addAction(toggleShapeLibraryDockAction_);
+
+			if (toggleAuxiliaryDockAction_) panelsMenu->addAction(toggleAuxiliaryDockAction_);
 
 			if (resetPanelsLayoutAction_) {
 

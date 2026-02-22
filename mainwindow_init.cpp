@@ -16,6 +16,8 @@
 #include "height_map.h"
 #include "height_map_scanner.h"
 #include "sensor_manager.h"
+#include "auxiliary_manager.h"
+#include "auxiliary_dock_widget.h"
 
 // Standard library
 #include <utility>
@@ -2368,6 +2370,24 @@ MainWindow::MainWindow() {
 	createAiToolsDock();
 	createShapeLibraryDock();
 
+	// --- Auxiliary I/O Dock ---
+	{
+		auxiliaryManager_ = new laserapp::AuxiliaryManager(this);
+		auto *auxWidget = new AuxiliaryDockWidget(auxiliaryManager_, this);
+		auxiliaryDock_ = new QDockWidget(QStringLiteral("Auxiliary I/O"), this);
+		auxiliaryDock_->setObjectName(QStringLiteral("AuxiliaryIODock"));
+		auxiliaryDock_->setAllowedAreas(Qt::AllDockWidgetAreas);
+		auxiliaryDock_->setFeatures(QDockWidget::DockWidgetFloatable | QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetClosable);
+		auxiliaryDock_->setMinimumWidth(360);
+		auxiliaryDock_->setWidget(auxWidget);
+		addDockWidget(Qt::BottomDockWidgetArea, auxiliaryDock_);
+		auxiliaryDock_->setVisible(false);
+
+		// Load saved settings
+		QSettings settings;
+		auxiliaryManager_->loadSettings(settings);
+	}
+
 	// Ensure materials dock stays hidden (not shown as panel)
 	forceHideMaterialsDock();
 
@@ -4207,6 +4227,20 @@ void MainWindow::createGrblDock() {
 
 				}
 
+			};
+
+			// Auxiliary I/O job lifecycle callbacks
+			grbl_.onJobStarted = [this]() {
+				if (auxiliaryManager_) auxiliaryManager_->onJobStarted();
+			};
+			grbl_.onJobPaused = [this]() {
+				if (auxiliaryManager_) auxiliaryManager_->onJobPaused();
+			};
+			grbl_.onJobResumed = [this]() {
+				if (auxiliaryManager_) auxiliaryManager_->onJobResumed();
+			};
+			grbl_.onJobCompleted = [this](bool success) {
+				if (auxiliaryManager_) auxiliaryManager_->onJobCompleted(success);
 			};
 
 		};
@@ -6599,18 +6633,55 @@ void MainWindow::createMenuCompartment() {
 	menuCompartment_->populateDesignSection(
 		/* shapes */ {toolRectAction_, toolCircleAction_, toolLineAction_,
 					  addPolygonAction_, toolTextAction_, toolPencilAction_},
-		/* generators */ {generateBoxAction_, generateCardboardBoxAction_,
-						  showGearAnimatorAction_, generatePlanetaryGearAction_,
-						  generateGearTrainSolverAction_,
-						  generateBearingAction_, generateShaftAction_,
-						  generateMountingPlateAction_,
-						  generatePuzzleAction_, generateOrnamentAction_,
-						  generateKerfTestAction_, generate3dSlicesAction_,
-						  generateQrCodeAction_, generateBarcodeAction_,
-						  generateDataMatrixAction_, generateAztecAction_,
-						  generateMicroQrAction_,
-						  generateMapSignAction_,
-						  generateMaterialTestAction_, generateLivingHingeAction_},
+		/* generators (categorized) */ {
+			{QStringLiteral("Boxes & Enclosures"), {
+				generateBoxAction_, generateCardboardBoxAction_,
+				generateHingedLidBoxAction_, generateSlidingLidBoxAction_,
+				generateElectronicsEnclosureAction_, generateLampBoxAction_,
+				generateStorageBinAction_, generateDividerTrayAction_,
+				generateGridfinityAction_}},
+			{QStringLiteral("Gears & Mechanical"), {
+				showGearAnimatorAction_, generatePlanetaryGearAction_,
+				generateGearTrainSolverAction_,
+				generateBearingAction_, generateShaftAction_,
+				generateCamProfileAction_, generatePulleyAction_,
+				generateSpoolAction_, generateFlexureSpringAction_}},
+			{QStringLiteral("Joinery"), {
+				generateDovetailJointAction_, generateSlotTabJointAction_,
+				generateCrossLapJointAction_,
+				generateLivingHingeAction_, generateMountingPlateAction_}},
+			{QStringLiteral("Furniture & Fixtures"), {
+				generateShelfAction_, generatePictureFrameAction_,
+				generateEaselAction_, generateLaptopStandAction_,
+				generatePhoneStandAction_, generateWallHookAction_,
+				generatePegboardAction_, generateConsolePanelAction_,
+				generateNameplateAction_, generateClockFaceAction_}},
+			{QStringLiteral("Patterns & Decorative"), {
+				generateSpirographAction_, generateHoneycombAction_,
+				generateWaveLatticeAction_, generateVoronoiAction_,
+				generateCelticKnotAction_, generateMandalaAction_,
+				generateFractalAction_, generateMazeAction_,
+				generateCoasterAction_, generateRulerScaleAction_}},
+			{QStringLiteral("Christmas Ornaments"), {
+				generateOrnamentAction_, generateSnowflakeAction_,
+				generateInterlockingBaubleAction_, generateShadowBoxOrnamentAction_,
+				generateNameOrnamentAction_, generateGeometricStarAction_,
+				generateChristmasTree3dAction_, generateArticulatedFigureAction_,
+				generateWreathAction_, generateNestingOrnamentAction_,
+				generateGeodesicOrnamentAction_}},
+			{QStringLiteral("Codes & Labels"), {
+				generateQrCodeAction_, generateBarcodeAction_,
+				generateDataMatrixAction_, generateAztecAction_,
+				generateMicroQrAction_,
+				generateMapSignAction_, generateStencilTextAction_}},
+			{QStringLiteral("Image to Vector"), {
+				generateSquiggleCamAction_}},
+			{QStringLiteral("Fun & Games"), {
+				generatePuzzleAction_, generateDiceTowerAction_}},
+			{QStringLiteral("Testing & Calibration"), {
+				generateKerfTestAction_, generateMaterialTestAction_,
+				generate3dSlicesAction_}},
+		},
 		/* transform */ {resizeSelectionAction_, rotateSelectionAction_,
 						 rotate90CwAction_, rotate90CcwAction_,
 						 flipHorizontalAction_, flipVerticalAction_,
@@ -6645,7 +6716,8 @@ void MainWindow::createMenuCompartment() {
 					  toggleGrblConnectionDockAction_, toggleGrblMovementDockAction_,
 					  toggleGrblQueueDockAction_, toggleGrblConsoleDockAction_,
 					  toggleAiToolsDockAction_, toggle3dControlsDockAction_,
-					  toggleShapeLibraryDockAction_, resetPanelsLayoutAction_},
+					  toggleShapeLibraryDockAction_, toggleAuxiliaryDockAction_,
+					  resetPanelsLayoutAction_},
 		toggleHeightMapAction_,
 		resetCanvasCompartmentsAction_);
 

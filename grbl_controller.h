@@ -88,7 +88,12 @@ public:
 	std::function<void(bool)> onCheckModeChanged;
 	// Called when machine position is updated from status reports.
 	std::function<void(double x, double y, double z)> onPositionUpdate;
-	
+	// Job lifecycle callbacks for auxiliary I/O integration.
+	std::function<void()> onJobStarted;
+	std::function<void()> onJobPaused;
+	std::function<void()> onJobResumed;
+	std::function<void(bool success)> onJobCompleted;
+
 	// Auto-reconnect settings
 	void setAutoReconnect(bool enabled);
 	bool autoReconnect() const;

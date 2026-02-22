@@ -2,6 +2,7 @@
 #include "shortcut_overlay.h"
 #include "autosave_helpers.h"
 #include "generator_overlay.h"
+#include "auxiliary_manager.h"
 
 // Qt Gui for event handling
 #include <QEvent>
@@ -786,6 +787,12 @@ void MainWindow::closeEvent(QCloseEvent *event) {
 	}
 
 	saveWindowStateToSettings();
+
+	// Save auxiliary I/O settings
+	if (auxiliaryManager_) {
+		QSettings s;
+		auxiliaryManager_->saveSettings(s);
+	}
 
 	autosave_helpers::logAppEvent("MainWindow closeEvent accepted");
 	event->accept();

@@ -32,7 +32,7 @@ public:
 
 	void populateDesignSection(
 		const QList<QAction*> &shapeActions,
-		const QList<QAction*> &generatorActions,
+		const QList<QPair<QString, QList<QAction*>>> &generatorCategories,
 		const QList<QAction*> &transformActions,
 		const QList<QAction*> &alignActions,
 		const QList<QAction*> &arrangeActions,

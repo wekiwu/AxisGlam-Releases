@@ -50,6 +50,7 @@ class CameraManager;
 class SensorManager;
 class HeightMap;
 class HeightMapScanner;
+class AuxiliaryManager;
 } // namespace laserapp
 
 // Qt Widgets includes
@@ -1193,6 +1194,7 @@ private:
 	QAction *toggleMaterialPreviewDockAction_ = nullptr;
 	QAction *toggleAiToolsDockAction_ = nullptr;
 	QAction *toggleShapeLibraryDockAction_ = nullptr;
+	QAction *toggleAuxiliaryDockAction_ = nullptr;
 
 	QDockWidget *shapeLibraryDock_ = nullptr;
 	QAction *showStartScreenAction_ = nullptr;
@@ -1697,6 +1699,10 @@ private:
 	QDockWidget *main3dControlsDock_ = nullptr;
 	QDockWidget *materialPreviewDock_ = nullptr;
 	QDockWidget *aiToolsDock_ = nullptr;
+
+	// Auxiliary I/O
+	QDockWidget *auxiliaryDock_ = nullptr;
+	laserapp::AuxiliaryManager *auxiliaryManager_ = nullptr;
 
 	// Rulers
 	RulerWidget *hRuler_ = nullptr;

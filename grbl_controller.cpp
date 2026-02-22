@@ -615,6 +615,9 @@ void GrblController::startSendProgramFromLine(const QString &programText, int st
 		onSendProgress(startLineIndex_ + ackedLines_, totalLines_);
 	}
 	sendNextIfPossible();
+	if (onJobStarted) {
+		onJobStarted();
+	}
 }
 
 void GrblController::cancelSend() {
@@ -626,7 +629,11 @@ void GrblController::cancelSend() {
 
 void GrblController::cancelSendAndStop() {
 	sendStopOutputsSequence("user cancel; stopping outputs", true);
+	const bool wasRunning = (totalLines_ > 0);
 	cancelSend();
+	if (wasRunning && onJobCompleted) {
+		onJobCompleted(false);
+	}
 }
 
 bool GrblController::isPaused() const {
@@ -659,6 +666,9 @@ bool GrblController::pause() {
 	if (sendRealtimeChar('!')) {
 		paused_ = true;
 		log("[pause] feed hold (!)");
+		if (onJobPaused) {
+			onJobPaused();
+		}
 		return true;
 	}
 	return false;
@@ -679,6 +689,9 @@ bool GrblController::resume() {
 	paused_ = false;
 	if (sendRealtimeChar('~')) {
 		log("[resume] cycle start (~)");
+		if (onJobResumed) {
+			onJobResumed();
+		}
 		sendNextIfPossible();
 		return true;
 	}
@@ -932,6 +945,7 @@ void GrblController::handleReadyReadFrom(QIODevice *d) {
 		// and should not be treated as errors. Only ALARM:x responses indicate actual errors.
 		if (su.startsWith("ALARM") || su.startsWith("DOOR") || su.startsWith("HOLD")
 			|| hasToken(su, "ALARM") || hasToken(su, "DOOR") || hasToken(su, "HOLD")) {
+			const bool wasRunning = (totalLines_ > 0);
 			awaitingOk_ = false;
 			if (awaitingOkTimer_ && awaitingOkTimer_->isActive()) {
 				awaitingOkTimer_->stop();
@@ -941,6 +955,9 @@ void GrblController::handleReadyReadFrom(QIODevice *d) {
 			clearSendState();
 			if (onSendProgress) {
 				onSendProgress(0, 0);
+			}
+			if (wasRunning && onJobCompleted) {
+				onJobCompleted(false);
 			}
 			continue;
 		}
@@ -992,6 +1009,9 @@ void GrblController::handleReadyReadFrom(QIODevice *d) {
 				if (onSendProgress) {
 					onSendProgress(0, 0);
 				}
+				if (onJobCompleted) {
+					onJobCompleted(false);
+				}
 			}
 		}
 	}
@@ -1005,6 +1025,9 @@ void GrblController::sendNextIfPossible() {
 		log("[send] done");
 		if (onSendProgress) {
 			onSendProgress(totalLines_, totalLines_);
+		}
+		if (onJobCompleted) {
+			onJobCompleted(true);
 		}
 		return;
 	}

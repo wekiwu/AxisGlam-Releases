@@ -390,7 +390,7 @@ void MenuCompartment::populateEditSection(
 
 void MenuCompartment::populateDesignSection(
 	const QList<QAction*> &shapeActions,
-	const QList<QAction*> &generatorActions,
+	const QList<QPair<QString, QList<QAction*>>> &generatorCategories,
 	const QList<QAction*> &transformActions,
 	const QList<QAction*> &alignActions,
 	const QList<QAction*> &arrangeActions,
@@ -404,8 +404,24 @@ void MenuCompartment::populateDesignSection(
 	auto *designMenu = createStyledMenu(scrollContent_);
 	addSubmenu(designMenu, QStringLiteral("Create Shape"),
 			   makeNewFileIcon(a, s), shapeActions);
-	addSubmenu(designMenu, QStringLiteral("Generators"),
-			   makePlayIcon(a, s), generatorActions);
+
+	// Build categorized Generators submenu
+	if (!generatorCategories.isEmpty()) {
+		auto *genMenu = createStyledMenu(designMenu);
+		genMenu->setTitle(QStringLiteral("Generators"));
+		genMenu->setIcon(makePlayIcon(a, s));
+		for (const auto &cat : generatorCategories) {
+			if (cat.second.isEmpty()) continue;
+			auto *catMenu = createStyledMenu(genMenu);
+			catMenu->setTitle(cat.first);
+			for (auto *act : cat.second) {
+				if (act) catMenu->addAction(act);
+			}
+			genMenu->addMenu(catMenu);
+		}
+		designMenu->addMenu(genMenu);
+	}
+
 	designMenu->addSeparator();
 	addSubmenu(designMenu, QStringLiteral("Transform"),
 			   makeFlipIcon(true, a, s), transformActions);
