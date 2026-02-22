@@ -84,8 +84,12 @@ bool TextProtocolController::connectDevice() {
 	const QString resp = sendCommand(QStringLiteral("PING"));
 	if (!resp.contains(QStringLiteral("PONG"), Qt::CaseInsensitive)) {
 		serial_->close();
-		emit errorOccurred(QStringLiteral("Handshake failed on %1 (expected PONG, got: %2)")
-			.arg(portName_).arg(resp.isEmpty() ? QStringLiteral("no response") : resp));
+		const QString detail = resp.isEmpty()
+			? QStringLiteral("no response (firmware may not be installed)")
+			: resp;
+		emit errorOccurred(QStringLiteral("Handshake failed on %1 (expected PONG, got: %2). "
+			"Use 'Upload Firmware' to flash the AxisGlam auxiliary sketch.")
+			.arg(portName_, detail));
 		return false;
 	}
 

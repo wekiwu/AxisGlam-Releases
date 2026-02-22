@@ -10,10 +10,12 @@ class QScrollArea;
 
 namespace laserapp {
 class AuxiliaryManager;
+class FirmwareUploader;
 }
 
 class AuxiliaryIOControlsWidget;
 class AuxiliaryEventBindingsWidget;
+class AuxiliaryScriptWidget;
 
 /// Floating overlay compartment for the Auxiliary I/O system.  Provides device
 /// connection management (serial port selector, baud rate, connect/disconnect)
@@ -31,6 +33,9 @@ private slots:
 	void onConnectDevice();
 	void onDisconnectDevice();
 	void onDevicesChanged();
+	void onUploadFirmware();
+	void onUploadSucceeded();
+	void onUploadFailed(const QString &error);
 
 protected:
 	void createContent() override;
@@ -51,6 +56,11 @@ private:
 	QPushButton *disconnectBtn_ = nullptr;
 	QLabel *statusLabel_ = nullptr;
 
+	// Firmware upload
+	QPushButton *uploadFirmwareBtn_ = nullptr;
+	QLabel *uploadStatusLabel_ = nullptr;
+	laserapp::FirmwareUploader *uploader_ = nullptr;
+
 	// Section panels
 	AuxiliaryIOControlsWidget *ioWidget_ = nullptr;
 	AuxiliaryEventBindingsWidget *bindWidget_ = nullptr;
@@ -59,7 +69,10 @@ private:
 	QPushButton *toggleConnectionBtn_ = nullptr;
 	QPushButton *toggleIoBtn_ = nullptr;
 	QPushButton *toggleBindingsBtn_ = nullptr;
+	QPushButton *toggleScriptBtn_ = nullptr;
 	QWidget *connectionSection_ = nullptr;
 	QWidget *ioSection_ = nullptr;
 	QWidget *bindingsSection_ = nullptr;
+	QWidget *scriptSection_ = nullptr;
+	AuxiliaryScriptWidget *scriptWidget_ = nullptr;
 };

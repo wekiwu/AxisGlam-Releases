@@ -5,6 +5,9 @@
 #include "text_protocol_controller.h"
 #include "auxiliary_io_controls_widget.h"
 #include "auxiliary_event_bindings_widget.h"
+#include "auxiliary_script_widget.h"
+#include "aux_script_engine.h"
+#include "firmware_uploader.h"
 
 #include <QComboBox>
 #include <QGridLayout>
@@ -14,6 +17,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QTimer>
 #include <QVBoxLayout>
 
 // ─── Shared styles ──────────────────────────────────────────────────────────
@@ -247,6 +251,18 @@ void AuxiliaryCompartment::createContent() {
 	btnGrid->addWidget(disconnectBtn_, 1, 1);
 	connLayout->addLayout(btnGrid);
 
+	// Upload firmware button
+	uploadFirmwareBtn_ = makeButton(QStringLiteral("Upload Firmware"), w);
+	uploadFirmwareBtn_->setToolTip(
+		QStringLiteral("Upload AxisGlam auxiliary sketch to Arduino via arduino-cli"));
+	connLayout->addWidget(uploadFirmwareBtn_);
+
+	uploadStatusLabel_ = new QLabel(w);
+	uploadStatusLabel_->setStyleSheet(QLatin1String(kStatusStyle));
+	uploadStatusLabel_->setWordWrap(true);
+	uploadStatusLabel_->setVisible(false);
+	connLayout->addWidget(uploadStatusLabel_);
+
 	// Device list
 	deviceList_ = new QListWidget(w);
 	deviceList_->setStyleSheet(QLatin1String(kListStyle));
@@ -308,6 +324,28 @@ void AuxiliaryCompartment::createContent() {
 
 	connect(toggleBindingsBtn_, &QPushButton::toggled, bindingsSection_, &QWidget::setVisible);
 
+	// ═══════════════════════════════════════════════════════════════
+	// SCRIPTING section
+	// ═══════════════════════════════════════════════════════════════
+	toggleScriptBtn_ = makeSectionToggle(QStringLiteral("SCRIPTING"), w);
+	mainLayout->addWidget(toggleScriptBtn_);
+
+	scriptSection_ = new QWidget(w);
+	scriptSection_->setAttribute(Qt::WA_StyledBackground, true);
+	scriptSection_->setStyleSheet(QStringLiteral("background: transparent;"));
+	auto *scriptLayout = new QVBoxLayout(scriptSection_);
+	scriptLayout->setContentsMargins(2, 2, 2, 4);
+	scriptLayout->setSpacing(0);
+
+	scriptWidget_ = new AuxiliaryScriptWidget(manager_->scriptEngine(), w);
+	scriptLayout->addWidget(scriptWidget_);
+
+	mainLayout->addWidget(scriptSection_);
+	scriptSection_->setVisible(false); // collapsed by default
+	toggleScriptBtn_->setChecked(false);
+
+	connect(toggleScriptBtn_, &QPushButton::toggled, scriptSection_, &QWidget::setVisible);
+
 	mainLayout->addStretch();
 
 	scrollArea->setWidget(scrollContent);
@@ -319,6 +357,7 @@ void AuxiliaryCompartment::createContent() {
 	connect(removeBtn_, &QPushButton::clicked, this, &AuxiliaryCompartment::onRemoveDevice);
 	connect(connectBtn_, &QPushButton::clicked, this, &AuxiliaryCompartment::onConnectDevice);
 	connect(disconnectBtn_, &QPushButton::clicked, this, &AuxiliaryCompartment::onDisconnectDevice);
+	connect(uploadFirmwareBtn_, &QPushButton::clicked, this, &AuxiliaryCompartment::onUploadFirmware);
 
 	// Connect device list selection to I/O controls
 	connect(deviceList_, &QListWidget::currentRowChanged, ioWidget_,
@@ -373,10 +412,21 @@ void AuxiliaryCompartment::onConnectDevice() {
 	auto *dev = manager_->deviceAt(idx);
 	if (!dev || dev->isConnected()) return;
 	if (!dev->connectDevice()) {
-		statusLabel_->setText(QStringLiteral("Connection failed"));
+		statusLabel_->setText(QStringLiteral("Handshake failed - firmware may need uploading"));
 		statusLabel_->setStyleSheet(
-			QStringLiteral("QLabel { color: rgba(255, 100, 100, 0.9); font-size: 9px; "
+			QStringLiteral("QLabel { color: rgba(255, 180, 80, 0.9); font-size: 9px; "
 						   "background: transparent; border: none; }"));
+		const auto reply = QMessageBox::question(this,
+			QStringLiteral("Connection Failed"),
+			QStringLiteral("The device did not respond to the handshake.\n\n"
+						   "This usually means the AxisGlam auxiliary firmware "
+						   "has not been uploaded yet.\n\n"
+						   "Would you like to upload the firmware now?\n"
+						   "(Requires arduino-cli to be installed)"),
+			QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
+		if (reply == QMessageBox::Yes) {
+			onUploadFirmware();
+		}
 	} else {
 		updateConnectionState();
 	}
@@ -426,4 +476,98 @@ void AuxiliaryCompartment::updateConnectionState() {
 			QStringLiteral("QLabel { color: rgba(220, 200, 100, 0.7); font-size: 9px; "
 						   "background: transparent; border: none; }"));
 	}
+}
+
+// ─── Firmware upload ────────────────────────────────────────────────────────
+
+void AuxiliaryCompartment::onUploadFirmware() {
+	if (portCombo_->count() == 0 || portCombo_->currentData().isNull()) return;
+	const QString portName = portCombo_->currentData().toString();
+
+	// Disconnect any active device on this port (upload needs exclusive access)
+	bool wasConnected = false;
+	for (int i = 0; i < manager_->deviceCount(); ++i) {
+		auto *dev = manager_->deviceAt(i);
+		if (auto *tpc = qobject_cast<laserapp::TextProtocolController *>(dev)) {
+			if (tpc->portName() == portName && tpc->isConnected()) {
+				tpc->disconnectDevice();
+				wasConnected = true;
+			}
+		}
+	}
+
+	if (!uploader_) {
+		uploader_ = new laserapp::FirmwareUploader(this);
+		connect(uploader_, &laserapp::FirmwareUploader::progressMessage,
+				this, [this](const QString &msg) {
+					uploadStatusLabel_->setText(msg);
+					uploadStatusLabel_->setVisible(true);
+				});
+		connect(uploader_, &laserapp::FirmwareUploader::uploadSucceeded,
+				this, &AuxiliaryCompartment::onUploadSucceeded);
+		connect(uploader_, &laserapp::FirmwareUploader::uploadFailed,
+				this, &AuxiliaryCompartment::onUploadFailed);
+	}
+
+	uploadFirmwareBtn_->setEnabled(false);
+	uploadFirmwareBtn_->setText(QStringLiteral("Uploading..."));
+
+	// Delay after disconnect to let Windows fully release the COM port handle
+	const int delay = wasConnected ? 1000 : 0;
+	QTimer::singleShot(delay, this, [this, portName]() {
+		uploader_->startUpload(portName);
+	});
+}
+
+void AuxiliaryCompartment::onUploadSucceeded() {
+	uploadFirmwareBtn_->setEnabled(true);
+	uploadFirmwareBtn_->setText(QStringLiteral("Upload Firmware"));
+	uploadStatusLabel_->setText(QStringLiteral("Upload complete! Reconnecting..."));
+	uploadStatusLabel_->setStyleSheet(
+		QStringLiteral("QLabel { color: rgba(100, 220, 120, 0.9); font-size: 9px; "
+					   "background: transparent; border: none; }"));
+
+	// Wait for Arduino to reboot after upload, then auto-connect
+	QTimer::singleShot(2500, this, [this]() {
+		const int idx = deviceList_->currentRow();
+		if (idx >= 0 && idx < manager_->deviceCount()) {
+			auto *dev = manager_->deviceAt(idx);
+			if (dev && !dev->isConnected()) {
+				if (dev->connectDevice()) {
+					updateConnectionState();
+					uploadStatusLabel_->setText(QStringLiteral("Firmware uploaded and connected!"));
+				} else {
+					uploadStatusLabel_->setText(
+						QStringLiteral("Uploaded OK but reconnect failed. Try manually."));
+					uploadStatusLabel_->setStyleSheet(
+						QStringLiteral("QLabel { color: rgba(220, 200, 100, 0.7); font-size: 9px; "
+									   "background: transparent; border: none; }"));
+				}
+			}
+		} else {
+			// No device in list yet — auto-add one
+			onAddDevice();
+			const int newIdx = manager_->deviceCount() - 1;
+			if (newIdx >= 0) {
+				deviceList_->setCurrentRow(newIdx);
+				auto *dev = manager_->deviceAt(newIdx);
+				if (dev && dev->connectDevice()) {
+					updateConnectionState();
+					uploadStatusLabel_->setText(QStringLiteral("Firmware uploaded and connected!"));
+				}
+			}
+		}
+	});
+}
+
+void AuxiliaryCompartment::onUploadFailed(const QString &error) {
+	uploadFirmwareBtn_->setEnabled(true);
+	uploadFirmwareBtn_->setText(QStringLiteral("Upload Firmware"));
+	uploadStatusLabel_->setText(QStringLiteral("Upload failed"));
+	uploadStatusLabel_->setStyleSheet(
+		QStringLiteral("QLabel { color: rgba(255, 100, 100, 0.9); font-size: 9px; "
+					   "background: transparent; border: none; }"));
+	uploadStatusLabel_->setVisible(true);
+
+	QMessageBox::warning(this, QStringLiteral("Firmware Upload Failed"), error);
 }

@@ -2,6 +2,7 @@
 #include "auxiliary_manager.h"
 #include "auxiliary_controller.h"
 #include "text_protocol_controller.h"
+#include "aux_script_engine.h"
 
 #if defined(LASERAPP_USE_QT_SERIALPORT)
 	#include <QSerialPortInfo>
@@ -21,7 +22,8 @@ QString auxEventLabel(AuxEvent event) {
 }
 
 AuxiliaryManager::AuxiliaryManager(QObject *parent)
-	: QObject(parent) {}
+	: QObject(parent)
+	, scriptEngine_(new AuxScriptEngine(this, this)) {}
 
 AuxiliaryManager::~AuxiliaryManager() {
 	// Disconnect all devices
@@ -106,6 +108,10 @@ const QVector<EventBinding> &AuxiliaryManager::bindings() const {
 	return bindings_;
 }
 
+AuxScriptEngine *AuxiliaryManager::scriptEngine() {
+	return scriptEngine_;
+}
+
 // --- Job lifecycle event handlers ---
 
 void AuxiliaryManager::onJobStarted() {
@@ -143,6 +149,11 @@ void AuxiliaryManager::fireEvent(AuxEvent event) {
 		dev->sendCommandAsync(b.command);
 		emit eventFired(event, b.command);
 	}
+
+	// Run event script if configured
+	if (scriptEngine_ && !scriptEngine_->script().isEmpty() && !scriptEngine_->isRunning()) {
+		scriptEngine_->runScript(scriptEngine_->script(), 0, auxEventLabel(event));
+	}
 }
 
 // --- Persistence ---
@@ -174,6 +185,11 @@ void AuxiliaryManager::saveSettings(QSettings &s) const {
 		s.setValue(QStringLiteral("enabled"), bindings_[i].enabled);
 	}
 	s.endArray();
+
+	// Save script
+	if (scriptEngine_) {
+		s.setValue(QStringLiteral("Script"), scriptEngine_->script());
+	}
 
 	s.endGroup();
 }
@@ -211,6 +227,11 @@ void AuxiliaryManager::loadSettings(QSettings &s) {
 		}
 	}
 	s.endArray();
+
+	// Load script
+	if (scriptEngine_) {
+		scriptEngine_->setScript(s.value(QStringLiteral("Script")).toString());
+	}
 
 	s.endGroup();
 

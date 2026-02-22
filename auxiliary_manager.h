@@ -5,6 +5,8 @@
 #include <QString>
 #include <QVector>
 
+class AuxScriptEngine;
+
 namespace laserapp {
 
 class AuxiliaryController;
@@ -69,6 +71,9 @@ public:
 	// Serial port enumeration helper.
 	static QStringList availableSerialPorts();
 
+	// Scripting engine
+	AuxScriptEngine *scriptEngine();
+
 signals:
 	void devicesChanged();
 	void bindingsChanged();
@@ -79,6 +84,7 @@ private:
 
 	QVector<AuxiliaryController *> devices_;
 	QVector<EventBinding> bindings_;
+	AuxScriptEngine *scriptEngine_ = nullptr;
 };
 
 } // namespace laserapp
