@@ -15,6 +15,58 @@
 #include <QTableWidget>
 #include <QVBoxLayout>
 
+// ─── Dark theme styles ──────────────────────────────────────────────────────
+
+static const char *kTableStyle =
+	"QTableWidget { "
+	"  color: rgba(200, 220, 200, 0.85); "
+	"  background: rgba(0, 0, 0, 0.2); "
+	"  border: 1px solid rgba(100, 200, 140, 0.15); "
+	"  border-radius: 4px; "
+	"  gridline-color: rgba(100, 200, 140, 0.1); "
+	"  font-size: 10px; "
+	"  selection-background-color: rgba(100, 200, 140, 0.2); "
+	"  selection-color: #fff; "
+	"} "
+	"QHeaderView::section { "
+	"  color: rgba(100, 200, 140, 0.6); "
+	"  background: rgba(100, 200, 140, 0.08); "
+	"  border: none; "
+	"  border-bottom: 1px solid rgba(100, 200, 140, 0.15); "
+	"  border-right: 1px solid rgba(100, 200, 140, 0.08); "
+	"  padding: 3px 6px; "
+	"  font-size: 9px; "
+	"  font-weight: 700; "
+	"  letter-spacing: 0.5px; "
+	"} "
+	"QTableWidget::item { "
+	"  padding: 2px 4px; "
+	"} "
+	"QTableWidget::item:selected { "
+	"  background: rgba(100, 200, 140, 0.2); "
+	"}";
+
+static const char *kBtnStyle =
+	"QPushButton { "
+	"  color: rgba(200, 220, 200, 0.9); "
+	"  background: rgba(100, 200, 140, 0.12); "
+	"  border: 1px solid rgba(100, 200, 140, 0.25); "
+	"  border-radius: 4px; "
+	"  padding: 4px 8px; "
+	"  font-size: 10px; "
+	"  font-weight: 600; "
+	"} "
+	"QPushButton:hover { "
+	"  background: rgba(100, 200, 140, 0.22); "
+	"  border: 1px solid rgba(100, 200, 140, 0.4); "
+	"  color: #fff; "
+	"} "
+	"QPushButton:pressed { "
+	"  background: rgba(100, 200, 140, 0.3); "
+	"}";
+
+// ─── Construction ───────────────────────────────────────────────────────────
+
 AuxiliaryEventBindingsWidget::AuxiliaryEventBindingsWidget(laserapp::AuxiliaryManager *manager, QWidget *parent)
 	: QWidget(parent)
 	, manager_(manager)
@@ -33,11 +85,12 @@ void AuxiliaryEventBindingsWidget::buildUi() {
 
 	// Table
 	table_ = new QTableWidget(0, 4, this);
+	table_->setStyleSheet(QLatin1String(kTableStyle));
 	table_->setHorizontalHeaderLabels({
 		QStringLiteral("Event"),
 		QStringLiteral("Device"),
 		QStringLiteral("Command"),
-		QStringLiteral("Enabled")
+		QStringLiteral("On")
 	});
 	table_->horizontalHeader()->setStretchLastSection(false);
 	table_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
@@ -47,20 +100,30 @@ void AuxiliaryEventBindingsWidget::buildUi() {
 	table_->setSelectionBehavior(QAbstractItemView::SelectRows);
 	table_->setSelectionMode(QAbstractItemView::SingleSelection);
 	table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+	table_->verticalHeader()->setVisible(false);
+	table_->setMinimumHeight(80);
 	mainLayout->addWidget(table_, 1);
 
-	// Buttons
-	auto *btnRow = new QHBoxLayout;
+	// Buttons — 2x2 grid to fit within compartment width
+	auto *btnGrid = new QGridLayout;
+	btnGrid->setSpacing(3);
 	addBtn_ = new QPushButton(QStringLiteral("Add"), this);
+	addBtn_->setStyleSheet(QLatin1String(kBtnStyle));
+	addBtn_->setCursor(Qt::PointingHandCursor);
 	editBtn_ = new QPushButton(QStringLiteral("Edit"), this);
+	editBtn_->setStyleSheet(QLatin1String(kBtnStyle));
+	editBtn_->setCursor(Qt::PointingHandCursor);
 	removeBtn_ = new QPushButton(QStringLiteral("Remove"), this);
+	removeBtn_->setStyleSheet(QLatin1String(kBtnStyle));
+	removeBtn_->setCursor(Qt::PointingHandCursor);
 	testBtn_ = new QPushButton(QStringLiteral("Test"), this);
-	btnRow->addWidget(addBtn_);
-	btnRow->addWidget(editBtn_);
-	btnRow->addWidget(removeBtn_);
-	btnRow->addStretch();
-	btnRow->addWidget(testBtn_);
-	mainLayout->addLayout(btnRow);
+	testBtn_->setStyleSheet(QLatin1String(kBtnStyle));
+	testBtn_->setCursor(Qt::PointingHandCursor);
+	btnGrid->addWidget(addBtn_, 0, 0);
+	btnGrid->addWidget(editBtn_, 0, 1);
+	btnGrid->addWidget(removeBtn_, 1, 0);
+	btnGrid->addWidget(testBtn_, 1, 1);
+	mainLayout->addLayout(btnGrid);
 
 	connect(addBtn_, &QPushButton::clicked, this, &AuxiliaryEventBindingsWidget::onAdd);
 	connect(editBtn_, &QPushButton::clicked, this, &AuxiliaryEventBindingsWidget::onEdit);

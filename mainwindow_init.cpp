@@ -2370,18 +2370,19 @@ MainWindow::MainWindow() {
 	createAiToolsDock();
 	createShapeLibraryDock();
 
-	// --- Auxiliary I/O Dock ---
+	// --- Auxiliary I/O Compartment ---
 	{
 		auxiliaryManager_ = new laserapp::AuxiliaryManager(this);
-		auto *auxWidget = new AuxiliaryDockWidget(auxiliaryManager_, this);
-		auxiliaryDock_ = new QDockWidget(QStringLiteral("Auxiliary I/O"), this);
-		auxiliaryDock_->setObjectName(QStringLiteral("AuxiliaryIODock"));
-		auxiliaryDock_->setAllowedAreas(Qt::AllDockWidgetAreas);
-		auxiliaryDock_->setFeatures(QDockWidget::DockWidgetFloatable | QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetClosable);
-		auxiliaryDock_->setMinimumWidth(360);
-		auxiliaryDock_->setWidget(auxWidget);
-		addDockWidget(Qt::BottomDockWidgetArea, auxiliaryDock_);
-		auxiliaryDock_->setVisible(false);
+		auxiliaryCompartment_ = new AuxiliaryCompartment(auxiliaryManager_, canvasContainer_);
+		auxiliaryCompartment_->move(700, 40);
+		auxiliaryCompartment_->setVisible(false);
+
+		if (compartmentManager_) {
+			compartmentManager_->registerCompartment(
+				QStringLiteral("AuxiliaryIO"), auxiliaryCompartment_, 48);
+			compartmentManager_->setCompartmentDefaultPosition(
+				QStringLiteral("AuxiliaryIO"), QPointF(700, 40));
+		}
 
 		// Load saved settings
 		QSettings settings;

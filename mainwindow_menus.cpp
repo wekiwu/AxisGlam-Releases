@@ -2,6 +2,7 @@
 // Extracted from main.cpp to improve compilation performance
 
 #include "mainwindow.h"
+#include "auxiliary_dock_widget.h"
 #include "height_map_compartment.h"
 
 // Icon helpers
@@ -2547,16 +2548,14 @@ void MainWindow::createActions() {
 		toggleAuxiliaryDockAction_->setCheckable(true);
 		toggleAuxiliaryDockAction_->setChecked(false);
 		connect(toggleAuxiliaryDockAction_, &QAction::toggled, this, [this](bool visible) {
-			if (auxiliaryDock_) auxiliaryDock_->setVisible(visible);
+			if (auxiliaryCompartment_) {
+				auxiliaryCompartment_->setVisible(visible);
+				if (visible) auxiliaryCompartment_->raise();
+			}
+			if (compartmentManager_ && visible) {
+				compartmentManager_->raiseCompartment(QStringLiteral("AuxiliaryIO"));
+			}
 		});
-		if (auxiliaryDock_) {
-			connect(auxiliaryDock_, &QDockWidget::visibilityChanged, this, [this](bool visible) {
-				if (toggleAuxiliaryDockAction_) {
-					QSignalBlocker b(toggleAuxiliaryDockAction_);
-					toggleAuxiliaryDockAction_->setChecked(visible);
-				}
-			});
-		}
 
 
 		resetPanelsLayoutAction_ = new QAction("Reset Panel Layout", this);

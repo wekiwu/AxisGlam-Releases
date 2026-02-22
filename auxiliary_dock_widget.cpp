@@ -7,102 +7,321 @@
 #include "auxiliary_event_bindings_widget.h"
 
 #include <QComboBox>
-#include <QGroupBox>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QListWidget>
 #include <QMessageBox>
 #include <QPushButton>
-#include <QSpinBox>
-#include <QTabWidget>
+#include <QScrollArea>
 #include <QVBoxLayout>
 
-AuxiliaryDockWidget::AuxiliaryDockWidget(laserapp::AuxiliaryManager *manager, QWidget *parent)
-	: QWidget(parent)
-	, manager_(manager)
-{
-	buildUi();
-	connect(manager_, &laserapp::AuxiliaryManager::devicesChanged,
-			this, &AuxiliaryDockWidget::onDevicesChanged);
+// ─── Shared styles ──────────────────────────────────────────────────────────
+
+static const char *kSectionHeaderStyle =
+	"QPushButton { "
+	"  color: rgba(100, 200, 140, 0.75); "
+	"  background: rgba(100, 200, 140, 0.08); "
+	"  border: none; "
+	"  border-bottom: 1px solid rgba(100, 200, 140, 0.15); "
+	"  border-radius: 0px; "
+	"  padding: 5px 8px; "
+	"  font-size: 9px; "
+	"  font-weight: 700; "
+	"  letter-spacing: 1.2px; "
+	"  text-align: left; "
+	"} "
+	"QPushButton:hover { "
+	"  background: rgba(100, 200, 140, 0.14); "
+	"}";
+
+static const char *kButtonStyle =
+	"QPushButton { "
+	"  color: rgba(200, 220, 200, 0.9); "
+	"  background: rgba(100, 200, 140, 0.12); "
+	"  border: 1px solid rgba(100, 200, 140, 0.25); "
+	"  border-radius: 4px; "
+	"  padding: 4px 8px; "
+	"  font-size: 10px; "
+	"  font-weight: 600; "
+	"} "
+	"QPushButton:hover { "
+	"  background: rgba(100, 200, 140, 0.22); "
+	"  border: 1px solid rgba(100, 200, 140, 0.4); "
+	"  color: #fff; "
+	"} "
+	"QPushButton:pressed { "
+	"  background: rgba(100, 200, 140, 0.3); "
+	"} "
+	"QPushButton:disabled { "
+	"  color: rgba(200, 220, 200, 0.3); "
+	"  background: rgba(100, 200, 140, 0.05); "
+	"  border: 1px solid rgba(100, 200, 140, 0.1); "
+	"}";
+
+static const char *kFieldLabelStyle =
+	"QLabel { "
+	"  color: rgba(180, 210, 190, 0.7); "
+	"  font-size: 10px; "
+	"  font-weight: 600; "
+	"  background: transparent; "
+	"  border: none; "
+	"}";
+
+static const char *kInputStyle =
+	"QComboBox { "
+	"  color: rgba(200, 220, 200, 0.9); "
+	"  background: rgba(0, 0, 0, 0.3); "
+	"  border: 1px solid rgba(100, 200, 140, 0.25); "
+	"  border-radius: 4px; "
+	"  padding: 3px 6px; "
+	"  font-size: 10px; "
+	"} "
+	"QComboBox:hover { "
+	"  border: 1px solid rgba(100, 200, 140, 0.4); "
+	"} "
+	"QComboBox:editable { "
+	"  background: rgba(0, 0, 0, 0.35); "
+	"} "
+	"QComboBox QAbstractItemView { "
+	"  color: rgba(200, 220, 200, 0.9); "
+	"  background: rgba(18, 22, 16, 0.95); "
+	"  border: 1px solid rgba(100, 200, 140, 0.3); "
+	"  selection-background-color: rgba(100, 200, 140, 0.25); "
+	"} "
+	"QComboBox QLineEdit { "
+	"  color: rgba(200, 220, 200, 0.9); "
+	"  background: transparent; "
+	"  border: none; "
+	"  padding: 0px; "
+	"}";
+
+static const char *kListStyle =
+	"QListWidget { "
+	"  color: rgba(200, 220, 200, 0.85); "
+	"  background: rgba(0, 0, 0, 0.25); "
+	"  border: 1px solid rgba(100, 200, 140, 0.2); "
+	"  border-radius: 4px; "
+	"  font-size: 10px; "
+	"} "
+	"QListWidget::item { "
+	"  padding: 3px 6px; "
+	"} "
+	"QListWidget::item:selected { "
+	"  background: rgba(100, 200, 140, 0.2); "
+	"  color: #fff; "
+	"} "
+	"QListWidget::item:hover { "
+	"  background: rgba(100, 200, 140, 0.1); "
+	"}";
+
+static const char *kStatusStyle =
+	"QLabel { "
+	"  color: rgba(150, 180, 160, 0.6); "
+	"  font-size: 9px; "
+	"  background: transparent; "
+	"  border: none; "
+	"  padding: 2px 0px; "
+	"}";
+
+// ─── Helpers ────────────────────────────────────────────────────────────────
+
+static QLabel *makeLabel(const QString &text, QWidget *parent) {
+	auto *lbl = new QLabel(text, parent);
+	lbl->setStyleSheet(QLatin1String(kFieldLabelStyle));
+	return lbl;
 }
 
-void AuxiliaryDockWidget::buildUi() {
-	auto *mainLayout = new QVBoxLayout(this);
-	mainLayout->setContentsMargins(6, 6, 6, 6);
-	mainLayout->setSpacing(4);
+static QPushButton *makeButton(const QString &text, QWidget *parent) {
+	auto *btn = new QPushButton(text, parent);
+	btn->setStyleSheet(QLatin1String(kButtonStyle));
+	btn->setCursor(Qt::PointingHandCursor);
+	return btn;
+}
 
-	// --- Connection group ---
-	auto *connGroup = new QGroupBox(QStringLiteral("Device Connection"), this);
-	auto *connLayout = new QVBoxLayout(connGroup);
-	connLayout->setContentsMargins(6, 6, 6, 6);
-	connLayout->setSpacing(4);
+static QPushButton *makeSectionToggle(const QString &text, QWidget *parent) {
+	auto *btn = new QPushButton(text, parent);
+	btn->setStyleSheet(QLatin1String(kSectionHeaderStyle));
+	btn->setCursor(Qt::PointingHandCursor);
+	btn->setCheckable(true);
+	btn->setChecked(true);
+	return btn;
+}
+
+// ─── Construction ───────────────────────────────────────────────────────────
+
+AuxiliaryCompartment::AuxiliaryCompartment(laserapp::AuxiliaryManager *manager, QWidget *parent)
+	: CanvasCompartment(parent)
+	, manager_(manager)
+{
+	createContent();
+	setCompartmentStyle(QStringLiteral("AUXILIARY I/O"), QColor(100, 200, 140), 300, 680);
+	setProperty("compartmentIgnoreDismiss", true);
+
+	connect(manager_, &laserapp::AuxiliaryManager::devicesChanged,
+			this, &AuxiliaryCompartment::onDevicesChanged);
+}
+
+void AuxiliaryCompartment::createContent() {
+	auto *layout = contentLayout();
+	auto *w = getContentWidget();
+	layout->setSpacing(0);
+	layout->setContentsMargins(2, 2, 2, 2);
+
+	// Wrap everything in a scroll area for overflow
+	auto *scrollArea = new QScrollArea(w);
+	scrollArea->setWidgetResizable(true);
+	scrollArea->setFrameShape(QFrame::NoFrame);
+	scrollArea->setStyleSheet(
+		QStringLiteral("QScrollArea { background: transparent; border: none; } "
+					   "QScrollBar:vertical { width: 5px; background: transparent; } "
+					   "QScrollBar::handle:vertical { background: rgba(100,200,140,0.3); border-radius: 2px; } "
+					   "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }"));
+
+	auto *scrollContent = new QWidget;
+	scrollContent->setAttribute(Qt::WA_StyledBackground, true);
+	scrollContent->setStyleSheet(QStringLiteral("background: transparent;"));
+	auto *mainLayout = new QVBoxLayout(scrollContent);
+	mainLayout->setContentsMargins(4, 4, 4, 4);
+	mainLayout->setSpacing(0);
+
+	// ═══════════════════════════════════════════════════════════════
+	// CONNECTION section
+	// ═══════════════════════════════════════════════════════════════
+	toggleConnectionBtn_ = makeSectionToggle(QStringLiteral("CONNECTION"), w);
+	mainLayout->addWidget(toggleConnectionBtn_);
+
+	connectionSection_ = new QWidget(w);
+	connectionSection_->setAttribute(Qt::WA_StyledBackground, true);
+	connectionSection_->setStyleSheet(QStringLiteral("background: transparent;"));
+	auto *connLayout = new QVBoxLayout(connectionSection_);
+	connLayout->setContentsMargins(6, 4, 6, 8);
+	connLayout->setSpacing(3);
 
 	// Port selector row
 	auto *portRow = new QHBoxLayout;
-	portRow->addWidget(new QLabel(QStringLiteral("Port:"), this));
-	portCombo_ = new QComboBox(this);
-	portCombo_->setMinimumWidth(120);
+	portRow->setSpacing(4);
+	portRow->addWidget(makeLabel(QStringLiteral("Port"), w));
+	portCombo_ = new QComboBox(w);
+	portCombo_->setStyleSheet(QLatin1String(kInputStyle));
+	portCombo_->setMinimumWidth(100);
 	portRow->addWidget(portCombo_, 1);
-	refreshBtn_ = new QPushButton(QStringLiteral("Refresh"), this);
-	refreshBtn_->setFixedWidth(60);
+	refreshBtn_ = makeButton(QStringLiteral("Scan"), w);
+	refreshBtn_->setFixedWidth(42);
 	portRow->addWidget(refreshBtn_);
 	connLayout->addLayout(portRow);
 
-	// Baud rate row
+	// Baud rate row — editable combo with common rates
 	auto *baudRow = new QHBoxLayout;
-	baudRow->addWidget(new QLabel(QStringLiteral("Baud:"), this));
-	baudSpin_ = new QSpinBox(this);
-	baudSpin_->setRange(9600, 2000000);
-	baudSpin_->setValue(115200);
-	baudSpin_->setSingleStep(9600);
-	baudRow->addWidget(baudSpin_, 1);
+	baudRow->setSpacing(4);
+	baudRow->addWidget(makeLabel(QStringLiteral("Baud"), w));
+	baudCombo_ = new QComboBox(w);
+	baudCombo_->setEditable(true);
+	baudCombo_->setStyleSheet(QLatin1String(kInputStyle));
+	baudCombo_->addItems({
+		QStringLiteral("9600"),
+		QStringLiteral("19200"),
+		QStringLiteral("38400"),
+		QStringLiteral("57600"),
+		QStringLiteral("115200"),
+		QStringLiteral("230400"),
+		QStringLiteral("250000"),
+		QStringLiteral("500000"),
+		QStringLiteral("1000000"),
+		QStringLiteral("2000000")
+	});
+	baudCombo_->setCurrentText(QStringLiteral("115200"));
+	baudRow->addWidget(baudCombo_, 1);
 	connLayout->addLayout(baudRow);
 
-	// Button row
-	auto *btnRow = new QHBoxLayout;
-	addBtn_ = new QPushButton(QStringLiteral("Add"), this);
-	removeBtn_ = new QPushButton(QStringLiteral("Remove"), this);
-	connectBtn_ = new QPushButton(QStringLiteral("Connect"), this);
-	disconnectBtn_ = new QPushButton(QStringLiteral("Disconnect"), this);
-	btnRow->addWidget(addBtn_);
-	btnRow->addWidget(removeBtn_);
-	btnRow->addWidget(connectBtn_);
-	btnRow->addWidget(disconnectBtn_);
-	connLayout->addLayout(btnRow);
+	// Action buttons — 2x2 grid so they fit within 300px
+	auto *btnGrid = new QGridLayout;
+	btnGrid->setSpacing(3);
+	addBtn_ = makeButton(QStringLiteral("Add Device"), w);
+	removeBtn_ = makeButton(QStringLiteral("Remove"), w);
+	connectBtn_ = makeButton(QStringLiteral("Connect"), w);
+	disconnectBtn_ = makeButton(QStringLiteral("Disconnect"), w);
+	btnGrid->addWidget(addBtn_, 0, 0);
+	btnGrid->addWidget(removeBtn_, 0, 1);
+	btnGrid->addWidget(connectBtn_, 1, 0);
+	btnGrid->addWidget(disconnectBtn_, 1, 1);
+	connLayout->addLayout(btnGrid);
+
+	// Device list
+	deviceList_ = new QListWidget(w);
+	deviceList_->setStyleSheet(QLatin1String(kListStyle));
+	deviceList_->setMaximumHeight(72);
+	deviceList_->setMinimumHeight(36);
+	connLayout->addWidget(deviceList_);
 
 	// Status
-	statusLabel_ = new QLabel(QStringLiteral("No devices"), this);
-	statusLabel_->setStyleSheet(QStringLiteral("color: #999; font-size: 11px;"));
+	statusLabel_ = new QLabel(QStringLiteral("No devices"), w);
+	statusLabel_->setStyleSheet(QLatin1String(kStatusStyle));
 	connLayout->addWidget(statusLabel_);
 
-	mainLayout->addWidget(connGroup);
+	mainLayout->addWidget(connectionSection_);
 
-	// --- Device list ---
-	auto *devGroup = new QGroupBox(QStringLiteral("Devices"), this);
-	auto *devLayout = new QVBoxLayout(devGroup);
-	devLayout->setContentsMargins(6, 6, 6, 6);
-	deviceList_ = new QListWidget(this);
-	deviceList_->setMaximumHeight(100);
-	devLayout->addWidget(deviceList_);
-	mainLayout->addWidget(devGroup);
+	// Wire connection section toggle
+	connect(toggleConnectionBtn_, &QPushButton::toggled, connectionSection_, &QWidget::setVisible);
 
-	// --- Tabs ---
-	tabWidget_ = new QTabWidget(this);
-	auto *ioWidget = new AuxiliaryIOControlsWidget(manager_, this);
-	auto *bindWidget = new AuxiliaryEventBindingsWidget(manager_, this);
-	tabWidget_->addTab(ioWidget, QStringLiteral("I/O Controls"));
-	tabWidget_->addTab(bindWidget, QStringLiteral("Event Bindings"));
-	mainLayout->addWidget(tabWidget_, 1);
+	// ═══════════════════════════════════════════════════════════════
+	// I/O CONTROLS section
+	// ═══════════════════════════════════════════════════════════════
+	toggleIoBtn_ = makeSectionToggle(QStringLiteral("I/O CONTROLS"), w);
+	mainLayout->addWidget(toggleIoBtn_);
 
-	// Connections
-	connect(refreshBtn_, &QPushButton::clicked, this, &AuxiliaryDockWidget::refreshPortList);
-	connect(addBtn_, &QPushButton::clicked, this, &AuxiliaryDockWidget::onAddDevice);
-	connect(removeBtn_, &QPushButton::clicked, this, &AuxiliaryDockWidget::onRemoveDevice);
-	connect(connectBtn_, &QPushButton::clicked, this, &AuxiliaryDockWidget::onConnectDevice);
-	connect(disconnectBtn_, &QPushButton::clicked, this, &AuxiliaryDockWidget::onDisconnectDevice);
+	ioSection_ = new QWidget(w);
+	ioSection_->setAttribute(Qt::WA_StyledBackground, true);
+	ioSection_->setStyleSheet(QStringLiteral("background: transparent;"));
+	auto *ioLayout = new QVBoxLayout(ioSection_);
+	ioLayout->setContentsMargins(2, 2, 2, 4);
+	ioLayout->setSpacing(0);
 
-	// Connect deviceList selection to update I/O controls
-	connect(deviceList_, &QListWidget::currentRowChanged, ioWidget,
+	ioWidget_ = new AuxiliaryIOControlsWidget(manager_, w);
+	ioLayout->addWidget(ioWidget_);
+
+	mainLayout->addWidget(ioSection_);
+	ioSection_->setVisible(false); // collapsed by default
+	toggleIoBtn_->setChecked(false);
+
+	connect(toggleIoBtn_, &QPushButton::toggled, ioSection_, &QWidget::setVisible);
+
+	// ═══════════════════════════════════════════════════════════════
+	// EVENT BINDINGS section
+	// ═══════════════════════════════════════════════════════════════
+	toggleBindingsBtn_ = makeSectionToggle(QStringLiteral("EVENT BINDINGS"), w);
+	mainLayout->addWidget(toggleBindingsBtn_);
+
+	bindingsSection_ = new QWidget(w);
+	bindingsSection_->setAttribute(Qt::WA_StyledBackground, true);
+	bindingsSection_->setStyleSheet(QStringLiteral("background: transparent;"));
+	auto *bindLayout = new QVBoxLayout(bindingsSection_);
+	bindLayout->setContentsMargins(2, 2, 2, 4);
+	bindLayout->setSpacing(0);
+
+	bindWidget_ = new AuxiliaryEventBindingsWidget(manager_, w);
+	bindLayout->addWidget(bindWidget_);
+
+	mainLayout->addWidget(bindingsSection_);
+	bindingsSection_->setVisible(false); // collapsed by default
+	toggleBindingsBtn_->setChecked(false);
+
+	connect(toggleBindingsBtn_, &QPushButton::toggled, bindingsSection_, &QWidget::setVisible);
+
+	mainLayout->addStretch();
+
+	scrollArea->setWidget(scrollContent);
+	layout->addWidget(scrollArea);
+
+	// Wire button signals
+	connect(refreshBtn_, &QPushButton::clicked, this, &AuxiliaryCompartment::refreshPortList);
+	connect(addBtn_, &QPushButton::clicked, this, &AuxiliaryCompartment::onAddDevice);
+	connect(removeBtn_, &QPushButton::clicked, this, &AuxiliaryCompartment::onRemoveDevice);
+	connect(connectBtn_, &QPushButton::clicked, this, &AuxiliaryCompartment::onConnectDevice);
+	connect(disconnectBtn_, &QPushButton::clicked, this, &AuxiliaryCompartment::onDisconnectDevice);
+
+	// Connect device list selection to I/O controls
+	connect(deviceList_, &QListWidget::currentRowChanged, ioWidget_,
 			&AuxiliaryIOControlsWidget::setCurrentDeviceIndex);
 
 	// Initial state
@@ -110,11 +329,12 @@ void AuxiliaryDockWidget::buildUi() {
 	updateConnectionState();
 }
 
-void AuxiliaryDockWidget::refreshPortList() {
+// ─── Port list ──────────────────────────────────────────────────────────────
+
+void AuxiliaryCompartment::refreshPortList() {
 	portCombo_->clear();
 	const QStringList ports = laserapp::AuxiliaryManager::availableSerialPorts();
 	for (const QString &p : ports) {
-		// Extract port name before parenthetical description
 		const int parenIdx = p.indexOf('(');
 		const QString portName = (parenIdx > 0) ? p.left(parenIdx).trimmed() : p;
 		portCombo_->addItem(p, portName);
@@ -124,12 +344,16 @@ void AuxiliaryDockWidget::refreshPortList() {
 	}
 }
 
-void AuxiliaryDockWidget::onAddDevice() {
+// ─── Device management ──────────────────────────────────────────────────────
+
+void AuxiliaryCompartment::onAddDevice() {
 	if (portCombo_->count() == 0 || portCombo_->currentData().isNull()) {
 		return;
 	}
 	const QString portName = portCombo_->currentData().toString();
-	const int baud = baudSpin_->value();
+	bool ok = false;
+	const int baud = baudCombo_->currentText().trimmed().toInt(&ok);
+	if (!ok || baud < 300) return;
 
 	auto *tpc = new laserapp::TextProtocolController;
 	tpc->setPortName(portName);
@@ -137,26 +361,28 @@ void AuxiliaryDockWidget::onAddDevice() {
 	manager_->addDevice(tpc);
 }
 
-void AuxiliaryDockWidget::onRemoveDevice() {
+void AuxiliaryCompartment::onRemoveDevice() {
 	const int idx = deviceList_->currentRow();
 	if (idx < 0) return;
 	manager_->removeDevice(idx);
 }
 
-void AuxiliaryDockWidget::onConnectDevice() {
+void AuxiliaryCompartment::onConnectDevice() {
 	const int idx = deviceList_->currentRow();
 	if (idx < 0) return;
 	auto *dev = manager_->deviceAt(idx);
 	if (!dev || dev->isConnected()) return;
 	if (!dev->connectDevice()) {
 		statusLabel_->setText(QStringLiteral("Connection failed"));
-		statusLabel_->setStyleSheet(QStringLiteral("color: #e55; font-size: 11px;"));
+		statusLabel_->setStyleSheet(
+			QStringLiteral("QLabel { color: rgba(255, 100, 100, 0.9); font-size: 9px; "
+						   "background: transparent; border: none; }"));
 	} else {
 		updateConnectionState();
 	}
 }
 
-void AuxiliaryDockWidget::onDisconnectDevice() {
+void AuxiliaryCompartment::onDisconnectDevice() {
 	const int idx = deviceList_->currentRow();
 	if (idx < 0) return;
 	auto *dev = manager_->deviceAt(idx);
@@ -165,7 +391,7 @@ void AuxiliaryDockWidget::onDisconnectDevice() {
 	updateConnectionState();
 }
 
-void AuxiliaryDockWidget::onDevicesChanged() {
+void AuxiliaryCompartment::onDevicesChanged() {
 	deviceList_->clear();
 	for (int i = 0; i < manager_->deviceCount(); ++i) {
 		auto *dev = manager_->deviceAt(i);
@@ -177,7 +403,7 @@ void AuxiliaryDockWidget::onDevicesChanged() {
 	updateConnectionState();
 }
 
-void AuxiliaryDockWidget::updateConnectionState() {
+void AuxiliaryCompartment::updateConnectionState() {
 	const int idx = deviceList_->currentRow();
 	const bool hasDevice = (idx >= 0 && idx < manager_->deviceCount());
 	const bool isConn = hasDevice && manager_->deviceAt(idx)->isConnected();
@@ -188,12 +414,16 @@ void AuxiliaryDockWidget::updateConnectionState() {
 
 	if (manager_->deviceCount() == 0) {
 		statusLabel_->setText(QStringLiteral("No devices added"));
-		statusLabel_->setStyleSheet(QStringLiteral("color: #999; font-size: 11px;"));
+		statusLabel_->setStyleSheet(QLatin1String(kStatusStyle));
 	} else if (isConn) {
 		statusLabel_->setText(QStringLiteral("Connected: %1").arg(manager_->deviceAt(idx)->deviceName()));
-		statusLabel_->setStyleSheet(QStringLiteral("color: #5c5; font-size: 11px;"));
+		statusLabel_->setStyleSheet(
+			QStringLiteral("QLabel { color: rgba(100, 220, 120, 0.9); font-size: 9px; "
+						   "background: transparent; border: none; }"));
 	} else {
 		statusLabel_->setText(QStringLiteral("%1 device(s), none connected").arg(manager_->deviceCount()));
-		statusLabel_->setStyleSheet(QStringLiteral("color: #cc5; font-size: 11px;"));
+		statusLabel_->setStyleSheet(
+			QStringLiteral("QLabel { color: rgba(220, 200, 100, 0.7); font-size: 9px; "
+						   "background: transparent; border: none; }"));
 	}
 }

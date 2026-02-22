@@ -129,6 +129,7 @@ class DiscoveredMachinesCompartment;
 class MachineEditorCompartment;
 class AiToolsCompartment;
 class MenuCompartment;
+class AuxiliaryCompartment;
 
 namespace laserapp {
 	class GrblController;
@@ -1701,7 +1702,7 @@ private:
 	QDockWidget *aiToolsDock_ = nullptr;
 
 	// Auxiliary I/O
-	QDockWidget *auxiliaryDock_ = nullptr;
+	AuxiliaryCompartment *auxiliaryCompartment_ = nullptr;
 	laserapp::AuxiliaryManager *auxiliaryManager_ = nullptr;
 
 	// Rulers

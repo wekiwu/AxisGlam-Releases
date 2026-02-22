@@ -1,25 +1,27 @@
 #pragma once
 
-#include <QWidget>
+#include "canvas_compartment.h"
 
 class QComboBox;
 class QLabel;
 class QListWidget;
 class QPushButton;
-class QSpinBox;
-class QTabWidget;
+class QScrollArea;
 
 namespace laserapp {
 class AuxiliaryManager;
 }
 
-/// Main dock content widget for the Auxiliary I/O system.  Provides device
+class AuxiliaryIOControlsWidget;
+class AuxiliaryEventBindingsWidget;
+
+/// Floating overlay compartment for the Auxiliary I/O system.  Provides device
 /// connection management (serial port selector, baud rate, connect/disconnect)
-/// and tabs for I/O controls and event bindings.
-class AuxiliaryDockWidget : public QWidget {
+/// and sections for I/O controls and event bindings.
+class AuxiliaryCompartment : public CanvasCompartment {
 	Q_OBJECT
 public:
-	explicit AuxiliaryDockWidget(laserapp::AuxiliaryManager *manager, QWidget *parent = nullptr);
+	explicit AuxiliaryCompartment(laserapp::AuxiliaryManager *manager, QWidget *parent = nullptr);
 
 	void refreshPortList();
 
@@ -30,8 +32,10 @@ private slots:
 	void onDisconnectDevice();
 	void onDevicesChanged();
 
+protected:
+	void createContent() override;
+
 private:
-	void buildUi();
 	void updateConnectionState();
 
 	laserapp::AuxiliaryManager *manager_;
@@ -39,7 +43,7 @@ private:
 	// Device management
 	QListWidget *deviceList_ = nullptr;
 	QComboBox *portCombo_ = nullptr;
-	QSpinBox *baudSpin_ = nullptr;
+	QComboBox *baudCombo_ = nullptr;
 	QPushButton *refreshBtn_ = nullptr;
 	QPushButton *addBtn_ = nullptr;
 	QPushButton *removeBtn_ = nullptr;
@@ -47,6 +51,15 @@ private:
 	QPushButton *disconnectBtn_ = nullptr;
 	QLabel *statusLabel_ = nullptr;
 
-	// Tabs
-	QTabWidget *tabWidget_ = nullptr;
+	// Section panels
+	AuxiliaryIOControlsWidget *ioWidget_ = nullptr;
+	AuxiliaryEventBindingsWidget *bindWidget_ = nullptr;
+
+	// Section toggle buttons
+	QPushButton *toggleConnectionBtn_ = nullptr;
+	QPushButton *toggleIoBtn_ = nullptr;
+	QPushButton *toggleBindingsBtn_ = nullptr;
+	QWidget *connectionSection_ = nullptr;
+	QWidget *ioSection_ = nullptr;
+	QWidget *bindingsSection_ = nullptr;
 };
