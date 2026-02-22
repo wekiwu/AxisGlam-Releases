@@ -3,40 +3,146 @@
 #include <QAction>
 #include <QMenu>
 #include <QFrame>
-#include <QStyle>
+#include <QHBoxLayout>
 
-static const char *kBtnStyle =
+// ─── Styles ─────────────────────────────────────────────────
+
+// Full-width menu row button
+static const char *kRowStyle =
 	"QToolButton {"
 	"  background: transparent;"
 	"  border: none;"
-	"  border-radius: 6px;"
-	"  padding: 2px;"
+	"  border-radius: 5px;"
+	"  padding: 4px 8px;"
+	"  color: rgba(220, 225, 235, 0.92);"
+	"  font-size: 12px;"
+	"  text-align: left;"
 	"}"
 	"QToolButton:hover {"
-	"  background: rgba(64, 180, 255, 0.08);"
+	"  background: rgba(64, 180, 255, 0.10);"
+	"}"
+	"QToolButton:pressed {"
+	"  background: rgba(64, 180, 255, 0.20);"
 	"}"
 	"QToolButton:checked {"
-	"  background: rgba(64, 180, 255, 0.15);"
-	"  border: 1px solid rgba(64, 180, 255, 0.5);"
+	"  background: rgba(64, 180, 255, 0.14);"
+	"  color: rgba(100, 200, 255, 1.0);"
+	"}"
+	"QToolButton::menu-indicator { image: none; width: 0; height: 0; }";
+
+// Category row button (slightly larger, bolder)
+static const char *kCategoryStyle =
+	"QToolButton {"
+	"  background: transparent;"
+	"  border: none;"
+	"  border-radius: 5px;"
+	"  padding: 5px 8px;"
+	"  color: rgba(220, 225, 235, 0.92);"
+	"  font-size: 12px;"
+	"  font-weight: 500;"
+	"  text-align: left;"
+	"}"
+	"QToolButton:hover {"
+	"  background: rgba(64, 180, 255, 0.10);"
+	"}"
+	"QToolButton:pressed {"
+	"  background: rgba(64, 180, 255, 0.20);"
+	"}"
+	"QToolButton::menu-indicator { image: none; width: 0; height: 0; }";
+
+// Quick-action button (top bar, icon + label under)
+static const char *kQuickStyle =
+	"QToolButton {"
+	"  background: rgba(64, 180, 255, 0.04);"
+	"  border: 1px solid rgba(64, 180, 255, 0.10);"
+	"  border-radius: 8px;"
+	"  padding: 4px 2px 3px 2px;"
+	"  color: rgba(200, 210, 225, 0.85);"
+	"  font-size: 9px;"
+	"}"
+	"QToolButton:hover {"
+	"  background: rgba(64, 180, 255, 0.12);"
+	"  border: 1px solid rgba(64, 180, 255, 0.30);"
+	"  color: rgba(220, 235, 255, 1.0);"
 	"}"
 	"QToolButton:pressed {"
 	"  background: rgba(64, 180, 255, 0.22);"
-	"}"
-	"QToolButton::menu-indicator {"
-	"  width: 5px; height: 5px;"
-	"  subcontrol-position: bottom right;"
-	"  subcontrol-origin: padding;"
 	"}";
 
-static const char *kSectionLabelStyle =
+// Accent button for Process Job
+static const char *kAccentRowStyle =
+	"QToolButton {"
+	"  background: rgba(40, 170, 80, 0.12);"
+	"  border: 1px solid rgba(40, 200, 90, 0.25);"
+	"  border-radius: 5px;"
+	"  padding: 5px 8px;"
+	"  color: rgba(100, 240, 140, 0.95);"
+	"  font-size: 12px;"
+	"  font-weight: 600;"
+	"  text-align: left;"
+	"}"
+	"QToolButton:hover {"
+	"  background: rgba(40, 200, 90, 0.18);"
+	"  border: 1px solid rgba(40, 220, 100, 0.45);"
+	"  color: rgba(140, 255, 170, 1.0);"
+	"}"
+	"QToolButton:pressed {"
+	"  background: rgba(40, 200, 90, 0.28);"
+	"}"
+	"QToolButton::menu-indicator { image: none; width: 0; height: 0; }";
+
+// Shortcut hint label
+static const char *kShortcutStyle =
 	"QLabel {"
-	"  color: rgba(64, 180, 255, 0.7);"
-	"  font-size: 8px;"
-	"  font-weight: 700;"
-	"  letter-spacing: 1.5px;"
+	"  color: rgba(64, 180, 255, 0.35);"
+	"  font-size: 10px;"
+	"  font-weight: 400;"
 	"  background: transparent;"
 	"  border: none;"
-	"  padding: 2px 4px 0px 4px;"
+	"  padding: 0;"
+	"}";
+
+// Submenu arrow label
+static const char *kArrowStyle =
+	"QLabel {"
+	"  color: rgba(64, 180, 255, 0.40);"
+	"  font-size: 12px;"
+	"  background: transparent;"
+	"  border: none;"
+	"  padding: 0;"
+	"}";
+
+// Dark-themed popup QMenu
+static const char *kMenuStyle =
+	"QMenu {"
+	"  background: rgba(16, 20, 30, 0.97);"
+	"  border: 1px solid rgba(64, 180, 255, 0.18);"
+	"  border-radius: 8px;"
+	"  padding: 4px 0px;"
+	"}"
+	"QMenu::item {"
+	"  padding: 6px 24px 6px 12px;"
+	"  color: rgba(210, 218, 230, 0.90);"
+	"  font-size: 12px;"
+	"}"
+	"QMenu::item:selected {"
+	"  background: rgba(64, 180, 255, 0.12);"
+	"  color: rgba(220, 235, 255, 1.0);"
+	"}"
+	"QMenu::item:disabled {"
+	"  color: rgba(150, 160, 175, 0.45);"
+	"}"
+	"QMenu::separator {"
+	"  height: 1px;"
+	"  background: rgba(64, 180, 255, 0.12);"
+	"  margin: 3px 8px;"
+	"}"
+	"QMenu::icon {"
+	"  padding-left: 8px;"
+	"}"
+	"QMenu::right-arrow {"
+	"  width: 12px;"
+	"  height: 12px;"
 	"}";
 
 // ─────────────────────────────────────────────────────────────
@@ -44,123 +150,157 @@ static const char *kSectionLabelStyle =
 MenuCompartment::MenuCompartment(QWidget *parent)
 	: CanvasCompartment(parent)
 {
-	setCompartmentStyle(QStringLiteral("MENU"), QColor(64, 180, 255), 430, 600);
+	setCompartmentStyle(QStringLiteral(""), QColor(64, 180, 255), 260, 380);
 	createContent();
 }
 
 void MenuCompartment::createContent()
 {
-	scrollArea_ = new QScrollArea(getContentWidget());
-	scrollArea_->setWidgetResizable(true);
-	scrollArea_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-	scrollArea_->setStyleSheet(
-		"QScrollArea { background: transparent; border: none; }"
-		"QScrollBar:vertical { width: 4px; background: transparent; }"
-		"QScrollBar::handle:vertical { background: rgba(64,180,255,0.3); border-radius: 2px; }"
-		"QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }"
-		"QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }");
-
-	scrollContent_ = new QWidget(scrollArea_);
+	scrollContent_ = new QWidget(getContentWidget());
 	scrollContent_->setAttribute(Qt::WA_StyledBackground, true);
 	scrollContent_->setStyleSheet(QStringLiteral("background: transparent;"));
 	sectionsLayout_ = new QVBoxLayout(scrollContent_);
-	sectionsLayout_->setContentsMargins(4, 2, 4, 4);
-	sectionsLayout_->setSpacing(2);
+	sectionsLayout_->setContentsMargins(6, 4, 6, 6);
+	sectionsLayout_->setSpacing(1);
 
-	scrollArea_->setWidget(scrollContent_);
-	contentLayout()->addWidget(scrollArea_);
+	contentLayout()->addWidget(scrollContent_);
 }
 
-// ─── Section / button helpers ───────────────────────────────
+// ─── Helpers ────────────────────────────────────────────────
 
-QGridLayout* MenuCompartment::createSection(const QString &title)
+QMenu* MenuCompartment::createStyledMenu(QWidget *parent)
 {
-	auto *label = new QLabel(title, scrollContent_);
-	label->setStyleSheet(kSectionLabelStyle);
-	sectionsLayout_->addWidget(label);
-
-	auto *grid = new QGridLayout();
-	grid->setContentsMargins(2, 0, 2, 2);
-	grid->setSpacing(2);
-	sectionsLayout_->addLayout(grid);
-
-	return grid;
+	auto *menu = new QMenu(parent);
+	menu->setStyleSheet(kMenuStyle);
+	return menu;
 }
 
-void MenuCompartment::advance(int &row, int &col) const
+void MenuCompartment::addSubmenu(QMenu *parent, const QString &title,
+								const QIcon &icon,
+								const QList<QAction*> &actions)
 {
-	col++;
-	if (col >= kMaxCols) { col = 0; row++; }
-}
-
-QToolButton* MenuCompartment::addActionButton(QGridLayout *grid, int &row, int &col, QAction *action)
-{
-	if (!action) return nullptr;
-	auto *btn = new QToolButton(scrollContent_);
-	btn->setDefaultAction(action);
-	btn->setIconSize(QSize(18, 18));
-	btn->setFixedSize(kBtnSize, kBtnSize);
-	btn->setAutoRaise(true);
-	btn->setCursor(Qt::PointingHandCursor);
-	btn->setStyleSheet(kBtnStyle);
-	grid->addWidget(btn, row, col);
-	advance(row, col);
-	return btn;
-}
-
-QToolButton* MenuCompartment::addPopupButton(QGridLayout *grid, int &row, int &col,
-											  const QString &tooltip, const QIcon &icon,
-											  const QList<QAction*> &actions)
-{
-	auto *btn = new QToolButton(scrollContent_);
-	btn->setIcon(icon);
-	btn->setToolTip(tooltip);
-	btn->setIconSize(QSize(18, 18));
-	btn->setFixedSize(kBtnSize, kBtnSize);
-	btn->setAutoRaise(true);
-	btn->setPopupMode(QToolButton::InstantPopup);
-	btn->setCursor(Qt::PointingHandCursor);
-	btn->setStyleSheet(kBtnStyle);
-
-	auto *menu = new QMenu(btn);
+	if (actions.isEmpty()) return;
+	auto *sub = createStyledMenu(parent);
+	sub->setTitle(title);
+	sub->setIcon(icon);
 	for (auto *act : actions) {
-		if (act) menu->addAction(act);
+		if (act) sub->addAction(act);
 	}
-	btn->setMenu(menu);
-
-	grid->addWidget(btn, row, col);
-	advance(row, col);
-	return btn;
+	parent->addMenu(sub);
 }
 
-QToolButton* MenuCompartment::addMenuButton(QGridLayout *grid, int &row, int &col,
-											 const QString &tooltip, const QIcon &icon,
-											 QMenu *menu)
-{
-	if (!menu) return nullptr;
-	auto *btn = new QToolButton(scrollContent_);
-	btn->setIcon(icon);
-	btn->setToolTip(tooltip);
-	btn->setIconSize(QSize(18, 18));
-	btn->setFixedSize(kBtnSize, kBtnSize);
-	btn->setAutoRaise(true);
-	btn->setPopupMode(QToolButton::InstantPopup);
-	btn->setCursor(Qt::PointingHandCursor);
-	btn->setStyleSheet(kBtnStyle);
-	btn->setMenu(menu);
-
-	grid->addWidget(btn, row, col);
-	advance(row, col);
-	return btn;
-}
-
-void MenuCompartment::addDivider()
+void MenuCompartment::addSeparator()
 {
 	auto *line = new QFrame(scrollContent_);
 	line->setFixedHeight(1);
 	line->setStyleSheet(
-		QStringLiteral("background: rgba(64, 180, 255, 0.18); border: none; margin: 3px 6px;"));
+		QStringLiteral("background: rgba(64, 180, 255, 0.10);"
+					   "border: none; margin: 2px 10px;"));
 	sectionsLayout_->addWidget(line);
+}
+
+QToolButton* MenuCompartment::addRow(QAction *action, const QString &label,
+									  const QString &shortcut)
+{
+	if (!action) return nullptr;
+
+	auto *row = new QWidget(scrollContent_);
+	row->setAttribute(Qt::WA_StyledBackground, true);
+	row->setStyleSheet(QStringLiteral("background: transparent;"));
+
+	auto *hbox = new QHBoxLayout(row);
+	hbox->setContentsMargins(0, 0, 0, 0);
+	hbox->setSpacing(0);
+
+	auto *btn = new QToolButton(row);
+	btn->setDefaultAction(action);
+	btn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+	btn->setIconSize(QSize(16, 16));
+	btn->setAutoRaise(true);
+	btn->setCursor(Qt::PointingHandCursor);
+	btn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+	btn->setFixedHeight(30);
+	btn->setStyleSheet(kRowStyle);
+
+	if (!label.isEmpty()) {
+		btn->setText(label);
+	}
+
+	hbox->addWidget(btn, 1);
+
+	if (!shortcut.isEmpty()) {
+		auto *sc = new QLabel(shortcut, row);
+		sc->setStyleSheet(kShortcutStyle);
+		sc->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+		sc->setFixedHeight(30);
+		sc->setAttribute(Qt::WA_TransparentForMouseEvents, true);
+		hbox->addWidget(sc);
+		hbox->addSpacing(6);
+	}
+
+	sectionsLayout_->addWidget(row);
+	return btn;
+}
+
+QToolButton* MenuCompartment::addCategoryRow(const QString &label,
+											  const QIcon &icon,
+											  QMenu *menu)
+{
+	if (!menu) return nullptr;
+
+	auto *row = new QWidget(scrollContent_);
+	row->setAttribute(Qt::WA_StyledBackground, true);
+	row->setStyleSheet(QStringLiteral("background: transparent;"));
+
+	auto *hbox = new QHBoxLayout(row);
+	hbox->setContentsMargins(0, 0, 0, 0);
+	hbox->setSpacing(0);
+
+	auto *btn = new QToolButton(row);
+	btn->setIcon(icon);
+	btn->setText(label);
+	btn->setToolTip(label);
+	btn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+	btn->setIconSize(QSize(16, 16));
+	btn->setAutoRaise(true);
+	btn->setPopupMode(QToolButton::InstantPopup);
+	btn->setCursor(Qt::PointingHandCursor);
+	btn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+	btn->setFixedHeight(32);
+	btn->setStyleSheet(kCategoryStyle);
+	btn->setMenu(menu);
+
+	hbox->addWidget(btn, 1);
+
+	auto *arrow = new QLabel(QStringLiteral("\u203A"), row);
+	arrow->setStyleSheet(kArrowStyle);
+	arrow->setFixedSize(16, 32);
+	arrow->setAlignment(Qt::AlignCenter);
+	arrow->setAttribute(Qt::WA_TransparentForMouseEvents, true);
+	hbox->addWidget(arrow);
+
+	sectionsLayout_->addWidget(row);
+	return btn;
+}
+
+QToolButton* MenuCompartment::addQuickAction(QHBoxLayout *rowLayout,
+											  QAction *action,
+											  const QString &label)
+{
+	if (!action) return nullptr;
+
+	auto *btn = new QToolButton(scrollContent_);
+	btn->setDefaultAction(action);
+	btn->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+	btn->setIconSize(QSize(20, 20));
+	btn->setAutoRaise(true);
+	btn->setCursor(Qt::PointingHandCursor);
+	btn->setFixedSize(50, 46);
+	btn->setStyleSheet(kQuickStyle);
+	btn->setText(label);
+
+	rowLayout->addWidget(btn);
+	return btn;
 }
 
 // ─── Populate sections ──────────────────────────────────────
@@ -174,27 +314,53 @@ void MenuCompartment::populateFileSection(
 	QAction *printAct, QAction *printPreviewAct,
 	QAction *exitAct)
 {
-	auto *grid = createSection(QStringLiteral("FILE"));
-	int row = 0, col = 0;
-
 	const QColor a(64, 180, 255), s(255, 255, 255);
 
-	addActionButton(grid, row, col, newAct);
-	addActionButton(grid, row, col, openAct);
-	addActionButton(grid, row, col, openGcodeAct);
-	addMenuButton(grid, row, col, QStringLiteral("Open Recent"),
-				  makeOpenFileIcon(a, s), recentMenu);
-	addActionButton(grid, row, col, saveAct);
-	addActionButton(grid, row, col, saveAsAct);
-	addPopupButton(grid, row, col, QStringLiteral("Import"),
-				   makeImportIcon(a, s), importActions);
-	addPopupButton(grid, row, col, QStringLiteral("Export"),
-				   makeExportIcon(a, s), exportActions);
-	addActionButton(grid, row, col, printAct);
-	addActionButton(grid, row, col, printPreviewAct);
-	addActionButton(grid, row, col, exitAct);
+	// ── Quick Actions bar ──
+	auto *quickRow = new QWidget(scrollContent_);
+	quickRow->setAttribute(Qt::WA_StyledBackground, true);
+	quickRow->setStyleSheet(QStringLiteral("background: transparent;"));
+	auto *quickLayout = new QHBoxLayout(quickRow);
+	quickLayout->setContentsMargins(4, 2, 4, 2);
+	quickLayout->setSpacing(4);
 
-	addDivider();
+	addQuickAction(quickLayout, newAct, QStringLiteral("New"));
+	addQuickAction(quickLayout, openAct, QStringLiteral("Open"));
+	addQuickAction(quickLayout, saveAct, QStringLiteral("Save"));
+	quickLayout->addStretch(1);
+
+	sectionsLayout_->addWidget(quickRow);
+	addSeparator();
+
+	// ── File category popup ──
+	auto *fileMenu = createStyledMenu(scrollContent_);
+	if (openGcodeAct) fileMenu->addAction(openGcodeAct);
+	if (recentMenu)   fileMenu->addMenu(recentMenu);
+	if (saveAsAct)    fileMenu->addAction(saveAsAct);
+	fileMenu->addSeparator();
+
+	if (!importActions.isEmpty()) {
+		auto *importSub = createStyledMenu(fileMenu);
+		importSub->setTitle(QStringLiteral("Import"));
+		importSub->setIcon(makeImportIcon(a, s));
+		for (auto *act : importActions) { if (act) importSub->addAction(act); }
+		fileMenu->addMenu(importSub);
+	}
+	if (!exportActions.isEmpty()) {
+		auto *exportSub = createStyledMenu(fileMenu);
+		exportSub->setTitle(QStringLiteral("Export"));
+		exportSub->setIcon(makeExportIcon(a, s));
+		for (auto *act : exportActions) { if (act) exportSub->addAction(act); }
+		fileMenu->addMenu(exportSub);
+	}
+	fileMenu->addSeparator();
+
+	if (printAct)        fileMenu->addAction(printAct);
+	if (printPreviewAct) fileMenu->addAction(printPreviewAct);
+	fileMenu->addSeparator();
+	if (exitAct) fileMenu->addAction(exitAct);
+
+	addCategoryRow(QStringLiteral("File"), makeOpenFileIcon(a, s), fileMenu);
 }
 
 void MenuCompartment::populateEditSection(
@@ -203,20 +369,23 @@ void MenuCompartment::populateEditSection(
 	QAction *groupAct, QAction *ungroupAct,
 	QAction *preferencesAct)
 {
-	auto *grid = createSection(QStringLiteral("EDIT"));
-	int row = 0, col = 0;
+	const QColor a(64, 180, 255), s(255, 255, 255);
 
-	addActionButton(grid, row, col, undoAct);
-	addActionButton(grid, row, col, redoAct);
-	addActionButton(grid, row, col, undoHistoryAct);
-	addActionButton(grid, row, col, copyAct);
-	addActionButton(grid, row, col, pasteAct);
-	addActionButton(grid, row, col, deleteAct);
-	addActionButton(grid, row, col, groupAct);
-	addActionButton(grid, row, col, ungroupAct);
-	addActionButton(grid, row, col, preferencesAct);
+	auto *editMenu = createStyledMenu(scrollContent_);
+	if (undoAct)        editMenu->addAction(undoAct);
+	if (redoAct)        editMenu->addAction(redoAct);
+	if (undoHistoryAct) editMenu->addAction(undoHistoryAct);
+	editMenu->addSeparator();
+	if (copyAct)   editMenu->addAction(copyAct);
+	if (pasteAct)  editMenu->addAction(pasteAct);
+	if (deleteAct) editMenu->addAction(deleteAct);
+	editMenu->addSeparator();
+	if (groupAct)   editMenu->addAction(groupAct);
+	if (ungroupAct) editMenu->addAction(ungroupAct);
+	editMenu->addSeparator();
+	if (preferencesAct) editMenu->addAction(preferencesAct);
 
-	addDivider();
+	addCategoryRow(QStringLiteral("Edit"), makeDetailsIcon(a, s), editMenu);
 }
 
 void MenuCompartment::populateDesignSection(
@@ -230,30 +399,31 @@ void MenuCompartment::populateDesignSection(
 	const QList<QAction*> &textActions,
 	QAction *resizeDocAct)
 {
-	auto *grid = createSection(QStringLiteral("DESIGN"));
-	int row = 0, col = 0;
-
 	const QColor a(64, 180, 255), s(255, 255, 255);
 
-	addPopupButton(grid, row, col, QStringLiteral("Create Shape"),
-				   makeNewFileIcon(a, s), shapeActions);
-	addPopupButton(grid, row, col, QStringLiteral("Generators"),
-				   makePlayIcon(a, s), generatorActions);
-	addPopupButton(grid, row, col, QStringLiteral("Transform"),
-				   makeFlipIcon(true, a, s), transformActions);
-	addPopupButton(grid, row, col, QStringLiteral("Align"),
-				   makeAlignIcon(0, a, s), alignActions);
-	addPopupButton(grid, row, col, QStringLiteral("Arrange"),
-				   makeArrangeIcon(0, a, s), arrangeActions);
-	addPopupButton(grid, row, col, QStringLiteral("Path"),
-				   makeArrowRightIcon(a, s), pathActions);
-	addPopupButton(grid, row, col, QStringLiteral("Image"),
-				   makeImageIcon(a, s), imageActions);
-	addPopupButton(grid, row, col, QStringLiteral("Text"),
-				   makeDetailsIcon(a, s), textActions);
-	addActionButton(grid, row, col, resizeDocAct);
+	auto *designMenu = createStyledMenu(scrollContent_);
+	addSubmenu(designMenu, QStringLiteral("Create Shape"),
+			   makeNewFileIcon(a, s), shapeActions);
+	addSubmenu(designMenu, QStringLiteral("Generators"),
+			   makePlayIcon(a, s), generatorActions);
+	designMenu->addSeparator();
+	addSubmenu(designMenu, QStringLiteral("Transform"),
+			   makeFlipIcon(true, a, s), transformActions);
+	addSubmenu(designMenu, QStringLiteral("Align"),
+			   makeAlignIcon(0, a, s), alignActions);
+	addSubmenu(designMenu, QStringLiteral("Arrange"),
+			   makeArrangeIcon(0, a, s), arrangeActions);
+	designMenu->addSeparator();
+	addSubmenu(designMenu, QStringLiteral("Path Operations"),
+			   makeArrowRightIcon(a, s), pathActions);
+	addSubmenu(designMenu, QStringLiteral("Image Tools"),
+			   makeImageIcon(a, s), imageActions);
+	addSubmenu(designMenu, QStringLiteral("Text Tools"),
+			   makeDetailsIcon(a, s), textActions);
+	designMenu->addSeparator();
+	if (resizeDocAct) designMenu->addAction(resizeDocAct);
 
-	addDivider();
+	addCategoryRow(QStringLiteral("Design"), makeNewFileIcon(a, s), designMenu);
 }
 
 void MenuCompartment::populateViewSection(
@@ -269,31 +439,32 @@ void MenuCompartment::populateViewSection(
 	QAction *heightMapAct,
 	QAction *resetCompartmentsAct)
 {
-	auto *grid = createSection(QStringLiteral("VIEW"));
-	int row = 0, col = 0;
-
 	const QColor a(64, 180, 255), s(255, 255, 255);
 
-	addActionButton(grid, row, col, zoomInAct);
-	addActionButton(grid, row, col, zoomOutAct);
-	addActionButton(grid, row, col, zoomResetAct);
-	addActionButton(grid, row, col, zoomFitAct);
-	addActionButton(grid, row, col, toggle3dAct);
-	addPopupButton(grid, row, col, QStringLiteral("Grid & Snap"),
-				   makeSnapGridIcon(a, s), gridSnapActions);
-	addPopupButton(grid, row, col, QStringLiteral("Rulers & Guides"),
-				   makeDetailsIcon(a, s), rulersGuidesActions);
-	addActionButton(grid, row, col, kerfPreviewAct);
-	addActionButton(grid, row, col, pathOrderAct);
-	addActionButton(grid, row, col, lighterCanvasAct);
-	addPopupButton(grid, row, col, QStringLiteral("Units"),
-				   makeDetailsIcon(a, s), unitsActions);
-	addPopupButton(grid, row, col, QStringLiteral("Panels"),
-				   makePanelsIcon(a, s), panelsActions);
-	addActionButton(grid, row, col, heightMapAct);
-	addActionButton(grid, row, col, resetCompartmentsAct);
+	auto *viewMenu = createStyledMenu(scrollContent_);
+	if (zoomInAct)    viewMenu->addAction(zoomInAct);
+	if (zoomOutAct)   viewMenu->addAction(zoomOutAct);
+	if (zoomResetAct) viewMenu->addAction(zoomResetAct);
+	if (zoomFitAct)   viewMenu->addAction(zoomFitAct);
+	if (toggle3dAct)  viewMenu->addAction(toggle3dAct);
+	viewMenu->addSeparator();
+	addSubmenu(viewMenu, QStringLiteral("Grid && Snap"),
+			   makeSnapGridIcon(a, s), gridSnapActions);
+	addSubmenu(viewMenu, QStringLiteral("Rulers && Guides"),
+			   makeDetailsIcon(a, s), rulersGuidesActions);
+	addSubmenu(viewMenu, QStringLiteral("Units"),
+			   makeDetailsIcon(a, s), unitsActions);
+	viewMenu->addSeparator();
+	if (kerfPreviewAct)   viewMenu->addAction(kerfPreviewAct);
+	if (pathOrderAct)     viewMenu->addAction(pathOrderAct);
+	if (lighterCanvasAct) viewMenu->addAction(lighterCanvasAct);
+	if (heightMapAct)     viewMenu->addAction(heightMapAct);
+	viewMenu->addSeparator();
+	addSubmenu(viewMenu, QStringLiteral("Panels"),
+			   makePanelsIcon(a, s), panelsActions);
+	if (resetCompartmentsAct) viewMenu->addAction(resetCompartmentsAct);
 
-	addDivider();
+	addCategoryRow(QStringLiteral("View"), makeSnapGridIcon(a, s), viewMenu);
 }
 
 void MenuCompartment::populateLaserSection(
@@ -303,29 +474,64 @@ void MenuCompartment::populateLaserSection(
 	const QList<QAction*> &frameActions,
 	QAction *grblSettingsAct, QAction *ruidaAct)
 {
-	auto *grid = createSection(QStringLiteral("LASER"));
-	int row = 0, col = 0;
-
 	const QColor a(64, 180, 255), s(255, 255, 255);
 
-	addActionButton(grid, row, col, selectMachineAct);
-	addActionButton(grid, row, col, manageMachinesAct);
-	addActionButton(grid, row, col, rotaryAct);
-	addActionButton(grid, row, col, firmwareAct);
-	addActionButton(grid, row, col, processJobAct);
-	addActionButton(grid, row, col, exportGcodeAct);
-	addPopupButton(grid, row, col, QStringLiteral("Frame"),
-				   makeComputerIcon(a, s), frameActions);
-	addActionButton(grid, row, col, grblSettingsAct);
-	addActionButton(grid, row, col, ruidaAct);
+	addSeparator();
 
-	addDivider();
+	// Process Job — primary action, stays as direct accent row
+	if (processJobAct) {
+		auto *row = new QWidget(scrollContent_);
+		row->setAttribute(Qt::WA_StyledBackground, true);
+		row->setStyleSheet(QStringLiteral("background: transparent;"));
+		auto *hbox = new QHBoxLayout(row);
+		hbox->setContentsMargins(0, 0, 0, 0);
+		hbox->setSpacing(0);
+
+		auto *btn = new QToolButton(row);
+		btn->setDefaultAction(processJobAct);
+		btn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+		btn->setIconSize(QSize(16, 16));
+		btn->setAutoRaise(true);
+		btn->setCursor(Qt::PointingHandCursor);
+		btn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+		btn->setFixedHeight(32);
+		btn->setStyleSheet(kAccentRowStyle);
+		btn->setText(QStringLiteral("Process Job..."));
+		hbox->addWidget(btn, 1);
+		sectionsLayout_->addWidget(row);
+	}
+
+	// Export G-code — stays as direct row
+	addRow(exportGcodeAct, QStringLiteral("Export G-code..."));
+
+	addSeparator();
+
+	// Machine category popup — everything else
+	auto *machineMenu = createStyledMenu(scrollContent_);
+	if (selectMachineAct)  machineMenu->addAction(selectMachineAct);
+	if (manageMachinesAct) machineMenu->addAction(manageMachinesAct);
+	machineMenu->addSeparator();
+
+	if (!frameActions.isEmpty()) {
+		auto *frameSub = createStyledMenu(machineMenu);
+		frameSub->setTitle(QStringLiteral("Frame"));
+		frameSub->setIcon(makeComputerIcon(a, s));
+		for (auto *act : frameActions) { if (act) frameSub->addAction(act); }
+		machineMenu->addMenu(frameSub);
+	}
+	machineMenu->addSeparator();
+
+	if (rotaryAct)   machineMenu->addAction(rotaryAct);
+	if (firmwareAct) machineMenu->addAction(firmwareAct);
+	machineMenu->addSeparator();
+	if (grblSettingsAct) machineMenu->addAction(grblSettingsAct);
+	if (ruidaAct)        machineMenu->addAction(ruidaAct);
+
+	addCategoryRow(QStringLiteral("Machine"), makeComputerIcon(a, s), machineMenu);
 }
 
 void MenuCompartment::populateHelpSection(QAction *keyboardShortcutsAct)
 {
-	auto *grid = createSection(QStringLiteral("HELP"));
-	int row = 0, col = 0;
-
-	addActionButton(grid, row, col, keyboardShortcutsAct);
+	addSeparator();
+	addRow(keyboardShortcutsAct, QStringLiteral("Keyboard Shortcuts"), QStringLiteral("?"));
 }

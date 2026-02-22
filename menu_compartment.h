@@ -3,7 +3,7 @@
 
 #include "canvas_compartment.h"
 #include <QToolButton>
-#include <QGridLayout>
+#include <QVBoxLayout>
 #include <QScrollArea>
 #include <QLabel>
 
@@ -15,8 +15,6 @@ class MenuCompartment : public CanvasCompartment {
 public:
 	explicit MenuCompartment(QWidget *parent = nullptr);
 
-	// Populate each section with actions from MainWindow.
-	// Called after createActions() / createMenus() have run.
 	void populateFileSection(
 		QAction *newAct, QAction *openAct, QAction *openGcodeAct,
 		QMenu *recentMenu,
@@ -69,34 +67,30 @@ protected:
 	void createContent() override;
 
 private:
-	QScrollArea *scrollArea_ = nullptr;
 	QWidget *scrollContent_ = nullptr;
 	QVBoxLayout *sectionsLayout_ = nullptr;
 
-	// Helper: create a titled section and return its grid layout
-	QGridLayout* createSection(const QString &title);
+	// Full-width row: [icon] [label...] [shortcut dim]
+	QToolButton* addRow(QAction *action, const QString &label,
+						const QString &shortcut = {});
 
-	// Helper: add a single-action button to the grid
-	QToolButton* addActionButton(QGridLayout *grid, int &row, int &col, QAction *action);
+	// Full-width row with popup menu: [icon] [label...] [arrow]
+	QToolButton* addCategoryRow(const QString &label, const QIcon &icon,
+								QMenu *menu);
 
-	// Helper: add a popup-menu button (QToolButton::InstantPopup) to the grid
-	QToolButton* addPopupButton(QGridLayout *grid, int &row, int &col,
-								const QString &tooltip, const QIcon &icon,
-								const QList<QAction*> &actions);
+	// Quick-action button for the top bar (icon + text under)
+	QToolButton* addQuickAction(QHBoxLayout *row, QAction *action,
+								const QString &label);
 
-	// Helper: add a popup-menu button with an existing QMenu
-	QToolButton* addMenuButton(QGridLayout *grid, int &row, int &col,
-							   const QString &tooltip, const QIcon &icon,
-							   QMenu *menu);
+	// Thin separator line
+	void addSeparator();
 
-	// Divider line between sections
-	void addDivider();
+	// Create a dark-themed QMenu
+	QMenu* createStyledMenu(QWidget *parent);
 
-	// Advance grid position
-	void advance(int &row, int &col) const;
-
-	static constexpr int kMaxCols = 10;
-	static constexpr int kBtnSize = 38;
+	// Add a submenu with title + actions to a parent menu
+	void addSubmenu(QMenu *parent, const QString &title, const QIcon &icon,
+					const QList<QAction*> &actions);
 };
 
 #endif // MENU_COMPARTMENT_H

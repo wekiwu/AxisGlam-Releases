@@ -1214,7 +1214,7 @@ void MainWindow::createActions() {
 
 
 
-		generatePlanetaryGearAction_ = new QAction("Generate &Planetary Gears…", this);
+		generatePlanetaryGearAction_ = new QAction("&Planetary Gears…", this);
 
 		generatePlanetaryGearAction_->setEnabled(false);
 
@@ -1238,7 +1238,7 @@ void MainWindow::createActions() {
 
 
 
-		generateBearingAction_ = new QAction("Generate &Bearing…", this);
+		generateBearingAction_ = new QAction("&Bearing…", this);
 
 		generateBearingAction_->setEnabled(false);
 
@@ -1246,7 +1246,7 @@ void MainWindow::createActions() {
 
 
 
-		generateShaftAction_ = new QAction("Generate &Shaft…", this);
+		generateShaftAction_ = new QAction("&Shaft…", this);
 
 		generateShaftAction_->setEnabled(false);
 
@@ -1254,7 +1254,7 @@ void MainWindow::createActions() {
 
 
 
-		generateMountingPlateAction_ = new QAction("Generate &Mounting Plate…", this);
+		generateMountingPlateAction_ = new QAction("&Mounting Plate…", this);
 
 		generateMountingPlateAction_->setEnabled(false);
 
@@ -1262,7 +1262,7 @@ void MainWindow::createActions() {
 
 
 
-		generateBoxAction_ = new QAction("Generate &Box…", this);
+		generateBoxAction_ = new QAction("&Box…", this);
 
 		generateBoxAction_->setEnabled(false);
 
@@ -1274,7 +1274,7 @@ void MainWindow::createActions() {
 
 
 
-		generateCardboardBoxAction_ = new QAction("Generate &Cardboard Box…", this);
+		generateCardboardBoxAction_ = new QAction("&Cardboard Box…", this);
 
 		generateCardboardBoxAction_->setEnabled(false);
 
@@ -1286,7 +1286,7 @@ void MainWindow::createActions() {
 
 
 
-		generateMapSignAction_ = new QAction("Generate &Map Sign…", this);
+		generateMapSignAction_ = new QAction("&Map Sign…", this);
 
 		generateMapSignAction_->setEnabled(false);
 
@@ -1298,7 +1298,7 @@ void MainWindow::createActions() {
 
 
 
-		generateOrnamentAction_ = new QAction("Generate &Ornament…", this);
+		generateOrnamentAction_ = new QAction("&Ornament…", this);
 
 		generateOrnamentAction_->setEnabled(false);
 
@@ -1310,7 +1310,7 @@ void MainWindow::createActions() {
 
 
 
-		generateKerfTestAction_ = new QAction("Generate &Kerf Test…", this);
+		generateKerfTestAction_ = new QAction("&Kerf Test…", this);
 
 		generateKerfTestAction_->setEnabled(false);
 
@@ -1336,7 +1336,7 @@ void MainWindow::createActions() {
 
 
 
-		generateQrCodeAction_ = new QAction("Generate &QR Code…", this);
+		generateQrCodeAction_ = new QAction("&QR Code…", this);
 
 		generateQrCodeAction_->setEnabled(false);
 
@@ -1348,7 +1348,7 @@ void MainWindow::createActions() {
 
 
 
-		generateBarcodeAction_ = new QAction("Generate &Barcode…", this);
+		generateBarcodeAction_ = new QAction("&Barcode…", this);
 
 		generateBarcodeAction_->setEnabled(false);
 
@@ -1360,7 +1360,7 @@ void MainWindow::createActions() {
 
 
 
-		generateDataMatrixAction_ = new QAction("Generate &Data Matrix…", this);
+		generateDataMatrixAction_ = new QAction("&Data Matrix…", this);
 
 		generateDataMatrixAction_->setEnabled(false);
 
@@ -1372,7 +1372,7 @@ void MainWindow::createActions() {
 
 
 
-		generateAztecAction_ = new QAction("Generate &Aztec…", this);
+		generateAztecAction_ = new QAction("&Aztec…", this);
 
 		generateAztecAction_->setEnabled(false);
 
@@ -1384,7 +1384,7 @@ void MainWindow::createActions() {
 
 
 
-		generateMicroQrAction_ = new QAction("Generate &Micro QR…", this);
+		generateMicroQrAction_ = new QAction("&Micro QR…", this);
 
 		generateMicroQrAction_->setEnabled(false);
 
@@ -1396,7 +1396,7 @@ void MainWindow::createActions() {
 
 
 
-		generatePuzzleAction_ = new QAction("Generate &Puzzle…", this);
+		generatePuzzleAction_ = new QAction("&Puzzle…", this);
 
 		generatePuzzleAction_->setEnabled(false);
 
@@ -1405,16 +1405,301 @@ void MainWindow::createActions() {
 		});
 
 		// --- New module actions (MeerK40t-inspired) ---
-		generateMaterialTestAction_ = new QAction("Generate Material &Test Grid…", this);
+		generateMaterialTestAction_ = new QAction("Material &Test Grid…", this);
 		generateMaterialTestAction_->setEnabled(false);
 		connect(generateMaterialTestAction_, &QAction::triggered, this, [this] {
 			showGeneratorOverlay(QStringLiteral("material-test"));
 		});
 
-		generateLivingHingeAction_ = new QAction("Generate Li&ving Hinge…", this);
+		generateLivingHingeAction_ = new QAction("Li&ving Hinge…", this);
 		generateLivingHingeAction_->setEnabled(false);
 		connect(generateLivingHingeAction_, &QAction::triggered, this, [this] {
 			showGeneratorOverlay(QStringLiteral("living-hinge"));
+		});
+
+		// --- New parametric generators ---
+		generateSpirographAction_ = new QAction("S&pirograph…", this);
+		generateSpirographAction_->setEnabled(false);
+		connect(generateSpirographAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("spirograph"));
+		});
+
+		generateHoneycombAction_ = new QAction("&Honeycomb…", this);
+		generateHoneycombAction_->setEnabled(false);
+		connect(generateHoneycombAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("honeycomb"));
+		});
+
+		generateWaveLatticeAction_ = new QAction("&Wave/Lattice…", this);
+		generateWaveLatticeAction_->setEnabled(false);
+		connect(generateWaveLatticeAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("wave-lattice"));
+		});
+
+		generateVoronoiAction_ = new QAction("&Voronoi…", this);
+		generateVoronoiAction_->setEnabled(false);
+		connect(generateVoronoiAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("voronoi"));
+		});
+
+		generateCelticKnotAction_ = new QAction("C&eltic Knot…", this);
+		generateCelticKnotAction_->setEnabled(false);
+		connect(generateCelticKnotAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("celtic-knot"));
+		});
+
+		generateCoasterAction_ = new QAction("C&oaster…", this);
+		generateCoasterAction_->setEnabled(false);
+		connect(generateCoasterAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("coaster"));
+		});
+
+		generateRulerScaleAction_ = new QAction("&Ruler/Scale…", this);
+		generateRulerScaleAction_->setEnabled(false);
+		connect(generateRulerScaleAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("ruler-scale"));
+		});
+
+		generateMazeAction_ = new QAction("Ma&ze…", this);
+		generateMazeAction_->setEnabled(false);
+		connect(generateMazeAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("maze"));
+		});
+
+		generateFractalAction_ = new QAction("&Fractal…", this);
+		generateFractalAction_->setEnabled(false);
+		connect(generateFractalAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("fractal"));
+		});
+
+		generateMandalaAction_ = new QAction("Ma&ndala…", this);
+		generateMandalaAction_->setEnabled(false);
+		connect(generateMandalaAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("mandala"));
+		});
+
+		generateStencilTextAction_ = new QAction("S&tencil Text…", this);
+		generateStencilTextAction_->setEnabled(false);
+		connect(generateStencilTextAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("stencil-text"));
+		});
+
+		generateDovetailJointAction_ = new QAction("&Dovetail Joint…", this);
+		generateDovetailJointAction_->setEnabled(false);
+		connect(generateDovetailJointAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("dovetail-joint"));
+		});
+
+		generateSlotTabJointAction_ = new QAction("Slot/&Tab Joint…", this);
+		generateSlotTabJointAction_->setEnabled(false);
+		connect(generateSlotTabJointAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("slot-tab-joint"));
+		});
+
+		generatePhoneStandAction_ = new QAction("Phone S&tand…", this);
+		generatePhoneStandAction_->setEnabled(false);
+		connect(generatePhoneStandAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("phone-stand"));
+		});
+
+		// --- Batch 2 generators ---
+		generateDividerTrayAction_ = new QAction("Di&vider Tray…", this);
+		generateDividerTrayAction_->setEnabled(false);
+		connect(generateDividerTrayAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("divider-tray"));
+		});
+
+		generateHingedLidBoxAction_ = new QAction("&Hinged Lid Box…", this);
+		generateHingedLidBoxAction_->setEnabled(false);
+		connect(generateHingedLidBoxAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("hinged-lid-box"));
+		});
+
+		generateSlidingLidBoxAction_ = new QAction("Sl&iding Lid Box…", this);
+		generateSlidingLidBoxAction_->setEnabled(false);
+		connect(generateSlidingLidBoxAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("sliding-lid-box"));
+		});
+
+		generateElectronicsEnclosureAction_ = new QAction("&Electronics Enclosure…", this);
+		generateElectronicsEnclosureAction_->setEnabled(false);
+		connect(generateElectronicsEnclosureAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("electronics-enclosure"));
+		});
+
+		generateShelfAction_ = new QAction("She&lf…", this);
+		generateShelfAction_->setEnabled(false);
+		connect(generateShelfAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("shelf"));
+		});
+
+		generateNameplateAction_ = new QAction("&Nameplate…", this);
+		generateNameplateAction_->setEnabled(false);
+		connect(generateNameplateAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("nameplate"));
+		});
+
+		generatePictureFrameAction_ = new QAction("&Picture Frame…", this);
+		generatePictureFrameAction_->setEnabled(false);
+		connect(generatePictureFrameAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("picture-frame"));
+		});
+
+		generateEaselAction_ = new QAction("Ea&sel Stand…", this);
+		generateEaselAction_->setEnabled(false);
+		connect(generateEaselAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("easel"));
+		});
+
+		generateLaptopStandAction_ = new QAction("Lap&top Stand…", this);
+		generateLaptopStandAction_->setEnabled(false);
+		connect(generateLaptopStandAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("laptop-stand"));
+		});
+
+		generateClockFaceAction_ = new QAction("Cl&ock Face…", this);
+		generateClockFaceAction_->setEnabled(false);
+		connect(generateClockFaceAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("clock-face"));
+		});
+
+		generateLampBoxAction_ = new QAction("La&mp Box…", this);
+		generateLampBoxAction_->setEnabled(false);
+		connect(generateLampBoxAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("lamp-box"));
+		});
+
+		generatePegboardAction_ = new QAction("Pe&gboard…", this);
+		generatePegboardAction_->setEnabled(false);
+		connect(generatePegboardAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("pegboard"));
+		});
+
+		generateStorageBinAction_ = new QAction("Stora&ge Bin…", this);
+		generateStorageBinAction_->setEnabled(false);
+		connect(generateStorageBinAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("storage-bin"));
+		});
+
+		generateConsolePanelAction_ = new QAction("Console Pa&nel…", this);
+		generateConsolePanelAction_->setEnabled(false);
+		connect(generateConsolePanelAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("console-panel"));
+		});
+
+		generateSpoolAction_ = new QAction("Sp&ool…", this);
+		generateSpoolAction_->setEnabled(false);
+		connect(generateSpoolAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("spool"));
+		});
+
+		generateWallHookAction_ = new QAction("&Wall Hook Rack…", this);
+		generateWallHookAction_->setEnabled(false);
+		connect(generateWallHookAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("wall-hook"));
+		});
+
+		generateCamProfileAction_ = new QAction("Ca&m Profile…", this);
+		generateCamProfileAction_->setEnabled(false);
+		connect(generateCamProfileAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("cam-profile"));
+		});
+
+		generateFlexureSpringAction_ = new QAction("Fle&xure Spring…", this);
+		generateFlexureSpringAction_->setEnabled(false);
+		connect(generateFlexureSpringAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("flexure-spring"));
+		});
+
+		generateCrossLapJointAction_ = new QAction("C&ross-Lap Joint…", this);
+		generateCrossLapJointAction_->setEnabled(false);
+		connect(generateCrossLapJointAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("cross-lap-joint"));
+		});
+
+		generateGridfinityAction_ = new QAction("&Gridfinity Bin…", this);
+		generateGridfinityAction_->setEnabled(false);
+		connect(generateGridfinityAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("gridfinity"));
+		});
+
+		generateDiceTowerAction_ = new QAction("Dice To&wer…", this);
+		generateDiceTowerAction_->setEnabled(false);
+		connect(generateDiceTowerAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("dice-tower"));
+		});
+
+		generatePulleyAction_ = new QAction("P&ulley…", this);
+		generatePulleyAction_->setEnabled(false);
+		connect(generatePulleyAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("pulley"));
+		});
+
+		generateSquiggleCamAction_ = new QAction("S&quiggleCam…", this);
+		generateSquiggleCamAction_->setEnabled(false);
+		connect(generateSquiggleCamAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("squigglecam"));
+		});
+
+		// --- Christmas Ornament generators ---
+		generateSnowflakeAction_ = new QAction("Sno&wflake…", this);
+		generateSnowflakeAction_->setEnabled(false);
+		connect(generateSnowflakeAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("snowflake"));
+		});
+
+		generateInterlockingBaubleAction_ = new QAction("Interlocking &Bauble…", this);
+		generateInterlockingBaubleAction_->setEnabled(false);
+		connect(generateInterlockingBaubleAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("interlocking-bauble"));
+		});
+
+		generateShadowBoxOrnamentAction_ = new QAction("Shadow Bo&x Ornament…", this);
+		generateShadowBoxOrnamentAction_->setEnabled(false);
+		connect(generateShadowBoxOrnamentAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("shadow-box-ornament"));
+		});
+
+		generateNameOrnamentAction_ = new QAction("Name &Ornament…", this);
+		generateNameOrnamentAction_->setEnabled(false);
+		connect(generateNameOrnamentAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("name-ornament"));
+		});
+
+		generateGeometricStarAction_ = new QAction("Geometric St&ar…", this);
+		generateGeometricStarAction_->setEnabled(false);
+		connect(generateGeometricStarAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("geometric-star"));
+		});
+
+		generateChristmasTree3dAction_ = new QAction("3D Christmas &Tree…", this);
+		generateChristmasTree3dAction_->setEnabled(false);
+		connect(generateChristmasTree3dAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("christmas-tree-3d"));
+		});
+
+		generateArticulatedFigureAction_ = new QAction("Articulated Fi&gure…", this);
+		generateArticulatedFigureAction_->setEnabled(false);
+		connect(generateArticulatedFigureAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("articulated-figure"));
+		});
+
+		generateWreathAction_ = new QAction("Wr&eath…", this);
+		generateWreathAction_->setEnabled(false);
+		connect(generateWreathAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("wreath"));
+		});
+
+		generateNestingOrnamentAction_ = new QAction("Nestin&g Ornament…", this);
+		generateNestingOrnamentAction_->setEnabled(false);
+		connect(generateNestingOrnamentAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("nesting-ornament"));
+		});
+
+		generateGeodesicOrnamentAction_ = new QAction("Geo&desic Ornament…", this);
+		generateGeodesicOrnamentAction_->setEnabled(false);
+		connect(generateGeodesicOrnamentAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("geodesic-ornament"));
 		});
 
 		toggleRuidaEmulatorAction_ = new QAction("Ruida &Emulator Server", this);
@@ -2447,53 +2732,104 @@ void MainWindow::createMenus() {
 
 			auto *generatorsMenu = designMenu->addMenu("&Generators");
 
-			if (generateBoxAction_) generatorsMenu->addAction(generateBoxAction_);
+			// ---- Boxes & Enclosures ----
+			auto *boxesMenu = generatorsMenu->addMenu("&Boxes && Enclosures");
+			if (generateBoxAction_) boxesMenu->addAction(generateBoxAction_);
+			if (generateCardboardBoxAction_) boxesMenu->addAction(generateCardboardBoxAction_);
+			if (generateHingedLidBoxAction_) boxesMenu->addAction(generateHingedLidBoxAction_);
+			if (generateSlidingLidBoxAction_) boxesMenu->addAction(generateSlidingLidBoxAction_);
+			if (generateElectronicsEnclosureAction_) boxesMenu->addAction(generateElectronicsEnclosureAction_);
+			if (generateLampBoxAction_) boxesMenu->addAction(generateLampBoxAction_);
+			if (generateStorageBinAction_) boxesMenu->addAction(generateStorageBinAction_);
+			if (generateDividerTrayAction_) boxesMenu->addAction(generateDividerTrayAction_);
+			if (generateGridfinityAction_) boxesMenu->addAction(generateGridfinityAction_);
 
-			if (generateCardboardBoxAction_) generatorsMenu->addAction(generateCardboardBoxAction_);
+			// ---- Gears & Mechanical ----
+			auto *mechMenu = generatorsMenu->addMenu("Gears && &Mechanical");
+			if (showGearAnimatorAction_) mechMenu->addAction(showGearAnimatorAction_);
+			if (generatePlanetaryGearAction_) mechMenu->addAction(generatePlanetaryGearAction_);
+			if (generateGearTrainSolverAction_) mechMenu->addAction(generateGearTrainSolverAction_);
+			mechMenu->addSeparator();
+			if (generateBearingAction_) mechMenu->addAction(generateBearingAction_);
+			if (generateShaftAction_) mechMenu->addAction(generateShaftAction_);
+			if (generateCamProfileAction_) mechMenu->addAction(generateCamProfileAction_);
+			if (generatePulleyAction_) mechMenu->addAction(generatePulleyAction_);
+			if (generateSpoolAction_) mechMenu->addAction(generateSpoolAction_);
+			if (generateFlexureSpringAction_) mechMenu->addAction(generateFlexureSpringAction_);
 
-			if (showGearAnimatorAction_) generatorsMenu->addAction(showGearAnimatorAction_);
+			// ---- Joinery ----
+			auto *joineryMenu = generatorsMenu->addMenu("&Joinery");
+			if (generateDovetailJointAction_) joineryMenu->addAction(generateDovetailJointAction_);
+			if (generateSlotTabJointAction_) joineryMenu->addAction(generateSlotTabJointAction_);
+			if (generateCrossLapJointAction_) joineryMenu->addAction(generateCrossLapJointAction_);
+			if (generateLivingHingeAction_) joineryMenu->addAction(generateLivingHingeAction_);
+			if (generateMountingPlateAction_) joineryMenu->addAction(generateMountingPlateAction_);
 
-			if (generatePlanetaryGearAction_) generatorsMenu->addAction(generatePlanetaryGearAction_);
+			// ---- Furniture & Fixtures ----
+			auto *furnitureMenu = generatorsMenu->addMenu("&Furniture && Fixtures");
+			if (generateShelfAction_) furnitureMenu->addAction(generateShelfAction_);
+			if (generatePictureFrameAction_) furnitureMenu->addAction(generatePictureFrameAction_);
+			if (generateEaselAction_) furnitureMenu->addAction(generateEaselAction_);
+			if (generateLaptopStandAction_) furnitureMenu->addAction(generateLaptopStandAction_);
+			if (generatePhoneStandAction_) furnitureMenu->addAction(generatePhoneStandAction_);
+			if (generateWallHookAction_) furnitureMenu->addAction(generateWallHookAction_);
+			if (generatePegboardAction_) furnitureMenu->addAction(generatePegboardAction_);
+			if (generateConsolePanelAction_) furnitureMenu->addAction(generateConsolePanelAction_);
+			if (generateNameplateAction_) furnitureMenu->addAction(generateNameplateAction_);
+			if (generateClockFaceAction_) furnitureMenu->addAction(generateClockFaceAction_);
 
-			if (generateGearTrainSolverAction_) generatorsMenu->addAction(generateGearTrainSolverAction_);
+			// ---- Patterns & Decorative ----
+			auto *patternsMenu = generatorsMenu->addMenu("&Patterns && Decorative");
+			if (generateSpirographAction_) patternsMenu->addAction(generateSpirographAction_);
+			if (generateHoneycombAction_) patternsMenu->addAction(generateHoneycombAction_);
+			if (generateWaveLatticeAction_) patternsMenu->addAction(generateWaveLatticeAction_);
+			if (generateVoronoiAction_) patternsMenu->addAction(generateVoronoiAction_);
+			if (generateCelticKnotAction_) patternsMenu->addAction(generateCelticKnotAction_);
+			if (generateMandalaAction_) patternsMenu->addAction(generateMandalaAction_);
+			if (generateFractalAction_) patternsMenu->addAction(generateFractalAction_);
+			if (generateMazeAction_) patternsMenu->addAction(generateMazeAction_);
+			if (generateCoasterAction_) patternsMenu->addAction(generateCoasterAction_);
+			if (generateRulerScaleAction_) patternsMenu->addAction(generateRulerScaleAction_);
 
+			// ---- Christmas Ornaments ----
+			auto *ornamentsMenu = generatorsMenu->addMenu("Christmas &Ornaments");
+			if (generateOrnamentAction_) ornamentsMenu->addAction(generateOrnamentAction_);
+			if (generateSnowflakeAction_) ornamentsMenu->addAction(generateSnowflakeAction_);
+			if (generateInterlockingBaubleAction_) ornamentsMenu->addAction(generateInterlockingBaubleAction_);
+			if (generateShadowBoxOrnamentAction_) ornamentsMenu->addAction(generateShadowBoxOrnamentAction_);
+			if (generateNameOrnamentAction_) ornamentsMenu->addAction(generateNameOrnamentAction_);
+			if (generateGeometricStarAction_) ornamentsMenu->addAction(generateGeometricStarAction_);
+			if (generateChristmasTree3dAction_) ornamentsMenu->addAction(generateChristmasTree3dAction_);
+			if (generateArticulatedFigureAction_) ornamentsMenu->addAction(generateArticulatedFigureAction_);
+			if (generateWreathAction_) ornamentsMenu->addAction(generateWreathAction_);
+			if (generateNestingOrnamentAction_) ornamentsMenu->addAction(generateNestingOrnamentAction_);
+			if (generateGeodesicOrnamentAction_) ornamentsMenu->addAction(generateGeodesicOrnamentAction_);
+
+			// ---- Codes & Labels ----
+			auto *codesMenu = generatorsMenu->addMenu("&Codes && Labels");
+			if (generateQrCodeAction_) codesMenu->addAction(generateQrCodeAction_);
+			if (generateBarcodeAction_) codesMenu->addAction(generateBarcodeAction_);
+			if (generateDataMatrixAction_) codesMenu->addAction(generateDataMatrixAction_);
+			if (generateAztecAction_) codesMenu->addAction(generateAztecAction_);
+			if (generateMicroQrAction_) codesMenu->addAction(generateMicroQrAction_);
+			codesMenu->addSeparator();
+			if (generateMapSignAction_) codesMenu->addAction(generateMapSignAction_);
+			if (generateStencilTextAction_) codesMenu->addAction(generateStencilTextAction_);
+
+			// ---- Image to Vector ----
+			auto *imageMenu = generatorsMenu->addMenu("&Image to Vector");
+			if (generateSquiggleCamAction_) imageMenu->addAction(generateSquiggleCamAction_);
+
+			// ---- Fun & Games ----
+			auto *funMenu = generatorsMenu->addMenu("F&un && Games");
+			if (generatePuzzleAction_) funMenu->addAction(generatePuzzleAction_);
+			if (generateDiceTowerAction_) funMenu->addAction(generateDiceTowerAction_);
+
+			// ---- Testing & Calibration ----
 			generatorsMenu->addSeparator();
-
-			if (generateBearingAction_) generatorsMenu->addAction(generateBearingAction_);
-
-			if (generateShaftAction_) generatorsMenu->addAction(generateShaftAction_);
-
-			if (generateMountingPlateAction_) generatorsMenu->addAction(generateMountingPlateAction_);
-
-			generatorsMenu->addSeparator();
-
-			if (generatePuzzleAction_) generatorsMenu->addAction(generatePuzzleAction_);
-
-			if (generateOrnamentAction_) generatorsMenu->addAction(generateOrnamentAction_);
-
 			if (generateKerfTestAction_) generatorsMenu->addAction(generateKerfTestAction_);
-
-			if (generate3dSlicesAction_) generatorsMenu->addAction(generate3dSlicesAction_);
-
-			generatorsMenu->addSeparator();
-
-			if (generateQrCodeAction_) generatorsMenu->addAction(generateQrCodeAction_);
-
-			if (generateBarcodeAction_) generatorsMenu->addAction(generateBarcodeAction_);
-
-			if (generateDataMatrixAction_) generatorsMenu->addAction(generateDataMatrixAction_);
-
-			if (generateAztecAction_) generatorsMenu->addAction(generateAztecAction_);
-
-			if (generateMicroQrAction_) generatorsMenu->addAction(generateMicroQrAction_);
-
-			generatorsMenu->addSeparator();
-
-			if (generateMapSignAction_) generatorsMenu->addAction(generateMapSignAction_);
-
-			generatorsMenu->addSeparator();
 			if (generateMaterialTestAction_) generatorsMenu->addAction(generateMaterialTestAction_);
-			if (generateLivingHingeAction_) generatorsMenu->addAction(generateLivingHingeAction_);
+			if (generate3dSlicesAction_) generatorsMenu->addAction(generate3dSlicesAction_);
 
 		}
 

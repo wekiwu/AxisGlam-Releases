@@ -248,7 +248,10 @@ bool MainWindow::applyTabState(const ProjectTabState &state) {
 		}
 
 		setDirty(state.dirty);
-		refreshPreview();
+		// Use the deserialized document directly instead of re-parsing
+		// SVG text via refreshPreview(). Re-parsing bakes transforms into
+		// geometry which can cause shape size drift on every tab switch.
+		showStructuredDoc(doc);
 		applyProjectMetadataToCurrent(result.metadata);
 	} else {
 		if (editor_) {

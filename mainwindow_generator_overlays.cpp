@@ -18,6 +18,53 @@
 #include "slices_3d_overlay.h"
 #include "gear_train_overlay.h"
 #include "gear_animator_overlay.h"
+#include "spirograph_overlay.h"
+#include "honeycomb_overlay.h"
+#include "wave_lattice_overlay.h"
+#include "voronoi_overlay.h"
+#include "celtic_knot_overlay.h"
+#include "coaster_overlay.h"
+#include "ruler_scale_overlay.h"
+#include "maze_overlay.h"
+#include "fractal_overlay.h"
+#include "mandala_overlay.h"
+#include "stencil_text_overlay.h"
+#include "dovetail_joint_overlay.h"
+#include "slot_tab_joint_overlay.h"
+#include "phone_stand_overlay.h"
+#include "divider_tray_overlay.h"
+#include "hinged_lid_box_overlay.h"
+#include "sliding_lid_box_overlay.h"
+#include "electronics_enclosure_overlay.h"
+#include "shelf_overlay.h"
+#include "nameplate_overlay.h"
+#include "picture_frame_overlay.h"
+#include "easel_overlay.h"
+#include "laptop_stand_overlay.h"
+#include "clock_face_overlay.h"
+#include "lamp_box_overlay.h"
+#include "pegboard_overlay.h"
+#include "storage_bin_overlay.h"
+#include "console_panel_overlay.h"
+#include "spool_overlay.h"
+#include "wall_hook_overlay.h"
+#include "cam_profile_overlay.h"
+#include "flexure_spring_overlay.h"
+#include "cross_lap_joint_overlay.h"
+#include "gridfinity_overlay.h"
+#include "dice_tower_overlay.h"
+#include "pulley_overlay.h"
+#include "squigglecam_overlay.h"
+#include "snowflake_overlay.h"
+#include "interlocking_bauble_overlay.h"
+#include "shadow_box_ornament_overlay.h"
+#include "name_ornament_overlay.h"
+#include "geometric_star_overlay.h"
+#include "christmas_tree_3d_overlay.h"
+#include "articulated_figure_overlay.h"
+#include "wreath_overlay.h"
+#include "nesting_ornament_overlay.h"
+#include "geodesic_ornament_overlay.h"
 
 // ---- GeneratorOverlayHost interface implementation ----
 
@@ -142,6 +189,100 @@ GeneratorOverlay *MainWindow::createGeneratorOverlay(const QString &id) {
 		overlay = new GearTrainOverlay(this, canvasContainer_);
 	} else if (id == QStringLiteral("gear-animator")) {
 		overlay = new GearAnimatorOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("spirograph")) {
+		overlay = new SpirographOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("honeycomb")) {
+		overlay = new HoneycombOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("wave-lattice")) {
+		overlay = new WaveLatticeOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("voronoi")) {
+		overlay = new VoronoiOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("celtic-knot")) {
+		overlay = new CelticKnotOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("coaster")) {
+		overlay = new CoasterOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("ruler-scale")) {
+		overlay = new RulerScaleOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("maze")) {
+		overlay = new MazeOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("fractal")) {
+		overlay = new FractalOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("mandala")) {
+		overlay = new MandalaOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("stencil-text")) {
+		overlay = new StencilTextOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("dovetail-joint")) {
+		overlay = new DovetailJointOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("slot-tab-joint")) {
+		overlay = new SlotTabJointOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("phone-stand")) {
+		overlay = new PhoneStandOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("divider-tray")) {
+		overlay = new DividerTrayOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("hinged-lid-box")) {
+		overlay = new HingedLidBoxOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("sliding-lid-box")) {
+		overlay = new SlidingLidBoxOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("electronics-enclosure")) {
+		overlay = new ElectronicsEnclosureOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("shelf")) {
+		overlay = new ShelfOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("nameplate")) {
+		overlay = new NameplateOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("picture-frame")) {
+		overlay = new PictureFrameOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("easel")) {
+		overlay = new EaselOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("laptop-stand")) {
+		overlay = new LaptopStandOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("clock-face")) {
+		overlay = new ClockFaceOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("lamp-box")) {
+		overlay = new LampBoxOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("pegboard")) {
+		overlay = new PegboardOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("storage-bin")) {
+		overlay = new StorageBinOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("console-panel")) {
+		overlay = new ConsolePanelOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("spool")) {
+		overlay = new SpoolOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("wall-hook")) {
+		overlay = new WallHookOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("cam-profile")) {
+		overlay = new CamProfileOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("flexure-spring")) {
+		overlay = new FlexureSpringOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("cross-lap-joint")) {
+		overlay = new CrossLapJointOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("gridfinity")) {
+		overlay = new GridfinityOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("dice-tower")) {
+		overlay = new DiceTowerOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("pulley")) {
+		overlay = new PulleyOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("squigglecam")) {
+		overlay = new SquiggleCamOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("snowflake")) {
+		overlay = new SnowflakeOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("interlocking-bauble")) {
+		overlay = new InterlockingBaubleOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("shadow-box-ornament")) {
+		overlay = new ShadowBoxOrnamentOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("name-ornament")) {
+		overlay = new NameOrnamentOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("geometric-star")) {
+		overlay = new GeometricStarOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("christmas-tree-3d")) {
+		overlay = new ChristmasTree3dOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("articulated-figure")) {
+		overlay = new ArticulatedFigureOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("wreath")) {
+		overlay = new WreathOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("nesting-ornament")) {
+		overlay = new NestingOrnamentOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("geodesic-ornament")) {
+		overlay = new GeodesicOrnamentOverlay(this, canvasContainer_);
 	}
 
 	if (overlay) {

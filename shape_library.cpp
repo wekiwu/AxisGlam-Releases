@@ -1,6 +1,9 @@
 #include "shape_library.h"
 #include <QPainter>
 #include <QPixmap>
+#include <QDir>
+#include <QFile>
+#include <QTextStream>
 #include <cmath>
 
 #ifndef M_PI
@@ -240,6 +243,219 @@ static QPainterPath makeInfinity() {
     return p;
 }
 
+static QPainterPath makeArrowLeft() {
+    QPainterPath p;
+    p.moveTo(90, 35); p.lineTo(40, 35);
+    p.lineTo(40, 15); p.lineTo(10, 50);
+    p.lineTo(40, 85); p.lineTo(40, 65);
+    p.lineTo(90, 65); p.closeSubpath();
+    return p;
+}
+
+static QPainterPath makeArrowDown() {
+    QPainterPath p;
+    p.moveTo(35, 10); p.lineTo(35, 60);
+    p.lineTo(15, 60); p.lineTo(50, 90);
+    p.lineTo(85, 60); p.lineTo(65, 60);
+    p.lineTo(65, 10); p.closeSubpath();
+    return p;
+}
+
+static QPainterPath makeDoubleArrow() {
+    QPainterPath p;
+    // left arrowhead
+    p.moveTo(5, 50); p.lineTo(25, 30); p.lineTo(25, 42);
+    p.lineTo(75, 42); p.lineTo(75, 30); p.lineTo(95, 50);
+    p.lineTo(75, 70); p.lineTo(75, 58);
+    p.lineTo(25, 58); p.lineTo(25, 70);
+    p.closeSubpath();
+    return p;
+}
+
+static QPainterPath makeCurvedArrow() {
+    QPainterPath p;
+    // arc body
+    p.moveTo(75, 75);
+    p.cubicTo(20, 75, 15, 30, 50, 20);
+    p.cubicTo(55, 18, 58, 19, 60, 22);
+    // arrowhead
+    p.lineTo(70, 10); p.lineTo(55, 5); p.lineTo(48, 16);
+    p.cubicTo(22, 24, 26, 68, 75, 68);
+    p.closeSubpath();
+    return p;
+}
+
+static QPainterPath makeYinYang() {
+    QPainterPath p;
+    // outer circle
+    p.addEllipse(QPointF(50, 50), 42, 42);
+    // upper half - S-curve
+    QPainterPath upper;
+    upper.moveTo(8, 50);
+    upper.arcTo(QRectF(8, 8, 84, 84), 180, 180);      // bottom semi
+    upper.arcTo(QRectF(29, 8, 42, 42), 0, 180);        // upper-right small semi
+    upper.arcTo(QRectF(29, 50, 42, 42), 0, -180);      // lower-left small semi
+    upper.closeSubpath();
+    p = p.subtracted(upper);
+    p.addPath(upper);
+    // small circles
+    p.addEllipse(QPointF(50, 29), 6, 6);
+    p.addEllipse(QPointF(50, 71), 6, 6);
+    return p;
+}
+
+static QPainterPath makePeace() {
+    QPainterPath p;
+    const double cx = 50, cy = 50, R = 42, w = 3;
+    p.addEllipse(QPointF(cx, cy), R, R);
+    QPainterPath inner;
+    inner.addEllipse(QPointF(cx, cy), R - w, R - w);
+    p = p.subtracted(inner);
+    // vertical bar
+    p.addRect(cx - w/2, cy - R, w, 2*R);
+    // lower-left line
+    double a1 = M_PI * 0.75;
+    p.moveTo(cx, cy);
+    p.lineTo(cx + R * std::cos(a1) + w * std::sin(a1),
+             cy - R * std::sin(a1) + w * std::cos(a1));
+    p.lineTo(cx + R * std::cos(a1) - w * std::sin(a1),
+             cy - R * std::sin(a1) - w * std::cos(a1));
+    p.closeSubpath();
+    // lower-right line
+    double a2 = M_PI * 0.25;
+    p.moveTo(cx, cy);
+    p.lineTo(cx + R * std::cos(a2) + w * std::sin(a2),
+             cy - R * std::sin(a2) + w * std::cos(a2));
+    p.lineTo(cx + R * std::cos(a2) - w * std::sin(a2),
+             cy - R * std::sin(a2) - w * std::cos(a2));
+    p.closeSubpath();
+    return p.simplified();
+}
+
+static QPainterPath makeAnchor() {
+    QPainterPath p;
+    // ring at top
+    p.addEllipse(QPointF(50, 18), 10, 10);
+    QPainterPath innerRing;
+    innerRing.addEllipse(QPointF(50, 18), 6, 6);
+    p = p.subtracted(innerRing);
+    // vertical shank
+    p.addRect(47, 28, 6, 52);
+    // crossbar
+    p.addRect(30, 42, 40, 5);
+    // left fluke
+    p.moveTo(15, 80); p.lineTo(20, 72); p.lineTo(30, 78);
+    p.cubicTo(28, 82, 18, 84, 15, 80);
+    p.closeSubpath();
+    // right fluke
+    p.moveTo(85, 80); p.lineTo(80, 72); p.lineTo(70, 78);
+    p.cubicTo(72, 82, 82, 84, 85, 80);
+    p.closeSubpath();
+    return p.simplified();
+}
+
+static QPainterPath makeCrown() {
+    QPainterPath p;
+    // base
+    p.moveTo(10, 80); p.lineTo(90, 80); p.lineTo(90, 70); p.lineTo(10, 70);
+    p.closeSubpath();
+    // crown body with 5 points
+    p.moveTo(10, 70);
+    p.lineTo(15, 25); p.lineTo(28, 50);
+    p.lineTo(38, 15); p.lineTo(50, 50);
+    p.lineTo(62, 15); p.lineTo(72, 50);
+    p.lineTo(85, 25); p.lineTo(90, 70);
+    p.closeSubpath();
+    // jewels
+    p.addEllipse(QPointF(28, 55), 4, 4);
+    p.addEllipse(QPointF(50, 55), 4, 4);
+    p.addEllipse(QPointF(72, 55), 4, 4);
+    return p.simplified();
+}
+
+static QPainterPath makeTree() {
+    QPainterPath p;
+    // trunk
+    p.addRect(44, 70, 12, 25);
+    // three layers of foliage (triangles)
+    p.moveTo(50, 5); p.lineTo(75, 35); p.lineTo(25, 35); p.closeSubpath();
+    p.moveTo(50, 22); p.lineTo(80, 50); p.lineTo(20, 50); p.closeSubpath();
+    p.moveTo(50, 38); p.lineTo(85, 72); p.lineTo(15, 72); p.closeSubpath();
+    return p.simplified();
+}
+
+static QPainterPath makeButterfly() {
+    QPainterPath p;
+    // left upper wing
+    p.moveTo(50, 45);
+    p.cubicTo(30, 10, 5, 15, 10, 45);
+    p.cubicTo(12, 50, 30, 50, 50, 45);
+    // left lower wing
+    p.moveTo(50, 55);
+    p.cubicTo(30, 55, 10, 60, 15, 85);
+    p.cubicTo(20, 90, 40, 80, 50, 55);
+    // right upper wing
+    p.moveTo(50, 45);
+    p.cubicTo(70, 10, 95, 15, 90, 45);
+    p.cubicTo(88, 50, 70, 50, 50, 45);
+    // right lower wing
+    p.moveTo(50, 55);
+    p.cubicTo(70, 55, 90, 60, 85, 85);
+    p.cubicTo(80, 90, 60, 80, 50, 55);
+    // body
+    p.addEllipse(QPointF(50, 50), 3, 18);
+    return p;
+}
+
+static QPainterPath makeSun() {
+    QPainterPath p;
+    // center disc
+    p.addEllipse(QPointF(50, 50), 18, 18);
+    // rays
+    const int rays = 12;
+    for (int i = 0; i < rays; ++i) {
+        double a = 2.0 * M_PI * i / rays;
+        double x1 = 50 + 22 * std::cos(a);
+        double y1 = 50 + 22 * std::sin(a);
+        double x2 = 50 + 40 * std::cos(a);
+        double y2 = 50 + 40 * std::sin(a);
+        double px = 3 * std::cos(a + M_PI/2);
+        double py = 3 * std::sin(a + M_PI/2);
+        p.moveTo(x1 + px, y1 + py);
+        p.lineTo(x2, y2);
+        p.lineTo(x1 - px, y1 - py);
+        p.closeSubpath();
+    }
+    return p.simplified();
+}
+
+static QPainterPath makeSnowflake() {
+    QPainterPath p;
+    const double cx = 50, cy = 50;
+    const int arms = 6;
+    const double armLen = 40;
+    const double branchLen = 14;
+    for (int i = 0; i < arms; ++i) {
+        double a = 2.0 * M_PI * i / arms - M_PI / 2;
+        double ex = cx + armLen * std::cos(a);
+        double ey = cy + armLen * std::sin(a);
+        // main arm
+        p.moveTo(cx, cy); p.lineTo(ex, ey);
+        // branches at 60% and 85% along the arm
+        for (double frac : {0.45, 0.7}) {
+            double bx = cx + armLen * frac * std::cos(a);
+            double by = cy + armLen * frac * std::sin(a);
+            for (int s : {-1, 1}) {
+                double ba = a + s * M_PI / 3;
+                double len = branchLen * (1.0 - frac * 0.4);
+                p.moveTo(bx, by);
+                p.lineTo(bx + len * std::cos(ba), by + len * std::sin(ba));
+            }
+        }
+    }
+    return p;
+}
+
 // ────────────────────────────────────────────────────────────
 QVector<AssetShape> builtInShapes() {
     QVector<AssetShape> shapes;
@@ -268,16 +484,28 @@ QVector<AssetShape> builtInShapes() {
     add("Music Note", "Symbols", makeMusic());
     add("Infinity", "Symbols", makeInfinity());
     add("Shield", "Symbols", makeShield());
+    add("Yin Yang", "Symbols", makeYinYang());
+    add("Peace", "Symbols", makePeace());
+    add("Anchor", "Symbols", makeAnchor());
+    add("Crown", "Symbols", makeCrown());
 
     // Nature
     add("Leaf", "Nature", makeLeaf());
     add("Flower", "Nature", makeFlower());
     add("Droplet", "Nature", makeDroplet());
     add("Paw Print", "Nature", makePaw());
+    add("Tree", "Nature", makeTree());
+    add("Butterfly", "Nature", makeButterfly());
+    add("Sun", "Nature", makeSun());
+    add("Snowflake", "Nature", makeSnowflake());
 
     // Arrows
     add("Arrow Right", "Arrows", makeArrowRight());
     add("Arrow Up", "Arrows", makeArrowUp());
+    add("Arrow Left", "Arrows", makeArrowLeft());
+    add("Arrow Down", "Arrows", makeArrowDown());
+    add("Double Arrow", "Arrows", makeDoubleArrow());
+    add("Curved Arrow", "Arrows", makeCurvedArrow());
 
     return shapes;
 }
@@ -306,6 +534,97 @@ QIcon shapeToIcon(const QPainterPath &path, int size, const QColor &strokeColor)
     painter.drawPath(mapped);
     painter.end();
     return QIcon(pm);
+}
+
+QString painterPathToSvg(const QPainterPath &path, double viewBoxSize,
+						 const QString &strokeColor, double strokeWidth) {
+    if (path.isEmpty()) return {};
+
+    // Build the SVG path data string from QPainterPath elements
+    QString d;
+    for (int i = 0; i < path.elementCount(); ++i) {
+        const auto e = path.elementAt(i);
+        switch (e.type) {
+        case QPainterPath::MoveToElement:
+            d += QStringLiteral("M%1 %2 ")
+                .arg(e.x, 0, 'f', 2).arg(e.y, 0, 'f', 2);
+            break;
+        case QPainterPath::LineToElement:
+            d += QStringLiteral("L%1 %2 ")
+                .arg(e.x, 0, 'f', 2).arg(e.y, 0, 'f', 2);
+            break;
+        case QPainterPath::CurveToElement: {
+            if (i + 2 >= path.elementCount()) break;
+            const auto c1 = path.elementAt(i + 1);
+            const auto c2 = path.elementAt(i + 2);
+            d += QStringLiteral("C%1 %2 %3 %4 %5 %6 ")
+                .arg(e.x, 0, 'f', 2).arg(e.y, 0, 'f', 2)
+                .arg(c1.x, 0, 'f', 2).arg(c1.y, 0, 'f', 2)
+                .arg(c2.x, 0, 'f', 2).arg(c2.y, 0, 'f', 2);
+            break;
+        }
+        case QPainterPath::CurveToDataElement:
+            break; // handled by CurveToElement above
+        }
+    }
+    d = d.trimmed();
+    if (d.isEmpty()) return {};
+
+    // Scale and center the path within the viewBox
+    const QRectF br = path.boundingRect();
+    const double pad = viewBoxSize * 0.05;
+    const double availW = viewBoxSize - 2 * pad;
+    const double availH = viewBoxSize - 2 * pad;
+    const double scale = std::min(availW / br.width(), availH / br.height());
+    const double tx = pad + (availW - br.width() * scale) / 2 - br.x() * scale;
+    const double ty = pad + (availH - br.height() * scale) / 2 - br.y() * scale;
+
+    return QStringLiteral(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 %1 %1\" width=\"%1\" height=\"%1\">\n"
+        "  <path d=\"%2\" fill=\"none\" stroke=\"%3\" stroke-width=\"%4\" "
+        "transform=\"translate(%5,%6) scale(%7)\"/>\n"
+        "</svg>\n")
+        .arg(viewBoxSize, 0, 'f', 0)
+        .arg(d)
+        .arg(strokeColor)
+        .arg(strokeWidth, 0, 'f', 1)
+        .arg(tx, 0, 'f', 2)
+        .arg(ty, 0, 'f', 2)
+        .arg(scale, 0, 'f', 4);
+}
+
+void exportBuiltInShapesToSvg(const QString &targetDir) {
+    // Map internal categories to directory-friendly names
+    static const QHash<QString, QString> catMap = {
+        {QStringLiteral("Basic"), QStringLiteral("Geometric")},
+        {QStringLiteral("Symbols"), QStringLiteral("Symbols")},
+        {QStringLiteral("Nature"), QStringLiteral("Nature")},
+        {QStringLiteral("Arrows"), QStringLiteral("Arrows")}
+    };
+
+    const QVector<AssetShape> shapes = builtInShapes();
+    for (const auto &shape : shapes) {
+        const QString dirName = catMap.value(shape.category, shape.category);
+        const QString dirPath = targetDir + QStringLiteral("/") + dirName;
+        QDir().mkpath(dirPath);
+
+        // Derive filename from shape name
+        QString filename = shape.name.toLower()
+            .replace(QLatin1Char(' '), QLatin1Char('-'))
+            .replace(QStringLiteral("("), QStringLiteral(""))
+            .replace(QStringLiteral(")"), QStringLiteral(""));
+        filename += QStringLiteral(".svg");
+
+        const QString svg = painterPathToSvg(shape.path);
+        if (svg.isEmpty()) continue;
+
+        QFile f(dirPath + QStringLiteral("/") + filename);
+        if (f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+            QTextStream out(&f);
+            out << svg;
+        }
+    }
 }
 
 } // namespace laserapp

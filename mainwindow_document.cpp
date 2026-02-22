@@ -203,8 +203,9 @@ bool MainWindow::openFilePath(const QString &path) {
 			editor_->blockSignals(false);
 			currentPath_.clear();
 			setDirty(true);
-			promptFitOnNextPreview_ = true;
-			refreshPreview();
+			promptFitOnNextPreview_ = false;
+			showStructuredDoc(doc);
+			preview_->fitInView(preview_->sceneRect(), Qt::KeepAspectRatio);
 			statusBar()->showMessage(
 				QString("Imported %1%2")
 					.arg(QFileInfo(resolvedPath).fileName())
@@ -635,7 +636,10 @@ bool MainWindow::openFilePath(const QString &path) {
 
 			setDirty(false);
 			promptFitOnNextPreview_ = false;
-			refreshPreview();
+			// Use the deserialized document directly instead of re-parsing
+			// SVG text via refreshPreview(). Re-parsing bakes transforms into
+			// geometry which can alter shape sizes/positions.
+			showStructuredDoc(doc);
 
 			// Restore viewport and UI state from metadata
 			applyProjectMetadataToCurrent(metadata);
@@ -692,8 +696,9 @@ bool MainWindow::openFilePath(const QString &path) {
 		editor_->blockSignals(false);
 		currentPath_.clear();
 		setDirty(true);
-		promptFitOnNextPreview_ = true;
-		refreshPreview();
+		promptFitOnNextPreview_ = false;
+		showStructuredDoc(doc);
+		preview_->fitInView(preview_->sceneRect(), Qt::KeepAspectRatio);
 		statusBar()->showMessage(QString("Imported %1%2")
 			.arg(QFileInfo(resolvedPath).fileName())
 			.arg(scaled ? " (scaled)" : ""),
@@ -726,8 +731,9 @@ bool MainWindow::openFilePath(const QString &path) {
 		editor_->blockSignals(false);
 		currentPath_.clear();
 		setDirty(true);
-		promptFitOnNextPreview_ = true;
-		refreshPreview();
+		promptFitOnNextPreview_ = false;
+		showStructuredDoc(doc);
+		preview_->fitInView(preview_->sceneRect(), Qt::KeepAspectRatio);
 		statusBar()->showMessage(QString("Imported %1%2")
 			.arg(QFileInfo(resolvedPath).fileName())
 			.arg(scaled ? " (scaled)" : ""),
@@ -759,8 +765,9 @@ bool MainWindow::openFilePath(const QString &path) {
 		editor_->blockSignals(false);
 		currentPath_.clear();
 		setDirty(true);
-		promptFitOnNextPreview_ = true;
-		refreshPreview();
+		promptFitOnNextPreview_ = false;
+		showStructuredDoc(xcsDoc);
+		preview_->fitInView(preview_->sceneRect(), Qt::KeepAspectRatio);
 		statusBar()->showMessage(QString("Imported %1")
 			.arg(QFileInfo(resolvedPath).fileName()),
 			4000);
@@ -877,8 +884,9 @@ bool MainWindow::openFilePath(const QString &path) {
 
 		currentPath_.clear();
 		setDirty(true);
-		promptFitOnNextPreview_ = true;
-		refreshPreview();
+		promptFitOnNextPreview_ = false;
+		showStructuredDoc(doc);
+		preview_->fitInView(preview_->sceneRect(), Qt::KeepAspectRatio);
 
 		statusBar()->showMessage(QString("Imported %1 (scaled to workspace)")
 			.arg(QFileInfo(resolvedPath).fileName()),

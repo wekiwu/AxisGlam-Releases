@@ -5088,6 +5088,11 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 		}
 		// Visually indicate shapes that are excluded from processing/output.
 		item->setOpacity(shape.outputEnabled ? 1.0 : 0.35);
+		// Hide shapes on invisible layers.
+		if (shape.layerIndex >= 0 && shape.layerIndex < zLayerCount
+			&& !structuredDocCache_.layers[shape.layerIndex].visible) {
+			item->setVisible(false);
+		}
 		// Apply stacking order now that the item exists.
 		{
 			int li = shape.layerIndex;
