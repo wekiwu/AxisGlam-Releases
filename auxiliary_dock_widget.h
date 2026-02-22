@@ -4,9 +4,12 @@
 
 class QComboBox;
 class QLabel;
+class QLineEdit;
 class QListWidget;
+class QPlainTextEdit;
 class QPushButton;
 class QScrollArea;
+class QTableWidget;
 
 namespace laserapp {
 class AuxiliaryManager;
@@ -36,6 +39,13 @@ private slots:
 	void onUploadFirmware();
 	void onUploadSucceeded();
 	void onUploadFailed(const QString &error);
+	void onTerminalSend();
+	void onTerminalClear();
+	void onAddInterlock();
+	void onRemoveInterlock();
+	void onInterlockTripped(int index, const QString &label);
+	void onInterlockCleared(int index, const QString &label);
+	void refreshInterlockTable();
 
 protected:
 	void createContent() override;
@@ -75,4 +85,19 @@ private:
 	QWidget *bindingsSection_ = nullptr;
 	QWidget *scriptSection_ = nullptr;
 	AuxiliaryScriptWidget *scriptWidget_ = nullptr;
+
+	// Terminal section
+	QPushButton *toggleTerminalBtn_ = nullptr;
+	QWidget *terminalSection_ = nullptr;
+	QPlainTextEdit *terminalConsole_ = nullptr;
+	QLineEdit *terminalInput_ = nullptr;
+	QPushButton *terminalSendBtn_ = nullptr;
+	QPushButton *terminalClearBtn_ = nullptr;
+
+	// Safety section
+	QPushButton *toggleSafetyBtn_ = nullptr;
+	QWidget *safetySection_ = nullptr;
+	QTableWidget *interlockTable_ = nullptr;
+	QPushButton *addInterlockBtn_ = nullptr;
+	QPushButton *removeInterlockBtn_ = nullptr;
 };

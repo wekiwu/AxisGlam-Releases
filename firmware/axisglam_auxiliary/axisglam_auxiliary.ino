@@ -10,7 +10,7 @@
  *   Command              Response
  *   -------              --------
  *   PING                 OK PONG
- *   INFO                 OK name=AxisGlam-Aux type=Arduino version=1.0
+ *   INFO                 OK name=AxisGlam-Aux type=Arduino version=1.1
  *   DIGITAL_WRITE p v    OK
  *   DIGITAL_READ p       OK v          (0 or 1)
  *   ANALOG_READ p        OK v          (0-1023)
@@ -20,6 +20,12 @@
  *   CONVEYOR STOP        OK
  *   CONVEYOR SPEED v     OK            (0-255)
  *   CONVEYOR DIR v       OK            (0=forward, 1=reverse)
+ *   WATCH p              OK            (monitor pin, sends PIN p v on change)
+ *   UNWATCH p            OK            (stop monitoring pin)
+ *   UNWATCH_ALL          OK            (stop monitoring all pins)
+ *
+ * Unsolicited output:
+ *   PIN p v              Sent when a watched pin changes state
  *
  * Conveyor wiring (adjust pins to match your setup):
  *   CONVEYOR_EN_PIN   (6)  - PWM speed via analogWrite
@@ -39,6 +45,9 @@
 #define CONVEYOR_EN_PIN   6
 #define CONVEYOR_DIR_PIN  7
 
+// Pin watch polling interval (milliseconds)
+#define WATCH_POLL_MS  50
+
 // ─── Globals ────────────────────────────────────────────────────────────────
 
 static char cmdBuf[MAX_CMD_LEN + 1];
@@ -53,6 +62,13 @@ static uint8_t  convDir      = 0;  // 0 = forward
 #define MAX_SERVOS 4
 static Servo servos[MAX_SERVOS];
 static int8_t servoPins[MAX_SERVOS] = {-1, -1, -1, -1};
+
+// Pin watch state
+#define MAX_WATCHES 12
+static int8_t  watchPins[MAX_WATCHES];
+static uint8_t watchStates[MAX_WATCHES];
+static uint8_t watchCount = 0;
+static unsigned long lastWatchPoll = 0;
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -102,6 +118,53 @@ static char *matchCmd(char *buf, const char *prefix) {
 	return buf;
 }
 
+// ─── Watch helpers ──────────────────────────────────────────────────────────
+
+static bool addWatch(int pin) {
+	// Check if already watched
+	for (uint8_t i = 0; i < watchCount; i++) {
+		if (watchPins[i] == pin) return true;  // already watching
+	}
+	if (watchCount >= MAX_WATCHES) return false;
+	pinMode(pin, INPUT_PULLUP);
+	watchPins[watchCount] = (int8_t)pin;
+	watchStates[watchCount] = digitalRead(pin);
+	watchCount++;
+	return true;
+}
+
+static bool removeWatch(int pin) {
+	for (uint8_t i = 0; i < watchCount; i++) {
+		if (watchPins[i] == pin) {
+			// Shift remaining entries down
+			for (uint8_t j = i; j < watchCount - 1; j++) {
+				watchPins[j] = watchPins[j + 1];
+				watchStates[j] = watchStates[j + 1];
+			}
+			watchCount--;
+			return true;
+		}
+	}
+	return false;
+}
+
+static void removeAllWatches() {
+	watchCount = 0;
+}
+
+static void pollWatches() {
+	for (uint8_t i = 0; i < watchCount; i++) {
+		uint8_t val = digitalRead(watchPins[i]);
+		if (val != watchStates[i]) {
+			watchStates[i] = val;
+			Serial.print(F("PIN "));
+			Serial.print(watchPins[i]);
+			Serial.print(' ');
+			Serial.println(val);
+		}
+	}
+}
+
 // ─── Conveyor helpers ───────────────────────────────────────────────────────
 
 static void conveyorApply() {
@@ -126,7 +189,7 @@ static void processCommand(char *cmd) {
 
 	// INFO
 	if (matchCmd(cmd, "INFO")) {
-		Serial.println(F("OK name=AxisGlam-Aux type=Arduino version=1.0"));
+		Serial.println(F("OK name=AxisGlam-Aux type=Arduino version=1.1"));
 		return;
 	}
 
@@ -200,6 +263,42 @@ static void processCommand(char *cmd) {
 		return;
 	}
 
+	// WATCH pin — begin monitoring for state changes
+	if ((p = matchCmd(cmd, "WATCH"))) {
+		// Check for WATCH vs WATCH_ALL — but WATCH_ALL is not a command,
+		// only UNWATCH_ALL. So any "WATCH" not matching WATCH_ prefix is WATCH pin.
+		int pin;
+		if (parseInt(p, pin)) {
+			if (addWatch(pin)) {
+				Serial.println(F("OK"));
+			} else {
+				Serial.println(F("ERROR max watches"));
+			}
+		} else {
+			Serial.println(F("ERROR bad args"));
+		}
+		return;
+	}
+
+	// UNWATCH_ALL — stop monitoring all pins (must match before UNWATCH)
+	if (matchCmd(cmd, "UNWATCH_ALL")) {
+		removeAllWatches();
+		Serial.println(F("OK"));
+		return;
+	}
+
+	// UNWATCH pin — stop monitoring a specific pin
+	if ((p = matchCmd(cmd, "UNWATCH"))) {
+		int pin;
+		if (parseInt(p, pin)) {
+			removeWatch(pin);
+			Serial.println(F("OK"));
+		} else {
+			Serial.println(F("ERROR bad args"));
+		}
+		return;
+	}
+
 	// CONVEYOR subcommands
 	if ((p = matchCmd(cmd, "CONVEYOR"))) {
 		p = skipWs(p);
@@ -248,9 +347,16 @@ void setup() {
 	pinMode(CONVEYOR_EN_PIN, OUTPUT);
 	pinMode(CONVEYOR_DIR_PIN, OUTPUT);
 	analogWrite(CONVEYOR_EN_PIN, 0);
+
+	// Initialize watch arrays
+	for (uint8_t i = 0; i < MAX_WATCHES; i++) {
+		watchPins[i] = -1;
+		watchStates[i] = 0;
+	}
 }
 
 void loop() {
+	// Process serial commands
 	while (Serial.available()) {
 		char c = Serial.read();
 		if (c == '\n' || c == '\r') {
@@ -261,6 +367,15 @@ void loop() {
 			}
 		} else if (cmdLen < MAX_CMD_LEN) {
 			cmdBuf[cmdLen++] = c;
+		}
+	}
+
+	// Poll watched pins for state changes
+	if (watchCount > 0) {
+		unsigned long now = millis();
+		if (now - lastWatchPoll >= WATCH_POLL_MS) {
+			lastWatchPoll = now;
+			pollWatches();
 		}
 	}
 }

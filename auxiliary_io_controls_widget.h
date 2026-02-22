@@ -3,6 +3,7 @@
 #include <QWidget>
 
 class QCheckBox;
+class QComboBox;
 class QGroupBox;
 class QLabel;
 class QPushButton;
@@ -28,6 +29,7 @@ private slots:
 	void onPollInputs();
 	void onDigitalOutputToggled(int pin, bool state);
 	void onPwmChanged(int pin, int value);
+	void onServoChanged(int slot);
 	void onConveyorStartStop();
 	void onConveyorSpeedChanged(int value);
 	void onConveyorDirChanged();
@@ -64,6 +66,13 @@ private:
 	QPushButton *convDirBtn_ = nullptr;
 	bool convRunning_ = false;
 	bool convForward_ = true;
+
+	// Servo controls
+	static constexpr int kServoCount = 4;  // matches MAX_SERVOS in firmware
+	QGroupBox *servoGroup_ = nullptr;
+	QComboBox *servoPinCombos_[4] = {};
+	QSlider *servoSliders_[4] = {};
+	QLabel *servoLabels_[4] = {};
 
 	// Input polling
 	QTimer *pollTimer_ = nullptr;

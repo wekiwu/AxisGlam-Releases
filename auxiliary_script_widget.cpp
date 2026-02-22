@@ -2,6 +2,7 @@
 #include "auxiliary_script_widget.h"
 #include "aux_script_engine.h"
 
+#include <QComboBox>
 #include <QFont>
 #include <QGridLayout>
 #include <QHBoxLayout>
@@ -63,6 +64,72 @@ static const char *kScriptBtnStyle =
 	"  color: rgba(200, 220, 200, 0.3); "
 	"  background: rgba(100, 200, 140, 0.05); "
 	"  border: 1px solid rgba(100, 200, 140, 0.1); "
+	"}";
+
+// ─── Script Templates ────────────────────────────────────────────────────
+
+static const char *kTemplateBlinkTest =
+	"// Blink Test — toggles pin 13 to verify connection\n"
+	"print('Blink test starting...');\n"
+	"for (var i = 0; i < 5; i++) {\n"
+	"    digitalWrite(13, 1);\n"
+	"    delay(500);\n"
+	"    digitalWrite(13, 0);\n"
+	"    delay(500);\n"
+	"}\n"
+	"print('Blink test done.');";
+
+static const char *kTemplateAirAssist =
+	"// Air Assist Relay — turn relay on pin 8 on/off\n"
+	"// Use with event bindings for job_start / job_end\n"
+	"var RELAY_PIN = 8;\n"
+	"\n"
+	"// Turn on relay\n"
+	"digitalWrite(RELAY_PIN, 1);\n"
+	"print('Air assist ON (pin ' + RELAY_PIN + ')');\n"
+	"\n"
+	"// To turn off, change to:\n"
+	"// digitalWrite(RELAY_PIN, 0);\n"
+	"// print('Air assist OFF');";
+
+static const char *kTemplateConveyorCycle =
+	"// Conveyor Cycle — advance material, wait, then stop\n"
+	"var WAIT_SECONDS = 3;\n"
+	"\n"
+	"conveyorSpeed(180);\n"
+	"conveyorStart();\n"
+	"print('Conveyor running...');\n"
+	"delay(WAIT_SECONDS * 1000);\n"
+	"conveyorStop();\n"
+	"print('Conveyor stopped after ' + WAIT_SECONDS + 's');";
+
+static const char *kTemplateCooldownDelay =
+	"// Cooldown Delay — keep exhaust fan running after job\n"
+	"// Bind to job_end event\n"
+	"var EXHAUST_PIN = 7;\n"
+	"var COOLDOWN_SECS = 30;\n"
+	"\n"
+	"print('Cooldown: exhaust fan stays on for ' + COOLDOWN_SECS + 's');\n"
+	"digitalWrite(EXHAUST_PIN, 1);\n"
+	"delay(COOLDOWN_SECS * 1000);\n"
+	"digitalWrite(EXHAUST_PIN, 0);\n"
+	"print('Cooldown complete, exhaust off.');";
+
+static const char *kTemplateSafetyCheck =
+	"// Safety Check — read switch/sensor and report status\n"
+	"var DOOR_PIN = 2;\n"
+	"var WATER_PIN = 3;\n"
+	"\n"
+	"var door = digitalRead(DOOR_PIN);\n"
+	"var water = digitalRead(WATER_PIN);\n"
+	"\n"
+	"print('Door switch (D' + DOOR_PIN + '): ' + (door ? 'CLOSED' : 'OPEN'));\n"
+	"print('Water flow  (D' + WATER_PIN + '): ' + (water ? 'OK' : 'NO FLOW'));\n"
+	"\n"
+	"if (!door || !water) {\n"
+	"    print('WARNING: Safety check failed!');\n"
+	"} else {\n"
+	"    print('All safety checks passed.');\n"
 	"}";
 
 // ─── Syntax Highlighter ────────────────────────────────────────────────────
@@ -191,6 +258,25 @@ AuxiliaryScriptWidget::AuxiliaryScriptWidget(AuxScriptEngine *engine, QWidget *p
 	layout->setContentsMargins(4, 4, 4, 4);
 	layout->setSpacing(4);
 
+	// Template selector
+	templateCombo_ = new QComboBox(this);
+	templateCombo_->setStyleSheet(
+		QStringLiteral("QComboBox { color: rgba(200,220,200,0.8); "
+			"background: rgba(0,0,0,0.2); border: 1px solid rgba(100,200,140,0.25); "
+			"border-radius: 3px; padding: 2px 6px; font-size: 10px; } "
+			"QComboBox::drop-down { border: none; } "
+			"QComboBox QAbstractItemView { color: rgba(200,220,200,0.9); "
+			"background: rgba(30,30,30,0.95); border: 1px solid rgba(100,200,140,0.3); }"));
+	templateCombo_->addItem(QStringLiteral("-- Templates --"));
+	templateCombo_->addItem(QStringLiteral("Blink Test"));
+	templateCombo_->addItem(QStringLiteral("Air Assist Relay"));
+	templateCombo_->addItem(QStringLiteral("Conveyor Cycle"));
+	templateCombo_->addItem(QStringLiteral("Cooldown Delay"));
+	templateCombo_->addItem(QStringLiteral("Safety Check"));
+	layout->addWidget(templateCombo_);
+	connect(templateCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
+			this, &AuxiliaryScriptWidget::onTemplateSelected);
+
 	// Code editor
 	editor_ = new QPlainTextEdit(this);
 	editor_->setStyleSheet(QLatin1String(kEditorStyle));
@@ -294,4 +380,20 @@ void AuxiliaryScriptWidget::onScriptFinished(bool success, const QString &error)
 	Q_UNUSED(error);
 	runBtn_->setEnabled(true);
 	stopBtn_->setEnabled(false);
+}
+
+void AuxiliaryScriptWidget::onTemplateSelected(int index) {
+	const char *script = nullptr;
+	switch (index) {
+	case 1: script = kTemplateBlinkTest; break;
+	case 2: script = kTemplateAirAssist; break;
+	case 3: script = kTemplateConveyorCycle; break;
+	case 4: script = kTemplateCooldownDelay; break;
+	case 5: script = kTemplateSafetyCheck; break;
+	default: return;
+	}
+	editor_->setPlainText(QLatin1String(script));
+	templateCombo_->blockSignals(true);
+	templateCombo_->setCurrentIndex(0);
+	templateCombo_->blockSignals(false);
 }

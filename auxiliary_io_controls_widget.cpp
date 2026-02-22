@@ -4,6 +4,7 @@
 #include "auxiliary_controller.h"
 
 #include <QCheckBox>
+#include <QComboBox>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -242,6 +243,54 @@ void AuxiliaryIOControlsWidget::buildUi() {
 	}
 	mainLayout->addWidget(analogGroup_);
 
+	// --- Servo Controls ---
+	servoGroup_ = new QGroupBox(QStringLiteral("Servo"), container);
+	servoGroup_->setStyleSheet(QLatin1String(kGroupStyle));
+	auto *servoLayout = new QVBoxLayout(servoGroup_);
+	servoLayout->setContentsMargins(6, 8, 6, 6);
+	servoLayout->setSpacing(2);
+	for (int i = 0; i < kServoCount; ++i) {
+		auto *row = new QHBoxLayout;
+		row->setSpacing(4);
+		auto *pinCombo = new QComboBox(servoGroup_);
+		pinCombo->setStyleSheet(
+			QStringLiteral("QComboBox { color: rgba(200,220,200,0.8); "
+				"background: rgba(0,0,0,0.2); border: 1px solid rgba(100,200,140,0.25); "
+				"border-radius: 3px; padding: 1px 4px; font-size: 10px; } "
+				"QComboBox::drop-down { border: none; } "
+				"QComboBox QAbstractItemView { color: rgba(200,220,200,0.9); "
+				"background: rgba(30,30,30,0.95); border: 1px solid rgba(100,200,140,0.3); }"));
+		pinCombo->addItem(QStringLiteral("--"), -1);
+		for (int p = kDigitalOutStart; p <= kDigitalOutEnd; ++p) {
+			pinCombo->addItem(QStringLiteral("D%1").arg(p), p);
+		}
+		pinCombo->setFixedWidth(52);
+		pinCombo->setEnabled(false);
+		servoPinCombos_[i] = pinCombo;
+		row->addWidget(pinCombo);
+		auto *slider = new QSlider(Qt::Horizontal, servoGroup_);
+		slider->setStyleSheet(QLatin1String(kSliderStyle));
+		slider->setRange(0, 180);
+		slider->setValue(90);
+		slider->setEnabled(false);
+		servoSliders_[i] = slider;
+		row->addWidget(slider, 1);
+		auto *valLabel = new QLabel(QStringLiteral("90\xC2\xB0"), servoGroup_);
+		valLabel->setStyleSheet(QLatin1String(kPwmValueStyle));
+		valLabel->setFixedWidth(32);
+		valLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+		servoLabels_[i] = valLabel;
+		row->addWidget(valLabel);
+		servoLayout->addLayout(row);
+		connect(slider, &QSlider::valueChanged, this, [this, i](int val) {
+			servoLabels_[i]->setText(QStringLiteral("%1\xC2\xB0").arg(val));
+		});
+		connect(slider, &QSlider::sliderReleased, this, [this, i]() {
+			onServoChanged(i);
+		});
+	}
+	mainLayout->addWidget(servoGroup_);
+
 	// --- Conveyor Controls ---
 	convGroup_ = new QGroupBox(QStringLiteral("Conveyor"), container);
 	convGroup_->setStyleSheet(QLatin1String(kGroupStyle));
@@ -328,6 +377,10 @@ void AuxiliaryIOControlsWidget::updateUiEnabled() {
 	convStartStopBtn_->setEnabled(isConn);
 	convSpeedSlider_->setEnabled(isConn);
 	convDirBtn_->setEnabled(isConn);
+	for (int i = 0; i < kServoCount; ++i) {
+		servoPinCombos_[i]->setEnabled(isConn);
+		servoSliders_[i]->setEnabled(isConn);
+	}
 }
 
 void AuxiliaryIOControlsWidget::onPollInputs() {
@@ -368,6 +421,17 @@ void AuxiliaryIOControlsWidget::onPwmChanged(int pin, int value) {
 	if (dev && dev->isConnected()) {
 		dev->setPwm(pin, value);
 	}
+}
+
+void AuxiliaryIOControlsWidget::onServoChanged(int slot) {
+	if (slot < 0 || slot >= kServoCount) return;
+	if (currentDeviceIndex_ < 0 || currentDeviceIndex_ >= manager_->deviceCount()) return;
+	auto *dev = manager_->deviceAt(currentDeviceIndex_);
+	if (!dev || !dev->isConnected()) return;
+	const int pin = servoPinCombos_[slot]->currentData().toInt();
+	if (pin < 0) return;
+	const int angle = servoSliders_[slot]->value();
+	dev->setServo(pin, angle);
 }
 
 void AuxiliaryIOControlsWidget::onConveyorStartStop() {

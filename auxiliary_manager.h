@@ -4,6 +4,7 @@
 #include <QSettings>
 #include <QString>
 #include <QVector>
+#include <functional>
 
 class AuxScriptEngine;
 
@@ -32,6 +33,19 @@ struct EventBinding {
 	bool enabled = true;
 };
 
+/// A safety interlock: monitors a pin on a device and triggers an action
+/// when the pin reaches an unsafe state.
+struct SafetyInterlock {
+	int deviceIndex = 0;
+	int pin = 2;
+	int unsafeValue = 0;    // pin value that means "unsafe" (0 or 1)
+	enum Action { Warn, Pause, Abort };
+	Action action = Warn;
+	QString label;           // e.g. "Door Switch", "Water Flow"
+	bool enabled = true;
+	bool tripped = false;
+};
+
 /// Manages multiple AuxiliaryController devices and routes job lifecycle events
 /// to them according to a user-configured binding table.
 class AuxiliaryManager : public QObject {
@@ -39,6 +53,16 @@ class AuxiliaryManager : public QObject {
 public:
 	explicit AuxiliaryManager(QObject *parent = nullptr);
 	~AuxiliaryManager() override;
+
+	// Job context — metadata about the currently running job, available to scripts.
+	struct JobContext {
+		QString fileName;
+		int layerCount = 0;
+		int totalLines = 0;
+	};
+
+	void setJobContext(const QString &fileName, int layerCount, int totalLines);
+	const JobContext &jobContext() const { return jobContext_; }
 
 	// Device management
 	int deviceCount() const;
@@ -74,17 +98,35 @@ public:
 	// Scripting engine
 	AuxScriptEngine *scriptEngine();
 
+	// Safety interlocks
+	int interlockCount() const;
+	const SafetyInterlock &interlockAt(int index) const;
+	void addInterlock(const SafetyInterlock &interlock);
+	void removeInterlock(int index);
+	const QVector<SafetyInterlock> &interlocks() const;
+
+	// Callbacks set by MainWindow to pause/abort the laser job.
+	std::function<void()> onInterlockPause;
+	std::function<void()> onInterlockAbort;
+
 signals:
 	void devicesChanged();
 	void bindingsChanged();
 	void eventFired(AuxEvent event, const QString &command);
+	void interlocksChanged();
+	void interlockTripped(int index, const QString &label);
+	void interlockCleared(int index, const QString &label);
 
 private:
 	void fireEvent(AuxEvent event);
+	void onPinStateChanged(int deviceIndex, int pin, int value);
+	void setupDeviceWatches(int deviceIndex);
 
 	QVector<AuxiliaryController *> devices_;
 	QVector<EventBinding> bindings_;
+	QVector<SafetyInterlock> interlocks_;
 	AuxScriptEngine *scriptEngine_ = nullptr;
+	JobContext jobContext_;
 };
 
 } // namespace laserapp

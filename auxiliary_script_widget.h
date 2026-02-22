@@ -3,6 +3,7 @@
 #include <QWidget>
 
 class AuxScriptEngine;
+class QComboBox;
 class QPlainTextEdit;
 class QPushButton;
 
@@ -23,9 +24,11 @@ private slots:
 	void onClearConsole();
 	void onOutputLine(const QString &text);
 	void onScriptFinished(bool success, const QString &error);
+	void onTemplateSelected(int index);
 
 private:
 	AuxScriptEngine *engine_;
+	QComboBox *templateCombo_ = nullptr;
 	QPlainTextEdit *editor_;
 	QPlainTextEdit *console_;
 	QPushButton *runBtn_;

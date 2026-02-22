@@ -48,7 +48,21 @@ AuxiliaryController *AuxiliaryManager::deviceAt(int index) const {
 void AuxiliaryManager::addDevice(AuxiliaryController *device) {
 	if (!device || devices_.contains(device)) return;
 	device->setParent(this);
+	const int devIdx = devices_.size();
 	devices_.push_back(device);
+
+	// Wire pin state changes for safety interlocks
+	connect(device, &AuxiliaryController::pinStateChanged,
+			this, [this, devIdx](int pin, int value) {
+				onPinStateChanged(devIdx, pin, value);
+			});
+
+	// When device connects, set up watches for any interlocks on this device
+	connect(device, &AuxiliaryController::connected,
+			this, [this, devIdx]() {
+				setupDeviceWatches(devIdx);
+			});
+
 	emit devicesChanged();
 }
 
@@ -68,8 +82,19 @@ void AuxiliaryManager::removeDevice(int index) {
 			bindings_[i].deviceIndex--;
 		}
 	}
+
+	// Adjust interlock indices
+	for (int i = interlocks_.size() - 1; i >= 0; --i) {
+		if (interlocks_[i].deviceIndex == index) {
+			interlocks_.removeAt(i);
+		} else if (interlocks_[i].deviceIndex > index) {
+			interlocks_[i].deviceIndex--;
+		}
+	}
+
 	emit devicesChanged();
 	emit bindingsChanged();
+	emit interlocksChanged();
 }
 
 void AuxiliaryManager::removeDevice(AuxiliaryController *device) {
@@ -110,6 +135,75 @@ const QVector<EventBinding> &AuxiliaryManager::bindings() const {
 
 AuxScriptEngine *AuxiliaryManager::scriptEngine() {
 	return scriptEngine_;
+}
+
+void AuxiliaryManager::setJobContext(const QString &fileName, int layerCount, int totalLines) {
+	jobContext_.fileName = fileName;
+	jobContext_.layerCount = layerCount;
+	jobContext_.totalLines = totalLines;
+}
+
+// --- Safety interlocks ---
+
+int AuxiliaryManager::interlockCount() const {
+	return interlocks_.size();
+}
+
+const SafetyInterlock &AuxiliaryManager::interlockAt(int index) const {
+	return interlocks_[index];
+}
+
+void AuxiliaryManager::addInterlock(const SafetyInterlock &interlock) {
+	interlocks_.push_back(interlock);
+	// Start watching the pin if the device is connected
+	setupDeviceWatches(interlock.deviceIndex);
+	emit interlocksChanged();
+}
+
+void AuxiliaryManager::removeInterlock(int index) {
+	if (index < 0 || index >= interlocks_.size()) return;
+	interlocks_.removeAt(index);
+	emit interlocksChanged();
+}
+
+const QVector<SafetyInterlock> &AuxiliaryManager::interlocks() const {
+	return interlocks_;
+}
+
+void AuxiliaryManager::setupDeviceWatches(int deviceIndex) {
+	auto *dev = deviceAt(deviceIndex);
+	if (!dev || !dev->isConnected()) return;
+	for (const auto &il : interlocks_) {
+		if (il.deviceIndex == deviceIndex && il.enabled) {
+			dev->watchPin(il.pin);
+		}
+	}
+}
+
+void AuxiliaryManager::onPinStateChanged(int deviceIndex, int pin, int value) {
+	for (int i = 0; i < interlocks_.size(); ++i) {
+		auto &il = interlocks_[i];
+		if (il.deviceIndex != deviceIndex || il.pin != pin || !il.enabled) continue;
+
+		const bool unsafe = (value == il.unsafeValue);
+		if (unsafe && !il.tripped) {
+			il.tripped = true;
+			emit interlockTripped(i, il.label);
+			switch (il.action) {
+			case SafetyInterlock::Pause:
+				if (onInterlockPause) onInterlockPause();
+				break;
+			case SafetyInterlock::Abort:
+				if (onInterlockAbort) onInterlockAbort();
+				break;
+			case SafetyInterlock::Warn:
+				break;
+			}
+		} else if (!unsafe && il.tripped) {
+			il.tripped = false;
+			emit interlockCleared(i, il.label);
+		}
+	}
 }
 
 // --- Job lifecycle event handlers ---
@@ -191,6 +285,19 @@ void AuxiliaryManager::saveSettings(QSettings &s) const {
 		s.setValue(QStringLiteral("Script"), scriptEngine_->script());
 	}
 
+	// Save interlocks
+	s.beginWriteArray(QStringLiteral("Interlocks"), interlocks_.size());
+	for (int i = 0; i < interlocks_.size(); ++i) {
+		s.setArrayIndex(i);
+		s.setValue(QStringLiteral("label"), interlocks_[i].label);
+		s.setValue(QStringLiteral("deviceIndex"), interlocks_[i].deviceIndex);
+		s.setValue(QStringLiteral("pin"), interlocks_[i].pin);
+		s.setValue(QStringLiteral("unsafeValue"), interlocks_[i].unsafeValue);
+		s.setValue(QStringLiteral("action"), static_cast<int>(interlocks_[i].action));
+		s.setValue(QStringLiteral("enabled"), interlocks_[i].enabled);
+	}
+	s.endArray();
+
 	s.endGroup();
 }
 
@@ -233,10 +340,30 @@ void AuxiliaryManager::loadSettings(QSettings &s) {
 		scriptEngine_->setScript(s.value(QStringLiteral("Script")).toString());
 	}
 
+	// Load interlocks
+	interlocks_.clear();
+	const int ilCount = s.beginReadArray(QStringLiteral("Interlocks"));
+	for (int i = 0; i < ilCount; ++i) {
+		s.setArrayIndex(i);
+		SafetyInterlock il;
+		il.label = s.value(QStringLiteral("label")).toString();
+		il.deviceIndex = s.value(QStringLiteral("deviceIndex"), 0).toInt();
+		il.pin = s.value(QStringLiteral("pin"), 2).toInt();
+		il.unsafeValue = s.value(QStringLiteral("unsafeValue"), 0).toInt();
+		il.action = static_cast<SafetyInterlock::Action>(
+			s.value(QStringLiteral("action"), 0).toInt());
+		il.enabled = s.value(QStringLiteral("enabled"), true).toBool();
+		if (il.deviceIndex >= 0 && il.deviceIndex < devices_.size()) {
+			interlocks_.push_back(il);
+		}
+	}
+	s.endArray();
+
 	s.endGroup();
 
 	if (!devices_.isEmpty()) emit devicesChanged();
 	if (!bindings_.isEmpty()) emit bindingsChanged();
+	if (!interlocks_.isEmpty()) emit interlocksChanged();
 }
 
 QStringList AuxiliaryManager::availableSerialPorts() {

@@ -10,13 +10,21 @@
 #include "firmware_uploader.h"
 
 #include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFormLayout>
 #include <QGridLayout>
 #include <QHBoxLayout>
+#include <QHeaderView>
 #include <QLabel>
+#include <QLineEdit>
 #include <QListWidget>
 #include <QMessageBox>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QSpinBox>
+#include <QTableWidget>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -303,6 +311,82 @@ void AuxiliaryCompartment::createContent() {
 	connect(toggleIoBtn_, &QPushButton::toggled, ioSection_, &QWidget::setVisible);
 
 	// ═══════════════════════════════════════════════════════════════
+	// SAFETY section
+	// ═══════════════════════════════════════════════════════════════
+	toggleSafetyBtn_ = makeSectionToggle(QStringLiteral("SAFETY"), w);
+	mainLayout->addWidget(toggleSafetyBtn_);
+
+	safetySection_ = new QWidget(w);
+	safetySection_->setAttribute(Qt::WA_StyledBackground, true);
+	safetySection_->setStyleSheet(QStringLiteral("background: transparent;"));
+	auto *safetyLayout = new QVBoxLayout(safetySection_);
+	safetyLayout->setContentsMargins(6, 4, 6, 8);
+	safetyLayout->setSpacing(3);
+
+	// Interlock table
+	interlockTable_ = new QTableWidget(0, 4, w);
+	interlockTable_->setHorizontalHeaderLabels(
+		{QStringLiteral("Label"), QStringLiteral("Pin"),
+		 QStringLiteral("Action"), QStringLiteral("Status")});
+	interlockTable_->horizontalHeader()->setStretchLastSection(true);
+	interlockTable_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+	interlockTable_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+	interlockTable_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+	interlockTable_->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+	interlockTable_->verticalHeader()->setVisible(false);
+	interlockTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
+	interlockTable_->setSelectionMode(QAbstractItemView::SingleSelection);
+	interlockTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+	interlockTable_->setMaximumHeight(100);
+	interlockTable_->setStyleSheet(
+		QStringLiteral("QTableWidget { "
+			"  color: rgba(200, 220, 200, 0.85); "
+			"  background: rgba(0, 0, 0, 0.25); "
+			"  border: 1px solid rgba(100, 200, 140, 0.2); "
+			"  border-radius: 4px; "
+			"  font-size: 10px; "
+			"  gridline-color: rgba(100, 200, 140, 0.1); "
+			"} "
+			"QHeaderView::section { "
+			"  color: rgba(100, 200, 140, 0.7); "
+			"  background: rgba(100, 200, 140, 0.08); "
+			"  border: none; "
+			"  border-bottom: 1px solid rgba(100, 200, 140, 0.15); "
+			"  font-size: 9px; font-weight: 600; "
+			"  padding: 2px 4px; "
+			"} "
+			"QTableWidget::item:selected { "
+			"  background: rgba(100, 200, 140, 0.2); "
+			"}"));
+	safetyLayout->addWidget(interlockTable_);
+
+	// Add/Remove buttons
+	auto *safetyBtnRow = new QHBoxLayout;
+	safetyBtnRow->setSpacing(3);
+	addInterlockBtn_ = makeButton(QStringLiteral("Add"), w);
+	addInterlockBtn_->setFixedWidth(52);
+	safetyBtnRow->addWidget(addInterlockBtn_);
+	removeInterlockBtn_ = makeButton(QStringLiteral("Remove"), w);
+	removeInterlockBtn_->setFixedWidth(56);
+	safetyBtnRow->addWidget(removeInterlockBtn_);
+	safetyBtnRow->addStretch();
+	safetyLayout->addLayout(safetyBtnRow);
+
+	mainLayout->addWidget(safetySection_);
+	safetySection_->setVisible(false);
+	toggleSafetyBtn_->setChecked(false);
+
+	connect(toggleSafetyBtn_, &QPushButton::toggled, safetySection_, &QWidget::setVisible);
+	connect(addInterlockBtn_, &QPushButton::clicked, this, &AuxiliaryCompartment::onAddInterlock);
+	connect(removeInterlockBtn_, &QPushButton::clicked, this, &AuxiliaryCompartment::onRemoveInterlock);
+	connect(manager_, &laserapp::AuxiliaryManager::interlocksChanged,
+			this, &AuxiliaryCompartment::refreshInterlockTable);
+	connect(manager_, &laserapp::AuxiliaryManager::interlockTripped,
+			this, &AuxiliaryCompartment::onInterlockTripped);
+	connect(manager_, &laserapp::AuxiliaryManager::interlockCleared,
+			this, &AuxiliaryCompartment::onInterlockCleared);
+
+	// ═══════════════════════════════════════════════════════════════
 	// EVENT BINDINGS section
 	// ═══════════════════════════════════════════════════════════════
 	toggleBindingsBtn_ = makeSectionToggle(QStringLiteral("EVENT BINDINGS"), w);
@@ -345,6 +429,86 @@ void AuxiliaryCompartment::createContent() {
 	toggleScriptBtn_->setChecked(false);
 
 	connect(toggleScriptBtn_, &QPushButton::toggled, scriptSection_, &QWidget::setVisible);
+
+	// ═══════════════════════════════════════════════════════════════
+	// TERMINAL section
+	// ═══════════════════════════════════════════════════════════════
+	toggleTerminalBtn_ = makeSectionToggle(QStringLiteral("TERMINAL"), w);
+	mainLayout->addWidget(toggleTerminalBtn_);
+
+	terminalSection_ = new QWidget(w);
+	terminalSection_->setAttribute(Qt::WA_StyledBackground, true);
+	terminalSection_->setStyleSheet(QStringLiteral("background: transparent;"));
+	auto *termLayout = new QVBoxLayout(terminalSection_);
+	termLayout->setContentsMargins(6, 4, 6, 8);
+	termLayout->setSpacing(3);
+
+	// Console output
+	terminalConsole_ = new QPlainTextEdit(w);
+	terminalConsole_->setReadOnly(true);
+	terminalConsole_->setMaximumBlockCount(200);
+	terminalConsole_->setStyleSheet(
+		QStringLiteral("QPlainTextEdit { "
+			"  color: rgba(100, 200, 140, 0.85); "
+			"  background: rgba(0, 0, 0, 0.5); "
+			"  border: 1px solid rgba(100, 200, 140, 0.15); "
+			"  border-radius: 4px; "
+			"  font-size: 10px; "
+			"  padding: 4px; "
+			"  selection-background-color: rgba(100, 200, 140, 0.25); "
+			"} "
+			"QScrollBar:vertical { width: 5px; background: transparent; } "
+			"QScrollBar::handle:vertical { background: rgba(100,200,140,0.25); border-radius: 2px; } "
+			"QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }"));
+	QFont termFont(QStringLiteral("Consolas, Courier New, monospace"));
+	termFont.setPointSize(8);
+	termFont.setStyleHint(QFont::Monospace);
+	terminalConsole_->setFont(termFont);
+	terminalConsole_->setMinimumHeight(80);
+	terminalConsole_->setMaximumHeight(160);
+	termLayout->addWidget(terminalConsole_);
+
+	// Input row
+	auto *termInputRow = new QHBoxLayout;
+	termInputRow->setSpacing(3);
+	terminalInput_ = new QLineEdit(w);
+	terminalInput_->setPlaceholderText(QStringLiteral("Type command..."));
+	terminalInput_->setStyleSheet(
+		QStringLiteral("QLineEdit { "
+			"  color: rgba(200, 220, 200, 0.9); "
+			"  background: rgba(0, 0, 0, 0.35); "
+			"  border: 1px solid rgba(100, 200, 140, 0.25); "
+			"  border-radius: 4px; "
+			"  padding: 3px 6px; "
+			"  font-size: 10px; "
+			"} "
+			"QLineEdit:focus { "
+			"  border: 1px solid rgba(100, 200, 140, 0.5); "
+			"}"));
+	QFont inputFont(QStringLiteral("Consolas, Courier New, monospace"));
+	inputFont.setPointSize(9);
+	inputFont.setStyleHint(QFont::Monospace);
+	terminalInput_->setFont(inputFont);
+	termInputRow->addWidget(terminalInput_, 1);
+
+	terminalSendBtn_ = makeButton(QStringLiteral("Send"), w);
+	terminalSendBtn_->setFixedWidth(42);
+	termInputRow->addWidget(terminalSendBtn_);
+
+	terminalClearBtn_ = makeButton(QStringLiteral("Clear"), w);
+	terminalClearBtn_->setFixedWidth(42);
+	termInputRow->addWidget(terminalClearBtn_);
+
+	termLayout->addLayout(termInputRow);
+
+	mainLayout->addWidget(terminalSection_);
+	terminalSection_->setVisible(false);
+	toggleTerminalBtn_->setChecked(false);
+
+	connect(toggleTerminalBtn_, &QPushButton::toggled, terminalSection_, &QWidget::setVisible);
+	connect(terminalSendBtn_, &QPushButton::clicked, this, &AuxiliaryCompartment::onTerminalSend);
+	connect(terminalClearBtn_, &QPushButton::clicked, this, &AuxiliaryCompartment::onTerminalClear);
+	connect(terminalInput_, &QLineEdit::returnPressed, this, &AuxiliaryCompartment::onTerminalSend);
 
 	mainLayout->addStretch();
 
@@ -570,4 +734,154 @@ void AuxiliaryCompartment::onUploadFailed(const QString &error) {
 	uploadStatusLabel_->setVisible(true);
 
 	QMessageBox::warning(this, QStringLiteral("Firmware Upload Failed"), error);
+}
+
+// ─── Terminal ────────────────────────────────────────────────────────────────
+
+void AuxiliaryCompartment::onTerminalSend() {
+	const QString cmd = terminalInput_->text().trimmed();
+	if (cmd.isEmpty()) return;
+
+	const int idx = deviceList_->currentRow();
+	if (idx < 0 || idx >= manager_->deviceCount()) {
+		terminalConsole_->appendPlainText(QStringLiteral("No device selected"));
+		return;
+	}
+	auto *dev = manager_->deviceAt(idx);
+	if (!dev || !dev->isConnected()) {
+		terminalConsole_->appendPlainText(QStringLiteral("Device not connected"));
+		return;
+	}
+
+	terminalConsole_->appendPlainText(QStringLiteral("> %1").arg(cmd));
+	terminalInput_->clear();
+
+	const QString resp = dev->sendCommand(cmd);
+	terminalConsole_->appendPlainText(QStringLiteral("< %1").arg(resp));
+}
+
+void AuxiliaryCompartment::onTerminalClear() {
+	terminalConsole_->clear();
+}
+
+// ─── Safety Interlocks ──────────────────────────────────────────────────────
+
+void AuxiliaryCompartment::onAddInterlock() {
+	// Build a small dialog for interlock configuration
+	QDialog dlg(this);
+	dlg.setWindowTitle(QStringLiteral("Add Safety Interlock"));
+	dlg.setStyleSheet(
+		QStringLiteral("QDialog { background: rgba(25, 30, 22, 0.98); } "
+			"QLabel { color: rgba(200, 220, 200, 0.8); font-size: 10px; } "
+			"QLineEdit, QComboBox, QSpinBox { "
+			"  color: rgba(200, 220, 200, 0.9); "
+			"  background: rgba(0, 0, 0, 0.3); "
+			"  border: 1px solid rgba(100, 200, 140, 0.25); "
+			"  border-radius: 3px; padding: 3px 6px; font-size: 10px; "
+			"} "
+			"QComboBox QAbstractItemView { "
+			"  color: rgba(200, 220, 200, 0.9); "
+			"  background: rgba(30, 30, 30, 0.95); "
+			"  border: 1px solid rgba(100, 200, 140, 0.3); "
+			"}"));
+
+	auto *form = new QFormLayout(&dlg);
+
+	auto *labelEdit = new QLineEdit(&dlg);
+	labelEdit->setPlaceholderText(QStringLiteral("e.g. Door Switch"));
+	form->addRow(QStringLiteral("Label:"), labelEdit);
+
+	auto *pinSpin = new QSpinBox(&dlg);
+	pinSpin->setRange(2, 13);
+	pinSpin->setValue(2);
+	form->addRow(QStringLiteral("Pin:"), pinSpin);
+
+	auto *deviceCombo = new QComboBox(&dlg);
+	for (int i = 0; i < manager_->deviceCount(); ++i) {
+		deviceCombo->addItem(manager_->deviceAt(i)->deviceName(), i);
+	}
+	form->addRow(QStringLiteral("Device:"), deviceCombo);
+
+	auto *condCombo = new QComboBox(&dlg);
+	condCombo->addItem(QStringLiteral("LOW = Unsafe"), 0);
+	condCombo->addItem(QStringLiteral("HIGH = Unsafe"), 1);
+	form->addRow(QStringLiteral("Condition:"), condCombo);
+
+	auto *actionCombo = new QComboBox(&dlg);
+	actionCombo->addItem(QStringLiteral("Warn"));
+	actionCombo->addItem(QStringLiteral("Pause Job"));
+	actionCombo->addItem(QStringLiteral("Abort Job"));
+	form->addRow(QStringLiteral("Action:"), actionCombo);
+
+	auto *buttons = new QDialogButtonBox(
+		QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+	form->addRow(buttons);
+	connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+	connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+
+	if (dlg.exec() != QDialog::Accepted) return;
+	if (labelEdit->text().trimmed().isEmpty()) return;
+
+	laserapp::SafetyInterlock il;
+	il.label = labelEdit->text().trimmed();
+	il.pin = pinSpin->value();
+	il.deviceIndex = deviceCombo->currentData().toInt();
+	il.unsafeValue = condCombo->currentData().toInt();
+	il.action = static_cast<laserapp::SafetyInterlock::Action>(actionCombo->currentIndex());
+	il.enabled = true;
+	manager_->addInterlock(il);
+}
+
+void AuxiliaryCompartment::onRemoveInterlock() {
+	const int row = interlockTable_->currentRow();
+	if (row < 0) return;
+	manager_->removeInterlock(row);
+}
+
+void AuxiliaryCompartment::refreshInterlockTable() {
+	interlockTable_->setRowCount(0);
+	const auto &ils = manager_->interlocks();
+	interlockTable_->setRowCount(ils.size());
+	for (int i = 0; i < ils.size(); ++i) {
+		const auto &il = ils[i];
+		interlockTable_->setItem(i, 0, new QTableWidgetItem(il.label));
+		interlockTable_->setItem(i, 1, new QTableWidgetItem(QStringLiteral("D%1").arg(il.pin)));
+
+		QString actionStr;
+		switch (il.action) {
+		case laserapp::SafetyInterlock::Warn:  actionStr = QStringLiteral("Warn"); break;
+		case laserapp::SafetyInterlock::Pause: actionStr = QStringLiteral("Pause"); break;
+		case laserapp::SafetyInterlock::Abort: actionStr = QStringLiteral("Abort"); break;
+		}
+		interlockTable_->setItem(i, 2, new QTableWidgetItem(actionStr));
+
+		auto *statusItem = new QTableWidgetItem(il.tripped ? QStringLiteral("TRIPPED") : QStringLiteral("OK"));
+		statusItem->setForeground(il.tripped
+			? QColor(255, 100, 100)
+			: QColor(100, 220, 120));
+		interlockTable_->setItem(i, 3, statusItem);
+	}
+}
+
+void AuxiliaryCompartment::onInterlockTripped(int index, const QString &label) {
+	Q_UNUSED(label);
+	// Update the specific row status
+	if (index >= 0 && index < interlockTable_->rowCount()) {
+		auto *item = interlockTable_->item(index, 3);
+		if (item) {
+			item->setText(QStringLiteral("TRIPPED"));
+			item->setForeground(QColor(255, 100, 100));
+		}
+	}
+}
+
+void AuxiliaryCompartment::onInterlockCleared(int index, const QString &label) {
+	Q_UNUSED(label);
+	if (index >= 0 && index < interlockTable_->rowCount()) {
+		auto *item = interlockTable_->item(index, 3);
+		if (item) {
+			item->setText(QStringLiteral("OK"));
+			item->setForeground(QColor(100, 220, 120));
+		}
+	}
 }

@@ -50,6 +50,14 @@ bool AuxiliaryController::setServo(int pin, int angle) {
 	return resp.startsWith(QStringLiteral("OK"), Qt::CaseInsensitive);
 }
 
+void AuxiliaryController::watchPin(int pin) {
+	sendCommandAsync(QStringLiteral("WATCH %1").arg(pin));
+}
+
+void AuxiliaryController::unwatchPin(int pin) {
+	sendCommandAsync(QStringLiteral("UNWATCH %1").arg(pin));
+}
+
 bool AuxiliaryController::queryDeviceInfo() {
 	const QString resp = sendCommand(QStringLiteral("INFO"));
 	if (!resp.startsWith(QStringLiteral("OK"), Qt::CaseInsensitive)) {

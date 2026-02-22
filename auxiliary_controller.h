@@ -52,6 +52,10 @@ public:
 	// Servo
 	virtual bool setServo(int pin, int angle);
 
+	// Pin monitoring — watch for state changes (sends unsolicited PIN messages).
+	virtual void watchPin(int pin);
+	virtual void unwatchPin(int pin);
+
 	// Identification — request device info (name, type, version).
 	virtual bool queryDeviceInfo();
 

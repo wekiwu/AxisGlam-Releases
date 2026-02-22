@@ -179,6 +179,12 @@ void AuxScriptEngine::runScript(const QString &script, int deviceIndex, const QS
 		engine.globalObject().setProperty(QStringLiteral("event"), QStringLiteral(""));
 	}
 
+	// Inject job context globals
+	const auto &ctx = manager_->jobContext();
+	engine.globalObject().setProperty(QStringLiteral("jobName"), ctx.fileName);
+	engine.globalObject().setProperty(QStringLiteral("layerCount"), ctx.layerCount);
+	engine.globalObject().setProperty(QStringLiteral("totalLines"), ctx.totalLines);
+
 	// Execute the script
 	emit outputLine(QStringLiteral("[Script started]"));
 	QJSValue result = engine.evaluate(script);

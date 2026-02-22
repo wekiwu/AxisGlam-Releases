@@ -2387,6 +2387,14 @@ MainWindow::MainWindow() {
 		// Load saved settings
 		QSettings settings;
 		auxiliaryManager_->loadSettings(settings);
+
+		// Wire safety interlock actions to grbl controller
+		auxiliaryManager_->onInterlockPause = [this]() {
+			grbl_.pause();
+		};
+		auxiliaryManager_->onInterlockAbort = [this]() {
+			grbl_.cancelSendAndStop();
+		};
 	}
 
 	// Ensure materials dock stays hidden (not shown as panel)
@@ -4232,7 +4240,21 @@ void MainWindow::createGrblDock() {
 
 			// Auxiliary I/O job lifecycle callbacks
 			grbl_.onJobStarted = [this]() {
-				if (auxiliaryManager_) auxiliaryManager_->onJobStarted();
+				if (auxiliaryManager_) {
+					auto &session = activeGrblSession();
+					QString jobName;
+					int totalLines = 0;
+					if (session.activeJobIndex >= 0 && session.activeJobIndex < session.queue.size()) {
+						jobName = session.queue[session.activeJobIndex].name;
+						totalLines = session.queue[session.activeJobIndex].totalLines;
+					}
+					int layers = 0;
+					if (structuredDoc_.has_value()) {
+						layers = static_cast<int>(structuredDoc_->layers.size());
+					}
+					auxiliaryManager_->setJobContext(jobName, layers, totalLines);
+					auxiliaryManager_->onJobStarted();
+				}
 			};
 			grbl_.onJobPaused = [this]() {
 				if (auxiliaryManager_) auxiliaryManager_->onJobPaused();
