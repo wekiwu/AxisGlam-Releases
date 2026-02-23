@@ -34,6 +34,10 @@ struct JobRecord {
 	double travelDistanceMm = 0.0;
 	double materialUsed = 0.0;      // mm (filament), mm² (laser area), etc.
 
+	// Production tracking (optional)
+	QString batchId;
+	int partSequence = -1;           // -1 = not part of a batch
+
 	QJsonObject toJson() const;
 	static JobRecord fromJson(const QJsonObject &obj);
 };

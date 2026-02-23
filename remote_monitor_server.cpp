@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "remote_monitor_server.h"
+#include "fleet_manager.h"
 
 #include <QJsonDocument>
 #include <QJsonArray>
@@ -58,6 +59,7 @@ void RemoteMonitorServer::stop()
 		client->deleteLater();
 	}
 	clients_.clear();
+	clientSessionMap_.clear();
 
 	server_->close();
 	delete server_;
@@ -97,6 +99,11 @@ void RemoteMonitorServer::setController(LaserController *ctrl)
 	controller_ = ctrl;
 }
 
+void RemoteMonitorServer::setFleetManager(FleetManager *fleet)
+{
+	fleet_ = fleet;
+}
+
 // ---------------------------------------------------------------------------
 // Broadcast methods
 // ---------------------------------------------------------------------------
@@ -124,6 +131,56 @@ void RemoteMonitorServer::broadcastStatus(const ControllerStatus &status)
 		}
 	} else {
 		// Backward compat: fixed 3-axis
+		for (const auto &[label, mach, work] : {
+			std::make_tuple('X', status.machineX, status.workX),
+			std::make_tuple('Y', status.machineY, status.workY),
+			std::make_tuple('Z', status.machineZ, status.workZ)
+		}) {
+			QJsonObject axObj;
+			axObj[QStringLiteral("label")] = QString(QChar(label));
+			axObj[QStringLiteral("machine")] = mach;
+			axObj[QStringLiteral("work")] = work;
+			axesArray.append(axObj);
+		}
+	}
+	msg[QStringLiteral("axes")] = axesArray;
+
+	msg[QStringLiteral("feedRate")] = status.feedRate;
+	msg[QStringLiteral("spindleSpeed")] = status.spindleSpeed;
+	msg[QStringLiteral("activeTool")] = status.activeTool;
+	msg[QStringLiteral("workOffset")] = status.activeWorkOffset;
+
+	sendToAll(msg);
+}
+
+void RemoteMonitorServer::broadcastSessionStatus(const QString &sessionId,
+                                                  const ControllerStatus &status)
+{
+	if (!fleet_) return;
+
+	auto *session = fleet_->session(sessionId);
+	const QString machineName = session ? session->label() : sessionId;
+
+	QJsonObject msg;
+	msg[QStringLiteral("type")] = QStringLiteral("status");
+	msg[QStringLiteral("sessionId")] = sessionId;
+	msg[QStringLiteral("machineName")] = machineName;
+	msg[QStringLiteral("timestamp")] = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
+
+	msg[QStringLiteral("connection")] = static_cast<int>(status.connection);
+	msg[QStringLiteral("jobState")] = static_cast<int>(status.job);
+	msg[QStringLiteral("stateString")] = status.stateString;
+
+	QJsonArray axesArray;
+	if (!status.axes.isEmpty()) {
+		for (const auto &a : status.axes) {
+			QJsonObject axObj;
+			axObj[QStringLiteral("label")] = QString(QChar(a.label));
+			axObj[QStringLiteral("machine")] = a.machine;
+			axObj[QStringLiteral("work")] = a.work;
+			axesArray.append(axObj);
+		}
+	} else {
 		for (const auto &[label, mach, work] : {
 			std::make_tuple('X', status.machineX, status.workX),
 			std::make_tuple('Y', status.machineY, status.workY),
@@ -193,6 +250,51 @@ void RemoteMonitorServer::broadcastLog(const QString &message)
 	sendToAll(msg);
 }
 
+void RemoteMonitorServer::broadcastFleetStatus()
+{
+	if (!fleet_) return;
+
+	QJsonObject msg;
+	msg[QStringLiteral("type")] = QStringLiteral("fleet");
+	msg[QStringLiteral("timestamp")] = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
+
+	const auto status = fleet_->fleetStatus();
+	QJsonObject summary;
+	summary[QStringLiteral("total")] = status.totalMachines;
+	summary[QStringLiteral("connected")] = status.connectedMachines;
+	summary[QStringLiteral("busy")] = status.busyMachines;
+	summary[QStringLiteral("idle")] = status.idleMachines;
+	summary[QStringLiteral("error")] = status.errorMachines;
+	msg[QStringLiteral("summary")] = summary;
+
+	QJsonArray machines;
+	for (auto *session : fleet_->allSessions()) {
+		QJsonObject m;
+		m[QStringLiteral("sessionId")] = session->id();
+		m[QStringLiteral("label")] = session->label();
+		m[QStringLiteral("state")] = static_cast<int>(session->state());
+		m[QStringLiteral("connected")] = session->isConnected();
+		m[QStringLiteral("category")] = static_cast<int>(session->category());
+		m[QStringLiteral("queueLength")] = session->queueLength();
+
+		const auto &st = session->lastStatus();
+		m[QStringLiteral("stateString")] = st.stateString;
+		m[QStringLiteral("workX")] = st.workX;
+		m[QStringLiteral("workY")] = st.workY;
+		m[QStringLiteral("workZ")] = st.workZ;
+		m[QStringLiteral("feedRate")] = st.feedRate;
+
+		machines.append(m);
+	}
+	msg[QStringLiteral("machines")] = machines;
+
+	const QString activeId = fleet_->activeSessionId();
+	if (!activeId.isEmpty())
+		msg[QStringLiteral("activeSessionId")] = activeId;
+
+	sendToAll(msg);
+}
+
 // ---------------------------------------------------------------------------
 // Connection handling
 // ---------------------------------------------------------------------------
@@ -217,11 +319,14 @@ void RemoteMonitorServer::onNewConnection()
 		emit clientConnected(addr);
 		emit clientCountChanged(clients_.size());
 
-		// Send welcome message
+		// Send welcome message with fleet info
 		QJsonObject welcome;
 		welcome[QStringLiteral("type")] = QStringLiteral("welcome");
 		welcome[QStringLiteral("server")] = QStringLiteral("LaserApp Monitor");
-		welcome[QStringLiteral("version")] = QStringLiteral("1.0");
+		welcome[QStringLiteral("version")] = QStringLiteral("2.0");
+		welcome[QStringLiteral("fleetEnabled")] = (fleet_ != nullptr);
+		if (fleet_)
+			welcome[QStringLiteral("machineCount")] = fleet_->sessionCount();
 		sendToClient(client, welcome);
 	}
 }
@@ -250,6 +355,7 @@ void RemoteMonitorServer::onClientDisconnected()
 		.arg(client->peerPort());
 
 	clients_.remove(client);
+	clientSessionMap_.remove(client);
 	client->deleteLater();
 
 	emit clientDisconnected(addr);
@@ -267,20 +373,80 @@ void RemoteMonitorServer::handleClientCommand(QWebSocket *client,
 	if (cmd.isEmpty())
 		return;
 
-	// Route known commands to the controller
-	if (controller_) {
+	// Fleet-specific commands
+	if (fleet_) {
+		if (cmd == QStringLiteral("listMachines")) {
+			// Send fleet status directly to the requesting client
+			QJsonObject reply;
+			reply[QStringLiteral("type")] = QStringLiteral("fleet");
+			reply[QStringLiteral("timestamp")] = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
+
+			QJsonArray machines;
+			for (auto *session : fleet_->allSessions()) {
+				QJsonObject m;
+				m[QStringLiteral("sessionId")] = session->id();
+				m[QStringLiteral("label")] = session->label();
+				m[QStringLiteral("state")] = static_cast<int>(session->state());
+				m[QStringLiteral("connected")] = session->isConnected();
+				m[QStringLiteral("category")] = static_cast<int>(session->category());
+				machines.append(m);
+			}
+			reply[QStringLiteral("machines")] = machines;
+			sendToClient(client, reply);
+
+			QJsonObject ack;
+			ack[QStringLiteral("type")] = QStringLiteral("ack");
+			ack[QStringLiteral("command")] = cmd;
+			sendToClient(client, ack);
+			emit commandReceived(cmd, msg);
+			return;
+		}
+
+		if (cmd == QStringLiteral("selectMachine")) {
+			const QString sessionId = msg.value(QStringLiteral("sessionId")).toString();
+			if (sessionId.isEmpty() || !fleet_->session(sessionId)) {
+				QJsonObject err;
+				err[QStringLiteral("type")] = QStringLiteral("error");
+				err[QStringLiteral("message")] = QStringLiteral("Unknown session ID");
+				sendToClient(client, err);
+			} else {
+				clientSessionMap_[client] = sessionId;
+				QJsonObject ack;
+				ack[QStringLiteral("type")] = QStringLiteral("ack");
+				ack[QStringLiteral("command")] = cmd;
+				ack[QStringLiteral("sessionId")] = sessionId;
+				sendToClient(client, ack);
+			}
+			emit commandReceived(cmd, msg);
+			return;
+		}
+
+		if (cmd == QStringLiteral("getFleetStatus")) {
+			broadcastFleetStatus();
+			QJsonObject ack;
+			ack[QStringLiteral("type")] = QStringLiteral("ack");
+			ack[QStringLiteral("command")] = cmd;
+			sendToClient(client, ack);
+			emit commandReceived(cmd, msg);
+			return;
+		}
+	}
+
+	// Route commands to the appropriate controller
+	auto *ctrl = controllerForClient(client);
+	if (ctrl) {
 		if (cmd == QStringLiteral("pause")) {
-			controller_->pause();
+			ctrl->pause();
 		} else if (cmd == QStringLiteral("resume")) {
-			controller_->resume();
+			ctrl->resume();
 		} else if (cmd == QStringLiteral("cancel") || cmd == QStringLiteral("stop")) {
-			controller_->cancelJob();
+			ctrl->cancelJob();
 		} else if (cmd == QStringLiteral("home")) {
-			controller_->home();
+			ctrl->home();
 		} else if (cmd == QStringLiteral("gcode")) {
 			const QString gcode = msg.value(QStringLiteral("line")).toString();
 			if (!gcode.isEmpty())
-				controller_->sendCommand(gcode);
+				ctrl->sendCommand(gcode);
 		}
 	}
 
@@ -296,6 +462,24 @@ void RemoteMonitorServer::handleClientCommand(QWebSocket *client,
 // ---------------------------------------------------------------------------
 // Internal helpers
 // ---------------------------------------------------------------------------
+
+LaserController *RemoteMonitorServer::controllerForClient(QWebSocket *client) const
+{
+	// If client has selected a specific session, use that session's controller
+	if (fleet_ && clientSessionMap_.contains(client)) {
+		auto *session = fleet_->session(clientSessionMap_.value(client));
+		return session ? session->controller() : nullptr;
+	}
+
+	// If fleet mode with no client selection, use active session
+	if (fleet_) {
+		auto *session = fleet_->activeSession();
+		return session ? session->controller() : nullptr;
+	}
+
+	// Legacy single-controller mode
+	return controller_;
+}
 
 void RemoteMonitorServer::sendToAll(const QJsonObject &msg)
 {

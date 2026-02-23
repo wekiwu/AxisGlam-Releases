@@ -3,6 +3,8 @@
 #include <QObject>
 #include <QString>
 
+class QTimer;
+
 namespace laserapp {
 
 class AuxiliaryController;
@@ -24,14 +26,20 @@ public:
 	bool setSpeed(int speed);
 	bool setDirection(bool forward);
 
+	/// Start the conveyor and automatically stop after the given duration.
+	/// Emits advanceComplete() when done.
+	bool advanceForDuration(int ms);
+
 signals:
 	void stateChanged();
+	void advanceComplete();
 
 private:
 	AuxiliaryController *device_;
 	bool running_ = false;
 	int speed_ = 128;
 	bool forward_ = true;
+	QTimer *advanceTimer_ = nullptr;
 };
 
 } // namespace laserapp

@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "machine_control_compartment.h"
 #include "laser_controller.h"
+#include "machine_session.h"
 
 #include <QVBoxLayout>
 #include <QLabel>
@@ -67,6 +68,15 @@ void MachineControlCompartment::setController(LaserController *ctrl)
 	}
 }
 
+void MachineControlCompartment::setSession(MachineSession *session)
+{
+	session_ = session;
+	if (accessoryControls_)
+		accessoryControls_->setSession(session);
+	if (plasmaControls_ && session)
+		plasmaControls_->setThcController(session->plasmaTHC());
+}
+
 void MachineControlCompartment::setMachineCategory(MachineCategory cat)
 {
 	if (cat == category_) return;
@@ -88,6 +98,8 @@ void MachineControlCompartment::rebuildForCategory()
 	dro_ = nullptr;
 	cncControls_ = nullptr;
 	printerControls_ = nullptr;
+	plasmaControls_ = nullptr;
+	accessoryControls_ = nullptr;
 
 	const QColor accent = accentForCategory(category_);
 
@@ -102,12 +114,24 @@ void MachineControlCompartment::rebuildForCategory()
 	case MachineCategory::LaserEngraver:
 	case MachineCategory::LaserCutter:
 	case MachineCategory::VinylCutter:
-	case MachineCategory::PlasmaTable:
 		// Laser/cutter: simple X/Y/Z DRO
 		dro_->setVisibleAxes({'X', 'Y', 'Z'});
 		dro_->setShowFeedRate(true);
 		layout->addWidget(dro_);
 		break;
+
+	case MachineCategory::PlasmaTable: {
+		// Plasma: X/Y/Z DRO + THC controls
+		dro_->setVisibleAxes({'X', 'Y', 'Z'});
+		dro_->setShowFeedRate(true);
+		layout->addWidget(dro_);
+
+		layout->addSpacing(6);
+
+		plasmaControls_ = new PlasmaControlsWidget();
+		layout->addWidget(plasmaControls_);
+		break;
+	}
 
 	case MachineCategory::CncMill: {
 		// CNC: XYZ DRO + spindle + coolant + tool
@@ -171,6 +195,13 @@ void MachineControlCompartment::rebuildForCategory()
 		setCompartmentStyle(QStringLiteral("BLADE CONTROL"), accent, 320, 0);
 		break;
 	}
+
+	// Accessory controls — shown for all categories when a session has accessories
+	layout->addSpacing(6);
+	accessoryControls_ = new AccessoryControlsWidget();
+	if (session_)
+		accessoryControls_->setSession(session_);
+	layout->addWidget(accessoryControls_);
 
 	setMaximumHeight(600);
 	adjustSize();

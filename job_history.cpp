@@ -47,6 +47,10 @@ QJsonObject JobRecord::toJson() const
 	obj[QStringLiteral("duration")]      = durationSeconds;
 	obj[QStringLiteral("travel")]        = travelDistanceMm;
 	obj[QStringLiteral("material")]      = materialUsed;
+	if (!batchId.isEmpty()) {
+		obj[QStringLiteral("batchId")]       = batchId;
+		obj[QStringLiteral("partSequence")]  = partSequence;
+	}
 	return obj;
 }
 
@@ -65,6 +69,8 @@ JobRecord JobRecord::fromJson(const QJsonObject &obj)
 	r.durationSeconds  = obj.value(QStringLiteral("duration")).toDouble();
 	r.travelDistanceMm = obj.value(QStringLiteral("travel")).toDouble();
 	r.materialUsed     = obj.value(QStringLiteral("material")).toDouble();
+	r.batchId          = obj.value(QStringLiteral("batchId")).toString();
+	r.partSequence     = obj.value(QStringLiteral("partSequence")).toInt(-1);
 	return r;
 }
 

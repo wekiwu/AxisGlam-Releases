@@ -2,6 +2,8 @@
 #include "conveyor_controller.h"
 #include "auxiliary_controller.h"
 
+#include <QTimer>
+
 namespace laserapp {
 
 ConveyorController::ConveyorController(AuxiliaryController *device, QObject *parent)
@@ -51,6 +53,21 @@ bool ConveyorController::setDirection(bool forward) {
 		return true;
 	}
 	return false;
+}
+
+bool ConveyorController::advanceForDuration(int ms) {
+	if (!startConveyor()) return false;
+
+	if (!advanceTimer_) {
+		advanceTimer_ = new QTimer(this);
+		advanceTimer_->setSingleShot(true);
+		connect(advanceTimer_, &QTimer::timeout, this, [this]() {
+			stopConveyor();
+			emit advanceComplete();
+		});
+	}
+	advanceTimer_->start(ms);
+	return true;
 }
 
 } // namespace laserapp

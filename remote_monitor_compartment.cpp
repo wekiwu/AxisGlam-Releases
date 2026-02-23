@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "remote_monitor_compartment.h"
+#include "fleet_manager.h"
 
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -79,6 +80,26 @@ void RemoteMonitorCompartment::setServer(RemoteMonitorServer *server)
 	updateServerUI();
 }
 
+void RemoteMonitorCompartment::setFleetManager(FleetManager *fleet)
+{
+	fleet_ = fleet;
+
+	if (fleet_) {
+		connect(fleet_, &FleetManager::fleetStatusChanged,
+		        this, [this](const FleetManager::FleetStatus &) {
+			updateFleetSummary();
+		});
+		connect(fleet_, &FleetManager::sessionAdded,
+		        this, [this](const QString &) { updateFleetSummary(); });
+		connect(fleet_, &FleetManager::sessionRemoved,
+		        this, [this](const QString &) { updateFleetSummary(); });
+	}
+
+	if (fleetSection_)
+		fleetSection_->setVisible(fleet_ != nullptr);
+	updateFleetSummary();
+}
+
 // ---------------------------------------------------------------------------
 // createContent
 // ---------------------------------------------------------------------------
@@ -93,6 +114,10 @@ void RemoteMonitorCompartment::createContent()
 	layout->addSpacing(6);
 
 	setupClientList();
+
+	layout->addSpacing(6);
+
+	setupFleetSummary();
 
 	layout->addStretch();
 
@@ -224,6 +249,52 @@ void RemoteMonitorCompartment::refreshClientList()
 
 	for (const auto &addr : addresses)
 		clientList_->addItem(addr);
+}
+
+void RemoteMonitorCompartment::setupFleetSummary()
+{
+	auto *layout = contentLayout();
+
+	fleetSection_ = new QWidget(getContentWidget());
+	auto *fleetLayout = new QVBoxLayout(fleetSection_);
+	fleetLayout->setContentsMargins(0, 0, 0, 0);
+	fleetLayout->setSpacing(2);
+
+	fleetLayout->addWidget(makeSectionLabel(QStringLiteral("FLEET STATUS"), fleetSection_));
+
+	fleetSummaryLabel_ = new QLabel(QStringLiteral("No fleet configured"), fleetSection_);
+	fleetSummaryLabel_->setStyleSheet(QLatin1String(kInfoLabelStyle));
+	fleetSummaryLabel_->setWordWrap(true);
+	fleetLayout->addWidget(fleetSummaryLabel_);
+
+	fleetSection_->setVisible(fleet_ != nullptr);
+	layout->addWidget(fleetSection_);
+}
+
+void RemoteMonitorCompartment::updateFleetSummary()
+{
+	if (!fleetSummaryLabel_) return;
+
+	if (!fleet_) {
+		fleetSummaryLabel_->setText(QStringLiteral("No fleet configured"));
+		return;
+	}
+
+	const auto status = fleet_->fleetStatus();
+	if (status.totalMachines == 0) {
+		fleetSummaryLabel_->setText(QStringLiteral("No machines configured"));
+		return;
+	}
+
+	QStringList parts;
+	parts.append(QStringLiteral("%1 total").arg(status.totalMachines));
+	parts.append(QStringLiteral("%1 connected").arg(status.connectedMachines));
+	if (status.busyMachines > 0)
+		parts.append(QStringLiteral("%1 running").arg(status.busyMachines));
+	if (status.errorMachines > 0)
+		parts.append(QStringLiteral("%1 error").arg(status.errorMachines));
+
+	fleetSummaryLabel_->setText(parts.join(QStringLiteral(" | ")));
 }
 
 } // namespace laserapp

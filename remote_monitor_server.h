@@ -4,6 +4,9 @@
 // Broadcasts real-time status, progress, and thermal data as JSON to
 // connected WebSocket clients.  Clients can also send commands
 // (pause, resume, cancel) back to the controller.
+//
+// Fleet extension: when a FleetManager is set, clients can list machines,
+// select a machine, and receive fleet-wide status updates.
 
 #include "laser_controller.h"
 #include "thermal_state.h"
@@ -15,8 +18,11 @@
 #include <QJsonObject>
 #include <QTimer>
 #include <QSet>
+#include <QHash>
 
 namespace laserapp {
+
+class FleetManager;
 
 class RemoteMonitorServer : public QObject {
 	Q_OBJECT
@@ -43,13 +49,20 @@ public:
 	/// List of connected client addresses.
 	QStringList clientAddresses() const;
 
-	/// Set the controller for command routing.
+	/// Set the controller for command routing (single-machine mode).
 	void setController(LaserController *ctrl);
+
+	/// Set the fleet manager for multi-machine mode.
+	void setFleetManager(FleetManager *fleet);
 
 	// ---------- Push updates ------------------------------------------------
 
 	/// Push a controller status update to all clients.
 	void broadcastStatus(const ControllerStatus &status);
+
+	/// Push a session-specific status update (includes sessionId + machineName).
+	void broadcastSessionStatus(const QString &sessionId,
+	                            const ControllerStatus &status);
 
 	/// Push job progress to all clients.
 	void broadcastProgress(int sentLines, int totalLines, const QString &jobId);
@@ -59,6 +72,9 @@ public:
 
 	/// Push a log/console message to all clients.
 	void broadcastLog(const QString &message);
+
+	/// Push fleet-wide status summary to all clients.
+	void broadcastFleetStatus();
 
 signals:
 	void started(quint16 port);
@@ -77,10 +93,15 @@ private:
 	void sendToAll(const QJsonObject &msg);
 	void sendToClient(QWebSocket *client, const QJsonObject &msg);
 	void handleClientCommand(QWebSocket *client, const QJsonObject &msg);
+	LaserController *controllerForClient(QWebSocket *client) const;
 
 	QWebSocketServer *server_ = nullptr;
 	QSet<QWebSocket *> clients_;
 	LaserController *controller_ = nullptr;
+	FleetManager *fleet_ = nullptr;
+
+	// Per-client selected session (empty = active session / legacy mode)
+	QHash<QWebSocket *, QString> clientSessionMap_;
 };
 
 } // namespace laserapp

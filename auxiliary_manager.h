@@ -11,6 +11,12 @@ class AuxScriptEngine;
 namespace laserapp {
 
 class AuxiliaryController;
+class ConveyorController;
+class PlasmaThcController;
+class VacuumTableController;
+class DustCollectionController;
+class EnclosureController;
+class VariableAirAssistController;
 
 /// Describes a job lifecycle event that can trigger auxiliary commands.
 enum class AuxEvent {
@@ -109,6 +115,27 @@ public:
 	std::function<void()> onInterlockPause;
 	std::function<void()> onInterlockAbort;
 
+	// -- Typed accessory controllers ----------------------------------------
+	// These are lazily created wrappers around specific devices.
+
+	ConveyorController *conveyor() const { return conveyor_; }
+	void setConveyor(ConveyorController *c) { conveyor_ = c; }
+
+	PlasmaThcController *plasmaTHC() const { return plasmaTHC_; }
+	void setPlasmaTHC(PlasmaThcController *c) { plasmaTHC_ = c; }
+
+	VacuumTableController *vacuumTable() const { return vacuumTable_; }
+	void setVacuumTable(VacuumTableController *c) { vacuumTable_ = c; }
+
+	DustCollectionController *dustCollection() const { return dustCollection_; }
+	void setDustCollection(DustCollectionController *c) { dustCollection_ = c; }
+
+	EnclosureController *enclosure() const { return enclosure_; }
+	void setEnclosure(EnclosureController *c) { enclosure_ = c; }
+
+	VariableAirAssistController *airAssist() const { return airAssist_; }
+	void setAirAssist(VariableAirAssistController *c) { airAssist_ = c; }
+
 signals:
 	void devicesChanged();
 	void bindingsChanged();
@@ -127,6 +154,14 @@ private:
 	QVector<SafetyInterlock> interlocks_;
 	AuxScriptEngine *scriptEngine_ = nullptr;
 	JobContext jobContext_;
+
+	// Typed accessory controller pointers (not owned — caller manages lifetime)
+	ConveyorController *conveyor_ = nullptr;
+	PlasmaThcController *plasmaTHC_ = nullptr;
+	VacuumTableController *vacuumTable_ = nullptr;
+	DustCollectionController *dustCollection_ = nullptr;
+	EnclosureController *enclosure_ = nullptr;
+	VariableAirAssistController *airAssist_ = nullptr;
 };
 
 } // namespace laserapp
