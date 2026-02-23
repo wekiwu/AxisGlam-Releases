@@ -137,6 +137,15 @@ namespace laserapp {
 	class MonitoringDashboard;
 	class RemoteMonitorCompartment;
 	class RemoteMonitorServer;
+	class FleetManager;
+	class FleetDashboardCompartment;
+	class ProductionCompartment;
+	class ProductionManager;
+	class FleetJobRouter;
+	class FleetJobRouterCompartment;
+	class AutomationPipeline;
+	class AutomationCompartment;
+	class BarcodeScanner;
 }
 
 namespace laserapp {
@@ -464,6 +473,7 @@ private:
 	void createCamCompartment();
 	void createMonitoringDashboard();
 	void createRemoteMonitorCompartment();
+	void createFleetCompartments();
 	void createCameraDock();
 	void createAiToolsDock();
 	void createShapeLibraryDock();
@@ -1354,6 +1364,10 @@ private:
 	QAction *toggleCamOperationsAction_ = nullptr;
 	QAction *toggleMonitoringDashboardAction_ = nullptr;
 	QAction *toggleRemoteMonitorAction_ = nullptr;
+	QAction *toggleFleetDashboardAction_ = nullptr;
+	QAction *toggleProductionAction_ = nullptr;
+	QAction *toggleFleetJobRouterAction_ = nullptr;
+	QAction *toggleAutomationAction_ = nullptr;
 
 	// Selection toolbar
 	QToolBar *selectionToolbar_ = nullptr;
@@ -1728,6 +1742,17 @@ private:
 	laserapp::RemoteMonitorCompartment *remoteMonitorCompartment_ = nullptr;
 	laserapp::RemoteMonitorServer *remoteMonitorServer_ = nullptr;
 	QString activeMonitorJobId_;
+
+	// Fleet management
+	laserapp::FleetManager *fleetManager_ = nullptr;
+	laserapp::FleetDashboardCompartment *fleetDashboardCompartment_ = nullptr;
+	laserapp::ProductionCompartment *productionCompartment_ = nullptr;
+	laserapp::ProductionManager *productionManager_ = nullptr;
+	laserapp::BarcodeScanner *barcodeScanner_ = nullptr;
+	laserapp::FleetJobRouter *fleetJobRouter_ = nullptr;
+	laserapp::FleetJobRouterCompartment *fleetJobRouterCompartment_ = nullptr;
+	laserapp::AutomationPipeline *automationPipeline_ = nullptr;
+	laserapp::AutomationCompartment *automationCompartment_ = nullptr;
 
 	// Rulers
 	RulerWidget *hRuler_ = nullptr;

@@ -31,6 +31,7 @@ void MachineEditorCompartment::createContent() {
 		"QScrollBar:vertical { width: 8px; background: rgba(0,0,0,0.2); border-radius: 4px; }"
 		"QScrollBar::handle:vertical { background: rgba(102,187,106,0.4); border-radius: 4px; }"));
 	scrollArea->setWidget(profileEditor_);
+	scrollArea->setMinimumHeight(350);
 	mainLayout->addWidget(scrollArea, 1);
 
 	// Action buttons

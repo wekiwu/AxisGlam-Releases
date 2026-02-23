@@ -30,3 +30,9 @@
 - Build directory: `d:\Github\LaserApp\build`
 - Build command: `cmake --build build --config Release --target LaserApp`
 - Entry point: `main_new.cpp` (NOT `main.cpp`)
+
+## Terminal Rules
+
+- **Always run builds as background processes** (`isBackground: true`). Never run a build in the foreground shared terminal.
+- **Never run any command in the foreground while a build is in progress.** The foreground terminal is shared — running another command will cancel the active build.
+- After starting a background build, use `get_terminal_output` to check on it. Do not run foreground commands until the build is confirmed complete.

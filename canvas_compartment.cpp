@@ -1,6 +1,7 @@
 #include "canvas_compartment.h"
 #include <QGraphicsDropShadowEffect>
 #include <QLabel>
+#include <QShowEvent>
 
 CanvasCompartment::CanvasCompartment(QWidget *parent)
 	: QWidget(parent) {
@@ -34,8 +35,9 @@ void CanvasCompartment::setCompartmentStyle(const QString &title,
 											 int width,
 											 int maxHeight) {
 	setFixedWidth(width);
+	maxHeight_ = maxHeight;
 	if (maxHeight > 0) {
-		setFixedHeight(maxHeight);
+		setMaximumHeight(maxHeight);
 	}
 	
 	// Build gradient background color from accent color
@@ -93,4 +95,57 @@ void CanvasCompartment::applyDropShadow(const QColor &color) {
 	shadow->setColor(QColor(color.red(), color.green(), color.blue(), 80));
 	shadow->setOffset(0, 4);
 	contentWidget_->setGraphicsEffect(shadow);
+}
+
+int CanvasCompartment::computeContentHeight() const {
+	if (!contentLayout_) return 100;
+
+	int totalHeight = 0;
+	int visibleItems = 0;
+
+	for (int i = 0; i < contentLayout_->count(); ++i) {
+		QLayoutItem *item = contentLayout_->itemAt(i);
+		int itemHeight = 0;
+
+		if (auto *w = item->widget()) {
+			if (!w->isHidden()) {
+				int sh = w->sizeHint().height();
+				int maxH = w->maximumHeight();
+				itemHeight = (maxH < QWIDGETSIZE_MAX) ? qMin(sh, maxH) : sh;
+				visibleItems++;
+			}
+		} else if (auto *spacer = item->spacerItem()) {
+			if (spacer->expandingDirections() & Qt::Vertical)
+				continue;
+			itemHeight = spacer->sizeHint().height();
+			visibleItems++;
+		} else if (auto *subLayout = item->layout()) {
+			itemHeight = subLayout->sizeHint().height();
+			visibleItems++;
+		}
+
+		totalHeight += itemHeight;
+	}
+
+	if (visibleItems > 1)
+		totalHeight += (visibleItems - 1) * contentLayout_->spacing();
+
+	auto margins = contentLayout_->contentsMargins();
+	totalHeight += margins.top() + margins.bottom();
+
+	if (rootLayout_ && rootLayout_ != contentLayout_) {
+		auto rootMargins = rootLayout_->contentsMargins();
+		totalHeight += rootMargins.top() + rootMargins.bottom();
+	}
+
+	return totalHeight;
+}
+
+void CanvasCompartment::showEvent(QShowEvent *event) {
+	int h = computeContentHeight();
+	if (maxHeight_ > 0)
+		h = qMin(h, maxHeight_);
+	if (h > 0)
+		setFixedHeight(h);
+	QWidget::showEvent(event);
 }

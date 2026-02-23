@@ -77,8 +77,7 @@ static QString statusText(MachineSession::State s) {
 FleetDashboardCompartment::FleetDashboardCompartment(QWidget *parent)
 	: CanvasCompartment(parent)
 {
-	setCompartmentStyle(QStringLiteral("FLEET DASHBOARD"), kAccent, 320, 0);
-	setMaximumHeight(700);
+	setCompartmentStyle(QStringLiteral("FLEET DASHBOARD"), kAccent, 320, 500);
 	createContent();
 }
 
@@ -122,6 +121,7 @@ void FleetDashboardCompartment::createContent()
 	tilesLayout_->addStretch();
 
 	scrollArea->setWidget(tilesContainer);
+	scrollArea->setMinimumHeight(200);
 	layout->addWidget(scrollArea, 1);
 }
 

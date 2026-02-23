@@ -189,6 +189,16 @@
 #include "monitoring_dashboard.h"
 #include "remote_monitor_compartment.h"
 #include "remote_monitor_server.h"
+#include "fleet_manager.h"
+#include "fleet_dashboard_compartment.h"
+#include "production_batch.h"
+#include "production_compartment.h"
+#include "barcode_scanner.h"
+#include "fleet_job_router.h"
+#include "fleet_job_router_compartment.h"
+#include "automation_pipeline.h"
+#include "automation_compartment.h"
+#include "conveyor_controller.h"
 #include "job_history.h"
 #include "machine_category.h"
 #include "camera_manager.h"
@@ -2306,6 +2316,7 @@ MainWindow::MainWindow() {
 	createCamCompartment();
 	createMonitoringDashboard();
 	createRemoteMonitorCompartment();
+	createFleetCompartments();
 
 	createMenuCompartment();
 
@@ -6854,6 +6865,116 @@ void MainWindow::createRemoteMonitorCompartment() {
 	remoteMonitorCompartment_->setServer(remoteMonitorServer_);
 }
 
+void MainWindow::createFleetCompartments() {
+	using namespace laserapp;
+
+	// --- Fleet Manager ---
+	fleetManager_ = &FleetManager::instance();
+	{
+		QSettings s;
+		fleetManager_->loadFromSettings(s);
+	}
+
+	// Wire RemoteMonitorServer to FleetManager
+	if (remoteMonitorServer_)
+		remoteMonitorServer_->setFleetManager(fleetManager_);
+
+	// --- Fleet Dashboard Compartment (priority 60) ---
+	fleetDashboardCompartment_ = new FleetDashboardCompartment(canvasContainer_);
+	fleetDashboardCompartment_->setFleetManager(fleetManager_);
+	fleetDashboardCompartment_->setVisible(false);
+
+	if (compartmentManager_) {
+		compartmentManager_->registerCompartment(
+			QStringLiteral("FleetDashboard"), fleetDashboardCompartment_, 60);
+		compartmentManager_->setCompartmentDefaultPosition(
+			QStringLiteral("FleetDashboard"), QPointF(400, 40));
+	}
+
+	// --- Production Tracking (priority 61) ---
+	productionManager_ = &ProductionManager::instance();
+	barcodeScanner_ = new BarcodeScanner(this);
+
+	productionCompartment_ = new ProductionCompartment(canvasContainer_);
+	productionCompartment_->setProductionManager(productionManager_);
+	productionCompartment_->setBarcodeScanner(barcodeScanner_);
+	productionCompartment_->setVisible(false);
+
+	if (compartmentManager_) {
+		compartmentManager_->registerCompartment(
+			QStringLiteral("Production"), productionCompartment_, 61);
+		compartmentManager_->setCompartmentDefaultPosition(
+			QStringLiteral("Production"), QPointF(400, 100));
+	}
+
+	// --- Fleet Job Router (priority 62) ---
+	fleetJobRouter_ = new FleetJobRouter(this);
+	fleetJobRouter_->setFleetManager(fleetManager_);
+
+	fleetJobRouterCompartment_ = new FleetJobRouterCompartment(canvasContainer_);
+	fleetJobRouterCompartment_->setRouter(fleetJobRouter_);
+	fleetJobRouterCompartment_->setFleetManager(fleetManager_);
+	fleetJobRouterCompartment_->setVisible(false);
+
+	if (compartmentManager_) {
+		compartmentManager_->registerCompartment(
+			QStringLiteral("FleetJobRouter"), fleetJobRouterCompartment_, 62);
+		compartmentManager_->setCompartmentDefaultPosition(
+			QStringLiteral("FleetJobRouter"), QPointF(400, 160));
+	}
+
+	// --- Automation Pipeline (priority 63) ---
+	automationPipeline_ = new AutomationPipeline(this);
+
+	automationCompartment_ = new AutomationCompartment(canvasContainer_);
+	automationCompartment_->setPipeline(automationPipeline_);
+	automationCompartment_->setVisible(false);
+
+	if (compartmentManager_) {
+		compartmentManager_->registerCompartment(
+			QStringLiteral("Automation"), automationCompartment_, 63);
+		compartmentManager_->setCompartmentDefaultPosition(
+			QStringLiteral("Automation"), QPointF(400, 220));
+	}
+
+	// --- Toggle actions for Panels menu ---
+	toggleFleetDashboardAction_ = new QAction(QStringLiteral("Fleet Dashboard"), this);
+	toggleFleetDashboardAction_->setCheckable(true);
+	connect(toggleFleetDashboardAction_, &QAction::triggered, this, [this](bool checked) {
+		if (fleetDashboardCompartment_) {
+			fleetDashboardCompartment_->setVisible(checked);
+			if (checked) fleetDashboardCompartment_->raise();
+		}
+	});
+
+	toggleProductionAction_ = new QAction(QStringLiteral("Production Tracking"), this);
+	toggleProductionAction_->setCheckable(true);
+	connect(toggleProductionAction_, &QAction::triggered, this, [this](bool checked) {
+		if (productionCompartment_) {
+			productionCompartment_->setVisible(checked);
+			if (checked) productionCompartment_->raise();
+		}
+	});
+
+	toggleFleetJobRouterAction_ = new QAction(QStringLiteral("Fleet Job Router"), this);
+	toggleFleetJobRouterAction_->setCheckable(true);
+	connect(toggleFleetJobRouterAction_, &QAction::triggered, this, [this](bool checked) {
+		if (fleetJobRouterCompartment_) {
+			fleetJobRouterCompartment_->setVisible(checked);
+			if (checked) fleetJobRouterCompartment_->raise();
+		}
+	});
+
+	toggleAutomationAction_ = new QAction(QStringLiteral("Automation Pipeline"), this);
+	toggleAutomationAction_->setCheckable(true);
+	connect(toggleAutomationAction_, &QAction::triggered, this, [this](bool checked) {
+		if (automationCompartment_) {
+			automationCompartment_->setVisible(checked);
+			if (checked) automationCompartment_->raise();
+		}
+	});
+}
+
 void MainWindow::createMenuCompartment() {
 	menuCompartment_ = new MenuCompartment(canvasContainer_);
 	menuCompartment_->setProperty("compartmentIgnoreDismiss", true);
@@ -6967,6 +7088,8 @@ void MainWindow::createMenuCompartment() {
 					  toggleShapeLibraryDockAction_, toggleAuxiliaryDockAction_,
 					  toggleMachineControlPanelAction_, toggleCamOperationsAction_,
 					  toggleMonitoringDashboardAction_, toggleRemoteMonitorAction_,
+					  toggleFleetDashboardAction_, toggleProductionAction_,
+					  toggleFleetJobRouterAction_, toggleAutomationAction_,
 					  resetPanelsLayoutAction_},
 		toggleHeightMapAction_,
 		resetCanvasCompartmentsAction_);

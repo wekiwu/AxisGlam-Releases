@@ -204,7 +204,10 @@ void MachineControlCompartment::rebuildForCategory()
 	layout->addWidget(accessoryControls_);
 
 	setMaximumHeight(600);
-	adjustSize();
+	// Trigger re-layout if already visible
+	if (isVisible()) {
+		adjustSize();
+	}
 }
 
 void MachineControlCompartment::updateFromStatus(const ControllerStatus &status)

@@ -40,13 +40,17 @@ protected:
 	/// Get the main container for adding widgets
 	QWidget* getContentWidget() const { return contentWidget_; }
 	
+	void showEvent(QShowEvent *event) override;
+	
 	QVBoxLayout *rootLayout_ = nullptr;
 	QVBoxLayout *contentLayout_ = nullptr;
 	QWidget *contentWidget_ = nullptr;
+	int maxHeight_ = 0;
 	
 private:
 	void initializeBase();
 	void applyDropShadow(const QColor &color);
+	int computeContentHeight() const;
 };
 
 #endif // CANVAS_COMPARTMENT_H

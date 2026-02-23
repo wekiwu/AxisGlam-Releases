@@ -20,6 +20,8 @@
 #include "network_helpers.h"
 #include <QFormLayout>
 #include "industrial_controller.h"
+#include "fleet_manager.h"
+#include "machine_session.h"
 #include <QString>
 #include <QTimer>
 #include <QFile>
@@ -3678,6 +3680,13 @@ MainWindow::GrblSession &MainWindow::activeGrblSession() {
 
 
 laserapp::LaserController* MainWindow::getActiveController() const {
+	// Try FleetManager first — if it has an active session with a controller, use that
+	if (fleetManager_) {
+		auto *ctrl = fleetManager_->activeController();
+		if (ctrl)
+			return ctrl;
+	}
+
 	const SendMethod method = activeMachinePreferredSendMethod();
 	switch (method) {
 		case SendMethod::Ruida:
