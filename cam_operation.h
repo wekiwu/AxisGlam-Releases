@@ -64,6 +64,10 @@ struct CamOperationDef {
 	double tabWidth = 5.0;         // tab width (mm)
 	double tabHeight = 1.0;        // tab height from bottom (mm)
 
+	// Lead-in / Lead-out (arc entry/exit)
+	double leadInRadius = 0.0;     // lead-in arc radius (mm), 0 = disabled
+	double leadOutRadius = 0.0;    // lead-out arc radius (mm), 0 = disabled
+
 	// Ramp entry (gradual plunge instead of vertical)
 	bool rampEntry = false;
 	double rampAngleDeg = 3.0;     // ramp angle in degrees

@@ -7,6 +7,7 @@
 #include "tool_library.h"
 #include <QTableWidget>
 #include <QPushButton>
+#include <QLineEdit>
 #include <QLabel>
 
 namespace laserapp {
@@ -38,6 +39,9 @@ private:
 	void setupToolTable();
 	void setupButtons();
 	void showToolEditor(int toolNumber = -1);
+	void onDuplicateTool();
+	void onSearchChanged(const QString &text);
+	void updateChipLoad();
 
 	QLabel *headerLabel_ = nullptr;
 	QTableWidget *toolTable_ = nullptr;
@@ -46,6 +50,10 @@ private:
 	QPushButton *removeBtn_ = nullptr;
 	QPushButton *importBtn_ = nullptr;
 	QPushButton *exportBtn_ = nullptr;
+	QLineEdit *searchEdit_ = nullptr;
+	QPushButton *duplicateBtn_ = nullptr;
+	QLabel *chipLoadLabel_ = nullptr;
+	QString searchFilter_;
 	int selectedToolNumber_ = -1;
 };
 

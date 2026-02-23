@@ -10,6 +10,9 @@
 #include <QProgressBar>
 #include <QPushButton>
 #include <QSpinBox>
+#include <QLineEdit>
+#include <QTimer>
+#include <QDateTime>
 
 namespace laserapp {
 
@@ -33,6 +36,14 @@ private:
 	void updateStageList();
 	void updateControlStates();
 
+	void onAddStage();
+	void onRemoveStage();
+	void onMoveStageUp();
+	void onMoveStageDown();
+	void onSavePipeline();
+	void onLoadPipeline();
+	void onEditStage(int index);
+
 	AutomationPipeline *pipeline_ = nullptr;
 
 	// Stage list
@@ -48,6 +59,18 @@ private:
 	QLabel *statusLabel_ = nullptr;
 	QLabel *cycleLabel_ = nullptr;
 	QProgressBar *progressBar_ = nullptr;
+	QLabel *elapsedLabel_ = nullptr;
+	QTimer *elapsedTimer_ = nullptr;
+	QDateTime pipelineStartTime_;
+
+	// Stage management
+	QPushButton *addStageBtn_ = nullptr;
+	QPushButton *removeStageBtn_ = nullptr;
+	QPushButton *moveUpBtn_ = nullptr;
+	QPushButton *moveDownBtn_ = nullptr;
+	QLineEdit *pipelineNameEdit_ = nullptr;
+	QPushButton *savePipelineBtn_ = nullptr;
+	QPushButton *loadPipelineBtn_ = nullptr;
 };
 
 } // namespace laserapp

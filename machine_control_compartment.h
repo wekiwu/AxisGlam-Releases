@@ -12,6 +12,13 @@
 #include "plasma_controls_widget.h"
 #include "accessory_controls_widget.h"
 
+#include <QSlider>
+#include <QComboBox>
+
+class QKeyEvent;
+class QPushButton;
+class QLabel;
+
 namespace laserapp {
 
 class LaserController;
@@ -34,9 +41,23 @@ signals:
 
 protected:
 	void createContent() override;
+	void keyPressEvent(QKeyEvent *event) override;
 
 private:
+	static double jogFeedForStep(double stepMm);
 	void rebuildForCategory();
+	void buildEStopSection(QVBoxLayout *layout, const QColor &accent);
+	void buildHomingSection(QVBoxLayout *layout, const QColor &accent);
+	void buildStateIndicator(QVBoxLayout *layout, const QColor &accent);
+	void buildJogSection(QVBoxLayout *layout, const QColor &accent);
+	void buildOverrideSliders(QVBoxLayout *layout, const QColor &accent);
+
+	void onEStop();
+	void onHomeAll();
+	void onHomeAxis(const QString &axis);
+	void updateMachineState(const QString &state);
+	void onFeedOverrideChanged(int value);
+	void onSpindleOverrideChanged(int value);
 
 	LaserController *controller_ = nullptr;
 	MachineSession *session_ = nullptr;
@@ -47,6 +68,29 @@ private:
 	PrinterControlsWidget *printerControls_ = nullptr;
 	PlasmaControlsWidget *plasmaControls_ = nullptr;
 	AccessoryControlsWidget *accessoryControls_ = nullptr;
+
+	// E-Stop
+	QPushButton *eStopBtn_ = nullptr;
+
+	// Homing
+	QPushButton *homeAllBtn_ = nullptr;
+	QPushButton *homeXBtn_ = nullptr;
+	QPushButton *homeYBtn_ = nullptr;
+	QPushButton *homeZBtn_ = nullptr;
+
+	// Machine state
+	QLabel *stateLabel_ = nullptr;
+
+	// Feed override
+	QSlider *feedOverrideSlider_ = nullptr;
+	QLabel *feedOverrideLabel_ = nullptr;
+
+	// Spindle override
+	QSlider *spindleOverrideSlider_ = nullptr;
+	QLabel *spindleOverrideLabel_ = nullptr;
+
+	// Jog controls
+	QComboBox *jogStepCombo_ = nullptr;
 };
 
 } // namespace laserapp

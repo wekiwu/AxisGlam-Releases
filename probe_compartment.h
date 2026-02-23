@@ -8,6 +8,7 @@
 #include <QSpinBox>
 #include <QPushButton>
 #include <QLabel>
+#include <QSettings>
 #include <QTextEdit>
 
 namespace laserapp {
@@ -19,6 +20,7 @@ class ProbeCompartment : public CanvasCompartment {
 
 public:
 	explicit ProbeCompartment(QWidget *parent = nullptr);
+	~ProbeCompartment() override;
 
 	void setController(LaserController *ctrl);
 
@@ -41,6 +43,8 @@ private:
 	void setupResultArea();
 	void updateVisibleFields();
 	ProbeConfig buildConfig() const;
+	void onUnitChanged(int index);
+	void appendResult(const QString &line);
 
 	LaserController *controller_ = nullptr;
 	ProbeWorkflow *workflow_ = nullptr;
@@ -63,6 +67,9 @@ private:
 	QPushButton *startBtn_ = nullptr;
 	QPushButton *cancelBtn_ = nullptr;
 	QTextEdit *resultText_ = nullptr;
+	QComboBox *probeCommandCombo_ = nullptr;
+	QComboBox *unitCombo_ = nullptr;
+	QStringList resultHistory_;
 };
 
 } // namespace laserapp

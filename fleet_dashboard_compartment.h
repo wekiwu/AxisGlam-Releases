@@ -11,6 +11,8 @@
 #include <QLabel>
 #include <QPushButton>
 #include <QProgressBar>
+#include <QComboBox>
+#include <QLineEdit>
 
 class QVBoxLayout;
 
@@ -36,6 +38,9 @@ private:
 	void rebuildTiles();
 	void updateSummary();
 	void updateTileForSession(const QString &sessionId);
+	void onFilterChanged(int index);
+	void onToggleCompact();
+	void applyFilter();
 
 	struct MachineTile {
 		QString sessionId;
@@ -45,12 +50,18 @@ private:
 		QLabel *positionLabel = nullptr;
 		QProgressBar *jobProgress = nullptr;
 		QPushButton *selectBtn = nullptr;
+		QPushButton *pauseBtn = nullptr;
+		QPushButton *cancelBtn = nullptr;
 	};
 
 	FleetManager *fleet_ = nullptr;
 	QLabel *summaryLabel_ = nullptr;
 	QVBoxLayout *tilesLayout_ = nullptr;
 	QVector<MachineTile> tiles_;
+	QLineEdit *searchEdit_ = nullptr;
+	QComboBox *filterCombo_ = nullptr;
+	QPushButton *compactToggleBtn_ = nullptr;
+	bool compactMode_ = false;
 };
 
 } // namespace laserapp

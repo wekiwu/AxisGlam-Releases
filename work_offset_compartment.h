@@ -33,6 +33,9 @@ private slots:
 	void onSetFromCurrent(int offsetIndex);
 	void onClearOffset(int offsetIndex);
 	void onSendToMachine(int offsetIndex);
+	void onGoToOffset(int offsetIndex);
+	void onSendAll();
+	void onCellEdited(int row, int column);
 
 private:
 	void setupActiveSelector();
@@ -42,6 +45,7 @@ private:
 	QLabel *headerLabel_ = nullptr;
 	QComboBox *activeCombo_ = nullptr;
 	QTableWidget *offsetTable_ = nullptr;
+	QPushButton *sendAllBtn_ = nullptr;
 };
 
 } // namespace laserapp

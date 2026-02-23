@@ -4,6 +4,8 @@
 
 #include <QVBoxLayout>
 #include <QHBoxLayout>
+#include <QMessageBox>
+#include <QSettings>
 
 namespace laserapp {
 
@@ -71,10 +73,31 @@ void RemoteMonitorCompartment::setServer(RemoteMonitorServer *server)
 		        this, &RemoteMonitorCompartment::updateServerUI);
 		connect(server_, &RemoteMonitorServer::stopped,
 		        this, &RemoteMonitorCompartment::updateServerUI);
+		connect(server_, &RemoteMonitorServer::started, this, [this]() {
+			serverStartTime_ = QDateTime::currentDateTime();
+			if (!uptimeTimer_) {
+				uptimeTimer_ = new QTimer(this);
+				uptimeTimer_->setInterval(1000);
+				connect(uptimeTimer_, &QTimer::timeout, this, &RemoteMonitorCompartment::updateUptime);
+			}
+			uptimeTimer_->start();
+			addLogEntry(QStringLiteral("Server started on port %1").arg(server_->port()));
+		});
+		connect(server_, &RemoteMonitorServer::stopped, this, [this]() {
+			if (uptimeTimer_) uptimeTimer_->stop();
+			if (uptimeLabel_) uptimeLabel_->setText(QStringLiteral("Uptime: \u2014"));
+			addLogEntry(QStringLiteral("Server stopped"));
+		});
 		connect(server_, &RemoteMonitorServer::clientConnected,
-		        this, [this](const QString &) { refreshClientList(); });
+		        this, [this](const QString &addr) {
+			refreshClientList();
+			addLogEntry(QStringLiteral("+ %1 connected").arg(addr));
+		});
 		connect(server_, &RemoteMonitorServer::clientDisconnected,
-		        this, [this](const QString &) { refreshClientList(); });
+		        this, [this](const QString &addr) {
+			refreshClientList();
+			addLogEntry(QStringLiteral("- %1 disconnected").arg(addr));
+		});
 	}
 
 	updateServerUI();
@@ -150,11 +173,16 @@ void RemoteMonitorCompartment::setupServerControls()
 
 	portSpin_ = new QSpinBox();
 	portSpin_->setRange(1024, 65535);
-	portSpin_->setValue(8765);
+	portSpin_->setValue(QSettings().value(QStringLiteral("remoteMonitor/port"), 8765).toInt());
 	portSpin_->setStyleSheet(
 		QStringLiteral("QSpinBox { background: rgba(0,0,0,0.2); "
 		               "color: rgba(200,200,210,0.85); border: 1px solid rgba(180,130,255,0.18); "
 		               "border-radius: 3px; padding: 2px 4px; font-size: 10px; }"));
+	portSpin_->setToolTip(QStringLiteral("WebSocket server port number"));
+	connect(portSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this, [](int val) {
+		QSettings s;
+		s.setValue(QStringLiteral("remoteMonitor/port"), val);
+	});
 
 	portRow->addWidget(portLabel);
 	portRow->addWidget(portSpin_, 1);
@@ -166,9 +194,29 @@ void RemoteMonitorCompartment::setupServerControls()
 	toggleBtn_->setStyleSheet(QLatin1String(kPrimaryButtonStyle));
 	toggleBtn_->setCursor(Qt::PointingHandCursor);
 	toggleBtn_->setMinimumHeight(32);
+	toggleBtn_->setToolTip(QStringLiteral("Start or stop the WebSocket monitoring server"));
 	connect(toggleBtn_, &QPushButton::clicked,
 	        this, &RemoteMonitorCompartment::onToggleServer);
 	layout->addWidget(toggleBtn_);
+
+	autoStartCheck_ = new QCheckBox(QStringLiteral("Auto-start server on launch"), getContentWidget());
+	autoStartCheck_->setStyleSheet(
+		QStringLiteral("QCheckBox { color: rgba(200,200,210,0.7); font-size: 9px; }"
+		               "QCheckBox::indicator { width: 14px; height: 14px; }"));
+	autoStartCheck_->setToolTip(QStringLiteral("Automatically start server when application launches"));
+	layout->addWidget(autoStartCheck_);
+	{
+		QSettings settings;
+		autoStartCheck_->setChecked(settings.value(QStringLiteral("remoteMonitor/autoStart"), false).toBool());
+	}
+	connect(autoStartCheck_, &QCheckBox::toggled, this, [](bool checked) {
+		QSettings s;
+		s.setValue(QStringLiteral("remoteMonitor/autoStart"), checked);
+	});
+
+	uptimeLabel_ = new QLabel(QStringLiteral("Uptime: \u2014"), getContentWidget());
+	uptimeLabel_->setStyleSheet(QLatin1String(kInfoLabelStyle));
+	layout->addWidget(uptimeLabel_);
 }
 
 void RemoteMonitorCompartment::setupClientList()
@@ -189,6 +237,23 @@ void RemoteMonitorCompartment::setupClientList()
 		               "QListWidget::item { padding: 2px 6px; } "
 		               "QListWidget::item:selected { background: rgba(180,130,255,0.2); }"));
 	layout->addWidget(clientList_);
+
+	kickBtn_ = new QPushButton(QStringLiteral("Kick Selected"), getContentWidget());
+	kickBtn_->setStyleSheet(
+		QStringLiteral("QPushButton { background: rgba(255,100,100,0.12); "
+		"color: rgba(255,150,150,0.85); border: 1px solid rgba(255,100,100,0.25); "
+		"border-radius: 4px; font-size: 9px; font-weight: 600; padding: 3px 8px; }"
+		"QPushButton:hover { background: rgba(255,100,100,0.2); }"
+		"QPushButton:disabled { color: rgba(255,100,100,0.3); }"));
+	kickBtn_->setToolTip(QStringLiteral("Disconnect selected client (restarts server)"));
+	kickBtn_->setEnabled(false);
+	connect(kickBtn_, &QPushButton::clicked, this, &RemoteMonitorCompartment::onKickClient);
+	layout->addWidget(kickBtn_);
+
+	connect(clientList_, &QListWidget::itemSelectionChanged, this, [this]() {
+		if (kickBtn_)
+			kickBtn_->setEnabled(!clientList_->selectedItems().isEmpty());
+	});
 }
 
 // ---------------------------------------------------------------------------
@@ -201,6 +266,13 @@ void RemoteMonitorCompartment::onToggleServer()
 		return;
 
 	if (server_->isListening()) {
+		if (server_->clientCount() > 0) {
+			auto answer = QMessageBox::question(this, QStringLiteral("Stop Server"),
+				QStringLiteral("Stop server? %1 connected client(s) will be disconnected.")
+					.arg(server_->clientCount()),
+				QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+			if (answer != QMessageBox::Yes) return;
+		}
 		server_->stop();
 	} else {
 		server_->start(static_cast<quint16>(portSpin_->value()));
@@ -269,6 +341,20 @@ void RemoteMonitorCompartment::setupFleetSummary()
 
 	fleetSection_->setVisible(fleet_ != nullptr);
 	layout->addWidget(fleetSection_);
+
+	// Connection log
+	layout->addSpacing(6);
+	layout->addWidget(makeSectionLabel(QStringLiteral("CONNECTION LOG"), getContentWidget()));
+	layout->addSpacing(2);
+
+	connectionLog_ = new QListWidget(getContentWidget());
+	connectionLog_->setMaximumHeight(80);
+	connectionLog_->setStyleSheet(
+		QStringLiteral("QListWidget { background: rgba(0,0,0,0.2); "
+		               "color: rgba(200,200,210,0.65); border: 1px solid rgba(180,130,255,0.12); "
+		               "border-radius: 4px; font-size: 8px; font-family: 'Consolas', monospace; } "
+		               "QListWidget::item { padding: 1px 4px; }"));
+	layout->addWidget(connectionLog_);
 }
 
 void RemoteMonitorCompartment::updateFleetSummary()
@@ -295,6 +381,42 @@ void RemoteMonitorCompartment::updateFleetSummary()
 		parts.append(QStringLiteral("%1 error").arg(status.errorMachines));
 
 	fleetSummaryLabel_->setText(parts.join(QStringLiteral(" | ")));
+}
+
+void RemoteMonitorCompartment::onKickClient()
+{
+	if (!server_ || !clientList_) return;
+	auto items = clientList_->selectedItems();
+	if (items.isEmpty()) return;
+
+	const QString addr = items.first()->text();
+	// No per-client disconnect API — restart server to drop all
+	const quint16 p = server_->port();
+	server_->stop();
+	server_->start(p);
+	addLogEntry(QStringLiteral("Kicked (server restart): %1").arg(addr));
+}
+
+void RemoteMonitorCompartment::addLogEntry(const QString &entry)
+{
+	if (!connectionLog_) return;
+	const QString timestamp = QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss"));
+	connectionLog_->insertItem(0, QStringLiteral("[%1] %2").arg(timestamp, entry));
+	while (connectionLog_->count() > 50)
+		delete connectionLog_->takeItem(connectionLog_->count() - 1);
+}
+
+void RemoteMonitorCompartment::updateUptime()
+{
+	if (!uptimeLabel_ || serverStartTime_.isNull()) return;
+	const qint64 sec = serverStartTime_.secsTo(QDateTime::currentDateTime());
+	const int h = static_cast<int>(sec / 3600);
+	const int m = static_cast<int>((sec % 3600) / 60);
+	const int s = static_cast<int>(sec % 60);
+	uptimeLabel_->setText(QStringLiteral("Uptime: %1:%2:%3")
+		.arg(h, 2, 10, QChar('0'))
+		.arg(m, 2, 10, QChar('0'))
+		.arg(s, 2, 10, QChar('0')));
 }
 
 } // namespace laserapp

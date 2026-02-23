@@ -5,6 +5,8 @@
 #include <QHBoxLayout>
 #include <QVBoxLayout>
 #include <QScrollArea>
+#include <QSettings>
+#include <QMessageBox>
 
 namespace laserapp {
 
@@ -90,6 +92,59 @@ void FleetDashboardCompartment::createContent()
 	summaryLabel_ = new QLabel(QStringLiteral("No machines configured"), getContentWidget());
 	summaryLabel_->setStyleSheet(QLatin1String(kSummaryStyle));
 	layout->addWidget(summaryLabel_);
+
+	layout->addSpacing(4);
+
+	// Search filter
+	searchEdit_ = new QLineEdit(getContentWidget());
+	searchEdit_->setPlaceholderText(QStringLiteral("Search machines..."));
+	searchEdit_->setClearButtonEnabled(true);
+	searchEdit_->setStyleSheet(
+		QStringLiteral("QLineEdit { background: rgba(0,0,0,0.25); "
+		"color: rgba(220,220,230,0.90); border: 1px solid rgba(0,200,180,0.2); "
+		"border-radius: 3px; font-size: 9px; padding: 3px 6px; }"
+		"QLineEdit:focus { border: 1px solid rgba(0,200,180,0.5); }"));
+	searchEdit_->setToolTip(QStringLiteral("Search machines by name"));
+	connect(searchEdit_, &QLineEdit::textChanged, this, [this](const QString &) { applyFilter(); });
+	layout->addWidget(searchEdit_);
+
+	layout->addSpacing(4);
+
+	// Filter and view controls
+	auto *controlRow = new QHBoxLayout();
+	controlRow->setSpacing(4);
+
+	filterCombo_ = new QComboBox(getContentWidget());
+	filterCombo_->addItem(QStringLiteral("All Machines"));
+	filterCombo_->addItem(QStringLiteral("Online Only"));
+	filterCombo_->addItem(QStringLiteral("Error Only"));
+	filterCombo_->addItem(QStringLiteral("Offline Only"));
+	filterCombo_->setStyleSheet(
+		QStringLiteral("QComboBox { background: rgba(0,0,0,0.2); "
+		"color: rgba(200,200,210,0.85); border: 1px solid rgba(0,200,180,0.2); "
+		"border-radius: 3px; font-size: 9px; padding: 2px 6px; }"));
+	filterCombo_->setToolTip(QStringLiteral("Filter machines by connection status"));
+	connect(filterCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
+	        this, &FleetDashboardCompartment::onFilterChanged);
+	controlRow->addWidget(filterCombo_);
+
+	compactToggleBtn_ = new QPushButton(QStringLiteral("Compact"), getContentWidget());
+	compactToggleBtn_->setCheckable(true);
+	compactToggleBtn_->setFixedHeight(22);
+	compactToggleBtn_->setStyleSheet(QLatin1String(kSelectBtnStyle));
+	compactToggleBtn_->setToolTip(QStringLiteral("Toggle compact view to save space"));
+	connect(compactToggleBtn_, &QPushButton::clicked,
+	        this, &FleetDashboardCompartment::onToggleCompact);
+	controlRow->addWidget(compactToggleBtn_);
+
+	// Restore persisted compact mode
+	{
+		QSettings settings;
+		compactMode_ = settings.value(QStringLiteral("fleetDashboard/compactMode"), false).toBool();
+		compactToggleBtn_->setChecked(compactMode_);
+	}
+
+	layout->addLayout(controlRow);
 
 	layout->addSpacing(4);
 
@@ -237,15 +292,51 @@ void FleetDashboardCompartment::rebuildTiles()
 		tile.jobProgress->setVisible(false);
 		tileLayout->addWidget(tile.jobProgress);
 
-		// Bottom row: select button
+		// Bottom row: control buttons
 		auto *bottomRow = new QHBoxLayout();
 		bottomRow->setSpacing(4);
+
+		tile.pauseBtn = new QPushButton(QStringLiteral("Pause"));
+		tile.pauseBtn->setFixedHeight(22);
+		tile.pauseBtn->setStyleSheet(QLatin1String(kSelectBtnStyle));
+		tile.pauseBtn->setToolTip(QStringLiteral("Pause or resume job on this machine"));
+		const QString sid = session->id();
+		connect(tile.pauseBtn, &QPushButton::clicked, this, [this, sid]() {
+			if (!fleet_) return;
+			auto *s = fleet_->session(sid);
+			if (!s || !s->controller()) return;
+			if (s->isQueueRunning())
+				s->controller()->pause();
+			else
+				s->controller()->resume();
+		});
+		bottomRow->addWidget(tile.pauseBtn);
+
+		tile.cancelBtn = new QPushButton(QStringLiteral("Cancel"));
+		tile.cancelBtn->setFixedHeight(22);
+		tile.cancelBtn->setStyleSheet(
+			QStringLiteral("QPushButton { background: rgba(255,80,80,0.15); "
+			"color: rgba(255,120,120,0.85); border: 1px solid rgba(255,80,80,0.3); "
+			"border-radius: 4px; font-size: 9px; font-weight: 600; padding: 3px 8px; }"
+			"QPushButton:hover { background: rgba(255,80,80,0.25); }"));
+		tile.cancelBtn->setToolTip(QStringLiteral("Cancel running job on this machine"));
+		connect(tile.cancelBtn, &QPushButton::clicked, this, [this, sid]() {
+			if (!fleet_) return;
+			auto answer = QMessageBox::question(this, QStringLiteral("Cancel Job"),
+				QStringLiteral("Cancel the running job on this machine?"),
+				QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+			if (answer != QMessageBox::Yes) return;
+			auto *s = fleet_->session(sid);
+			if (s) s->stopQueue();
+		});
+		bottomRow->addWidget(tile.cancelBtn);
+
 		bottomRow->addStretch();
 
 		tile.selectBtn = new QPushButton(QStringLiteral("Select"));
 		tile.selectBtn->setFixedHeight(22);
 		tile.selectBtn->setStyleSheet(QLatin1String(kSelectBtnStyle));
-		const QString sid = session->id();
+		tile.selectBtn->setToolTip(QStringLiteral("Set as active machine"));
 		connect(tile.selectBtn, &QPushButton::clicked, this, [this, sid]() {
 			emit sessionSelectRequested(sid);
 		});
@@ -308,7 +399,61 @@ void FleetDashboardCompartment::updateTileForSession(const QString &sessionId)
 				.arg(st.workY, 0, 'f', 3)
 				.arg(st.workZ, 0, 'f', 3));
 
+		// Update pause button text based on queue state
+		if (tile.pauseBtn)
+			tile.pauseBtn->setText(session->isQueueRunning() ? QStringLiteral("Pause") : QStringLiteral("Resume"));
+
 		break;
+	}
+}
+
+void FleetDashboardCompartment::onFilterChanged(int index)
+{
+	Q_UNUSED(index);
+	applyFilter();
+}
+
+void FleetDashboardCompartment::onToggleCompact()
+{
+	compactMode_ = compactToggleBtn_ && compactToggleBtn_->isChecked();
+
+	QSettings settings;
+	settings.setValue(QStringLiteral("fleetDashboard/compactMode"), compactMode_);
+
+	for (auto &tile : tiles_) {
+		if (tile.positionLabel)
+			tile.positionLabel->setVisible(!compactMode_);
+		if (tile.jobProgress && !tile.jobProgress->isVisible())
+			continue; // Don't show hidden progress bars
+	}
+}
+
+void FleetDashboardCompartment::applyFilter()
+{
+	if (!fleet_ || !filterCombo_) return;
+	const int filter = filterCombo_->currentIndex();
+	const QString searchText = searchEdit_ ? searchEdit_->text() : QString();
+
+	for (auto &tile : tiles_) {
+		auto *session = fleet_->session(tile.sessionId);
+		if (!session) {
+			tile.container->setVisible(false);
+			continue;
+		}
+
+		bool visible = true;
+		switch (filter) {
+		case 1: visible = (session->state() == MachineSession::State::Online); break;
+		case 2: visible = (session->state() == MachineSession::State::Error); break;
+		case 3: visible = (session->state() == MachineSession::State::Offline); break;
+		default: visible = true; break;
+		}
+
+		if (!searchText.isEmpty() && visible) {
+			visible = tile.nameLabel->text().contains(searchText, Qt::CaseInsensitive);
+		}
+
+		tile.container->setVisible(visible);
 	}
 }
 

@@ -22,6 +22,7 @@ class CamCompartment : public CanvasCompartment {
 
 public:
 	explicit CamCompartment(QWidget *parent = nullptr);
+	~CamCompartment() override;
 
 	/// Set the contour (QPainterPath) for operations.
 	void setContour(const QPainterPath &contour);
@@ -44,16 +45,20 @@ private:
 
 	void refreshOperationTable();
 	void updateStockFromUI();
-	void loadOperationToEditor(int index);
-	void saveEditorToOperation(int index);
+	void updateContourInfo();
 	void showOperationEditor(int opIndex);
+
+	QString lastGeneratedGcode_;
 
 	// Slots
 	void onAddOperation();
 	void onRemoveOperation();
+	void onDuplicateOperation();
 	void onMoveUp();
 	void onMoveDown();
 	void onGenerate();
+	void onSaveGcode();
+	void updateEstimatedTime();
 	void onTableSelectionChanged();
 
 	CamJob job_;
@@ -72,12 +77,18 @@ private:
 	// Buttons
 	QPushButton *addBtn_ = nullptr;
 	QPushButton *removeBtn_ = nullptr;
+	QPushButton *dupOpBtn_ = nullptr;
 	QPushButton *upBtn_ = nullptr;
 	QPushButton *downBtn_ = nullptr;
 	QPushButton *generateBtn_ = nullptr;
 
 	// Result
 	QTextEdit *resultText_ = nullptr;
+	QComboBox *postProcessorCombo_ = nullptr;
+	QLabel *estimatedTimeLabel_ = nullptr;
+	QLabel *contourInfoLabel_ = nullptr;
+	QPushButton *saveGcodeBtn_ = nullptr;
+	QPushButton *copyGcodeBtn_ = nullptr;
 };
 
 } // namespace laserapp

@@ -10,8 +10,12 @@
 #include <QDialogButtonBox>
 #include <QMessageBox>
 #include <QFileDialog>
+#include <QFile>
 #include <QLineEdit>
 #include <QCheckBox>
+#include <QGuiApplication>
+#include <QClipboard>
+#include <QSettings>
 
 namespace laserapp {
 
@@ -88,6 +92,26 @@ CamCompartment::CamCompartment(QWidget *parent)
 {
 	setCompartmentStyle(QStringLiteral("CAM OPERATIONS"), kAccent, 440, 620);
 	createContent();
+
+	// Restore persisted stock dimensions
+	QSettings settings;
+	settings.beginGroup(QStringLiteral("CamCompartment"));
+	if (stockWidthSpin_) stockWidthSpin_->setValue(settings.value(QStringLiteral("stockWidth"), 100.0).toDouble());
+	if (stockHeightSpin_) stockHeightSpin_->setValue(settings.value(QStringLiteral("stockHeight"), 100.0).toDouble());
+	if (stockThickSpin_) stockThickSpin_->setValue(settings.value(QStringLiteral("stockThick"), 10.0).toDouble());
+	if (postProcessorCombo_) postProcessorCombo_->setCurrentIndex(settings.value(QStringLiteral("postProcessor"), 0).toInt());
+	settings.endGroup();
+}
+
+CamCompartment::~CamCompartment()
+{
+	QSettings settings;
+	settings.beginGroup(QStringLiteral("CamCompartment"));
+	if (stockWidthSpin_) settings.setValue(QStringLiteral("stockWidth"), stockWidthSpin_->value());
+	if (stockHeightSpin_) settings.setValue(QStringLiteral("stockHeight"), stockHeightSpin_->value());
+	if (stockThickSpin_) settings.setValue(QStringLiteral("stockThick"), stockThickSpin_->value());
+	if (postProcessorCombo_) settings.setValue(QStringLiteral("postProcessor"), postProcessorCombo_->currentIndex());
+	settings.endGroup();
 }
 
 // ---------------------------------------------------------------------------
@@ -224,28 +248,39 @@ void CamCompartment::setupButtons()
 	row1->setSpacing(4);
 	addBtn_ = new QPushButton(QStringLiteral("Add"));
 	removeBtn_ = new QPushButton(QStringLiteral("Remove"));
+	dupOpBtn_ = new QPushButton(QStringLiteral("Dup"));
 	upBtn_ = new QPushButton(QStringLiteral("Up"));
 	downBtn_ = new QPushButton(QStringLiteral("Down"));
 
 	addBtn_->setStyleSheet(QLatin1String(kButtonStyle));
 	removeBtn_->setStyleSheet(QLatin1String(kButtonStyle));
+	dupOpBtn_->setStyleSheet(QLatin1String(kButtonStyle));
 	upBtn_->setStyleSheet(QLatin1String(kButtonStyle));
 	downBtn_->setStyleSheet(QLatin1String(kButtonStyle));
 	addBtn_->setCursor(Qt::PointingHandCursor);
 	removeBtn_->setCursor(Qt::PointingHandCursor);
+	dupOpBtn_->setCursor(Qt::PointingHandCursor);
 	upBtn_->setCursor(Qt::PointingHandCursor);
 	downBtn_->setCursor(Qt::PointingHandCursor);
+	addBtn_->setToolTip(QStringLiteral("Add new CAM operation"));
+	removeBtn_->setToolTip(QStringLiteral("Remove selected operation"));
+	dupOpBtn_->setToolTip(QStringLiteral("Duplicate selected operation"));
+	upBtn_->setToolTip(QStringLiteral("Move operation up in execution order"));
+	downBtn_->setToolTip(QStringLiteral("Move operation down in execution order"));
 	removeBtn_->setEnabled(false);
+	dupOpBtn_->setEnabled(false);
 	upBtn_->setEnabled(false);
 	downBtn_->setEnabled(false);
 
 	connect(addBtn_, &QPushButton::clicked, this, &CamCompartment::onAddOperation);
 	connect(removeBtn_, &QPushButton::clicked, this, &CamCompartment::onRemoveOperation);
+	connect(dupOpBtn_, &QPushButton::clicked, this, &CamCompartment::onDuplicateOperation);
 	connect(upBtn_, &QPushButton::clicked, this, &CamCompartment::onMoveUp);
 	connect(downBtn_, &QPushButton::clicked, this, &CamCompartment::onMoveDown);
 
 	row1->addWidget(addBtn_);
 	row1->addWidget(removeBtn_);
+	row1->addWidget(dupOpBtn_);
 	row1->addWidget(upBtn_);
 	row1->addWidget(downBtn_);
 	layout->addLayout(row1);
@@ -256,6 +291,8 @@ void CamCompartment::setupButtons()
 	generateBtn_->setStyleSheet(QLatin1String(kPrimaryButtonStyle));
 	generateBtn_->setCursor(Qt::PointingHandCursor);
 	generateBtn_->setMinimumHeight(32);
+	generateBtn_->setToolTip(QStringLiteral("Generate G-code from all operations (Ctrl+G)"));
+	generateBtn_->setShortcut(QKeySequence(QStringLiteral("Ctrl+G")));
 	connect(generateBtn_, &QPushButton::clicked, this, &CamCompartment::onGenerate);
 	layout->addWidget(generateBtn_);
 }
@@ -263,6 +300,45 @@ void CamCompartment::setupButtons()
 void CamCompartment::setupOperationEditor()
 {
 	auto *layout = contentLayout();
+
+	// Post-processor selection
+	layout->addWidget(makeSectionLabel(QStringLiteral("POST-PROCESSOR"), getContentWidget()));
+	layout->addSpacing(2);
+
+	auto *ppRow = new QHBoxLayout();
+	ppRow->setSpacing(6);
+	auto *ppLabel = new QLabel(QStringLiteral("Dialect:"), getContentWidget());
+	ppLabel->setStyleSheet(QLatin1String(kFormLabelStyle));
+	ppRow->addWidget(ppLabel);
+
+	postProcessorCombo_ = new QComboBox(getContentWidget());
+	postProcessorCombo_->addItem(QStringLiteral("GRBL"), static_cast<int>(GcodeDialect::Grbl));
+	postProcessorCombo_->addItem(QStringLiteral("Marlin"), static_cast<int>(GcodeDialect::Marlin));
+	postProcessorCombo_->addItem(QStringLiteral("LinuxCNC"), static_cast<int>(GcodeDialect::LinuxCNC));
+	postProcessorCombo_->addItem(QStringLiteral("Mach3"), static_cast<int>(GcodeDialect::Mach3));
+	postProcessorCombo_->setStyleSheet(
+		QStringLiteral("QComboBox { background: rgba(0,0,0,0.2); "
+		               "color: rgba(200,200,210,0.85); border: 1px solid rgba(64,200,120,0.18); "
+		               "border-radius: 3px; padding: 2px 6px; font-size: 10px; }"));
+	postProcessorCombo_->setToolTip(QStringLiteral("Select G-code dialect for your machine controller"));
+	ppRow->addWidget(postProcessorCombo_, 1);
+	layout->addLayout(ppRow);
+
+	layout->addSpacing(4);
+
+	// Contour info
+	contourInfoLabel_ = new QLabel(QStringLiteral("No contour loaded"), getContentWidget());
+	contourInfoLabel_->setStyleSheet(QLatin1String(kFormLabelStyle));
+	layout->addWidget(contourInfoLabel_);
+
+	// Estimated time
+	estimatedTimeLabel_ = new QLabel(QStringLiteral("Est. time: \u2014"), getContentWidget());
+	estimatedTimeLabel_->setStyleSheet(
+		QStringLiteral("QLabel { color: rgba(64,200,120,0.8); font-size: 10px; font-weight: 600; "
+		               "background: transparent; }"));
+	layout->addWidget(estimatedTimeLabel_);
+
+	layout->addSpacing(6);
 
 	layout->addWidget(makeSectionLabel(QStringLiteral("OUTPUT"), getContentWidget()));
 	layout->addSpacing(2);
@@ -276,6 +352,30 @@ void CamCompartment::setupOperationEditor()
 		               "border-radius: 4px; font-size: 9px; font-family: 'Consolas', monospace; }"));
 	resultText_->setPlaceholderText(QStringLiteral("G-code generation results..."));
 	layout->addWidget(resultText_);
+
+	auto *gcodeButtonRow = new QHBoxLayout();
+	gcodeButtonRow->setSpacing(4);
+
+	saveGcodeBtn_ = new QPushButton(QStringLiteral("Save G-code to File..."));
+	saveGcodeBtn_->setStyleSheet(QLatin1String(kButtonStyle));
+	saveGcodeBtn_->setToolTip(QStringLiteral("Save generated G-code to file"));
+	saveGcodeBtn_->setEnabled(false);
+	connect(saveGcodeBtn_, &QPushButton::clicked, this, &CamCompartment::onSaveGcode);
+	gcodeButtonRow->addWidget(saveGcodeBtn_);
+
+	copyGcodeBtn_ = new QPushButton(QStringLiteral("Copy to Clipboard"));
+	copyGcodeBtn_->setStyleSheet(QLatin1String(kButtonStyle));
+	copyGcodeBtn_->setToolTip(QStringLiteral("Copy generated G-code to clipboard"));
+	copyGcodeBtn_->setEnabled(false);
+	connect(copyGcodeBtn_, &QPushButton::clicked, this, [this]() {
+		if (lastGeneratedGcode_.isEmpty()) return;
+		QGuiApplication::clipboard()->setText(lastGeneratedGcode_);
+		if (resultText_)
+			resultText_->setText(QStringLiteral("Copied %1 lines to clipboard").arg(lastGeneratedGcode_.count(QChar('\n'))));
+	});
+	gcodeButtonRow->addWidget(copyGcodeBtn_);
+
+	layout->addLayout(gcodeButtonRow);
 }
 
 // ---------------------------------------------------------------------------
@@ -285,6 +385,7 @@ void CamCompartment::setupOperationEditor()
 void CamCompartment::setContour(const QPainterPath &contour)
 {
 	currentContour_ = contour;
+	updateContourInfo();
 }
 
 // ---------------------------------------------------------------------------
@@ -307,6 +408,7 @@ void CamCompartment::refreshOperationTable()
 	}
 
 	removeBtn_->setEnabled(false);
+	dupOpBtn_->setEnabled(false);
 	upBtn_->setEnabled(false);
 	downBtn_->setEnabled(false);
 	selectedOp_ = -1;
@@ -336,6 +438,7 @@ void CamCompartment::onTableSelectionChanged()
 
 	selectedOp_ = items.first()->row();
 	removeBtn_->setEnabled(true);
+	dupOpBtn_->setEnabled(true);
 	upBtn_->setEnabled(selectedOp_ > 0);
 	downBtn_->setEnabled(selectedOp_ < job_.operations.size() - 1);
 	emit operationSelected(selectedOp_);
@@ -349,7 +452,21 @@ void CamCompartment::onAddOperation()
 void CamCompartment::onRemoveOperation()
 {
 	if (selectedOp_ < 0) return;
+	auto answer = QMessageBox::question(this, QStringLiteral("Remove Operation"),
+		QStringLiteral("Remove operation #%1?").arg(selectedOp_ + 1),
+		QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+	if (answer != QMessageBox::Yes) return;
 	job_.removeOperation(selectedOp_);
+	refreshOperationTable();
+}
+
+void CamCompartment::onDuplicateOperation()
+{
+	const int sel = selectedOp_;
+	if (sel < 0 || sel >= job_.operations.size()) return;
+	auto copy = job_.operations[sel];
+	copy.def.name = copy.def.name + QStringLiteral(" (copy)");
+	job_.addOperation(copy);
 	refreshOperationTable();
 }
 
@@ -374,12 +491,39 @@ void CamCompartment::onGenerate()
 		return;
 	}
 
+	// Validate operations before generation
+	QStringList warnings;
+	for (int i = 0; i < job_.operations.size(); ++i) {
+		const auto &op = job_.operations[i].def;
+		if (op.feedRate <= 0)
+			warnings.append(QStringLiteral("Op %1: Feed rate is zero").arg(i + 1));
+		if (op.totalDepth > job_.stock.thickness && job_.stock.thickness > 0)
+			warnings.append(QStringLiteral("Op %1: Depth (%2) exceeds stock thickness (%3)")
+				.arg(i + 1).arg(op.totalDepth).arg(job_.stock.thickness));
+		if (op.stepOver > 1.0)
+			warnings.append(QStringLiteral("Op %1: Step-over (%2) exceeds 1.0 (fraction of tool diameter)")
+				.arg(i + 1).arg(op.stepOver));
+	}
+	if (!warnings.isEmpty()) {
+		auto answer = QMessageBox::warning(this, QStringLiteral("Validation Warnings"),
+			warnings.join(QChar('\n')) + QStringLiteral("\n\nGenerate anyway?"),
+			QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+		if (answer != QMessageBox::Yes) return;
+	}
+
 	GcodeSettings settings;
-	settings.gcodeDialect = GcodeDialect::Grbl;
+	settings.gcodeDialect = static_cast<GcodeDialect>(
+		postProcessorCombo_->currentData().toInt());
 	settings.machineType = MachineType::CncMill;
 
 	const QString gcode = job_.generateGcode(settings);
-	resultText_->setText(QStringLiteral("Generated %1 lines of G-code.").arg(gcode.count(QChar('\n'))));
+	lastGeneratedGcode_ = gcode;
+	const int lineCount = gcode.count(QChar('\n'));
+	resultText_->setText(QStringLiteral("Generated %1 lines (%2 dialect).")
+		.arg(lineCount).arg(postProcessorCombo_->currentText()));
+	if (saveGcodeBtn_) saveGcodeBtn_->setEnabled(!gcode.isEmpty());
+	if (copyGcodeBtn_) copyGcodeBtn_->setEnabled(!gcode.isEmpty());
+	updateEstimatedTime();
 	emit gcodeGenerated(gcode);
 }
 
@@ -397,6 +541,11 @@ void CamCompartment::showOperationEditor(int opIndex)
 	QDialog dlg(this);
 	dlg.setWindowTitle(isEdit ? QStringLiteral("Edit Operation") : QStringLiteral("Add Operation"));
 	dlg.setMinimumWidth(380);
+	dlg.setStyleSheet(QStringLiteral(
+		"QDialog { background: #2b2b3d; color: #ddd; }"
+		"QLabel { color: #ccc; }"
+		"QLineEdit, QDoubleSpinBox, QSpinBox, QComboBox { background: #363649; color: #ddd; "
+		"border: 1px solid rgba(64,200,120,0.25); border-radius: 3px; padding: 3px; }"));
 
 	auto *form = new QFormLayout(&dlg);
 
@@ -457,6 +606,19 @@ void CamCompartment::showOperationEditor(int opIndex)
 	stepOverSpin->setSingleStep(0.05);
 	form->addRow(QStringLiteral("Step Over:"), stepOverSpin);
 
+	// Lead-in/Lead-out
+	auto *leadInSpin = new QDoubleSpinBox();
+	leadInSpin->setRange(0, 50);
+	leadInSpin->setValue(def.leadInRadius);
+	leadInSpin->setSuffix(QStringLiteral(" mm"));
+	form->addRow(QStringLiteral("Lead-In R:"), leadInSpin);
+
+	auto *leadOutSpin = new QDoubleSpinBox();
+	leadOutSpin->setRange(0, 50);
+	leadOutSpin->setValue(def.leadOutRadius);
+	leadOutSpin->setSuffix(QStringLiteral(" mm"));
+	form->addRow(QStringLiteral("Lead-Out R:"), leadOutSpin);
+
 	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
 	connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
 	connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
@@ -464,7 +626,9 @@ void CamCompartment::showOperationEditor(int opIndex)
 
 	if (dlg.exec() != QDialog::Accepted) return;
 
-	def.name          = nameEdit->text();
+	def.name          = nameEdit->text().trimmed();
+	if (def.name.isEmpty())
+		def.name = QStringLiteral("Op %1").arg(isEdit ? opIndex + 1 : job_.operations.size() + 1);
 	def.type          = static_cast<CamOpType>(typeCombo->currentData().toInt());
 	def.toolNumber    = toolSpin->value();
 	def.feedRate      = feedSpin->value();
@@ -474,6 +638,8 @@ void CamCompartment::showOperationEditor(int opIndex)
 	def.depthPerPass  = dppSpin->value();
 	def.safeZ         = safeSpin->value();
 	def.stepOver      = stepOverSpin->value();
+	def.leadInRadius  = leadInSpin->value();
+	def.leadOutRadius = leadOutSpin->value();
 
 	if (isEdit) {
 		job_.operations[opIndex].def = def;
@@ -487,7 +653,58 @@ void CamCompartment::showOperationEditor(int opIndex)
 	refreshOperationTable();
 }
 
-void CamCompartment::loadOperationToEditor(int /*index*/) {}
-void CamCompartment::saveEditorToOperation(int /*index*/) {}
+void CamCompartment::updateContourInfo()
+{
+	if (!contourInfoLabel_) return;
+	if (currentContour_.isEmpty()) {
+		contourInfoLabel_->setText(QStringLiteral("No contour loaded"));
+	} else {
+		const auto br = currentContour_.boundingRect();
+		contourInfoLabel_->setText(QStringLiteral("Contour: %1\u00d7%2 mm | %3 elements")
+			.arg(br.width(), 0, 'f', 1)
+			.arg(br.height(), 0, 'f', 1)
+			.arg(currentContour_.elementCount()));
+	}
+}
+
+void CamCompartment::updateEstimatedTime()
+{
+	if (!estimatedTimeLabel_) return;
+	if (job_.operations.isEmpty()) {
+		estimatedTimeLabel_->setText(QStringLiteral("Est. time: \u2014"));
+		return;
+	}
+
+	double totalMinutes = 0;
+	for (const auto &entry : job_.operations) {
+		const auto &d = entry.def;
+		if (d.feedRate > 0 && d.totalDepth > 0 && d.depthPerPass > 0) {
+			const int passes = static_cast<int>(std::ceil(d.totalDepth / d.depthPerPass));
+			const double pathLength = entry.contour.length();
+			const double timePerPass = pathLength / d.feedRate; // minutes
+			totalMinutes += timePerPass * passes;
+		}
+	}
+
+	if (totalMinutes < 1.0)
+		estimatedTimeLabel_->setText(QStringLiteral("Est. time: < 1 min"));
+	else
+		estimatedTimeLabel_->setText(QStringLiteral("Est. time: %1 min").arg(totalMinutes, 0, 'f', 1));
+}
+
+void CamCompartment::onSaveGcode()
+{
+	if (lastGeneratedGcode_.isEmpty()) return;
+	const QString path = QFileDialog::getSaveFileName(this,
+		QStringLiteral("Save G-code"), QStringLiteral("cam_output.nc"),
+		QStringLiteral("G-code Files (*.nc *.gcode *.ngc);;All Files (*)"));
+	if (path.isEmpty()) return;
+
+	QFile f(path);
+	if (f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+		f.write(lastGeneratedGcode_.toUtf8());
+		resultText_->append(QStringLiteral("Saved to: %1").arg(path));
+	}
+}
 
 } // namespace laserapp

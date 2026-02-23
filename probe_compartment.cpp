@@ -5,6 +5,7 @@
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QGroupBox>
+#include <QSettings>
 
 namespace laserapp {
 
@@ -23,6 +24,44 @@ ProbeCompartment::ProbeCompartment(QWidget *parent)
 	connect(workflow_, &ProbeWorkflow::gcodeGenerated, this, &ProbeCompartment::sendGcodeRequested);
 
 	createContent();
+
+	// Restore settings
+	QSettings settings;
+	settings.beginGroup(QStringLiteral("ProbeCompartment"));
+	if (seekFeedSpin_) seekFeedSpin_->setValue(settings.value(QStringLiteral("seekFeed"), 200.0).toDouble());
+	if (probeFeedSpin_) probeFeedSpin_->setValue(settings.value(QStringLiteral("probeFeed"), 50.0).toDouble());
+	if (retractSpin_) retractSpin_->setValue(settings.value(QStringLiteral("retract"), 2.0).toDouble());
+	if (maxTravelSpin_) maxTravelSpin_->setValue(settings.value(QStringLiteral("maxTravel"), 50.0).toDouble());
+	if (plateThickSpin_) plateThickSpin_->setValue(settings.value(QStringLiteral("plateThick"), 0.0).toDouble());
+	if (probeTypeCombo_) probeTypeCombo_->setCurrentIndex(settings.value(QStringLiteral("probeType"), 0).toInt());
+	if (probeCommandCombo_) probeCommandCombo_->setCurrentIndex(settings.value(QStringLiteral("probeCommand"), 0).toInt());
+	if (unitCombo_) unitCombo_->setCurrentIndex(settings.value(QStringLiteral("unit"), 0).toInt());
+	if (targetWcsCombo_) targetWcsCombo_->setCurrentIndex(settings.value(QStringLiteral("targetWcs"), 0).toInt());
+	if (gridRowsSpin_) gridRowsSpin_->setValue(settings.value(QStringLiteral("gridRows"), 3).toInt());
+	if (gridColsSpin_) gridColsSpin_->setValue(settings.value(QStringLiteral("gridCols"), 3).toInt());
+	if (gridWidthSpin_) gridWidthSpin_->setValue(settings.value(QStringLiteral("gridWidth"), 100.0).toDouble());
+	if (gridHeightSpin_) gridHeightSpin_->setValue(settings.value(QStringLiteral("gridHeight"), 100.0).toDouble());
+	settings.endGroup();
+}
+
+ProbeCompartment::~ProbeCompartment()
+{
+	QSettings settings;
+	settings.beginGroup(QStringLiteral("ProbeCompartment"));
+	if (seekFeedSpin_) settings.setValue(QStringLiteral("seekFeed"), seekFeedSpin_->value());
+	if (probeFeedSpin_) settings.setValue(QStringLiteral("probeFeed"), probeFeedSpin_->value());
+	if (retractSpin_) settings.setValue(QStringLiteral("retract"), retractSpin_->value());
+	if (maxTravelSpin_) settings.setValue(QStringLiteral("maxTravel"), maxTravelSpin_->value());
+	if (plateThickSpin_) settings.setValue(QStringLiteral("plateThick"), plateThickSpin_->value());
+	if (probeTypeCombo_) settings.setValue(QStringLiteral("probeType"), probeTypeCombo_->currentIndex());
+	if (probeCommandCombo_) settings.setValue(QStringLiteral("probeCommand"), probeCommandCombo_->currentIndex());
+	if (unitCombo_) settings.setValue(QStringLiteral("unit"), unitCombo_->currentIndex());
+	if (targetWcsCombo_) settings.setValue(QStringLiteral("targetWcs"), targetWcsCombo_->currentIndex());
+	if (gridRowsSpin_) settings.setValue(QStringLiteral("gridRows"), gridRowsSpin_->value());
+	if (gridColsSpin_) settings.setValue(QStringLiteral("gridCols"), gridColsSpin_->value());
+	if (gridWidthSpin_) settings.setValue(QStringLiteral("gridWidth"), gridWidthSpin_->value());
+	if (gridHeightSpin_) settings.setValue(QStringLiteral("gridHeight"), gridHeightSpin_->value());
+	settings.endGroup();
 }
 
 void ProbeCompartment::setController(LaserController *ctrl)
@@ -64,6 +103,7 @@ void ProbeCompartment::setupProbeTypeRow()
 		QStringLiteral("QComboBox { background-color: rgba(0,0,0,0.3); "
 		               "color: rgba(200,200,210,0.9); border: 1px solid rgba(255,100,100,0.25); "
 		               "border-radius: 3px; padding: 2px 6px; font-size: 10px; }"));
+	probeTypeCombo_->setToolTip(QStringLiteral("Select probe operation type"));
 
 	connect(probeTypeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
 	        this, &ProbeCompartment::onProbeTypeChanged);
@@ -91,6 +131,7 @@ void ProbeCompartment::setupConfigFields()
 	seekFeedSpin_->setValue(200);
 	seekFeedSpin_->setSuffix(QStringLiteral(" mm/min"));
 	seekFeedSpin_->setStyleSheet(spinStyle);
+	seekFeedSpin_->setToolTip(QStringLiteral("Fast approach speed before probe contact"));
 	form->addRow(QStringLiteral("Seek Feed:"), seekFeedSpin_);
 
 	probeFeedSpin_ = new QDoubleSpinBox();
@@ -98,6 +139,7 @@ void ProbeCompartment::setupConfigFields()
 	probeFeedSpin_->setValue(50);
 	probeFeedSpin_->setSuffix(QStringLiteral(" mm/min"));
 	probeFeedSpin_->setStyleSheet(spinStyle);
+	probeFeedSpin_->setToolTip(QStringLiteral("Slow precise probing speed after initial contact"));
 	form->addRow(QStringLiteral("Probe Feed:"), probeFeedSpin_);
 
 	retractSpin_ = new QDoubleSpinBox();
@@ -105,6 +147,7 @@ void ProbeCompartment::setupConfigFields()
 	retractSpin_->setValue(2.0);
 	retractSpin_->setSuffix(QStringLiteral(" mm"));
 	retractSpin_->setStyleSheet(spinStyle);
+	retractSpin_->setToolTip(QStringLiteral("Distance to retract after probe contact"));
 	form->addRow(QStringLiteral("Retract:"), retractSpin_);
 
 	maxTravelSpin_ = new QDoubleSpinBox();
@@ -112,6 +155,7 @@ void ProbeCompartment::setupConfigFields()
 	maxTravelSpin_->setValue(30);
 	maxTravelSpin_->setSuffix(QStringLiteral(" mm"));
 	maxTravelSpin_->setStyleSheet(spinStyle);
+	maxTravelSpin_->setToolTip(QStringLiteral("Maximum distance to travel if no contact is made"));
 	form->addRow(QStringLiteral("Max Travel:"), maxTravelSpin_);
 
 	plateThickSpin_ = new QDoubleSpinBox();
@@ -120,6 +164,7 @@ void ProbeCompartment::setupConfigFields()
 	plateThickSpin_->setDecimals(3);
 	plateThickSpin_->setSuffix(QStringLiteral(" mm"));
 	plateThickSpin_->setStyleSheet(spinStyle);
+	plateThickSpin_->setToolTip(QStringLiteral("Thickness of the touch-off plate (subtracted from result)"));
 	form->addRow(QStringLiteral("Plate Thick:"), plateThickSpin_);
 
 	targetWcsCombo_ = new QComboBox();
@@ -130,7 +175,32 @@ void ProbeCompartment::setupConfigFields()
 		QStringLiteral("QComboBox { background-color: rgba(0,0,0,0.3); "
 		               "color: rgba(200,200,210,0.9); border: 1px solid rgba(255,100,100,0.2); "
 		               "border-radius: 3px; padding: 2px; font-size: 10px; }"));
+	targetWcsCombo_->setToolTip(QStringLiteral("Work coordinate system to store probe result"));
 	form->addRow(QStringLiteral("Target WCS:"), targetWcsCombo_);
+
+	probeCommandCombo_ = new QComboBox();
+	probeCommandCombo_->addItem(QStringLiteral("G38.2 \u2014 Contact, Error on miss"), QStringLiteral("G38.2"));
+	probeCommandCombo_->addItem(QStringLiteral("G38.3 \u2014 Contact, No error"), QStringLiteral("G38.3"));
+	probeCommandCombo_->addItem(QStringLiteral("G38.4 \u2014 Away, Error on miss"), QStringLiteral("G38.4"));
+	probeCommandCombo_->addItem(QStringLiteral("G38.5 \u2014 Away, No error"), QStringLiteral("G38.5"));
+	probeCommandCombo_->setStyleSheet(
+		QStringLiteral("QComboBox { background-color: rgba(0,0,0,0.3); "
+		               "color: rgba(200,200,210,0.9); border: 1px solid rgba(255,100,100,0.2); "
+		               "border-radius: 3px; padding: 2px; font-size: 10px; }"));
+	probeCommandCombo_->setToolTip(QStringLiteral("G38.2=toward/stop, G38.3=toward/no-stop, G38.4=away/stop, G38.5=away/no-stop"));
+	form->addRow(QStringLiteral("Probe Cmd:"), probeCommandCombo_);
+
+	unitCombo_ = new QComboBox();
+	unitCombo_->addItem(QStringLiteral("Metric (mm)"), 0);
+	unitCombo_->addItem(QStringLiteral("Imperial (in)"), 1);
+	unitCombo_->setStyleSheet(
+		QStringLiteral("QComboBox { background-color: rgba(0,0,0,0.3); "
+		               "color: rgba(200,200,210,0.9); border: 1px solid rgba(255,100,100,0.2); "
+		               "border-radius: 3px; padding: 2px; font-size: 10px; }"));
+	unitCombo_->setToolTip(QStringLiteral("Switch between metric (mm) and imperial (inches)"));
+	connect(unitCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
+	        this, &ProbeCompartment::onUnitChanged);
+	form->addRow(QStringLiteral("Units:"), unitCombo_);
 
 	contentLayout()->addLayout(form);
 
@@ -143,12 +213,14 @@ void ProbeCompartment::setupConfigFields()
 	gridRowsSpin_->setRange(2, 20);
 	gridRowsSpin_->setValue(3);
 	gridRowsSpin_->setStyleSheet(spinStyle);
+	gridRowsSpin_->setToolTip(QStringLiteral("Number of probe rows in grid"));
 	gridForm->addRow(QStringLiteral("Rows:"), gridRowsSpin_);
 
 	gridColsSpin_ = new QSpinBox();
 	gridColsSpin_->setRange(2, 20);
 	gridColsSpin_->setValue(3);
 	gridColsSpin_->setStyleSheet(spinStyle);
+	gridColsSpin_->setToolTip(QStringLiteral("Number of probe columns in grid"));
 	gridForm->addRow(QStringLiteral("Cols:"), gridColsSpin_);
 
 	gridWidthSpin_ = new QDoubleSpinBox();
@@ -156,6 +228,7 @@ void ProbeCompartment::setupConfigFields()
 	gridWidthSpin_->setValue(100);
 	gridWidthSpin_->setSuffix(QStringLiteral(" mm"));
 	gridWidthSpin_->setStyleSheet(spinStyle);
+	gridWidthSpin_->setToolTip(QStringLiteral("Total grid width for leveling probe"));
 	gridForm->addRow(QStringLiteral("Width:"), gridWidthSpin_);
 
 	gridHeightSpin_ = new QDoubleSpinBox();
@@ -163,6 +236,7 @@ void ProbeCompartment::setupConfigFields()
 	gridHeightSpin_->setValue(100);
 	gridHeightSpin_->setSuffix(QStringLiteral(" mm"));
 	gridHeightSpin_->setStyleSheet(spinStyle);
+	gridHeightSpin_->setToolTip(QStringLiteral("Total grid height for leveling probe"));
 	gridForm->addRow(QStringLiteral("Height:"), gridHeightSpin_);
 
 	contentLayout()->addWidget(gridGroup_);
@@ -178,10 +252,13 @@ void ProbeCompartment::setupConfigFields()
 	auto *btnRow = new QHBoxLayout();
 	startBtn_ = new QPushButton(QStringLiteral("Start Probe"));
 	startBtn_->setStyleSheet(btnStyle);
+	startBtn_->setToolTip(QStringLiteral("Start probing cycle with current settings"));
+	startBtn_->setShortcut(QKeySequence(QStringLiteral("Ctrl+Return")));
 	connect(startBtn_, &QPushButton::clicked, this, &ProbeCompartment::onStartProbe);
 
 	cancelBtn_ = new QPushButton(QStringLiteral("Cancel"));
 	cancelBtn_->setStyleSheet(btnStyle);
+	cancelBtn_->setToolTip(QStringLiteral("Cancel running probe operation"));
 	cancelBtn_->setEnabled(false);
 	connect(cancelBtn_, &QPushButton::clicked, this, &ProbeCompartment::onCancelProbe);
 
@@ -219,7 +296,9 @@ void ProbeCompartment::updateVisibleFields()
 	const bool isGrid = (type == ProbeType::GridLevel || type == ProbeType::ThreePointLevel);
 	const bool isZ = (type == ProbeType::ZSurfaceTouch);
 	gridGroup_->setVisible(isGrid);
-	plateThickSpin_->setVisible(isZ);
+	// Use QFormLayout::setRowVisible to hide both label and field
+	if (auto *form = qobject_cast<QFormLayout*>(plateThickSpin_->parentWidget()->layout()))
+		form->setRowVisible(plateThickSpin_, isZ);
 }
 
 ProbeConfig ProbeCompartment::buildConfig() const
@@ -267,12 +346,12 @@ void ProbeCompartment::onProbeCompleted(const ProbeResult &result)
 	cancelBtn_->setEnabled(false);
 
 	if (result.success) {
-		resultText_->append(QStringLiteral("Probe OK: X=%1 Y=%2 Z=%3")
+		appendResult(QStringLiteral("\u2713 X=%1 Y=%2 Z=%3")
 			.arg(result.x, 0, 'f', 4)
 			.arg(result.y, 0, 'f', 4)
 			.arg(result.z, 0, 'f', 4));
 	} else {
-		resultText_->append(QStringLiteral("Probe failed: %1").arg(result.message));
+		appendResult(QStringLiteral("\u2717 %1").arg(result.message));
 	}
 }
 
@@ -280,7 +359,30 @@ void ProbeCompartment::onProbeFailed(const QString &message)
 {
 	startBtn_->setEnabled(true);
 	cancelBtn_->setEnabled(false);
-	resultText_->append(QStringLiteral("Error: %1").arg(message));
+	appendResult(QStringLiteral("\u26A0 %1").arg(message));
+}
+
+void ProbeCompartment::onUnitChanged(int index)
+{
+	const QString suffix = (index == 1) ? QStringLiteral(" in") : QStringLiteral(" mm");
+	const QString feedSuffix = (index == 1) ? QStringLiteral(" in/min") : QStringLiteral(" mm/min");
+	seekFeedSpin_->setSuffix(feedSuffix);
+	probeFeedSpin_->setSuffix(feedSuffix);
+	retractSpin_->setSuffix(suffix);
+	maxTravelSpin_->setSuffix(suffix);
+	plateThickSpin_->setSuffix(suffix);
+	gridWidthSpin_->setSuffix(suffix);
+	gridHeightSpin_->setSuffix(suffix);
+}
+
+void ProbeCompartment::appendResult(const QString &line)
+{
+	resultHistory_.prepend(line);
+	while (resultHistory_.size() > 10)
+		resultHistory_.removeLast();
+	resultText_->clear();
+	for (const auto &entry : resultHistory_)
+		resultText_->append(entry);
 }
 
 } // namespace laserapp

@@ -11,6 +11,9 @@
 #include <QPushButton>
 #include <QSpinBox>
 #include <QListWidget>
+#include <QCheckBox>
+#include <QTimer>
+#include <QDateTime>
 
 namespace laserapp {
 
@@ -40,6 +43,9 @@ private:
 	void updateServerUI();
 	void refreshClientList();
 	void updateFleetSummary();
+	void onKickClient();
+	void addLogEntry(const QString &entry);
+	void updateUptime();
 
 	RemoteMonitorServer *server_ = nullptr;
 	FleetManager *fleet_ = nullptr;
@@ -56,6 +62,14 @@ private:
 	// Fleet summary
 	QWidget *fleetSection_ = nullptr;
 	QLabel *fleetSummaryLabel_ = nullptr;
+
+	// Extended controls
+	QCheckBox *autoStartCheck_ = nullptr;
+	QPushButton *kickBtn_ = nullptr;
+	QListWidget *connectionLog_ = nullptr;
+	QLabel *uptimeLabel_ = nullptr;
+	QTimer *uptimeTimer_ = nullptr;
+	QDateTime serverStartTime_;
 };
 
 } // namespace laserapp

@@ -10,6 +10,9 @@
 #include <QLabel>
 #include <QProgressBar>
 #include <QTableWidget>
+#include <QPushButton>
+#include <QListWidget>
+#include <QLineEdit>
 #include <QTimer>
 
 namespace laserapp {
@@ -47,6 +50,14 @@ private:
 
 	void refreshHistoryTable();
 	void refreshStats();
+	void onClearHistory();
+	void onExportHistory();
+	void updateSuccessRate();
+public:
+	void updateMachineState(const QString &state);
+	void addAlarm(const QString &alarm);
+
+private:
 	void updateElapsedTime();
 
 	LaserController *controller_ = nullptr;
@@ -68,6 +79,12 @@ private:
 
 	// Stats
 	QLabel *statsLabel_ = nullptr;
+	QLabel *stateLabel_ = nullptr;
+	QLabel *successRateLabel_ = nullptr;
+	QPushButton *clearHistoryBtn_ = nullptr;
+	QPushButton *exportHistoryBtn_ = nullptr;
+	QLineEdit *historySearchEdit_ = nullptr;
+	QListWidget *alarmLog_ = nullptr;
 };
 
 } // namespace laserapp

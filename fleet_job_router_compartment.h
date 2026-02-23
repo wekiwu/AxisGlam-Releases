@@ -10,8 +10,9 @@
 #include <QLabel>
 #include <QComboBox>
 #include <QPushButton>
-#include <QListWidget>
+#include <QTableWidget>
 #include <QProgressBar>
+#include <QSpinBox>
 
 namespace laserapp {
 
@@ -36,19 +37,32 @@ private:
 
 	void onStrategyChanged(int index);
 	void refreshUtilization();
+	void onRouteJob();
+	void onDistributeBatch();
 
 	FleetJobRouter *router_ = nullptr;
 	FleetManager *fleet_ = nullptr;
 
 	// Strategy
 	QComboBox *strategyCombo_ = nullptr;
+	QLabel *strategyDescLabel_ = nullptr;
 
 	// Utilization
-	QListWidget *utilizationList_ = nullptr;
+	QTableWidget *utilizationTable_ = nullptr;
+
+	// Preferred machine
+	QComboBox *preferredMachineCombo_ = nullptr;
 
 	// Route action
 	QPushButton *routeBtn_ = nullptr;
 	QLabel *routeStatusLabel_ = nullptr;
+	QPushButton *routeJobBtn_ = nullptr;
+	QSpinBox *batchSizeSpin_ = nullptr;
+	QPushButton *distributeBatchBtn_ = nullptr;
+	QLabel *queueSummaryLabel_ = nullptr;
+
+signals:
+	void routeJobRequested(const QString &gcode);
 };
 
 } // namespace laserapp

@@ -10,6 +10,7 @@
 #include <QPushButton>
 #include <QProgressBar>
 #include <QListWidget>
+#include <QComboBox>
 
 namespace laserapp {
 
@@ -34,6 +35,10 @@ private:
 
 	void refreshBatchList();
 	void onBatchSelected();
+	void onEditBatch();
+	void onCreateBatch();
+	void onDeleteBatch();
+	void onExportCsv();
 	void updatePartProgress(const QString &batchId);
 	void updateScannerStatus();
 
@@ -42,6 +47,7 @@ private:
 
 	// Batch list
 	QLabel *batchHeader_ = nullptr;
+	QComboBox *batchFilterCombo_ = nullptr;
 	QListWidget *batchList_ = nullptr;
 
 	// Part progress
@@ -49,6 +55,12 @@ private:
 	QProgressBar *partProgressBar_ = nullptr;
 	QLabel *partStatsLabel_ = nullptr;
 	QLabel *etaLabel_ = nullptr;
+
+	// Batch actions
+	QPushButton *createBatchBtn_ = nullptr;
+	QPushButton *deleteBatchBtn_ = nullptr;
+	QPushButton *exportCsvBtn_ = nullptr;
+	QLabel *scrapRateLabel_ = nullptr;
 
 	// Scanner
 	QLabel *scannerStatusLabel_ = nullptr;

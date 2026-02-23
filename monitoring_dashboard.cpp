@@ -5,6 +5,10 @@
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QFileDialog>
+#include <QFile>
+#include <QTextStream>
+#include <QMessageBox>
 
 namespace laserapp {
 
@@ -105,6 +109,10 @@ void MonitoringDashboard::setupConnectionIndicator()
 		               "padding: 3px 8px; background: rgba(255,100,100,0.08); "
 		               "border: 1px solid rgba(255,100,100,0.15); border-radius: 4px; }"));
 	layout->addWidget(connectionLabel_);
+
+	stateLabel_ = new QLabel(QStringLiteral("State: Unknown"));
+	stateLabel_->setStyleSheet(QLatin1String(kInfoLabelStyle));
+	layout->addWidget(stateLabel_);
 }
 
 void MonitoringDashboard::setupProgressSection()
@@ -148,6 +156,27 @@ void MonitoringDashboard::setupHistoryTable()
 
 	layout->addWidget(makeSectionLabel(QStringLiteral("RECENT JOBS"), getContentWidget()));
 	layout->addSpacing(2);
+
+	historySearchEdit_ = new QLineEdit(getContentWidget());
+	historySearchEdit_->setPlaceholderText(QStringLiteral("Filter history..."));
+	historySearchEdit_->setClearButtonEnabled(true);
+	historySearchEdit_->setStyleSheet(
+		QStringLiteral("QLineEdit { background: rgba(0,0,0,0.2); "
+		               "color: rgba(200,200,210,0.85); border: 1px solid rgba(100,200,255,0.18); "
+		               "border-radius: 4px; font-size: 9px; padding: 3px 6px; }"));
+	historySearchEdit_->setToolTip(QStringLiteral("Filter history by filename or result"));
+	connect(historySearchEdit_, &QLineEdit::textChanged, this, [this](const QString &text) {
+		for (int r = 0; r < historyTable_->rowCount(); ++r) {
+			bool match = text.isEmpty();
+			for (int c = 0; c < historyTable_->columnCount() && !match; ++c) {
+				auto *item = historyTable_->item(r, c);
+				if (item && item->text().contains(text, Qt::CaseInsensitive))
+					match = true;
+			}
+			historyTable_->setRowHidden(r, !match);
+		}
+	});
+	layout->addWidget(historySearchEdit_);
 
 	historyTable_ = new QTableWidget(0, 4);
 	historyTable_->setHorizontalHeaderLabels({
@@ -194,6 +223,53 @@ void MonitoringDashboard::setupStatsSection()
 		               "padding: 3px 6px; background: rgba(0,0,0,0.12); "
 		               "border: 1px solid rgba(100,200,255,0.08); border-radius: 4px; }"));
 	layout->addWidget(statsLabel_);
+
+	successRateLabel_ = new QLabel(QStringLiteral("Success: \xe2\x80\x94"));
+	successRateLabel_->setAlignment(Qt::AlignCenter);
+	successRateLabel_->setStyleSheet(
+		QStringLiteral("QLabel { color: rgba(100,230,120,0.85); font-size: 18px; font-weight: 700; "
+		               "padding: 6px; background: rgba(100,230,120,0.06); "
+		               "border: 1px solid rgba(100,230,120,0.12); border-radius: 6px; }"));
+	layout->addWidget(successRateLabel_);
+
+	layout->addSpacing(4);
+
+	// Alarm log
+	layout->addWidget(makeSectionLabel(QStringLiteral("ALARMS"), getContentWidget()));
+	layout->addSpacing(2);
+
+	alarmLog_ = new QListWidget();
+	alarmLog_->setMaximumHeight(60);
+	alarmLog_->setStyleSheet(
+		QStringLiteral("QListWidget { background: rgba(0,0,0,0.2); "
+		               "color: rgba(255,150,120,0.75); border: 1px solid rgba(255,100,100,0.12); "
+		               "border-radius: 4px; font-size: 8px; font-family: 'Consolas', monospace; }"));
+	layout->addWidget(alarmLog_);
+
+	layout->addSpacing(4);
+
+	exportHistoryBtn_ = new QPushButton(QStringLiteral("Export History"), getContentWidget());
+	exportHistoryBtn_->setStyleSheet(
+		QStringLiteral("QPushButton { background: rgba(100,200,255,0.12); "
+		               "color: rgba(100,200,255,0.85); border: 1px solid rgba(100,200,255,0.25); "
+		               "border-radius: 4px; padding: 4px 8px; font-size: 9px; font-weight: 600; } "
+		               "QPushButton:hover { background: rgba(100,200,255,0.2); }"));
+	exportHistoryBtn_->setToolTip(QStringLiteral("Export job history to CSV file"));
+	exportHistoryBtn_->setShortcut(QKeySequence(QStringLiteral("Ctrl+E")));
+	connect(exportHistoryBtn_, &QPushButton::clicked, this, &MonitoringDashboard::onExportHistory);
+	layout->addWidget(exportHistoryBtn_);
+
+	layout->addSpacing(2);
+
+	clearHistoryBtn_ = new QPushButton(QStringLiteral("Clear Job History"));
+	clearHistoryBtn_->setStyleSheet(
+		QStringLiteral("QPushButton { background: rgba(255,100,100,0.1); "
+		               "color: rgba(255,150,150,0.8); border: 1px solid rgba(255,100,100,0.2); "
+		               "border-radius: 4px; padding: 4px 8px; font-size: 9px; } "
+		               "QPushButton:hover { background: rgba(255,100,100,0.2); }"));
+	clearHistoryBtn_->setToolTip(QStringLiteral("Clear all job history records"));
+	connect(clearHistoryBtn_, &QPushButton::clicked, this, &MonitoringDashboard::onClearHistory);
+	layout->addWidget(clearHistoryBtn_);
 }
 
 // ---------------------------------------------------------------------------
@@ -343,6 +419,111 @@ void MonitoringDashboard::refreshStats()
 		.arg(s.cancelledJobs)
 		.arg(s.totalRunTimeHours, 0, 'f', 1)
 		.arg(s.averageJobMinutes, 0, 'f', 1));
+	updateSuccessRate();
+}
+
+void MonitoringDashboard::onClearHistory()
+{
+	auto answer = QMessageBox::question(this, QStringLiteral("Clear History"),
+		QStringLiteral("Clear all job history? This cannot be undone."),
+		QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+	if (answer != QMessageBox::Yes) return;
+
+	JobHistory::instance().clear();
+	refreshHistoryTable();
+	refreshStats();
+}
+
+void MonitoringDashboard::onExportHistory()
+{
+	const QString path = QFileDialog::getSaveFileName(this,
+		QStringLiteral("Export Job History"),
+		QStringLiteral("job_history.csv"),
+		QStringLiteral("CSV Files (*.csv)"));
+	if (path.isEmpty()) return;
+
+	QFile f(path);
+	if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+		QMessageBox::warning(this, QStringLiteral("Export Failed"),
+			QStringLiteral("Could not write to file."));
+		return;
+	}
+
+	QTextStream out(&f);
+	out << QStringLiteral("File,Result,Duration (s),Date\n");
+	const auto records = JobHistory::instance().recentRecords(10000);
+	for (const auto &r : records) {
+		QString resultStr;
+		switch (r.result) {
+		case JobRecord::Result::Completed:  resultStr = QStringLiteral("Completed"); break;
+		case JobRecord::Result::Cancelled:  resultStr = QStringLiteral("Cancelled"); break;
+		case JobRecord::Result::Error:      resultStr = QStringLiteral("Error"); break;
+		case JobRecord::Result::InProgress: resultStr = QStringLiteral("InProgress"); break;
+		}
+		out << '"' << r.fileName << QStringLiteral("\",\"")
+		    << resultStr << QStringLiteral("\",\"")
+		    << r.durationSeconds << QStringLiteral("\",\"")
+		    << r.startTime.toString(Qt::ISODate) << QStringLiteral("\"\n");
+	}
+	f.close();
+	if (statsLabel_)
+		statsLabel_->setText(statsLabel_->text() + QStringLiteral("\nExported %1 records").arg(records.size()));
+}
+
+void MonitoringDashboard::updateSuccessRate()
+{
+	if (!successRateLabel_) return;
+	const auto s = JobHistory::instance().summaryStats();
+	if (s.totalJobs > 0) {
+		const double rate = 100.0 * s.completedJobs / s.totalJobs;
+		successRateLabel_->setText(QStringLiteral("%1%").arg(rate, 0, 'f', 1));
+		if (rate >= 95.0)
+			successRateLabel_->setStyleSheet(
+				QStringLiteral("QLabel { color: rgba(100,230,120,0.9); font-size: 18px; font-weight: 700; "
+				               "padding: 6px; background: rgba(100,230,120,0.06); "
+				               "border: 1px solid rgba(100,230,120,0.12); border-radius: 6px; }"));
+		else if (rate >= 80.0)
+			successRateLabel_->setStyleSheet(
+				QStringLiteral("QLabel { color: rgba(255,200,50,0.9); font-size: 18px; font-weight: 700; "
+				               "padding: 6px; background: rgba(255,200,50,0.06); "
+				               "border: 1px solid rgba(255,200,50,0.12); border-radius: 6px; }"));
+		else
+			successRateLabel_->setStyleSheet(
+				QStringLiteral("QLabel { color: rgba(255,100,100,0.9); font-size: 18px; font-weight: 700; "
+				               "padding: 6px; background: rgba(255,100,100,0.06); "
+				               "border: 1px solid rgba(255,100,100,0.12); border-radius: 6px; }"));
+	} else {
+		successRateLabel_->setText(QStringLiteral("No Data"));
+	}
+}
+
+void MonitoringDashboard::updateMachineState(const QString &state)
+{
+	if (!stateLabel_) return;
+	stateLabel_->setText(QStringLiteral("State: %1").arg(state));
+
+	QString color = QStringLiteral("rgba(200,200,210,0.7)");
+	if (state == QStringLiteral("Idle"))
+		color = QStringLiteral("rgba(100,230,120,0.85)");
+	else if (state == QStringLiteral("Run"))
+		color = QStringLiteral("rgba(100,200,255,0.85)");
+	else if (state == QStringLiteral("Hold"))
+		color = QStringLiteral("rgba(255,200,50,0.85)");
+	else if (state == QStringLiteral("Alarm") || state == QStringLiteral("Door"))
+		color = QStringLiteral("rgba(255,100,100,0.85)");
+
+	stateLabel_->setStyleSheet(QStringLiteral(
+		"QLabel { color: %1; font-size: 10px; font-weight: 600; "
+		"background: transparent; }").arg(color));
+}
+
+void MonitoringDashboard::addAlarm(const QString &alarm)
+{
+	if (!alarmLog_) return;
+	const QString ts = QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss"));
+	alarmLog_->insertItem(0, QStringLiteral("[%1] %2").arg(ts, alarm));
+	while (alarmLog_->count() > 30)
+		delete alarmLog_->takeItem(alarmLog_->count() - 1);
 }
 
 } // namespace laserapp
