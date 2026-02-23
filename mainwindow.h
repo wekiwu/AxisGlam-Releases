@@ -146,6 +146,9 @@ namespace laserapp {
 	class AutomationPipeline;
 	class AutomationCompartment;
 	class BarcodeScanner;
+	class ProbeCompartment;
+	class ToolLibraryCompartment;
+	class WorkOffsetCompartment;
 }
 
 namespace laserapp {
@@ -474,6 +477,7 @@ private:
 	void createMonitoringDashboard();
 	void createRemoteMonitorCompartment();
 	void createFleetCompartments();
+	void createCncCompartments();
 	void createCameraDock();
 	void createAiToolsDock();
 	void createShapeLibraryDock();
@@ -1368,6 +1372,9 @@ private:
 	QAction *toggleProductionAction_ = nullptr;
 	QAction *toggleFleetJobRouterAction_ = nullptr;
 	QAction *toggleAutomationAction_ = nullptr;
+	QAction *toggleProbeAction_ = nullptr;
+	QAction *toggleToolLibraryAction_ = nullptr;
+	QAction *toggleWorkOffsetsAction_ = nullptr;
 
 	// Selection toolbar
 	QToolBar *selectionToolbar_ = nullptr;
@@ -1753,6 +1760,11 @@ private:
 	laserapp::FleetJobRouterCompartment *fleetJobRouterCompartment_ = nullptr;
 	laserapp::AutomationPipeline *automationPipeline_ = nullptr;
 	laserapp::AutomationCompartment *automationCompartment_ = nullptr;
+
+	// CNC compartments
+	laserapp::ProbeCompartment *probeCompartment_ = nullptr;
+	laserapp::ToolLibraryCompartment *toolLibraryCompartment_ = nullptr;
+	laserapp::WorkOffsetCompartment *workOffsetCompartment_ = nullptr;
 
 	// Rulers
 	RulerWidget *hRuler_ = nullptr;

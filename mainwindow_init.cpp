@@ -198,6 +198,9 @@
 #include "fleet_job_router_compartment.h"
 #include "automation_pipeline.h"
 #include "automation_compartment.h"
+#include "probe_compartment.h"
+#include "tool_library_compartment.h"
+#include "work_offset_compartment.h"
 #include "conveyor_controller.h"
 #include "job_history.h"
 #include "machine_category.h"
@@ -2317,6 +2320,7 @@ MainWindow::MainWindow() {
 	createMonitoringDashboard();
 	createRemoteMonitorCompartment();
 	createFleetCompartments();
+	createCncCompartments();
 
 	createMenuCompartment();
 
@@ -4070,6 +4074,15 @@ void MainWindow::createGrblDock() {
 				const QString machineName = grbl_.isConnected() ? grbl_.portName() : QString();
 				if (monitoringDashboard_)
 					monitoringDashboard_->updateConnectionState(connected, machineName);
+
+				// Wire active controller to compartments that need it
+				auto *ctrl = getActiveController();
+				if (machineControlCompartment_)
+					machineControlCompartment_->setController(ctrl);
+				if (probeCompartment_)
+					probeCompartment_->setController(ctrl);
+				if (workOffsetCompartment_)
+					workOffsetCompartment_->setController(ctrl);
 
 			};
 
@@ -6750,6 +6763,10 @@ void MainWindow::createMachineControlCompartment() {
 		this, [this](const QString &gcode) {
 			enqueueGrblGcodeJob(QStringLiteral("Manual Command"), gcode, true);
 		});
+
+	// Wire controller and session — updated dynamically when connection changes
+	if (auto *ctrl = getActiveController())
+		machineControlCompartment_->setController(ctrl);
 }
 
 void MainWindow::createCamCompartment() {
@@ -6788,6 +6805,22 @@ void MainWindow::createCamCompartment() {
 		this, [this](const QString &gcode) {
 			enqueueGrblGcodeJob(QStringLiteral("CAM Job"), gcode, false);
 		});
+
+	// Feed selected shape contour to CAM when shown
+	connect(toggleCamOperationsAction_, &QAction::triggered, this, [this](bool checked) {
+		if (checked && camCompartment_ && structuredDoc_.has_value()) {
+			QPainterPath combined;
+			for (int idx : lastSelectionIndices_) {
+				if (idx >= 0 && idx < structuredDoc_->shapes.size()) {
+					const auto &shape = structuredDoc_->shapes[idx];
+					if (shape.type == laserapp::SvgShapeType::Path && !shape.path.isEmpty())
+						combined.addPath(shape.path);
+				}
+			}
+			if (!combined.isEmpty())
+				camCompartment_->setContour(combined);
+		}
+	});
 }
 
 void MainWindow::createMonitoringDashboard() {
@@ -6879,10 +6912,21 @@ void MainWindow::createFleetCompartments() {
 	if (remoteMonitorServer_)
 		remoteMonitorServer_->setFleetManager(fleetManager_);
 
+	// Wire fleet manager to remote monitor compartment
+	if (remoteMonitorCompartment_)
+		remoteMonitorCompartment_->setFleetManager(fleetManager_);
+
 	// --- Fleet Dashboard Compartment (priority 60) ---
 	fleetDashboardCompartment_ = new FleetDashboardCompartment(canvasContainer_);
 	fleetDashboardCompartment_->setFleetManager(fleetManager_);
 	fleetDashboardCompartment_->setVisible(false);
+
+	// Wire session selection
+	connect(fleetDashboardCompartment_, &FleetDashboardCompartment::sessionSelectRequested,
+		this, [this](const QString &sessionId) {
+			if (fleetManager_)
+				fleetManager_->setActiveSession(sessionId);
+		});
 
 	if (compartmentManager_) {
 		compartmentManager_->registerCompartment(
@@ -6971,6 +7015,106 @@ void MainWindow::createFleetCompartments() {
 		if (automationCompartment_) {
 			automationCompartment_->setVisible(checked);
 			if (checked) automationCompartment_->raise();
+		}
+	});
+}
+
+void MainWindow::createCncCompartments() {
+	using namespace laserapp;
+
+	// --- Probe Compartment (priority 64) ---
+	probeCompartment_ = new ProbeCompartment(canvasContainer_);
+	if (auto *ctrl = getActiveController())
+		probeCompartment_->setController(ctrl);
+	probeCompartment_->setVisible(false);
+
+	if (compartmentManager_) {
+		compartmentManager_->registerCompartment(
+			QStringLiteral("Probe"), probeCompartment_, 64);
+		compartmentManager_->setCompartmentDefaultPosition(
+			QStringLiteral("Probe"), QPointF(400, 280));
+	}
+
+	connect(probeCompartment_, &ProbeCompartment::sendGcodeRequested,
+		this, [this](const QStringList &lines) {
+			const QString gcode = lines.join(QStringLiteral("\n"));
+			enqueueGrblGcodeJob(QStringLiteral("Probe Cycle"), gcode, true);
+		});
+
+	toggleProbeAction_ = new QAction(QStringLiteral("Probing"), this);
+	toggleProbeAction_->setCheckable(true);
+	connect(toggleProbeAction_, &QAction::triggered, this, [this](bool checked) {
+		if (probeCompartment_) {
+			probeCompartment_->setVisible(checked);
+			if (checked) probeCompartment_->raise();
+		}
+	});
+
+	// --- Tool Library Compartment (priority 65) ---
+	toolLibraryCompartment_ = new ToolLibraryCompartment(canvasContainer_);
+	toolLibraryCompartment_->setVisible(false);
+
+	if (compartmentManager_) {
+		compartmentManager_->registerCompartment(
+			QStringLiteral("ToolLibrary"), toolLibraryCompartment_, 65);
+		compartmentManager_->setCompartmentDefaultPosition(
+			QStringLiteral("ToolLibrary"), QPointF(400, 340));
+	}
+
+	connect(toolLibraryCompartment_, &ToolLibraryCompartment::toolSelected,
+		this, [this](int toolNumber) {
+			// Send tool change command to active controller
+			if (auto *ctrl = getActiveController())
+				ctrl->sendCommand(QStringLiteral("T%1 M6").arg(toolNumber));
+		});
+
+	toggleToolLibraryAction_ = new QAction(QStringLiteral("Tool Library"), this);
+	toggleToolLibraryAction_->setCheckable(true);
+	connect(toggleToolLibraryAction_, &QAction::triggered, this, [this](bool checked) {
+		if (toolLibraryCompartment_) {
+			toolLibraryCompartment_->setVisible(checked);
+			if (checked) {
+				toolLibraryCompartment_->refreshToolTable();
+				toolLibraryCompartment_->raise();
+			}
+		}
+	});
+
+	// --- Work Offset Compartment (priority 66) ---
+	workOffsetCompartment_ = new WorkOffsetCompartment(canvasContainer_);
+	if (auto *ctrl = getActiveController())
+		workOffsetCompartment_->setController(ctrl);
+	workOffsetCompartment_->setVisible(false);
+
+	if (compartmentManager_) {
+		compartmentManager_->registerCompartment(
+			QStringLiteral("WorkOffsets"), workOffsetCompartment_, 66);
+		compartmentManager_->setCompartmentDefaultPosition(
+			QStringLiteral("WorkOffsets"), QPointF(400, 400));
+	}
+
+	connect(workOffsetCompartment_, &WorkOffsetCompartment::sendGcodeRequested,
+		this, [this](const QString &gcode) {
+			enqueueGrblGcodeJob(QStringLiteral("Work Offset"), gcode, true);
+		});
+
+	connect(workOffsetCompartment_, &WorkOffsetCompartment::workOffsetSelected,
+		this, [this](int index) {
+			// Activate the selected work coordinate system (G54=0, G55=1, etc.)
+			const QString cmd = QStringLiteral("G%1").arg(54 + index);
+			if (auto *ctrl = getActiveController())
+				ctrl->sendCommand(cmd);
+		});
+
+	toggleWorkOffsetsAction_ = new QAction(QStringLiteral("Work Offsets"), this);
+	toggleWorkOffsetsAction_->setCheckable(true);
+	connect(toggleWorkOffsetsAction_, &QAction::triggered, this, [this](bool checked) {
+		if (workOffsetCompartment_) {
+			workOffsetCompartment_->setVisible(checked);
+			if (checked) {
+				workOffsetCompartment_->refreshTable();
+				workOffsetCompartment_->raise();
+			}
 		}
 	});
 }
@@ -7090,7 +7234,8 @@ void MainWindow::createMenuCompartment() {
 					  toggleMonitoringDashboardAction_, toggleRemoteMonitorAction_,
 					  toggleFleetDashboardAction_, toggleProductionAction_,
 					  toggleFleetJobRouterAction_, toggleAutomationAction_,
-					  resetPanelsLayoutAction_},
+				  toggleProbeAction_, toggleToolLibraryAction_,
+				  toggleWorkOffsetsAction_},
 		toggleHeightMapAction_,
 		resetCanvasCompartmentsAction_);
 
