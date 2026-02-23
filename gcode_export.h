@@ -3,6 +3,7 @@
 #include <QtCore/QString>
 
 #include "svg_structured.h"
+#include "gcode_dialect.h"
 
 namespace laserapp {
 
@@ -13,19 +14,36 @@ enum class MachineType {
 	GrblLaser,
 	GrblSpindle,
 	GrblBlade,
-	
+
 	// CO2 laser controllers
 	RuidaDsp,
 	Moshiboard,
 	NewlyDraw,
-	
+
 	// Diode/fiber lasers
 	K40,
 	GalvoEzcad,
-	
+
 	// CNC-style
 	Smoothie,
 	Industrial,
+
+	// CNC Mill types
+	CncMill,             // Generic 3-axis CNC mill
+	CncMillFourAxis,     // 4-axis CNC with rotary
+
+	// 3D Printer types
+	FdmPrinter,          // FDM / FFF (Marlin, Klipper)
+	ResinPrinter,        // SLA / DLP (mSLA)
+
+	// Robot types
+	Robot6Axis,          // Industrial 6-axis arm
+	RobotScara,          // SCARA configuration
+	RobotDelta,          // Delta parallel robot
+
+	// Hybrid / specialty
+	LaserCnc,            // Combined laser + spindle
+	KlipperPrinter,      // Klipper-specific (HTTP/WS)
 };
 
 enum class KerfMode {
@@ -97,6 +115,7 @@ enum class StartFrom {
 
 struct GcodeSettings {
 	MachineType machineType = MachineType::GrblLaser;
+	GcodeDialect gcodeDialect = GcodeDialect::Grbl;
 
 	// Workspace / machine details.
 	double canvasWidthMm = 400.0;
@@ -226,6 +245,13 @@ struct GcodeSettings {
 	double heightMapMaxSegmentMm = 5.0;     // Max XY distance between Z updates
 	double heightMapMaxCorrectionMm = 5.0;  // Clamp Z correction to +/- this value
 	const HeightMap *heightMapData = nullptr; // pointer to active height map (nullptr disables)
+
+	// CNC tool management (Phase 4).
+	int activeToolNumber = 1;          // Currently selected tool (T-number)
+	int toolChangePolicy = 0;         // 0=Ignore, 1=PauseManual, 2=AutoATC, 3=Macro
+
+	// Work coordinate system (Phase 5).
+	int activeWorkOffset = 1;         // 1=G54, 2=G55, ..., 6=G59
 };
 
 struct PathOptimizationStats {

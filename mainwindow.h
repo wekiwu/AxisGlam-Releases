@@ -132,6 +132,14 @@ class MenuCompartment;
 class AuxiliaryCompartment;
 
 namespace laserapp {
+	class MachineControlCompartment;
+	class CamCompartment;
+	class MonitoringDashboard;
+	class RemoteMonitorCompartment;
+	class RemoteMonitorServer;
+}
+
+namespace laserapp {
 	class GrblController;
 	class LaserController;
 	class RuidaController;
@@ -452,6 +460,10 @@ private:
 	void createAiToolsCompartment();
 	void createHeightMapCompartment();
 	void createMenuCompartment();
+	void createMachineControlCompartment();
+	void createCamCompartment();
+	void createMonitoringDashboard();
+	void createRemoteMonitorCompartment();
 	void createCameraDock();
 	void createAiToolsDock();
 	void createShapeLibraryDock();
@@ -1338,6 +1350,10 @@ private:
 	laserapp::HeightMapScanner *heightMapScanner_ = nullptr;
 	HeightMapCompartment *heightMapCompartment_ = nullptr;
 	QAction *toggleHeightMapAction_ = nullptr;
+	QAction *toggleMachineControlPanelAction_ = nullptr;
+	QAction *toggleCamOperationsAction_ = nullptr;
+	QAction *toggleMonitoringDashboardAction_ = nullptr;
+	QAction *toggleRemoteMonitorAction_ = nullptr;
 
 	// Selection toolbar
 	QToolBar *selectionToolbar_ = nullptr;
@@ -1704,6 +1720,14 @@ private:
 	// Auxiliary I/O
 	AuxiliaryCompartment *auxiliaryCompartment_ = nullptr;
 	laserapp::AuxiliaryManager *auxiliaryManager_ = nullptr;
+
+	// Phase 6-9 compartments
+	laserapp::MachineControlCompartment *machineControlCompartment_ = nullptr;
+	laserapp::CamCompartment *camCompartment_ = nullptr;
+	laserapp::MonitoringDashboard *monitoringDashboard_ = nullptr;
+	laserapp::RemoteMonitorCompartment *remoteMonitorCompartment_ = nullptr;
+	laserapp::RemoteMonitorServer *remoteMonitorServer_ = nullptr;
+	QString activeMonitorJobId_;
 
 	// Rulers
 	RulerWidget *hRuler_ = nullptr;

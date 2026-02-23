@@ -1,49 +1,72 @@
 #pragma once
-// laser_controller.h — Abstract interface for all laser controller families.
+// laser_controller.h — Abstract interface for all machine controller families.
 //
 // Every controller backend (GRBL, Ruida DSP, Galvo/EZCAD, Smoothieware,
-// industrial PLC, etc.) implements this interface so the application UI
-// and job pipeline can work with any machine without knowing the details.
+// industrial PLC, Marlin, Klipper, CNC mills, 3D printers, robots, etc.)
+// implements this interface so the application UI and job pipeline can work
+// with any machine without knowing the details.
 
 #include <QObject>
 #include <QString>
 #include <QStringList>
 #include <QPointF>
+#include <QRectF>
 #include <QByteArray>
+#include <QVector>
+#include <QPair>
 #include <functional>
 #include <memory>
+
+#include "thermal_state.h"
 
 namespace laserapp {
 
 // ---------------------------------------------------------------------------
 // Capability flags — each controller advertises what it can do.
 // ---------------------------------------------------------------------------
-enum class ControllerCap : quint32 {
+enum class ControllerCap : quint64 {
     None             = 0,
-    SerialTransport  = 1 <<  0,   // USB-serial (COM / ttyUSB)
-    TcpTransport     = 1 <<  1,   // TCP/IP (Ethernet / Wi-Fi)
-    UdpTransport     = 1 <<  2,   // UDP (Ruida Ethernet)
-    UsbHid           = 1 <<  3,   // USB HID (some DSPs)
-    UDisk            = 1 <<  4,   // File transfer via USB flash drive
-    GcodeStreaming   = 1 <<  5,   // Line-by-line G-code streaming
-    FileUpload       = 1 <<  6,   // Whole-file upload to device memory
-    Framing          = 1 <<  7,   // "Frame" / bounding-box trace
-    Homing           = 1 <<  8,   // Machine homing cycle
-    Jogging          = 1 <<  9,   // Manual jog controls
-    PauseResume      = 1 << 10,   // Feed hold / cycle start
-    RealtimeOverride = 1 << 11,   // Runtime feed/power/rapid override
-    StatusPolling    = 1 << 12,   // Periodic machine status reports
-    PositionFeedback = 1 << 13,   // Live MPos/WPos updates
-    CheckMode        = 1 << 14,   // Dry-run / check mode
-    AutoDetect       = 1 << 15,   // Can auto-detect on serial/network
-    MultiAxis        = 1 << 16,   // More than X/Y (Z, A, B, C)
-    Rotary           = 1 << 17,   // Rotary axis support
-    CameraAlign      = 1 << 18,   // Camera-based alignment
-    AirAssist        = 1 << 19,   // Air assist control (M7/M8/M9)
-    LaserTest        = 1 << 20,   // Single-pulse / test fire
-    GalvoXY2         = 1 << 21,   // XY2-100 galvo protocol
-    Modbus           = 1 << 22,   // Modbus / EtherCAT industrial
-    CANbus           = 1 << 23,   // CANbus transport
+    // Transport
+    SerialTransport  = Q_UINT64_C(1) <<  0,   // USB-serial (COM / ttyUSB)
+    TcpTransport     = Q_UINT64_C(1) <<  1,   // TCP/IP (Ethernet / Wi-Fi)
+    UdpTransport     = Q_UINT64_C(1) <<  2,   // UDP (Ruida Ethernet)
+    UsbHid           = Q_UINT64_C(1) <<  3,   // USB HID (some DSPs)
+    UDisk            = Q_UINT64_C(1) <<  4,   // File transfer via USB flash drive
+    // Job delivery
+    GcodeStreaming   = Q_UINT64_C(1) <<  5,   // Line-by-line G-code streaming
+    FileUpload       = Q_UINT64_C(1) <<  6,   // Whole-file upload to device memory
+    // Motion
+    Framing          = Q_UINT64_C(1) <<  7,   // "Frame" / bounding-box trace
+    Homing           = Q_UINT64_C(1) <<  8,   // Machine homing cycle
+    Jogging          = Q_UINT64_C(1) <<  9,   // Manual jog controls
+    PauseResume      = Q_UINT64_C(1) << 10,   // Feed hold / cycle start
+    RealtimeOverride = Q_UINT64_C(1) << 11,   // Runtime feed/power/rapid override
+    // Feedback
+    StatusPolling    = Q_UINT64_C(1) << 12,   // Periodic machine status reports
+    PositionFeedback = Q_UINT64_C(1) << 13,   // Live MPos/WPos updates
+    CheckMode        = Q_UINT64_C(1) << 14,   // Dry-run / check mode
+    AutoDetect       = Q_UINT64_C(1) << 15,   // Can auto-detect on serial/network
+    // Axes
+    MultiAxis        = Q_UINT64_C(1) << 16,   // More than X/Y (Z, A, B, C)
+    Rotary           = Q_UINT64_C(1) << 17,   // Rotary axis support
+    // Laser
+    CameraAlign      = Q_UINT64_C(1) << 18,   // Camera-based alignment
+    AirAssist        = Q_UINT64_C(1) << 19,   // Air assist control (M7/M8/M9)
+    LaserTest        = Q_UINT64_C(1) << 20,   // Single-pulse / test fire
+    GalvoXY2         = Q_UINT64_C(1) << 21,   // XY2-100 galvo protocol
+    // Industrial
+    Modbus           = Q_UINT64_C(1) << 22,   // Modbus / EtherCAT industrial
+    CANbus           = Q_UINT64_C(1) << 23,   // CANbus transport
+    // CNC / Mill
+    SpindleControl   = Q_UINT64_C(1) << 24,   // M3/M5 spindle on/off/speed
+    CoolantControl   = Q_UINT64_C(1) << 25,   // M7/M8/M9 coolant (mist/flood/off)
+    ToolChange       = Q_UINT64_C(1) << 27,   // M6 automatic tool change
+    ProbingCycle     = Q_UINT64_C(1) << 28,   // G38.x probing
+    WorkOffsets      = Q_UINT64_C(1) << 29,   // G54-G59 coordinate systems
+    // 3D Printer / Thermal
+    TemperatureCtrl  = Q_UINT64_C(1) << 26,   // M104/M140 extruder/bed heaters
+    // Network API
+    WebSocketApi     = Q_UINT64_C(1) << 30,   // WebSocket-based API (Klipper/Moonraker)
 };
 Q_DECLARE_FLAGS(ControllerCaps, ControllerCap)
 Q_DECLARE_OPERATORS_FOR_FLAGS(ControllerCaps)
@@ -52,11 +75,14 @@ Q_DECLARE_OPERATORS_FOR_FLAGS(ControllerCaps)
 // Controller family — broad classification.
 // ---------------------------------------------------------------------------
 enum class ControllerFamily {
-    GcodeStreaming,   // GRBL, grblHAL, FluidNC, Marlin, Smoothieware, RepRap
+    GcodeStreaming,   // GRBL, grblHAL, FluidNC, Smoothieware, RepRap
     DspCO2,          // Ruida, Trocen, TopWisdom
     Galvo,           // EZCAD/JCZ, SeaCAD, ScanMaster
     Industrial,      // CypCut, PLC/Servo, EtherCAT/Modbus
     FileExportOnly,  // No direct control — export job file for offline use
+    CncMill,         // Mach3/4, LinuxCNC, TinyG  (G-code but mill-centric)
+    Printer3D,       // Klipper, standalone Marlin  (thermal + G-code)
+    MultiAxisRobot,  // 6-axis, SCARA, Delta robots
 };
 
 // ---------------------------------------------------------------------------
@@ -92,25 +118,49 @@ struct ControllerAlarm {
 };
 
 // ---------------------------------------------------------------------------
+// N-axis position entry.
+// ---------------------------------------------------------------------------
+struct AxisPosition {
+    char   label = 'X';    // 'X','Y','Z','A','B','C','U','V','W','E'
+    double machine = 0;    // Machine coordinate
+    double work = 0;       // Work coordinate
+};
+
+// ---------------------------------------------------------------------------
 // Status report from the controller.
 // ---------------------------------------------------------------------------
 struct ControllerStatus {
     ConnectionState connection = ConnectionState::Disconnected;
     JobState job = JobState::Idle;
     QString stateString;          // Raw state string from firmware
+
+    // Fixed 3-axis positions (backward compat for existing controllers)
     double machineX = 0, machineY = 0, machineZ = 0;
     double workX = 0, workY = 0, workZ = 0;
+
+    // N-axis positions (populated by controllers with >3 axes)
+    QVector<AxisPosition> axes;
+
     double feedRate = 0;          // Current feed rate (mm/min)
-    double spindleSpeed = 0;      // Current S value / laser power
+    double spindleSpeed = 0;      // Current S value / laser power / spindle RPM
     int lineNumber = 0;           // Current executing line
     int sentLines = 0;            // Lines sent so far
     int totalLines = 0;           // Total lines in job
     bool checkMode = false;
     ControllerAlarm alarm;
+
+    // Thermal state (3D printers, heated beds, laser cooling)
+    QVector<ThermalReading> thermals;
+
+    // Active tool number (CNC mills, tool changers)
+    int activeTool = 0;
+
+    // Active work coordinate system (0=G53 machine, 1=G54, ..., 6=G59)
+    int activeWorkOffset = 1;
 };
 
 // ---------------------------------------------------------------------------
-// LaserController — abstract base class.
+// LaserController — abstract base class for all machine controllers.
 // ---------------------------------------------------------------------------
 class LaserController : public QObject {
     Q_OBJECT
@@ -196,6 +246,12 @@ public:
     }
     virtual bool jogCancel() { return false; }
 
+    // N-axis jog: list of (axis label, distance) pairs
+    virtual bool jogAxes(const QVector<QPair<char, double>> &moves, double feedRate = 1000) {
+        Q_UNUSED(moves); Q_UNUSED(feedRate);
+        return false;
+    }
+
     // -- Homing / Origin ---------------------------------------------------
     virtual bool home() { return false; }
     virtual bool setOrigin() { return false; }
@@ -217,6 +273,35 @@ public:
     virtual bool overrideLaserPower(int percent) { Q_UNUSED(percent); return false; }
     virtual bool overrideRapidRate(int percent) { Q_UNUSED(percent); return false; }
 
+    // -- Spindle / Tool (CNC mills) ----------------------------------------
+    virtual bool setSpindleSpeed(double rpm) { Q_UNUSED(rpm); return false; }
+    virtual bool spindleOn(bool clockwise = true) { Q_UNUSED(clockwise); return false; }
+    virtual bool spindleOff() { return false; }
+
+    // -- Coolant (CNC mills) -----------------------------------------------
+    virtual bool setCoolant(bool mist, bool flood) {
+        Q_UNUSED(mist); Q_UNUSED(flood); return false;
+    }
+
+    // -- Temperature (3D printers) -----------------------------------------
+    virtual bool setExtruderTemp(int index, double celsius) {
+        Q_UNUSED(index); Q_UNUSED(celsius); return false;
+    }
+    virtual bool setBedTemp(double celsius) { Q_UNUSED(celsius); return false; }
+    virtual bool setFanSpeed(int index, int speed0to255) {
+        Q_UNUSED(index); Q_UNUSED(speed0to255); return false;
+    }
+
+    // -- Probing (CNC) -----------------------------------------------------
+    virtual bool probe(int axis, double feedRate, double maxDist) {
+        Q_UNUSED(axis); Q_UNUSED(feedRate); Q_UNUSED(maxDist);
+        return false;
+    }
+
+    // -- Work offsets (CNC) ------------------------------------------------
+    virtual bool setWorkOffset(int index) { Q_UNUSED(index); return false; }
+    virtual bool saveWorkOffset(int index) { Q_UNUSED(index); return false; }
+
     // -- Logging -----------------------------------------------------------
     virtual void setLogFilePath(const QString &path) { Q_UNUSED(path); }
 
@@ -234,6 +319,18 @@ signals:
     void positionUpdated(double x, double y, double z);
     void alarmRaised(const laserapp::ControllerAlarm &alarm);
     void checkModeChanged(bool enabled);
+
+    // New: thermal updates (3D printers, heated beds)
+    void temperatureUpdated(int heaterIndex, double current, double target);
+
+    // New: probe triggered with contact position
+    void probeTriggered(double x, double y, double z);
+
+    // New: work coordinate system changed
+    void workOffsetChanged(int index);
+
+    // New: tool changed
+    void toolChanged(int toolNumber);
 };
 
 // ---------------------------------------------------------------------------
@@ -253,3 +350,4 @@ Q_DECLARE_METATYPE(laserapp::ConnectionState)
 Q_DECLARE_METATYPE(laserapp::JobState)
 Q_DECLARE_METATYPE(laserapp::ControllerStatus)
 Q_DECLARE_METATYPE(laserapp::ControllerAlarm)
+Q_DECLARE_METATYPE(laserapp::AxisPosition)

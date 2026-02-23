@@ -1,0 +1,229 @@
+#include "pch.h"
+#include "remote_monitor_compartment.h"
+
+#include <QVBoxLayout>
+#include <QHBoxLayout>
+
+namespace laserapp {
+
+// ─── Styling constants ──────────────────────────────────────────────────────
+
+static const QColor kAccent(180, 130, 255);
+
+static const char *kSectionStyle =
+	"QLabel { "
+	"  color: rgba(180, 130, 255, 0.50); "
+	"  font-size: 8px; "
+	"  font-weight: 700; "
+	"  letter-spacing: 1px; "
+	"  background: transparent; "
+	"  border: none; "
+	"  padding: 0px; "
+	"}";
+
+static const char *kPrimaryButtonStyle =
+	"QPushButton { "
+	"  color: rgba(220, 200, 255, 0.95); "
+	"  background: rgba(180, 130, 255, 0.20); "
+	"  border: 1px solid rgba(180, 130, 255, 0.40); "
+	"  border-radius: 5px; "
+	"  padding: 6px 10px; "
+	"  font-size: 10px; "
+	"  font-weight: 700; "
+	"} "
+	"QPushButton:hover { "
+	"  background: rgba(180, 130, 255, 0.30); "
+	"  border: 1px solid rgba(180, 130, 255, 0.55); "
+	"}";
+
+static const char *kInfoLabelStyle =
+	"QLabel { "
+	"  color: rgba(200, 200, 210, 0.70); "
+	"  font-size: 9px; "
+	"  background: transparent; "
+	"  border: none; "
+	"}";
+
+static QLabel *makeSectionLabel(const QString &text, QWidget *parent) {
+	auto *lbl = new QLabel(text, parent);
+	lbl->setStyleSheet(QLatin1String(kSectionStyle));
+	return lbl;
+}
+
+// ---------------------------------------------------------------------------
+// Construction
+// ---------------------------------------------------------------------------
+
+RemoteMonitorCompartment::RemoteMonitorCompartment(QWidget *parent)
+	: CanvasCompartment(parent)
+{
+	setCompartmentStyle(QStringLiteral("REMOTE MONITOR"), kAccent, 320, 400);
+	createContent();
+}
+
+void RemoteMonitorCompartment::setServer(RemoteMonitorServer *server)
+{
+	server_ = server;
+
+	if (server_) {
+		connect(server_, &RemoteMonitorServer::started,
+		        this, &RemoteMonitorCompartment::updateServerUI);
+		connect(server_, &RemoteMonitorServer::stopped,
+		        this, &RemoteMonitorCompartment::updateServerUI);
+		connect(server_, &RemoteMonitorServer::clientConnected,
+		        this, [this](const QString &) { refreshClientList(); });
+		connect(server_, &RemoteMonitorServer::clientDisconnected,
+		        this, [this](const QString &) { refreshClientList(); });
+	}
+
+	updateServerUI();
+}
+
+// ---------------------------------------------------------------------------
+// createContent
+// ---------------------------------------------------------------------------
+
+void RemoteMonitorCompartment::createContent()
+{
+	auto *layout = contentLayout();
+	if (!layout) return;
+
+	setupServerControls();
+
+	layout->addSpacing(6);
+
+	setupClientList();
+
+	layout->addStretch();
+
+	updateServerUI();
+}
+
+void RemoteMonitorCompartment::setupServerControls()
+{
+	auto *layout = contentLayout();
+
+	layout->addWidget(makeSectionLabel(QStringLiteral("SERVER STATUS"), getContentWidget()));
+	layout->addSpacing(2);
+
+	statusLabel_ = new QLabel(QStringLiteral("Stopped"));
+	statusLabel_->setStyleSheet(
+		QStringLiteral("QLabel { color: rgba(255,120,120,0.85); font-weight: 600; font-size: 10px; "
+		               "padding: 3px 8px; background: rgba(255,100,100,0.08); "
+		               "border: 1px solid rgba(255,100,100,0.15); border-radius: 4px; }"));
+	layout->addWidget(statusLabel_);
+
+	layout->addSpacing(6);
+
+	layout->addWidget(makeSectionLabel(QStringLiteral("CONFIGURATION"), getContentWidget()));
+	layout->addSpacing(2);
+
+	auto *portRow = new QHBoxLayout();
+	portRow->setContentsMargins(0, 0, 0, 0);
+	auto *portLabel = new QLabel(QStringLiteral("Port:"));
+	portLabel->setStyleSheet(QLatin1String(kInfoLabelStyle));
+
+	portSpin_ = new QSpinBox();
+	portSpin_->setRange(1024, 65535);
+	portSpin_->setValue(8765);
+	portSpin_->setStyleSheet(
+		QStringLiteral("QSpinBox { background: rgba(0,0,0,0.2); "
+		               "color: rgba(200,200,210,0.85); border: 1px solid rgba(180,130,255,0.18); "
+		               "border-radius: 3px; padding: 2px 4px; font-size: 10px; }"));
+
+	portRow->addWidget(portLabel);
+	portRow->addWidget(portSpin_, 1);
+	layout->addLayout(portRow);
+
+	layout->addSpacing(4);
+
+	toggleBtn_ = new QPushButton(QStringLiteral("Start Server"));
+	toggleBtn_->setStyleSheet(QLatin1String(kPrimaryButtonStyle));
+	toggleBtn_->setCursor(Qt::PointingHandCursor);
+	toggleBtn_->setMinimumHeight(32);
+	connect(toggleBtn_, &QPushButton::clicked,
+	        this, &RemoteMonitorCompartment::onToggleServer);
+	layout->addWidget(toggleBtn_);
+}
+
+void RemoteMonitorCompartment::setupClientList()
+{
+	auto *layout = contentLayout();
+
+	clientsHeader_ = new QLabel(QStringLiteral("CLIENTS (0)"));
+	clientsHeader_->setStyleSheet(QLatin1String(kSectionStyle));
+	layout->addWidget(clientsHeader_);
+	layout->addSpacing(2);
+
+	clientList_ = new QListWidget();
+	clientList_->setMaximumHeight(100);
+	clientList_->setStyleSheet(
+		QStringLiteral("QListWidget { background: rgba(0,0,0,0.2); "
+		               "color: rgba(200,200,210,0.85); border: 1px solid rgba(180,130,255,0.12); "
+		               "border-radius: 4px; font-size: 9px; } "
+		               "QListWidget::item { padding: 2px 6px; } "
+		               "QListWidget::item:selected { background: rgba(180,130,255,0.2); }"));
+	layout->addWidget(clientList_);
+}
+
+// ---------------------------------------------------------------------------
+// Slots
+// ---------------------------------------------------------------------------
+
+void RemoteMonitorCompartment::onToggleServer()
+{
+	if (!server_)
+		return;
+
+	if (server_->isListening()) {
+		server_->stop();
+	} else {
+		server_->start(static_cast<quint16>(portSpin_->value()));
+	}
+
+	updateServerUI();
+}
+
+void RemoteMonitorCompartment::updateServerUI()
+{
+	const bool listening = server_ && server_->isListening();
+
+	if (listening) {
+		statusLabel_->setText(QStringLiteral("Listening on port %1")
+			.arg(server_->port()));
+		statusLabel_->setStyleSheet(
+			QStringLiteral("QLabel { color: rgba(100,230,120,0.9); font-weight: 600; font-size: 10px; "
+			               "padding: 3px 8px; background: rgba(100,230,120,0.08); "
+			               "border: 1px solid rgba(100,230,120,0.15); border-radius: 4px; }"));
+		toggleBtn_->setText(QStringLiteral("Stop Server"));
+		portSpin_->setEnabled(false);
+	} else {
+		statusLabel_->setText(QStringLiteral("Stopped"));
+		statusLabel_->setStyleSheet(
+			QStringLiteral("QLabel { color: rgba(255,120,120,0.85); font-weight: 600; font-size: 10px; "
+			               "padding: 3px 8px; background: rgba(255,100,100,0.08); "
+			               "border: 1px solid rgba(255,100,100,0.15); border-radius: 4px; }"));
+		toggleBtn_->setText(QStringLiteral("Start Server"));
+		portSpin_->setEnabled(true);
+	}
+
+	refreshClientList();
+}
+
+void RemoteMonitorCompartment::refreshClientList()
+{
+	clientList_->clear();
+
+	if (!server_) {
+		clientsHeader_->setText(QStringLiteral("CLIENTS (0)"));
+		return;
+	}
+
+	const auto addresses = server_->clientAddresses();
+	clientsHeader_->setText(QStringLiteral("CLIENTS (%1)").arg(addresses.size()));
+
+	for (const auto &addr : addresses)
+		clientList_->addItem(addr);
+}
+
+} // namespace laserapp

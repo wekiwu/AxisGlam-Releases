@@ -184,6 +184,13 @@
 #include "discovered_machines_compartment.h"
 #include "machine_editor_compartment.h"
 #include "ai_tools_compartment.h"
+#include "machine_control_compartment.h"
+#include "cam_compartment.h"
+#include "monitoring_dashboard.h"
+#include "remote_monitor_compartment.h"
+#include "remote_monitor_server.h"
+#include "job_history.h"
+#include "machine_category.h"
 #include "camera_manager.h"
 #include "sensor_manager.h"
 #include "shape_library_panel.h"
@@ -2294,6 +2301,12 @@ MainWindow::MainWindow() {
 
 	createMenus();
 
+	// Phase 6-9 compartments (must be before createMenuCompartment so toggle actions exist)
+	createMachineControlCompartment();
+	createCamCompartment();
+	createMonitoringDashboard();
+	createRemoteMonitorCompartment();
+
 	createMenuCompartment();
 
 	updateMachineStatus();
@@ -4042,6 +4055,11 @@ void MainWindow::createGrblDock() {
 
 				handleGrblConnectionChanged(activeIdx, connected, true);
 
+				// Update Phase 6-9 compartments
+				const QString machineName = grbl_.isConnected() ? grbl_.portName() : QString();
+				if (monitoringDashboard_)
+					monitoringDashboard_->updateConnectionState(connected, machineName);
+
 			};
 
 			grbl_.onSendProgress = [this](int sent, int total) {
@@ -4188,6 +4206,12 @@ void MainWindow::createGrblDock() {
 
 			}
 
+			// Update Phase 6-9 monitoring
+			if (monitoringDashboard_)
+				monitoringDashboard_->updateJobProgress(sent, total);
+			if (remoteMonitorServer_ && remoteMonitorServer_->isListening())
+				remoteMonitorServer_->broadcastProgress(sent, total, activeMonitorJobId_);
+
 			};
 
 			grbl_.onLogLine = [this](const QString &line) {
@@ -4255,6 +4279,21 @@ void MainWindow::createGrblDock() {
 					auxiliaryManager_->setJobContext(jobName, layers, totalLines);
 					auxiliaryManager_->onJobStarted();
 				}
+
+				// Record job start in history and update dashboard
+				{
+					auto &session = activeGrblSession();
+					QString jobName;
+					int totalLines = 0;
+					if (session.activeJobIndex >= 0 && session.activeJobIndex < session.queue.size()) {
+						jobName = session.queue[session.activeJobIndex].name;
+						totalLines = session.queue[session.activeJobIndex].totalLines;
+					}
+					const QString machineName = grbl_.portName();
+					activeMonitorJobId_ = laserapp::JobHistory::instance().recordStart(machineName, jobName, totalLines);
+					if (monitoringDashboard_)
+						monitoringDashboard_->onJobStarted(activeMonitorJobId_);
+				}
 			};
 			grbl_.onJobPaused = [this]() {
 				if (auxiliaryManager_) auxiliaryManager_->onJobPaused();
@@ -4264,6 +4303,31 @@ void MainWindow::createGrblDock() {
 			};
 			grbl_.onJobCompleted = [this](bool success) {
 				if (auxiliaryManager_) auxiliaryManager_->onJobCompleted(success);
+
+				// Update job history and dashboard
+				if (!activeMonitorJobId_.isEmpty()) {
+					auto &history = laserapp::JobHistory::instance();
+					if (success)
+						history.recordCompleted(activeMonitorJobId_);
+					else
+						history.recordError(activeMonitorJobId_, QStringLiteral("Job failed"));
+					if (monitoringDashboard_)
+						monitoringDashboard_->onJobFinished(activeMonitorJobId_, success,
+							success ? QStringLiteral("Completed") : QStringLiteral("Failed"));
+					activeMonitorJobId_.clear();
+				}
+			};
+
+			// Wire position updates to MachineControlCompartment and remote monitor
+			grbl_.onPositionUpdate = [this](double x, double y, double z) {
+				laserapp::ControllerStatus st;
+				st.connection = laserapp::ConnectionState::Connected;
+				st.machineX = x; st.machineY = y; st.machineZ = z;
+				st.workX = x; st.workY = y; st.workZ = z;
+				if (machineControlCompartment_)
+					machineControlCompartment_->updateFromStatus(st);
+				if (remoteMonitorServer_ && remoteMonitorServer_->isListening())
+					remoteMonitorServer_->broadcastStatus(st);
 			};
 
 		};
@@ -6628,7 +6692,168 @@ void MainWindow::refreshMachineManagerCompartment() {
 		// Update the compartment
 		machineManagerCompartment_->refreshMachineList(machineNames, activeMachine);
 	}
-	
+
+// ---------------------------------------------------------------------------
+// Phase 6-9 compartment creation
+// ---------------------------------------------------------------------------
+
+void MainWindow::createMachineControlCompartment() {
+	using namespace laserapp;
+	machineControlCompartment_ = new MachineControlCompartment(canvasContainer_);
+
+	if (compartmentManager_) {
+		compartmentManager_->registerCompartment(
+			QStringLiteral("MachineControl"), machineControlCompartment_, 56);
+
+		QTimer::singleShot(0, this, [this]() {
+			if (!machineControlCompartment_ || !canvasContainer_ || !compartmentManager_) return;
+			const int margin = 12;
+			const QSize hint = machineControlCompartment_->sizeHint();
+			const int w = std::max(hint.width(), machineControlCompartment_->width());
+			const int x = canvasContainer_->width() - w - margin;
+			const int y = 250;
+			compartmentManager_->setCompartmentDefaultPosition(
+				QStringLiteral("MachineControl"), QPointF(x, y));
+		});
+	}
+
+	machineControlCompartment_->setVisible(false);
+	machineControlCompartment_->raise();
+
+	// Toggle action for panels menu
+	toggleMachineControlPanelAction_ = new QAction(QStringLiteral("Machine Control Panel"), this);
+	toggleMachineControlPanelAction_->setCheckable(true);
+	connect(toggleMachineControlPanelAction_, &QAction::triggered, this, [this](bool checked) {
+		if (machineControlCompartment_) {
+			machineControlCompartment_->setVisible(checked);
+			if (checked) machineControlCompartment_->raise();
+		}
+	});
+
+	// Set initial category from active machine type
+	machineControlCompartment_->setMachineCategory(
+		laserapp::categoryForMachineType(machineType_));
+
+	// Wire send-gcode requests to GRBL queue
+	connect(machineControlCompartment_, &MachineControlCompartment::sendGcodeRequested,
+		this, [this](const QString &gcode) {
+			enqueueGrblGcodeJob(QStringLiteral("Manual Command"), gcode, true);
+		});
+}
+
+void MainWindow::createCamCompartment() {
+	using namespace laserapp;
+	camCompartment_ = new CamCompartment(canvasContainer_);
+
+	if (compartmentManager_) {
+		compartmentManager_->registerCompartment(
+			QStringLiteral("CamOperations"), camCompartment_, 57);
+
+		QTimer::singleShot(0, this, [this]() {
+			if (!camCompartment_ || !canvasContainer_ || !compartmentManager_) return;
+			const int margin = 12;
+			const int x = margin;
+			const int y = 300;
+			compartmentManager_->setCompartmentDefaultPosition(
+				QStringLiteral("CamOperations"), QPointF(x, y));
+		});
+	}
+
+	camCompartment_->setVisible(false);
+	camCompartment_->raise();
+
+	// Toggle action for panels menu
+	toggleCamOperationsAction_ = new QAction(QStringLiteral("CAM Operations"), this);
+	toggleCamOperationsAction_->setCheckable(true);
+	connect(toggleCamOperationsAction_, &QAction::triggered, this, [this](bool checked) {
+		if (camCompartment_) {
+			camCompartment_->setVisible(checked);
+			if (checked) camCompartment_->raise();
+		}
+	});
+
+	// Wire generated G-code to the GRBL job queue
+	connect(camCompartment_, &CamCompartment::gcodeGenerated,
+		this, [this](const QString &gcode) {
+			enqueueGrblGcodeJob(QStringLiteral("CAM Job"), gcode, false);
+		});
+}
+
+void MainWindow::createMonitoringDashboard() {
+	using namespace laserapp;
+	monitoringDashboard_ = new MonitoringDashboard(canvasContainer_);
+
+	if (compartmentManager_) {
+		compartmentManager_->registerCompartment(
+			QStringLiteral("MonitoringDashboard"), monitoringDashboard_, 58);
+
+		QTimer::singleShot(0, this, [this]() {
+			if (!monitoringDashboard_ || !canvasContainer_ || !compartmentManager_) return;
+			const int margin = 12;
+			const QSize hint = monitoringDashboard_->sizeHint();
+			const int w = std::max(hint.width(), monitoringDashboard_->width());
+			const int x = canvasContainer_->width() - w - margin;
+			const int y = 450;
+			compartmentManager_->setCompartmentDefaultPosition(
+				QStringLiteral("MonitoringDashboard"), QPointF(x, y));
+		});
+	}
+
+	monitoringDashboard_->setVisible(false);
+	monitoringDashboard_->raise();
+
+	// Toggle action for panels menu
+	toggleMonitoringDashboardAction_ = new QAction(QStringLiteral("Monitoring Dashboard"), this);
+	toggleMonitoringDashboardAction_->setCheckable(true);
+	connect(toggleMonitoringDashboardAction_, &QAction::triggered, this, [this](bool checked) {
+		if (monitoringDashboard_) {
+			monitoringDashboard_->setVisible(checked);
+			if (checked) monitoringDashboard_->raise();
+		}
+	});
+}
+
+void MainWindow::createRemoteMonitorCompartment() {
+	using namespace laserapp;
+
+	// Create the server instance first
+	remoteMonitorServer_ = new RemoteMonitorServer(this);
+
+	remoteMonitorCompartment_ = new RemoteMonitorCompartment(canvasContainer_);
+
+	if (compartmentManager_) {
+		compartmentManager_->registerCompartment(
+			QStringLiteral("RemoteMonitor"), remoteMonitorCompartment_, 59);
+
+		QTimer::singleShot(0, this, [this]() {
+			if (!remoteMonitorCompartment_ || !canvasContainer_ || !compartmentManager_) return;
+			const int margin = 12;
+			const QSize hint = remoteMonitorCompartment_->sizeHint();
+			const int w = std::max(hint.width(), remoteMonitorCompartment_->width());
+			const int x = canvasContainer_->width() - w - margin;
+			const int y = 600;
+			compartmentManager_->setCompartmentDefaultPosition(
+				QStringLiteral("RemoteMonitor"), QPointF(x, y));
+		});
+	}
+
+	remoteMonitorCompartment_->setVisible(false);
+	remoteMonitorCompartment_->raise();
+
+	// Toggle action for panels menu
+	toggleRemoteMonitorAction_ = new QAction(QStringLiteral("Remote Monitor"), this);
+	toggleRemoteMonitorAction_->setCheckable(true);
+	connect(toggleRemoteMonitorAction_, &QAction::triggered, this, [this](bool checked) {
+		if (remoteMonitorCompartment_) {
+			remoteMonitorCompartment_->setVisible(checked);
+			if (checked) remoteMonitorCompartment_->raise();
+		}
+	});
+
+	// Wire the server to the compartment
+	remoteMonitorCompartment_->setServer(remoteMonitorServer_);
+}
+
 void MainWindow::createMenuCompartment() {
 	menuCompartment_ = new MenuCompartment(canvasContainer_);
 	menuCompartment_->setProperty("compartmentIgnoreDismiss", true);
@@ -6740,6 +6965,8 @@ void MainWindow::createMenuCompartment() {
 					  toggleGrblQueueDockAction_, toggleGrblConsoleDockAction_,
 					  toggleAiToolsDockAction_, toggle3dControlsDockAction_,
 					  toggleShapeLibraryDockAction_, toggleAuxiliaryDockAction_,
+					  toggleMachineControlPanelAction_, toggleCamOperationsAction_,
+					  toggleMonitoringDashboardAction_, toggleRemoteMonitorAction_,
 					  resetPanelsLayoutAction_},
 		toggleHeightMapAction_,
 		resetCanvasCompartmentsAction_);

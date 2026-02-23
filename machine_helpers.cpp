@@ -15,6 +15,15 @@ QString machineTypeToString(laserapp::MachineType t) {
 		case laserapp::MachineType::GalvoEzcad: return QStringLiteral("galvo_ezcad");
 		case laserapp::MachineType::Smoothie: return QStringLiteral("smoothie");
 		case laserapp::MachineType::Industrial: return QStringLiteral("industrial");
+		case laserapp::MachineType::CncMill: return QStringLiteral("cnc_mill");
+		case laserapp::MachineType::CncMillFourAxis: return QStringLiteral("cnc_mill_4axis");
+		case laserapp::MachineType::FdmPrinter: return QStringLiteral("fdm_printer");
+		case laserapp::MachineType::ResinPrinter: return QStringLiteral("resin_printer");
+		case laserapp::MachineType::Robot6Axis: return QStringLiteral("robot_6axis");
+		case laserapp::MachineType::RobotScara: return QStringLiteral("robot_scara");
+		case laserapp::MachineType::RobotDelta: return QStringLiteral("robot_delta");
+		case laserapp::MachineType::LaserCnc: return QStringLiteral("laser_cnc");
+		case laserapp::MachineType::KlipperPrinter: return QStringLiteral("klipper_printer");
     }
     return QStringLiteral("grbl_laser");
 }
@@ -30,6 +39,15 @@ laserapp::MachineType machineTypeFromString(const QString &s) {
 	if (v == QLatin1String("galvo_ezcad")) return laserapp::MachineType::GalvoEzcad;
 	if (v == QLatin1String("smoothie")) return laserapp::MachineType::Smoothie;
 	if (v == QLatin1String("industrial")) return laserapp::MachineType::Industrial;
+	if (v == QLatin1String("cnc_mill")) return laserapp::MachineType::CncMill;
+	if (v == QLatin1String("cnc_mill_4axis")) return laserapp::MachineType::CncMillFourAxis;
+	if (v == QLatin1String("fdm_printer")) return laserapp::MachineType::FdmPrinter;
+	if (v == QLatin1String("resin_printer")) return laserapp::MachineType::ResinPrinter;
+	if (v == QLatin1String("robot_6axis")) return laserapp::MachineType::Robot6Axis;
+	if (v == QLatin1String("robot_scara")) return laserapp::MachineType::RobotScara;
+	if (v == QLatin1String("robot_delta")) return laserapp::MachineType::RobotDelta;
+	if (v == QLatin1String("laser_cnc")) return laserapp::MachineType::LaserCnc;
+	if (v == QLatin1String("klipper_printer")) return laserapp::MachineType::KlipperPrinter;
     return laserapp::MachineType::GrblLaser;
 }
 
@@ -45,6 +63,15 @@ QString machineTypeDisplayName(laserapp::MachineType t) {
 		case laserapp::MachineType::GalvoEzcad: return QStringLiteral("Galvo / EZCAD (Fiber)");
 		case laserapp::MachineType::Smoothie: return QStringLiteral("Smoothie / RepRap");
 		case laserapp::MachineType::Industrial: return QStringLiteral("Industrial (Modbus TCP)");
+		case laserapp::MachineType::CncMill: return QStringLiteral("CNC Mill (3-Axis)");
+		case laserapp::MachineType::CncMillFourAxis: return QStringLiteral("CNC Mill (4-Axis)");
+		case laserapp::MachineType::FdmPrinter: return QStringLiteral("FDM 3D Printer");
+		case laserapp::MachineType::ResinPrinter: return QStringLiteral("Resin 3D Printer (SLA/DLP)");
+		case laserapp::MachineType::Robot6Axis: return QStringLiteral("6-Axis Robot");
+		case laserapp::MachineType::RobotScara: return QStringLiteral("SCARA Robot");
+		case laserapp::MachineType::RobotDelta: return QStringLiteral("Delta Robot");
+		case laserapp::MachineType::LaserCnc: return QStringLiteral("Laser + CNC Hybrid");
+		case laserapp::MachineType::KlipperPrinter: return QStringLiteral("Klipper 3D Printer");
     }
     return QStringLiteral("GRBL Laser");
 }

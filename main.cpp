@@ -11,6 +11,8 @@
 
 #include "mainwindow.h"
 
+#include "machine_category.h"
+
 
 // Standard library
 
@@ -12500,6 +12502,11 @@ private:
 
 		setWindowTitle(QString("AxisGlam - SVG Editor (%1)").arg(machineTypeDisplayName(machineType_)));
 
+		// Update MachineControlCompartment category for the new machine type
+		if (machineControlCompartment_)
+			machineControlCompartment_->setMachineCategory(
+				laserapp::categoryForMachineType(machineType_));
+
 		if (grblSendDocButton_) {
 
 			grblSendDocButton_->setText(QString("Send Current (%1)").arg(machineTypeDisplayName(machineType_)));
@@ -24744,6 +24751,43 @@ private:
 
 				if (toggleGrblConsoleDockAction_) machineControlMenu->addAction(toggleGrblConsoleDockAction_);
 
+				machineControlMenu->addSeparator();
+
+				// Phase 6-9 compartment toggles
+				{
+					auto *act = machineControlMenu->addAction(QStringLiteral("Machine Control Panel"));
+					act->setCheckable(true);
+					act->setChecked(machineControlCompartment_ && machineControlCompartment_->isVisible());
+					connect(act, &QAction::triggered, this, [this, act](bool checked) {
+						if (machineControlCompartment_) {
+							machineControlCompartment_->setVisible(checked);
+							if (checked) machineControlCompartment_->raise();
+						}
+					});
+				}
+				{
+					auto *act = machineControlMenu->addAction(QStringLiteral("Monitoring Dashboard"));
+					act->setCheckable(true);
+					act->setChecked(monitoringDashboard_ && monitoringDashboard_->isVisible());
+					connect(act, &QAction::triggered, this, [this, act](bool checked) {
+						if (monitoringDashboard_) {
+							monitoringDashboard_->setVisible(checked);
+							if (checked) monitoringDashboard_->raise();
+						}
+					});
+				}
+				{
+					auto *act = machineControlMenu->addAction(QStringLiteral("Remote Monitor"));
+					act->setCheckable(true);
+					act->setChecked(remoteMonitorCompartment_ && remoteMonitorCompartment_->isVisible());
+					connect(act, &QAction::triggered, this, [this, act](bool checked) {
+						if (remoteMonitorCompartment_) {
+							remoteMonitorCompartment_->setVisible(checked);
+							if (checked) remoteMonitorCompartment_->raise();
+						}
+					});
+				}
+
 			}
 
 			panelsMenu->addSeparator();
@@ -24755,6 +24799,19 @@ private:
 			if (toggle3dControlsDockAction_) panelsMenu->addAction(toggle3dControlsDockAction_);
 
 			if (toggleShapeLibraryDockAction_) panelsMenu->addAction(toggleShapeLibraryDockAction_);
+
+			// CAM Operations compartment toggle
+			{
+				auto *act = panelsMenu->addAction(QStringLiteral("CAM Operations"));
+				act->setCheckable(true);
+				act->setChecked(camCompartment_ && camCompartment_->isVisible());
+				connect(act, &QAction::triggered, this, [this, act](bool checked) {
+					if (camCompartment_) {
+						camCompartment_->setVisible(checked);
+						if (checked) camCompartment_->raise();
+					}
+				});
+			}
 
 			if (resetPanelsLayoutAction_) {
 
