@@ -40,9 +40,8 @@ struct GcodePreviewSegment {
 		if (layerOp == GcodeLayerOp::Engrave) return QColor(0, 255, 120); // Green for engraving
 		if (layerOp == GcodeLayerOp::Tool) return QColor(255, 200, 60);   // Orange for tool
 		// Fallback when layer op is Unknown: guess from power level
-		if (powerS >= 900) return QColor(255, 60, 60);
-		if (powerS > 200) return QColor(255, 60, 60);
-		return QColor(0, 255, 120);
+		if (powerS > 200) return QColor(255, 60, 60);   // High power → red (cut)
+		return QColor(0, 255, 120);                       // Low power → green (engrave)
 	}
 };
 

@@ -22,6 +22,7 @@
 #include <QRectF>
 #include <QVector>
 #include <QMutex>
+#include <atomic>
 #include <memory>
 #include <vector>
 
@@ -133,8 +134,8 @@ private:
     QString firmwareVersion_;
     QString serialNumber_;
     bool paused_ = false;
-    // C6 fix: cancellation flag for wait loops
-    volatile bool cancelRequested_ = false;
+    // C6 fix: cancellation flag for wait loops (std::atomic for thread safety)
+    std::atomic<bool> cancelRequested_{false};
 
     // --- USB transport (libusb via platform layer) ---
     struct UsbHandle;

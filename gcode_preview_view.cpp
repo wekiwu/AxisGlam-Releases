@@ -1,3 +1,4 @@
+#include "pch.h"
 #include "gcode_preview_view.h"
 #include <QWheelEvent>
 #include <QPainter>
@@ -112,12 +113,11 @@ void GcodePreviewView::drawForeground(QPainter *painter, const QRectF &rect) {
 		}
 	}
 	
-	// Draw job statistics overlay (top-left corner)
+	// Draw job statistics overlay (top-left corner, in viewport coordinates)
 	if (!jobStats_.estimatedTime.isEmpty()) {
 		painter->save();
+		painter->resetTransform(); // Draw HUD in screen/viewport coordinates
 		
-		// Position in screen coordinates (top-left)
-		const QPointF topLeft = mapFromScene(mapToScene(viewport()->rect().topLeft()));
 		const int marginX = 12;
 		const int marginY = 12;
 		const int lineHeight = 18;

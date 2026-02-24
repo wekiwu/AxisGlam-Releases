@@ -1,3 +1,4 @@
+#include "pch.h"
 // ruida_controller.cpp — Ruida DSP controller implementation.
 //
 // Protocol ported from meerk40t (MIT license) by meerk40t contributors.
@@ -15,6 +16,7 @@
 //   - Framing (rapid rectangle trace)
 //   - Test-fire pulse
 
+#include "pch.h"
 #include "ruida_controller.h"
 #include "controller_registry.h"
 

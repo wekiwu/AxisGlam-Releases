@@ -66,7 +66,8 @@ static QColor lightburnPaletteColor(int idx) {
 static std::optional<QTransform> parseXFormText(const QString &text) {
 	QString tmp = text;
 	tmp.replace(',', ' ');
-	const QStringList parts = tmp.split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
+	static const QRegularExpression reWhitespace(QStringLiteral("\\s+"));
+	const QStringList parts = tmp.split(reWhitespace, Qt::SkipEmptyParts);
 	if (parts.size() < 6) {
 		return std::nullopt;
 	}

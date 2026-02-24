@@ -1,3 +1,4 @@
+#include "pch.h"
 // galvo_controller.cpp — JCZ/BJJCZ galvo laser marking controller backend.
 //
 // Protocol reference: meerk40t BalorMK module (MIT license)
@@ -16,6 +17,7 @@
 //   - Coordinate system: 0x0000–0xFFFF, center 0x8000
 //   - Driver states: Rapid(idle), Light(preview), Program(marking), Raw(debug)
 
+#include "pch.h"
 #include "galvo_controller.h"
 #include "controller_registry.h"
 
@@ -871,8 +873,8 @@ bool GalvoController::testFire(double powerPercent, int durationMs) {
     listWrite(ListMarkPowerRatio, powerToHw(powerPercent), 0, 0, 0, 0);
 
     // Fire at current point for specified duration (10µs ticks, clamped to uint16 max)
-    int rawTicks = durationMs * 100;
-    uint16_t durTicks = static_cast<uint16_t>((std::min)(rawTicks, 65535));
+    int64_t rawTicks = static_cast<int64_t>(durationMs) * 100;
+    uint16_t durTicks = static_cast<uint16_t>((std::min)(rawTicks, int64_t{65535}));
     listWrite(ListLaserOnPoint, durTicks, 0, 0, 0, 0);
 
     // End delay

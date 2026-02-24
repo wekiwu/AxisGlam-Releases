@@ -1,5 +1,5 @@
-#include "app_utils.h"
 #include "pch.h"
+#include "app_utils.h"
 
 // Auto-save recovery path
 QString getAutoSavePath() {
@@ -19,4 +19,11 @@ void logAppEvent(const QString &event) {
 		ts << QDateTime::currentDateTime().toString(Qt::ISODate) << " - " << event << "\n";
 		log.close();
 	}
+}
+
+bool isDarkModeActive() {
+	const QPalette palette = QGuiApplication::palette();
+	const QColor bgColor = palette.color(QPalette::Base);
+	const double luminance = (0.299 * bgColor.red() + 0.587 * bgColor.green() + 0.114 * bgColor.blue()) / 255.0;
+	return luminance < 0.5;
 }

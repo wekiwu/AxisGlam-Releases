@@ -1,3 +1,4 @@
+#include "pch.h"
 #include "gcode_parser.h"
 #include <QtCore/QStringList>
 #include <QtCore/QLineF>
@@ -359,6 +360,7 @@ GcodeEstimate estimateGcode(const QString &gcode, const laserapp::GcodeSettings 
 	bool arcIjAbsolute = false; // modal (G90.1/G91.1)
 	double unitScale = 1.0; // mm
 	QPointF cur(0, 0);
+	QPointF g92Offset(0, 0); // Work coordinate offset from G92
 	int motion = 0; // 0 none, 1 = G0, 2 = G1, 3 = G2, 4 = G3
 	bool laserOn = false;
 	int currentS = 0;
@@ -432,6 +434,18 @@ GcodeEstimate estimateGcode(const QString &gcode, const laserapp::GcodeSettings 
 			if (std::abs(gVal - 91.1) < 1e-9) arcIjAbsolute = false;
 			if (std::abs(gVal - 90.0) < 1e-9) absolute = true;
 			if (std::abs(gVal - 91.0) < 1e-9) absolute = false;
+			// G92: Set coordinate offset (work coordinate system)
+			if (std::abs(gVal - 92.0) < 1e-9) {
+				// G92 X Y sets the current position to those coordinates
+				QPointF offsetTarget = cur;
+				if (w.p.contains('X')) offsetTarget.setX(w.p.value('X') * unitScale);
+				if (w.p.contains('Y')) offsetTarget.setY(w.p.value('Y') * unitScale);
+				g92Offset = cur - offsetTarget;
+			}
+			// G92.1: Clear G92 offset
+			if (std::abs(gVal - 92.1) < 1e-9) {
+				g92Offset = QPointF(0, 0);
+			}
 			if (gi == 0 && std::abs(gVal) < 1e-6) motion = 1;
 			if (gi == 1 && std::abs(gVal - 1.0) < 1e-6) motion = 2;
 			if (gi == 2 && std::abs(gVal - 2.0) < 1e-6) motion = 3;
@@ -481,8 +495,9 @@ GcodeEstimate estimateGcode(const QString &gcode, const laserapp::GcodeSettings 
 
 		QPointF next = cur;
 		if (absolute) {
-			if (hasX) next.setX(x * unitScale);
-			if (hasY) next.setY(y * unitScale);
+			// Apply G92 offset to get machine position from work coordinates
+			if (hasX) next.setX(x * unitScale + g92Offset.x());
+			if (hasY) next.setY(y * unitScale + g92Offset.y());
 		} else {
 			if (hasX) next.setX(cur.x() + x * unitScale);
 			if (hasY) next.setY(cur.y() + y * unitScale);
@@ -497,9 +512,10 @@ GcodeEstimate estimateGcode(const QString &gcode, const laserapp::GcodeSettings 
 				ok = false;
 			} else if (hasI || hasJ) {
 				if (arcIjAbsolute) {
+					// Arc center in absolute work coordinates - apply G92 offset
 					center = cur;
-					if (hasI) center.setX(i * unitScale);
-					if (hasJ) center.setY(j * unitScale);
+					if (hasI) center.setX(i * unitScale + g92Offset.x());
+					if (hasJ) center.setY(j * unitScale + g92Offset.y());
 				} else {
 					center = cur + QPointF(hasI ? i * unitScale : 0.0, hasJ ? j * unitScale : 0.0);
 				}

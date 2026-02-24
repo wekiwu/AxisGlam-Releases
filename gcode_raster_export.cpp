@@ -1,3 +1,4 @@
+#include "pch.h"
 #include "gcode_raster_export.h"
 #include <QtCore/QBuffer>
 #include <QtCore/QUrl>
@@ -636,8 +637,9 @@ void emitImageRasterLaser(QStringList &lines,
 		depth.resize(img.height());
 		for (int y = 0; y < img.height(); ++y) {
 			depth[y].resize(img.width());
+			const QRgb *scanline = reinterpret_cast<const QRgb *>(img.constScanLine(y));
 			for (int x = 0; x < img.width(); ++x) {
-				const QRgb px = img.pixel(x, y);
+				const QRgb px = scanline[x];
 				const int a = qAlpha(px);
 				if (a <= 8) {
 					depth[y][x] = 0;
@@ -708,9 +710,10 @@ void emitImageRasterLaser(QStringList &lines,
 			for (int y = 0; y < img.height(); ++y) {
 				const bool leftToRight = bidirectional ? ((y % 2) == 0) : true;
 				const int dir = leftToRight ? 1 : -1;
-				for (int xi = 0; xi < img.width(); ++xi) {
+				const QRgb *scanline = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+			for (int xi = 0; xi < img.width(); ++xi) {
 					const int x = leftToRight ? xi : (img.width() - 1 - xi);
-					const QRgb px = img.pixel(x, y);
+					const QRgb px = scanline[x];
 					const int a = qAlpha(px);
 					if (a <= 8) {
 						power[y][x] = 0;
@@ -799,8 +802,9 @@ void emitImageRasterLaser(QStringList &lines,
 		};
 		const double dotMax = std::sqrt(2.0) * 3.5;
 		for (int y = 0; y < img.height(); ++y) {
+			const QRgb *scanline = reinterpret_cast<const QRgb *>(img.constScanLine(y));
 			for (int x = 0; x < img.width(); ++x) {
-				const QRgb px = img.pixel(x, y);
+				const QRgb px = scanline[x];
 				const int a = qAlpha(px);
 				if (a <= 8) {
 					power[y][x] = 0;
@@ -828,8 +832,9 @@ void emitImageRasterLaser(QStringList &lines,
 		const int h = img.height();
 		QVector<int> lum(w * h, 255);
 		for (int y = 0; y < h; ++y) {
+			const QRgb *scanline = reinterpret_cast<const QRgb *>(img.constScanLine(y));
 			for (int x = 0; x < w; ++x) {
-				lum[y * w + x] = grayWithMask(img.pixel(x, y));
+				lum[y * w + x] = grayWithMask(scanline[x]);
 			}
 		}
 		QVector<qint64> integral((w + 1) * (h + 1), 0);
@@ -866,8 +871,9 @@ void emitImageRasterLaser(QStringList &lines,
 		const int h = img.height();
 		QVector<int> lum(w * h, 255);
 		for (int y = 0; y < h; ++y) {
+			const QRgb *scanline = reinterpret_cast<const QRgb *>(img.constScanLine(y));
 			for (int x = 0; x < w; ++x) {
-				lum[y * w + x] = grayWithMask(img.pixel(x, y));
+				lum[y * w + x] = grayWithMask(scanline[x]);
 			}
 		}
 		const int thr = std::clamp(gs.rasterThresholdValue, 0, 255);
@@ -895,8 +901,9 @@ void emitImageRasterLaser(QStringList &lines,
 	} else if (mode == RasterMode::GrayscaleFixedPower) {
 		const int thr = gs.rasterThresholdEnabled ? std::clamp(gs.rasterThresholdValue, 0, 255) : 128;
 		for (int y = 0; y < img.height(); ++y) {
+			const QRgb *scanline = reinterpret_cast<const QRgb *>(img.constScanLine(y));
 			for (int x = 0; x < img.width(); ++x) {
-				const QRgb px = img.pixel(x, y);
+				const QRgb px = scanline[x];
 				const int a = qAlpha(px);
 				if (a <= 8) {
 					power[y][x] = 0;
@@ -910,8 +917,9 @@ void emitImageRasterLaser(QStringList &lines,
 	} else if (mode == RasterMode::NewsprintHalftone) {
 		const int cellSize = 6;
 		for (int y = 0; y < img.height(); ++y) {
+			const QRgb *scanline = reinterpret_cast<const QRgb *>(img.constScanLine(y));
 			for (int x = 0; x < img.width(); ++x) {
-				const QRgb px = img.pixel(x, y);
+				const QRgb px = scanline[x];
 				const int a = qAlpha(px);
 				if (a <= 8) {
 					power[y][x] = 0;
@@ -934,8 +942,9 @@ void emitImageRasterLaser(QStringList &lines,
 		const int h = img.height();
 		QVector<int> lum(w * h, 255);
 		for (int y = 0; y < h; ++y) {
+			const QRgb *scanline = reinterpret_cast<const QRgb *>(img.constScanLine(y));
 			for (int x = 0; x < w; ++x) {
-				lum[y * w + x] = grayWithMask(img.pixel(x, y));
+				lum[y * w + x] = grayWithMask(scanline[x]);
 			}
 		}
 		for (int y = 0; y < h; ++y) {
@@ -953,8 +962,9 @@ void emitImageRasterLaser(QStringList &lines,
 		const int levels = std::clamp(gs.rasterPowerLevels, 2, 16);
 		const double step = 255.0 / double(levels - 1);
 		for (int y = 0; y < img.height(); ++y) {
+			const QRgb *scanline = reinterpret_cast<const QRgb *>(img.constScanLine(y));
 			for (int x = 0; x < img.width(); ++x) {
-				const QRgb px = img.pixel(x, y);
+				const QRgb px = scanline[x];
 				const int a = qAlpha(px);
 				if (a <= 8) {
 					power[y][x] = 0;
@@ -976,8 +986,9 @@ void emitImageRasterLaser(QStringList &lines,
 		} else {
 			QVector<int> lum(w * h, 255);
 			for (int y = 0; y < h; ++y) {
+				const QRgb *scanline = reinterpret_cast<const QRgb *>(img.constScanLine(y));
 				for (int x = 0; x < w; ++x) {
-					lum[y * w + x] = grayWithMask(img.pixel(x, y));
+					lum[y * w + x] = grayWithMask(scanline[x]);
 				}
 			}
 			for (int y = 0; y < h; ++y) {
@@ -1015,8 +1026,9 @@ void emitImageRasterLaser(QStringList &lines,
 		} else {
 			QVector<int> lum(w * h, 255);
 			for (int y = 0; y < h; ++y) {
+				const QRgb *scanline = reinterpret_cast<const QRgb *>(img.constScanLine(y));
 				for (int x = 0; x < w; ++x) {
-					lum[y * w + x] = grayWithMask(img.pixel(x, y));
+					lum[y * w + x] = grayWithMask(scanline[x]);
 				}
 			}
 			const int lowThreshold = 20;
@@ -1056,8 +1068,9 @@ void emitImageRasterLaser(QStringList &lines,
 		} else {
 			QVector<int> lum(w * h, 255);
 			for (int y = 0; y < h; ++y) {
+				const QRgb *scanline = reinterpret_cast<const QRgb *>(img.constScanLine(y));
 				for (int x = 0; x < w; ++x) {
-					lum[y * w + x] = grayWithMask(img.pixel(x, y));
+					lum[y * w + x] = grayWithMask(scanline[x]);
 				}
 			}
 			// Posterize to 4 levels
@@ -1094,8 +1107,9 @@ void emitImageRasterLaser(QStringList &lines,
 	} else {
 		// Grayscale: variable power per pixel.
 		for (int y = 0; y < img.height(); ++y) {
+			const QRgb *scanline = reinterpret_cast<const QRgb *>(img.constScanLine(y));
 			for (int x = 0; x < img.width(); ++x) {
-				const QRgb px = img.pixel(x, y);
+				const QRgb px = scanline[x];
 				const int a = qAlpha(px);
 				if (a <= 8) {
 					power[y][x] = 0;

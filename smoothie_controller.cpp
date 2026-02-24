@@ -1,3 +1,4 @@
+#include "pch.h"
 // smoothie_controller.cpp — Smoothieware / RepRapFirmware controller implementation.
 //
 // Protocol ported from Smoothieware firmware (GPL-3.0).
@@ -15,6 +16,7 @@
 //   - Test-fire via 'fire' console command
 //   - RepRapFirmware dialect stub (M408/M409 for JSON status)
 
+#include "pch.h"
 #include "smoothie_controller.h"
 #include "controller_registry.h"
 
@@ -30,6 +32,8 @@
 #include <QRegularExpression>
 
 namespace laserapp {
+
+static constexpr int kMaxRxBufferSize = 65536;  // 64KB cap for incoming data
 
 // ===========================================================================
 // Auto-register with the controller factory
@@ -223,8 +227,10 @@ void SmoothieController::disconnect() {
 
     // H7 fix: send laser-off safety commands before closing transport
     if (connState_ == ConnectionState::Connected) {
-        writeLine(QStringLiteral("M5"));  // Laser off
-        writeLine(QStringLiteral("M9"));  // Air assist off
+        if (!writeLine(QStringLiteral("M5")))  // Laser off
+            qWarning() << "SmoothieController::disconnect() — failed to send M5 (laser off)";
+        if (!writeLine(QStringLiteral("M9")))  // Air assist off
+            qWarning() << "SmoothieController::disconnect() — failed to send M9 (air assist off)";
     }
 
 #if defined(LASERAPP_USE_QT_SERIALPORT) && LASERAPP_USE_QT_SERIALPORT
@@ -296,7 +302,7 @@ void SmoothieController::onReadyRead() {
 
     rxBuf_.append(incoming);
     // M4 fix: cap buffer at 64KB to prevent OOM from malfunctioning devices
-    if (rxBuf_.size() > 65536) {
+    if (rxBuf_.size() > kMaxRxBufferSize) {
         emit logMessage(QStringLiteral("[Smoothie] rxBuf overflow (>64KB), clearing"));
         rxBuf_.clear();
         return;

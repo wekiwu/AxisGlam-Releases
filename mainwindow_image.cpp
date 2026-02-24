@@ -1,4 +1,5 @@
 #include "mainwindow.h"
+#include "raster_toolchain.h"
 #include <QImage>
 #include <QStatusBar>
 #include <cmath>

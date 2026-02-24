@@ -735,12 +735,8 @@ SvgView::SvgView(QWidget *parent)
 	marqueeRubberBand_ = new QRubberBand(QRubberBand::Rectangle, viewport());
 	marqueeRubberBand_->hide();
 	connect(&scene_, &QGraphicsScene::selectionChanged, this, [this] {
-		qDebug() << "scene selectionChanged signal - START";
-		qDebug() << "  syncingGroupSelection_=" << syncingGroupSelection_ << "structuredMode_=" << structuredMode_ << "hasStructuredDocCache_=" << hasStructuredDocCache_;
 		if (!syncingGroupSelection_ && structuredMode_ && hasStructuredDocCache_) {
-			qDebug() << "  getting selectedShapeIndices...";
 			QVector<int> indices = selectedShapeIndices();
-			qDebug() << "  indices count=" << indices.size();
 			QSet<int> expanded;
 			expanded.reserve(indices.size());
 			QSet<int> groupIds;
@@ -751,7 +747,6 @@ SvgView::SvgView(QWidget *parent)
 					if (gid > 0) groupIds.insert(gid);
 				}
 			}
-			qDebug() << "  checking group expansion...";
 			if (!groupIds.isEmpty()) {
 				for (int i = 0; i < structuredDocCache_.shapes.size(); ++i) {
 					const int gid = structuredDocCache_.shapes[i].groupId;
@@ -761,7 +756,6 @@ SvgView::SvgView(QWidget *parent)
 				}
 			}
 			if (expanded.size() != indices.size()) {
-				qDebug() << "  expanding selection from" << indices.size() << "to" << expanded.size();
 				QVector<int> expandedVec;
 				expandedVec.reserve(expanded.size());
 				for (int v : expanded) expandedVec.push_back(v);
@@ -772,19 +766,14 @@ SvgView::SvgView(QWidget *parent)
 				return;
 			}
 		}
-		qDebug() <<" getting selection bounds...";
 		QRectF b;
 		const bool ok = selectionShapeBounds(b);
-		qDebug() << "  calling onSelectionChanged callback...";
 		if (onSelectionChanged) {
 			onSelectionChanged(selectedShapeIndices(), ok ? b : QRectF());
 		}
-		qDebug() << "  checking if EditNodes tool...";
 		if (tool_ == Tool::EditNodes) {
-			qDebug() << "  calling updateNodeHandles...";
 			updateNodeHandles();
 		}
-		qDebug() << "scene selectionChanged signal - END";
 	});
 	scene_.addItem(&svgItem_);
 
@@ -828,14 +817,18 @@ SvgView::SvgView(QWidget *parent)
 		}
 		QPointer<laserapp::ImageItem> it = pendingFullImageQueue_.dequeue();
 		if (it) {
+#ifdef QT_DEBUG
 			qDebug() << "pendingFullImageTimer: dequeued" << it.data() << "itemThread=" << (it ? it->thread() : nullptr) << "currentThread=" << QThread::currentThread();
+#endif
 			// Ensure requestFullPixmap runs on the item's thread. If the
 			// item has been moved to another thread (rare), invoke the
 			// call via queued connection so Qt will deliver it to the
 			// correct thread's event loop. Capture a QPointer and check
 			// it inside the queued functor to avoid use-after-free.
 				if (it->thread() == QThread::currentThread()) {
+#ifdef QT_DEBUG
 					qDebug() << "pendingFullImageTimer: calling requestFullPixmap() directly for" << it.data();
+#endif
 					it->requestFullPixmap();
 				} else {
 				QPointer<laserapp::ImageItem> ip = it;
@@ -848,7 +841,9 @@ SvgView::SvgView(QWidget *parent)
 					// call directly to avoid posting to a dead thread which
 					// can trigger access violations inside Qt internals.
 						if (t && t->isRunning()) {
+#ifdef QT_DEBUG
 							qDebug() << "pendingFullImageTimer: posting requestFullPixmap to app thread for" << ip.data();
+#endif
 							QObject *app = QCoreApplication::instance();
 							if (app) {
 								QMetaObject::invokeMethod(app, [ip]() {
@@ -858,7 +853,9 @@ SvgView::SvgView(QWidget *parent)
 								if (ip) ip->requestFullPixmap();
 							}
 						} else {
+#ifdef QT_DEBUG
 							qDebug() << "pendingFullImageTimer: item's thread not running; calling requestFullPixmap() directly for" << ip.data();
+#endif
 							if (ip) ip->requestFullPixmap();
 						}
 				}
@@ -1289,13 +1286,17 @@ void SvgView::loadSvg(const QByteArray &svg) {
 	{
 		QElapsedTimer _t_rwh; _t_rwh.start();
 		const QByteArray patched = svg; // TODO: implement rewriteSvgImageHrefs
+#ifdef QT_DEBUG
 		qDebug() << "SvgView::loadSvg: rewriteSvgImageHrefs ms:" << _t_rwh.elapsed();
+#endif
 		QElapsedTimer _t_renderer; _t_renderer.start();
 		// Keep a copy of the original raw SVG bytes so we can rasterize
 		// individual elements using the original defs/filters when needed.
 		rawSvgBytes_ = svg;
 		auto renderer = std::make_unique<QSvgRenderer>(patched);
+#ifdef QT_DEBUG
 		qDebug() << "SvgView::loadSvg: QSvgRenderer constructor ms:" << _t_renderer.elapsed();
+#endif
 		if (!renderer->isValid()) {
 			renderer_.reset();
 			svgItem_.setSharedRenderer(nullptr);
@@ -1305,7 +1306,9 @@ void SvgView::loadSvg(const QByteArray &svg) {
 		}
 		renderer_ = std::move(renderer);
 		svgItem_.setSharedRenderer(renderer_.get());
+#ifdef QT_DEBUG
 		qDebug() << "SvgView::loadSvg: setSharedRenderer done";
+#endif
 
 		// For preview-only SVGs (no structured shapes), rasterize the full
 		// document here and create an ImageItem cropped to the tight
@@ -1372,7 +1375,9 @@ void SvgView::loadSvg(const QByteArray &svg) {
 			structuredItems_.push_back(imgItem);
 			structuredTypes_.push_back(laserapp::SvgShapeType::Image);
 			svgItem_.setVisible(false);
+#ifdef QT_DEBUG
 			qDebug() << "SvgView::loadSvg: added preview fallback ImageItem" << docRect << "pixelRect" << pixelRect;
+#endif
 		}
 	}
     
@@ -2953,7 +2958,9 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 							  bool snapEnabled,
 							  const QByteArray &svgBytes) {
 	QElapsedTimer _t_showStructured; _t_showStructured.start();
+#ifdef QT_DEBUG
     qDebug() << "SvgView::showStructured: start shapes:" << doc.shapes.size();
+#endif
 	const QByteArray callerSvgBytes = svgBytes;
 	clearStructured();
 	snapEnabled_ = snapEnabled;
@@ -3031,7 +3038,9 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 						if (found) {
 							const QString outPath = dtmp.filePath(QStringLiteral("AxisGlamDiagnostics/full_shape_%1.png").arg(si));
 							crop.save(outPath, "PNG");
+#ifdef QT_DEBUG
 							qDebug() << "Wrote full-document crop for shape" << si << "->" << outPath << "pixelRect" << pixelRect;
+#endif
 							// Replace shape href with local file path so loader will load the pre-rasterized PNG.
 							s.href = outPath;
 						}
@@ -3083,7 +3092,8 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 				const QString meta = href.left(comma);
 				QString payload = href.mid(comma + 1);
 				payload = QUrl::fromPercentEncoding(payload.toUtf8());
-				payload.remove(QRegularExpression("\\s+"));
+				static const QRegularExpression reWhitespace(QStringLiteral("\\s+"));
+				payload.remove(reWhitespace);
 				QByteArray bytes;
 				if (meta.contains("base64", Qt::CaseInsensitive)) {
 					bytes = QByteArray::fromBase64(payload.toUtf8());
@@ -3173,7 +3183,9 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 			const QString ext = QFileInfo(localPath).suffix().trimmed().toLower();
 			const bool isRaster = (ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "bmp");
 			// Always allow raster preview - safe-mode was causing blank canvas issues
+#ifdef QT_DEBUG
 			qDebug() << "loadPixmapFromHref: loading raster" << localPath;
+#endif
 			QImageReader reader(localPath);
 			reader.setAutoTransform(true);
 			const QSize imgSize = reader.size();
@@ -3189,7 +3201,9 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 			}
 			QElapsedTimer _t_img; _t_img.start();
 			QImage img = reader.read();
+#ifdef QT_DEBUG
 			qDebug() << "loadPixmapFromHref: read image ms:" << _t_img.elapsed() << "path:" << localPath << "null?" << img.isNull();
+#endif
 			if (!img.isNull()) {
 				img = img.convertToFormat(QImage::Format_ARGB32_Premultiplied);
 				return QPixmap::fromImage(img);
@@ -3202,7 +3216,9 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 	structuredItems_.reserve(doc.shapes.size());
 	structuredTypes_.reserve(doc.shapes.size());
 
+#ifdef QT_DEBUG
 	qDebug() << "SvgView::showStructured: after reserve, about to build items";
+#endif
 
 	// If structured import produced no shapes (preview-only SVG), rasterize
 	// the full document and create a single ImageItem positioned using the
@@ -3225,9 +3241,13 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 				tempR = std::make_unique<QSvgRenderer>(svgBytes);
 				if (tempR->isValid()) {
 					useR = tempR.get();
+#ifdef QT_DEBUG
 					qDebug() << "SvgView::showStructured: created temporary QSvgRenderer from caller-provided svgBytes";
+#endif
 				} else {
+#ifdef QT_DEBUG
 					qDebug() << "SvgView::showStructured: temporary QSvgRenderer from svgBytes invalid";
+#endif
 				}
 			} else {
 				// Fall back to serializing the structured document if caller didn't provide bytes.
@@ -3237,17 +3257,25 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 					tempR = std::make_unique<QSvgRenderer>(serialized);
 					if (tempR->isValid()) {
 						useR = tempR.get();
+#ifdef QT_DEBUG
 						qDebug() << "SvgView::showStructured: created temporary QSvgRenderer from structured doc";
+#endif
 					} else {
+#ifdef QT_DEBUG
 						qDebug() << "SvgView::showStructured: temporary QSvgRenderer invalid";
+#endif
 					}
 				} else {
+#ifdef QT_DEBUG
 					qDebug() << "SvgView::showStructured: documentToSvg returned empty text and no svgBytes provided";
+#endif
 				}
 			}
 		}
 		if (!useR || !useR->isValid()) {
+#ifdef QT_DEBUG
 			qDebug() << "SvgView::showStructured: no valid renderer available for fallback";
+#endif
 		} else {
 			target = useR->defaultSize();
 			if (target.isEmpty()) target = QSize(2048, 2048);
@@ -3338,7 +3366,8 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 						}
 					}
 					// parse viewBox numbers (e.g. "minx miny width height")
-					QStringList vbParts = rootViewBox.split(QRegularExpression("[,\\s]+"), Qt::SkipEmptyParts);
+					static const QRegularExpression reVbSep(QStringLiteral("[,\\s]+"));
+					QStringList vbParts = rootViewBox.split(reVbSep, Qt::SkipEmptyParts);
 					QVector<double> vbnumsLocal;
 					for (const QString &p : vbParts) {
 						bool ok = false; double v = p.toDouble(&ok); if (ok) vbnumsLocal.push_back(v);
@@ -3360,7 +3389,9 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 					if (userUnitToMmLocal > 0.0 && !qFuzzyCompare(userUnitToMmLocal, 25.4/96.0)) {
 						docRect = QRectF(docRect.left() * userUnitToMmLocal, docRect.top() * userUnitToMmLocal,
 										 docRect.width() * userUnitToMmLocal, docRect.height() * userUnitToMmLocal);
+#ifdef QT_DEBUG
 						qDebug() << "Applied SVG->mm scale to full-doc fallback:" << userUnitToMmLocal;
+#endif
 					}
 
 				QImage cropped = fullImg.copy(pixelRect).convertToFormat(QImage::Format_ARGB32_Premultiplied);
@@ -3371,10 +3402,14 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 				auto *imgItem = new laserapp::ImageItem(0, pm, rectForItem, initialTranslate, false, QPainterPath());
 				scene_.addItem(imgItem);
 				structuredItems_.push_back(imgItem);
-				structuredTypes_.push_back(laserapp::SvgShapeType::Image);
+			structuredTypes_.push_back(laserapp::SvgShapeType::Image);
+#ifdef QT_DEBUG
 				qDebug() << "SvgView::showStructured: created full-document raster fallback item" << docRect << "pixelRect" << pixelRect << "usedRenderer" << usedRenderer;
+#endif
 			} else {
+#ifdef QT_DEBUG
 				qDebug() << "SvgView::showStructured: full-document raster had no non-transparent pixels; skipping fallback";
+#endif
 			}
 		}
 	}
@@ -4246,7 +4281,8 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 						const QString meta = href.left(comma);
 						QString payload = href.mid(comma + 1);
 						payload = QUrl::fromPercentEncoding(payload.toUtf8());
-						payload.remove(QRegularExpression("\\s+"));
+						static const QRegularExpression reWhitespace2(QStringLiteral("\\s+"));
+						payload.remove(reWhitespace2);
 						QByteArray bytes;
 						if (meta.contains("base64", Qt::CaseInsensitive)) bytes = QByteArray::fromBase64(payload.toUtf8());
 						else bytes = payload.toUtf8();
@@ -4337,7 +4373,9 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 			// Always allow raster preview for now - the safe-mode was causing blank canvas issues.
 			// TODO: Reintroduce safe-mode only for very large external images if needed.
 			bool allowRasterPreview = true;
+#ifdef QT_DEBUG
 			qDebug() << "Image shape" << i << "href:" << hrefCopy << "isRaster:" << isRaster << "allowPreview:" << allowRasterPreview;
+#endif
 			if (isRaster && !allowRasterPreview) {
 				const int kPlaceholder = 256;
 				QPixmap pm(kPlaceholder, kPlaceholder);
@@ -4395,7 +4433,9 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 					}
 					if (targetPx.isValid()) reader.setScaledSize(targetPx);
 					syncImg = reader.read();
+#ifdef QT_DEBUG
 					qDebug() << "Sync loaded cached preview:" << localPath << "size:" << syncImg.size() << "null?" << syncImg.isNull();
+#endif
 				}
 				if (!syncImg.isNull()) {
 					QImage preview = syncImg.convertToFormat(QImage::Format_ARGB32);
@@ -4404,7 +4444,9 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 					QPixmap pm = QPixmap::fromImage(preview.convertToFormat(QImage::Format_ARGB32_Premultiplied));
 					// Apply hue-band filtering to the preview if enabled for this shape
 					pm = applyHueBandFilter(pm, shape);
+#ifdef QT_DEBUG
 					qDebug() << "Setting preview pixmap for shape" << i << "size:" << pm.size();
+#endif
 					// Skip auto-clear for file:// URLs since they're imported photos
 					img->setPreviewAndFullImage(pm, syncImg, true /* skipAutoClear */);
 					item = img;
@@ -4422,7 +4464,9 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 				if (!fwPtr || !imgPtr) return;  // Check if watcher or image still exists
 				// Check if the document has been reloaded since this callback was scheduled
 				if (callbackGeneration != structuredGeneration_) {
+#ifdef QT_DEBUG
 					qDebug() << "Async image callback skipped: generation mismatch (expected" << callbackGeneration << "got" << structuredGeneration_ << ")";
+#endif
 					return;
 				}
 				// Safety check: ensure the image item is still in the structured items list and valid
@@ -4942,7 +4986,9 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 				// Skip auto-clear for file:// URL imports (photos should keep their backgrounds)
 				// Final safety check before accessing the image item
 				if (!imgPtr) {
+#ifdef QT_DEBUG
 					qDebug() << "Image item was deleted during async processing, aborting callback for shape" << i;
+#endif
 					return;
 				}
 				imgPtr.data()->setPreviewAndFullImage(pmPreview, imgResProcessed, isFileUrl /* skipAutoClear */);
@@ -4957,7 +5003,9 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 				// or posting delete events here previously correlated with crashes
 				// inside Qt's event-post handling; avoid that surface for now and
 				// rely on the parent to free the watcher.
+#ifdef QT_DEBUG
 				qDebug() << "Image loader finished: fwPtr=" << fwPtr.data() << "(retaining watcher; parented)" << "currentThread=" << QThread::currentThread();
+#endif
 			});
 			fwImg->setFuture(futureImg);
 			// For async loading, don't set item = img here - the async callback will handle it
@@ -4971,7 +5019,9 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 			// Set crop state and callback for BOTH sync and async loaded images
 			img->setCrop(shape.cropEnabled, shape.cropRect01);
 			img->onCropChanged = [this](int shapeIndex, QRectF crop01) {
+#ifdef QT_DEBUG
 				qDebug() << "[svg_view onCropChanged] Called with shapeIndex:" << shapeIndex << "crop01:" << crop01;
+#endif
 				if (!structuredMode_ || !hasStructuredDocCache_) return;
 				if (shapeIndex < 0 || shapeIndex >= structuredDocCache_.shapes.size()) return;
 				laserapp::SvgShape s = structuredDocCache_.shapes[shapeIndex];
@@ -5066,11 +5116,13 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 			}
 			auto *sh = new laserapp::ShapeItem(i, path, displayStyle, shape.translate, shape.hasClipPath, shape.clipPath);
 			item = sh;
+#ifdef QT_DEBUG
 			// Debug logging for transform troubleshooting
 			qDebug() << "[showStructured] ShapeItem" << i
 					 << "path.bounds:" << path.boundingRect()
 					 << "shape.translate:" << shape.translate
 					 << "shape.transform:" << shape.transform;
+#endif
 		}
 
 		// Apply the affine part of transform (rotation/scale/shear).
@@ -5082,7 +5134,9 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 						affine.m21(), affine.m22(), affine.m23(),
 						0.0, 0.0, affine.m33());
 			item->setTransform(affine);
+#ifdef QT_DEBUG
 			qDebug() << "[showStructured] Affine applied for" << i << ":" << affine;
+#endif
 		} else {
 			item->setTransform(shape.transform);
 		}
@@ -5120,6 +5174,7 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 		scene_.addItem(item);
 		structuredItems_.push_back(item);
 		// Debug: log image item transforms/positions to help diagnose placement issues.
+#ifdef QT_DEBUG
 		if (shape.type == laserapp::SvgShapeType::Image) {
 			qDebug() << "Image debug: index" << item->shapeIndex() <<
 				"shape.translate" << shape.translate << "shape.transform" << shape.transform;
@@ -5169,13 +5224,12 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 					}
 				}
 		}
+#endif
 	}
 
+#ifdef QT_DEBUG
 	qDebug() << "SvgView::showStructured: finished building items ms:" << _t_showStructured.elapsed();
-
-	// (Removed aggressive raster-forcing fallback — keep structured items by default.)
-
-	// Keep scene locked to work area; no automatic zoom.
+#endif
 	if (tool_ == Tool::EditNodes) {
 		updateNodeHandles();
 	}
@@ -6624,7 +6678,6 @@ void SvgView::drawForeground(QPainter *p, const QRectF &) {
 }
 
 void SvgView::mousePressEvent(QMouseEvent *event) {
-	qDebug() << "mousePressEvent: button=" << (int)event->button() << "tool=" << (int)tool_;
 
 	// Ignore synthesized mouse events during active touch gesture
 	if (touchActive_ || (event && event->source() == Qt::MouseEventSynthesizedBySystem && touchPointCount_ >= 2)) {
@@ -6947,9 +7000,7 @@ void SvgView::mousePressEvent(QMouseEvent *event) {
 		}
 	}
 
-	qDebug() << "mousePressEvent: calling QGraphicsView::mousePressEvent (handles selection)";
 	QGraphicsView::mousePressEvent(event);
-	qDebug() << "mousePressEvent: QGraphicsView::mousePressEvent returned";
 }
 
 void SvgView::cancelGroupMove() {

@@ -86,7 +86,7 @@ public:
 	                             const QString &jobPayload);
 	void removeBatch(const QString &batchId);
 	ProductionBatch *batch(const QString &batchId);
-	QVector<ProductionBatch *> allBatches() const;
+	QVector<const ProductionBatch *> allBatches() const;
 
 	// -- Part tracking ------------------------------------------------------
 

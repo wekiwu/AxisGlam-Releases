@@ -1,4 +1,6 @@
+#include "pch.h"
 #include "svg_structured.h"
+#include "app_utils.h"
 
 #include <QRegularExpression>
 #include <QtCore/QStringList>
@@ -14,15 +16,6 @@
 #include <cmath>
 
 namespace laserapp {
-
-// Helper function to detect if the application is using dark mode
-static bool isDarkModeActive() {
-	const QPalette palette = QGuiApplication::palette();
-	const QColor bgColor = palette.color(QPalette::Base);
-	// Calculate luminance using standard formula
-	const double luminance = (0.299 * bgColor.red() + 0.587 * bgColor.green() + 0.114 * bgColor.blue()) / 255.0;
-	return luminance < 0.5;  // Dark if luminance is less than 50%
-}
 
 static constexpr const char *kTextArcRadiusAttr = "data-laserapp-text-arc-radius";
 static constexpr const char *kTextArcCxAttr = "data-laserapp-text-arc-cx";
@@ -265,7 +258,8 @@ static SvgStyle parseStyleAttributes(
 	}
 	if (attrs.hasAttribute("class")) {
 		const QString cls = attrs.value("class").toString();
-		const QStringList parts = cls.split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
+		static const QRegularExpression reWhitespace(QStringLiteral("\\s+"));
+		const QStringList parts = cls.split(reWhitespace, Qt::SkipEmptyParts);
 		for (const auto &p : parts) {
 			const QString c = p.trimmed();
 			if (!c.isEmpty() && classStyles.contains(c)) {
@@ -386,7 +380,8 @@ static bool isHiddenByCssSelectors(const QXmlStreamAttributes &attrs, const QSet
 	}
 	if (!hiddenClasses.isEmpty() && attrs.hasAttribute("class")) {
 		const QString cls = attrs.value("class").toString();
-		const QStringList parts = cls.split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
+		static const QRegularExpression reWs(QStringLiteral("\\s+"));
+		const QStringList parts = cls.split(reWs, Qt::SkipEmptyParts);
 		for (const auto &p : parts) {
 			if (hiddenClasses.contains(p.trimmed())) {
 				return true;
@@ -637,7 +632,9 @@ static QString layersToAttributeValue(const SvgDocument &doc) {
 	for (const auto &layer : doc.layers) {
 		const QString name = layer.name.isEmpty() ? QString("Layer") : layer.name;
 		const QString color = layer.color.isValid() ? layer.color.name(QColor::HexRgb) : QString("#000000");
-		parts << QString("%1|%2|%3|%4|%5|%6|%7|%8|%9|%10|%11|%12|%13|%14|%15|%16|%17|%18|%19|%20|%21|%22")
+		// Fields 1-22: original layer properties
+		// Fields 23-29: wobble, fill strategy, penbox (added later)
+		parts << QString("%1|%2|%3|%4|%5|%6|%7|%8|%9|%10|%11|%12|%13|%14|%15|%16|%17|%18|%19|%20|%21|%22|%23|%24|%25|%26|%27|%28|%29")
 				.arg(name,
 					 color,
 					 opTypeToString(layer.opType),
@@ -646,8 +643,8 @@ static QString layersToAttributeValue(const SvgDocument &doc) {
 					 numberToSvg(layer.leadInMm),
 					 numberToSvg(layer.leadOutMm),
 					 numberToSvg(layer.dashOnMm),
-					 numberToSvg(layer.dashOffMm),
-					 numberToSvg(layer.passOffsetMm),
+					 numberToSvg(layer.dashOffMm))
+				.arg(numberToSvg(layer.passOffsetMm),
 					 numberToSvg(layer.zOffsetMm),
 					 QString::number(layer.minPowerS),
 					 QString::number(layer.maxPowerS),
@@ -655,11 +652,20 @@ static QString layersToAttributeValue(const SvgDocument &doc) {
 					 QString::number(layer.gradientStartPowerS),
 					 QString::number(layer.gradientEndPowerS),
 					 numberToSvg(layer.feedRateMmPerMin),
-					 QString::number(layer.powerS),
-					 QString::number(layer.passes),
+					 QString::number(layer.powerS))
+				.arg(QString::number(layer.passes),
 					 numberToSvg(layer.cornerRampMm),
 					 QString::number(layer.cornerPowerS),
-					 numberToSvg(layer.cornerFeedScale));
+					 numberToSvg(layer.cornerFeedScale),
+					 layer.wobbleEnabled ? QStringLiteral("1") : QStringLiteral("0"),
+					 QString::number(layer.wobblePattern),
+					 numberToSvg(layer.wobbleRadius),
+					 numberToSvg(layer.wobbleSpeed),
+					 QString::number(layer.fillStrategy))
+				+ QStringLiteral("|")
+				+ numberToSvg(layer.fillCrossAngle2)
+				+ QStringLiteral("|")
+				+ layer.penboxName;
 	}
 	return parts.join(';');
 }
@@ -695,6 +701,23 @@ static void parseLayersAttributeValue(const QString &value, SvgDocument &doc, QH
 		QString cornerRampText;
 		QString cornerPowerText;
 		QString cornerFeedText;
+		QString wobbleEnabledText;
+		QString wobblePatternText;
+		QString wobbleRadiusText;
+		QString wobbleSpeedText;
+		QString fillStrategyText;
+		QString fillCrossAngle2Text;
+		QString penboxNameText;
+		if (fields.size() >= 29) {
+			// v29 format: includes wobble, fill strategy, penbox
+			wobbleEnabledText = fields.value(22).trimmed();
+			wobblePatternText = fields.value(23).trimmed();
+			wobbleRadiusText = fields.value(24).trimmed();
+			wobbleSpeedText = fields.value(25).trimmed();
+			fillStrategyText = fields.value(26).trimmed();
+			fillCrossAngle2Text = fields.value(27).trimmed();
+			penboxNameText = fields.value(28).trimmed();
+		}
 		if (fields.size() >= 22) {
 			engraveModeText = fields.value(3).trimmed();
 			intervalText = fields.value(4).trimmed();
@@ -860,6 +883,38 @@ static void parseLayersAttributeValue(const QString &value, SvgDocument &doc, QH
 				bool ok = false;
 				const double v = cornerFeedText.toDouble(&ok);
 				if (ok && v > 0.0) doc.layers[idx].cornerFeedScale = v;
+			}
+			// Wobble, fill strategy, penbox (fields 23-29)
+			if (!wobbleEnabledText.isEmpty()) {
+				doc.layers[idx].wobbleEnabled = (wobbleEnabledText.toInt() != 0);
+			}
+			if (!wobblePatternText.isEmpty()) {
+				bool ok = false;
+				const int v = wobblePatternText.toInt(&ok);
+				if (ok) doc.layers[idx].wobblePattern = v;
+			}
+			if (!wobbleRadiusText.isEmpty()) {
+				bool ok = false;
+				const double v = wobbleRadiusText.toDouble(&ok);
+				if (ok && v >= 0.0) doc.layers[idx].wobbleRadius = v;
+			}
+			if (!wobbleSpeedText.isEmpty()) {
+				bool ok = false;
+				const double v = wobbleSpeedText.toDouble(&ok);
+				if (ok && v > 0.0) doc.layers[idx].wobbleSpeed = v;
+			}
+			if (!fillStrategyText.isEmpty()) {
+				bool ok = false;
+				const int v = fillStrategyText.toInt(&ok);
+				if (ok) doc.layers[idx].fillStrategy = v;
+			}
+			if (!fillCrossAngle2Text.isEmpty()) {
+				bool ok = false;
+				const double v = fillCrossAngle2Text.toDouble(&ok);
+				if (ok) doc.layers[idx].fillCrossAngle2 = v;
+			}
+			if (!penboxNameText.isEmpty()) {
+				doc.layers[idx].penboxName = penboxNameText;
 			}
 		}
 	}
@@ -1813,11 +1868,12 @@ ParseResult tryParseStructuredSvg(const QByteArray &svgUtf8, StructuredSvgMode m
 				const auto y = parseNumber(attrs.value("y"));
 				const auto w = parseNumber(attrs.value("width"));
 				const auto h = parseNumber(attrs.value("height"));
-				if (!x || !y || !w || !h) {
-					result.reason = "Invalid <rect> attributes.";
+				// SVG spec: x and y default to 0; only width and height are required
+				if (!w || !h) {
+					result.reason = "Invalid <rect> attributes (missing width/height).";
 					return result;
 				}
-				shape.rect = QRectF(*x, *y, *w, *h);
+				shape.rect = QRectF(x.value_or(0.0), y.value_or(0.0), *w, *h);
 			// Detect pattern fills (e.g., fill="url(#p1)") and substitute with an Image shape (best-effort)
 			QString fillAttr;
 			if (attrs.hasAttribute("fill")) fillAttr = attrs.value("fill").toString().trimmed();
@@ -1940,7 +1996,8 @@ ParseResult tryParseStructuredSvg(const QByteArray &svgUtf8, StructuredSvgMode m
 				const QString pts = attrs.value("points").toString();
 				QString tmp = pts;
 				tmp.replace(',', ' ');
-				const QStringList nums = tmp.split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
+				static const QRegularExpression reWhitespace3(QStringLiteral("\\s+"));
+				const QStringList nums = tmp.split(reWhitespace3, Qt::SkipEmptyParts);
 				if (nums.size() < 4 || (nums.size() % 2) != 0) {
 					result.reason = "Invalid points attribute.";
 					return result;

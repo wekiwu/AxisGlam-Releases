@@ -38,10 +38,10 @@ public:
     bool load();
     bool save() const;
 
-    QVector<MaterialProfile> materials() const { return materials_; }
-    QVector<MachineProfile> machines() const { return machines_; }
+    const QVector<MaterialProfile> &materials() const { return materials_; }
+    const QVector<MachineProfile> &machines() const { return machines_; }
 
-    QVector<DiscoveredMachine> discoveredMachines() const { return discovered_; }
+    const QVector<DiscoveredMachine> &discoveredMachines() const { return discovered_; }
     void setDiscoveredMachines(const QVector<DiscoveredMachine> &machines) { discovered_ = machines; emit profilesChanged(); }
     void addDiscoveredMachine(const DiscoveredMachine &m) { discovered_.append(m); emit profilesChanged(); }
     void clearDiscoveredMachines() { discovered_.clear(); emit profilesChanged(); }

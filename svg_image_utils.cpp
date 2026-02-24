@@ -158,7 +158,8 @@ QString cacheDataImageToFileUrl(const QString &hrefRaw) {
 	QString payload = href.mid(comma + 1);
 	// data: payload may be percent-encoded; decode then strip whitespace.
 	payload = QUrl::fromPercentEncoding(payload.toUtf8());
-	payload.remove(QRegularExpression("\\s+"));
+	static const QRegularExpression reWhitespace(QStringLiteral("\\s+"));
+	payload.remove(reWhitespace);
 
 	QString ext;
 	if (meta.contains("image/png", Qt::CaseInsensitive)) ext = "png";

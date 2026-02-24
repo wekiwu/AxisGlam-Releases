@@ -5,6 +5,7 @@
 
 #include "mainwindow.h"
 #include "crop_helpers.h"
+#include "image_split_preview.h"
 #include "ai/ai_model_runner.h"
 #include "load_image_from_href.h"
 #include "image_to_png_data_url.h"

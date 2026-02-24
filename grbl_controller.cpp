@@ -1,3 +1,4 @@
+#include "pch.h"
 #include "grbl_controller.h"
 
 #include <QtCore/QIODevice>
@@ -20,6 +21,14 @@
 #endif
 
 namespace laserapp {
+
+// Named constants for timeouts and buffer limits
+static constexpr int kMaxRxBufferSize = 65536;       // 64KB cap for incoming data
+static constexpr int kOkTimeoutSerialMs = 8000;       // Default timeout waiting for 'ok' (serial)
+static constexpr int kOkTimeoutTcpMs = 15000;         // Timeout for TCP/WiFi connections
+static constexpr int kHomingTimeoutMs = 120000;       // Timeout for $H / G28 homing
+static constexpr int kSettingsTimeoutMs = 15000;      // Timeout for $ settings commands
+static constexpr int kResetSettlingMs = 500;          // Wait after soft reset before sending commands
 
 struct GrblLineTransport {
 	virtual ~GrblLineTransport() = default;
@@ -491,7 +500,7 @@ void GrblController::sendStopOutputsSequence(const QString &reason, bool hardRes
 		// C1 fix: wait for controller to reinitialize after reset before
 		// sending safety commands. Without this delay, M5/M9/S0 can be
 		// discarded by the resetting firmware.
-		QThread::msleep(500);
+		QThread::msleep(kResetSettlingMs);
 	}
 	writeBytes("M5\r\n");
 	writeBytes("M9\r\n");
@@ -548,18 +557,18 @@ void GrblController::startAwaitingOkTimeout(const QString &lastSentLine) {
 	awaitingOkLine_ = lastSentLine;
 	// GRBL normally replies 'ok' quickly after parsing each line, not after motion completes.
 	// Homing ($H) is the big exception and can take a long time.
-	int timeoutMs = 8000;
+	int timeoutMs = kOkTimeoutSerialMs;
 	if (transport_ && transport_->isTcp()) {
 		// Wi-Fi/TCP (e.g., FluidNC): be slightly more tolerant of latency/jitter.
-		timeoutMs = 15000;
+		timeoutMs = kOkTimeoutTcpMs;
 	}
 	if (lastSentLine.startsWith(QStringLiteral("$H"))) {
-		timeoutMs = 120000;
+		timeoutMs = kHomingTimeoutMs;
 	} else if (firmwareProfile_ == FirmwareProfile::Marlin && lastSentLine.startsWith(QStringLiteral("G28"), Qt::CaseInsensitive)) {
 		// Marlin homing can also take a long time.
-		timeoutMs = 120000;
+		timeoutMs = kHomingTimeoutMs;
 	} else if (lastSentLine.startsWith('$')) {
-		timeoutMs = 15000;
+		timeoutMs = kSettingsTimeoutMs;
 	}
 	awaitingOkTimer_->start(timeoutMs);
 }
@@ -826,7 +835,7 @@ void GrblController::handleReadyReadFrom(QIODevice *d) {
 	}
 	rxBuffer_.append(d->readAll());
 	// C2 fix: cap buffer at 64KB to prevent OOM from malfunctioning devices
-	if (rxBuffer_.size() > 65536) {
+	if (rxBuffer_.size() > kMaxRxBufferSize) {
 		log(QStringLiteral("[error] rxBuffer overflow (>64KB), clearing"));
 		rxBuffer_.clear();
 		return;

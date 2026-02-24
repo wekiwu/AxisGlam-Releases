@@ -67,10 +67,10 @@ ProductionBatch *ProductionManager::batch(const QString &batchId)
 	return nullptr;
 }
 
-QVector<ProductionBatch *> ProductionManager::allBatches() const
+QVector<const ProductionBatch *> ProductionManager::allBatches() const
 {
-	QVector<ProductionBatch *> result;
-	for (auto &b : const_cast<QVector<ProductionBatch> &>(batches_))
+	QVector<const ProductionBatch *> result;
+	for (const auto &b : batches_)
 		result.append(&b);
 	return result;
 }

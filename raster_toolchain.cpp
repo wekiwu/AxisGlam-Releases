@@ -222,23 +222,28 @@ QImage applyRasterPreprocess(QImage img, bool autoLevel, int contrastMinus100To1
 		QImage tmp(img.size(), QImage::Format_ARGB32);
 		for (int iter = 0; iter < despeckleIters; ++iter) {
 			for (int y = 0; y < img.height(); ++y) {
+				const QRgb *rowPrev = (y > 0) ? reinterpret_cast<const QRgb *>(img.constScanLine(y - 1)) : nullptr;
+				const QRgb *rowCur  = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+				const QRgb *rowNext = (y < img.height() - 1) ? reinterpret_cast<const QRgb *>(img.constScanLine(y + 1)) : nullptr;
+				QRgb *outRow = reinterpret_cast<QRgb *>(tmp.scanLine(y));
 				for (int x = 0; x < img.width(); ++x) {
-					const QRgb px0 = img.pixel(x, y);
+					const QRgb px0 = rowCur[x];
 					const int a0 = qAlpha(px0);
 					if (a0 <= 8 || x == 0 || y == 0 || x == img.width() - 1 || y == img.height() - 1) {
-						tmp.setPixel(x, y, px0);
+						outRow[x] = px0;
 						continue;
 					}
+					const QRgb *rows[3] = { rowPrev, rowCur, rowNext };
 					int vals[9];
 					int k = 0;
 					for (int dy = -1; dy <= 1; ++dy) {
 						for (int dx = -1; dx <= 1; ++dx) {
-							vals[k++] = qGray(img.pixel(x + dx, y + dy));
+							vals[k++] = qGray(rows[dy + 1][x + dx]);
 						}
 					}
 					std::nth_element(vals, vals + 4, vals + 9);
 					const int med = vals[4];
-					tmp.setPixel(x, y, qRgba(med, med, med, a0));
+					outRow[x] = qRgba(med, med, med, a0);
 				}
 			}
 			img = tmp;
@@ -285,20 +290,25 @@ QImage applyRasterPreprocess(QImage img, bool autoLevel, int brightnessMinus100T
 		// Simple 3x3 blur kernel for unsharp mask
 		QImage blurred(img.size(), QImage::Format_ARGB32);
 		for (int y = 0; y < img.height(); ++y) {
+			const QRgb *rowPrev = (y > 0) ? reinterpret_cast<const QRgb *>(img.constScanLine(y - 1)) : nullptr;
+			const QRgb *rowCur  = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+			const QRgb *rowNext = (y < img.height() - 1) ? reinterpret_cast<const QRgb *>(img.constScanLine(y + 1)) : nullptr;
+			QRgb *outRow = reinterpret_cast<QRgb *>(blurred.scanLine(y));
 			for (int x = 0; x < img.width(); ++x) {
-				const QRgb px0 = img.pixel(x, y);
+				const QRgb px0 = rowCur[x];
 				if (qAlpha(px0) <= 8 || x == 0 || y == 0 || x == img.width() - 1 || y == img.height() - 1) {
-					blurred.setPixel(x, y, px0);
+					outRow[x] = px0;
 					continue;
 				}
+				const QRgb *rows[3] = { rowPrev, rowCur, rowNext };
 				int sum = 0;
 				for (int dy = -1; dy <= 1; ++dy) {
 					for (int dx = -1; dx <= 1; ++dx) {
-						sum += qGray(img.pixel(x + dx, y + dy));
+						sum += qGray(rows[dy + 1][x + dx]);
 					}
 				}
 				const int avg = sum / 9;
-				blurred.setPixel(x, y, qRgba(avg, avg, avg, qAlpha(px0)));
+				outRow[x] = qRgba(avg, avg, avg, qAlpha(px0));
 			}
 		}
 		// Apply unsharp mask: original + amount * (original - blurred)
@@ -338,11 +348,19 @@ QPainterPath traceBinaryMaskToPath(const QImage &binaryMaskIn, const QRectF &tar
 
 	const int w = img.width();
 	const int h = img.height();
+	// Pre-build boolean mask for fast repeated access
+	QVector<bool> onMask(w * h, false);
+	for (int y = 0; y < h; ++y) {
+		const QRgb *scanline = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+		for (int x = 0; x < w; ++x) {
+			const QRgb px = scanline[x];
+			if (!isMostlyTransparent(px) && qGray(px) <= 127)
+				onMask[y * w + x] = true;
+		}
+	}
 	auto isOn = [&](int x, int y) -> bool {
 		if (x < 0 || x >= w || y < 0 || y >= h) return false;
-		const QRgb px = img.pixel(x, y);
-		if (isMostlyTransparent(px)) return false;
-		return qGray(px) <= 127;
+		return onMask[y * w + x];
 	};
 
 	std::unordered_map<uint64_t, std::vector<uint64_t>> next;
@@ -460,9 +478,18 @@ QPainterPath traceAlphaOutlinePath(const QImage &imgIn, const QRectF &targetRect
 
 	const int w = img.width();
 	const int h = img.height();
+	// Pre-build alpha mask for fast repeated access
+	QVector<bool> alphaMask(w * h, false);
+	for (int y = 0; y < h; ++y) {
+		const QRgb *scanline = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+		for (int x = 0; x < w; ++x) {
+			if (qAlpha(scanline[x]) > alphaThreshold)
+				alphaMask[y * w + x] = true;
+		}
+	}
 	auto isOn = [&](int x, int y) -> bool {
 		if (x < 0 || x >= w || y < 0 || y >= h) return false;
-		return qAlpha(img.pixel(x, y)) > alphaThreshold;
+		return alphaMask[y * w + x];
 	};
 
 	std::unordered_map<uint64_t, std::vector<uint64_t>> next;
@@ -624,13 +651,18 @@ QVector<SplitComponent> autoSplitImage(const QImage &img_, int minComponentArea,
 			r += qRed(px); g += qGreen(px); b += qBlue(px); ++count;
 		}
 	};
-	for (int x = 0; x < w; ++x) {
-		sampleBorder(img.pixel(x,0));
-		sampleBorder(img.pixel(x,h-1));
+	{
+		const QRgb *topRow = reinterpret_cast<const QRgb *>(img.constScanLine(0));
+		const QRgb *botRow = reinterpret_cast<const QRgb *>(img.constScanLine(h - 1));
+		for (int x = 0; x < w; ++x) {
+			sampleBorder(topRow[x]);
+			sampleBorder(botRow[x]);
+		}
 	}
 	for (int y = 1; y < h-1; ++y) {
-		sampleBorder(img.pixel(0,y));
-		sampleBorder(img.pixel(w-1,y));
+		const QRgb *row = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+		sampleBorder(row[0]);
+		sampleBorder(row[w - 1]);
 	}
 	if (totalBorder == 0) return out;
 	// If most border pixels are transparent, use alpha-only foreground detection.
@@ -897,8 +929,9 @@ QImage applyRasterModeEffect(QImage img, const RasterModeParams &params) {
 	if (mode == RasterMode::EdgeDetect) {
 		QVector<int> lum(w * h, 255);
 		for (int y = 0; y < h; ++y) {
+			const QRgb *scanline = reinterpret_cast<const QRgb *>(img.constScanLine(y));
 			for (int x = 0; x < w; ++x) {
-				lum[y * w + x] = displayGrayFromPixel(img.pixel(x, y), invertFlag);
+				lum[y * w + x] = displayGrayFromPixel(scanline[x], invertFlag);
 			}
 		}
 		const int thr = std::clamp(params.thresholdValue, 0, 255);
@@ -949,8 +982,9 @@ QImage applyRasterModeEffect(QImage img, const RasterModeParams &params) {
 	if (mode == RasterMode::CrossHatch) {
 		QVector<int> lum(w * h, 255);
 		for (int y = 0; y < h; ++y) {
+			const QRgb *scanline = reinterpret_cast<const QRgb *>(img.constScanLine(y));
 			for (int x = 0; x < w; ++x) {
-				lum[y * w + x] = displayGrayFromPixel(img.pixel(x, y), invertFlag);
+				lum[y * w + x] = displayGrayFromPixel(scanline[x], invertFlag);
 			}
 		}
 		for (int y = 0; y < h; ++y) {
@@ -995,8 +1029,9 @@ QImage applyRasterModeEffect(QImage img, const RasterModeParams &params) {
 		// Step 1: Convert to grayscale
 		QVector<int> gray(w * h);
 		for (int y = 0; y < h; ++y) {
+			const QRgb *scanline = reinterpret_cast<const QRgb *>(img.constScanLine(y));
 			for (int x = 0; x < w; ++x) {
-				gray[y * w + x] = qGray(img.pixel(x, y));
+				gray[y * w + x] = qGray(scanline[x]);
 			}
 		}
 		
@@ -1069,8 +1104,9 @@ QImage applyRasterModeEffect(QImage img, const RasterModeParams &params) {
 		if (w < 3 || h < 3) return img;
 		QVector<int> lum(w * h, 255);
 		for (int y = 0; y < h; ++y) {
+			const QRgb *scanline = reinterpret_cast<const QRgb *>(img.constScanLine(y));
 			for (int x = 0; x < w; ++x) {
-				lum[y * w + x] = displayGrayFromPixel(img.pixel(x, y), invertFlag);
+				lum[y * w + x] = displayGrayFromPixel(scanline[x], invertFlag);
 			}
 		}
 		const int lowThreshold = 20, highThreshold = 50;
@@ -1101,8 +1137,9 @@ QImage applyRasterModeEffect(QImage img, const RasterModeParams &params) {
 		if (w < 3 || h < 3) return img;
 		QVector<int> lum(w * h, 255);
 		for (int y = 0; y < h; ++y) {
+			const QRgb *scanline = reinterpret_cast<const QRgb *>(img.constScanLine(y));
 			for (int x = 0; x < w; ++x) {
-				lum[y * w + x] = displayGrayFromPixel(img.pixel(x, y), invertFlag);
+				lum[y * w + x] = displayGrayFromPixel(scanline[x], invertFlag);
 			}
 		}
 		const int levels = 4;
@@ -1146,14 +1183,16 @@ QImage applyRasterModeEffect(QImage img, const RasterModeParams &params) {
 			err[dy][x] += e * wt;
 		};
 		for (int y = 0; y < h; ++y) {
+			const QRgb *scanlineIn = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+			QRgb *scanlineOut = reinterpret_cast<QRgb *>(img.scanLine(y));
 			for (int x = 0; x < w; ++x) {
-				const QRgb px = img.pixel(x, y);
+				const QRgb px = scanlineIn[x];
 				const int a = qAlpha(px);
 				if (a <= 0) continue;
 				double lumVal = double(displayGrayFromPixel(px, invertFlag)) + err[0][x];
 				lumVal = std::clamp(lumVal, 0.0, 255.0);
 				const int outGray = (lumVal >= 128.0) ? 255 : 0;
-				img.setPixel(x, y, qRgba(outGray, outGray, outGray, a));
+				scanlineOut[x] = qRgba(outGray, outGray, outGray, a);
 				const double e = lumVal - double(outGray);
 				for (const auto &t : taps) {
 					addErr(t.dy, x + t.dx, e, t.w / div);
@@ -1195,8 +1234,9 @@ QImage applyRasterModeEffect(QImage img, const RasterModeParams &params) {
 	if (mode == RasterMode::AdaptiveThreshold) {
 		QVector<int> lum(w * h, 255);
 		for (int y = 0; y < h; ++y) {
+			const QRgb *scanline = reinterpret_cast<const QRgb *>(img.constScanLine(y));
 			for (int x = 0; x < w; ++x) {
-				lum[y * w + x] = displayGrayFromPixel(img.pixel(x, y), invertFlag);
+				lum[y * w + x] = displayGrayFromPixel(scanline[x], invertFlag);
 			}
 		}
 		QVector<qint64> integral((w + 1) * (h + 1), 0);

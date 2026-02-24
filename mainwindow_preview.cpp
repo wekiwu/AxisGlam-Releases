@@ -1,6 +1,7 @@
 // mainwindow_preview.cpp - Preview and document display functions for MainWindow
 #include "mainwindow.h"
 #include "misc_helpers.h"
+#include "raster_toolchain.h"
 #include <QTimer>
 #include <QFileInfo>
 #include <QFile>

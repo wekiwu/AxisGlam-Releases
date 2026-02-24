@@ -1,3 +1,6 @@
+#include "mainwindow.h"
+#include "raster_toolchain.h"
+
 void MainWindow::updateMain3DViewFrom2D() {
 
 		if (!glMainWindow_) return;

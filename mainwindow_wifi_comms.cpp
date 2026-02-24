@@ -729,8 +729,10 @@ void MainWindow::sendGcodeToXtoolWifi(const QString &gcode, const QString &warni
 
 	logWifi(QStringLiteral("Send start host=%1 port=%2 len=%3").arg(host).arg(port).arg(gcode.size()));
 
-	const bool gcodeHasAbsolute = QRegularExpression("(?:^|\\s)G90(?:\\s|$)", QRegularExpression::CaseInsensitiveOption).match(gcode).hasMatch();
-	const bool gcodeUsesG92WorkOrigin = gcode.contains(QRegularExpression(QStringLiteral("G92\\s*[XY]"), QRegularExpression::CaseInsensitiveOption));
+	static const QRegularExpression reG90Wifi(QStringLiteral("(?:^|\\s)G90(?:\\s|$)"), QRegularExpression::CaseInsensitiveOption);
+	static const QRegularExpression reG92Wifi(QStringLiteral("G92\\s*[XY]"), QRegularExpression::CaseInsensitiveOption);
+	const bool gcodeHasAbsolute = reG90Wifi.match(gcode).hasMatch();
+	const bool gcodeUsesG92WorkOrigin = gcode.contains(reG92Wifi);
 
 	auto httpGet = [&](const QUrl &url, int timeoutMs, QString *errOut) -> QByteArray {
 		return network_helpers::httpGet(url, timeoutMs, errOut);

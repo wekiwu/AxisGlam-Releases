@@ -30,6 +30,7 @@
 #include <memory>
 
 #include "shape_item.h"
+#include "image_item.h"
 #include "svg_structured.h"
 
 #include <QtCore/QQueue>

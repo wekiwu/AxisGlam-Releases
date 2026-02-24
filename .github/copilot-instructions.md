@@ -36,3 +36,4 @@
 - **Always run builds as background processes** (`isBackground: true`). Never run a build in the foreground shared terminal.
 - **Never run any command in the foreground while a build is in progress.** The foreground terminal is shared — running another command will cancel the active build.
 - After starting a background build, use `get_terminal_output` to check on it. Do not run foreground commands until the build is confirmed complete.
+- **Do not poll `get_terminal_output` repeatedly.** Check once or twice, then move on to other work (research, edits, planning) while waiting. Come back to check later. Never loop-poll — it wastes tokens and produces no value.

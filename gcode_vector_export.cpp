@@ -1,3 +1,4 @@
+#include "pch.h"
 #include "gcode_vector_export.h"
 
 #include <QtCore/QBuffer>

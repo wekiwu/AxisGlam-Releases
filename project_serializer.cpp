@@ -1,4 +1,6 @@
+#include "pch.h"
 #include "project_serializer.h"
+#include "app_utils.h"
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtCore/QJsonArray>
@@ -10,15 +12,6 @@
 #include <QPalette>
 
 namespace laserapp {
-
-// Helper function to detect if the application is using dark mode
-static bool isDarkModeActive() {
-	const QPalette palette = QGuiApplication::palette();
-	const QColor bgColor = palette.color(QPalette::Base);
-	// Calculate luminance using standard formula
-	const double luminance = (0.299 * bgColor.red() + 0.587 * bgColor.green() + 0.114 * bgColor.blue()) / 255.0;
-	return luminance < 0.5;  // Dark if luminance is less than 50%
-}
 
 ProjectMetadata createDefaultMetadata() {
 	ProjectMetadata meta;
@@ -162,6 +155,15 @@ QByteArray serializeProject(const SvgDocument &doc, const ProjectMetadata &metad
 		layerObj["passes"] = layer.passes;
 		layerObj["visible"] = layer.visible;
 		layerObj["locked"] = layer.locked;
+		// Wobble, fill strategy, penbox
+		layerObj["wobbleEnabled"] = layer.wobbleEnabled;
+		layerObj["wobblePattern"] = layer.wobblePattern;
+		layerObj["wobbleRadius"] = layer.wobbleRadius;
+		layerObj["wobbleSpeed"] = layer.wobbleSpeed;
+		layerObj["fillStrategy"] = layer.fillStrategy;
+		layerObj["fillCrossAngle2"] = layer.fillCrossAngle2;
+		if (!layer.penboxName.isEmpty())
+			layerObj["penboxName"] = layer.penboxName;
 		layersArray.append(layerObj);
 	}
 	docObj["layers"] = layersArray;
@@ -323,8 +325,8 @@ ProjectDeserializeResult deserializeProject(const QByteArray &bytes) {
 			layer.minPowerS = layerObj.value("minPowerS").toInt(layer.minPowerS);
 			layer.maxPowerS = layerObj.value("maxPowerS").toInt(layer.maxPowerS);
 			layer.gradientFillEnabled = layerObj.value("gradientFillEnabled").toBool(layer.gradientFillEnabled);
-			layer.gradientStartPowerS = layerObj.value("gradientStartPowerS").toDouble(layer.gradientStartPowerS);
-			layer.gradientEndPowerS = layerObj.value("gradientEndPowerS").toDouble(layer.gradientEndPowerS);
+			layer.gradientStartPowerS = layerObj.value("gradientStartPowerS").toInt(layer.gradientStartPowerS);
+			layer.gradientEndPowerS = layerObj.value("gradientEndPowerS").toInt(layer.gradientEndPowerS);
 			layer.cornerRampMm = layerObj.value("cornerRampMm").toDouble(layer.cornerRampMm);
 			layer.cornerPowerS = layerObj.value("cornerPowerS").toInt(layer.cornerPowerS);
 			layer.cornerFeedScale = layerObj.value("cornerFeedScale").toDouble(layer.cornerFeedScale);
@@ -333,6 +335,14 @@ ProjectDeserializeResult deserializeProject(const QByteArray &bytes) {
 			layer.passes = layerObj.value("passes").toInt(layer.passes);
 			layer.visible = layerObj.value("visible").toBool(layer.visible);
 			layer.locked = layerObj.value("locked").toBool(layer.locked);
+			// Wobble, fill strategy, penbox
+			layer.wobbleEnabled = layerObj.value("wobbleEnabled").toBool(layer.wobbleEnabled);
+			layer.wobblePattern = layerObj.value("wobblePattern").toInt(layer.wobblePattern);
+			layer.wobbleRadius = layerObj.value("wobbleRadius").toDouble(layer.wobbleRadius);
+			layer.wobbleSpeed = layerObj.value("wobbleSpeed").toDouble(layer.wobbleSpeed);
+			layer.fillStrategy = layerObj.value("fillStrategy").toInt(layer.fillStrategy);
+			layer.fillCrossAngle2 = layerObj.value("fillCrossAngle2").toDouble(layer.fillCrossAngle2);
+			layer.penboxName = layerObj.value("penboxName").toString(layer.penboxName);
 		}
 	}
 	
@@ -371,10 +381,14 @@ QVector<UndoHistoryEntry> deserializeUndoHistory(const QJsonArray &array) {
 		QString svgBefore = obj.value("documentBefore").toString();
 		QString svgAfter = obj.value("documentAfter").toString();
 		
+		bool parsedBoth = true;
 		if (!svgBefore.isEmpty()) {
 			auto result = tryParseStructuredSvg(svgBefore.toUtf8(), StructuredSvgMode::BestEffortEditable, true);
 			if (result.doc.has_value()) {
 				entry.documentBefore = *result.doc;
+			} else {
+				qWarning() << "Undo history: failed to parse documentBefore for entry" << entry.actionLabel;
+				parsedBoth = false;
 			}
 		}
 		
@@ -382,9 +396,14 @@ QVector<UndoHistoryEntry> deserializeUndoHistory(const QJsonArray &array) {
 			auto result = tryParseStructuredSvg(svgAfter.toUtf8(), StructuredSvgMode::BestEffortEditable, true);
 			if (result.doc.has_value()) {
 				entry.documentAfter = *result.doc;
+			} else {
+				qWarning() << "Undo history: failed to parse documentAfter for entry" << entry.actionLabel;
+				parsedBoth = false;
 			}
 		}
 		
+		// Skip entries where either side failed to parse — applying them would corrupt the document
+		if (!parsedBoth) continue;
 		history.append(entry);
 	}
 	return history;

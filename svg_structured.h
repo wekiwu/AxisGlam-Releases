@@ -103,7 +103,7 @@ struct SvgLayer {
 };
 
 struct SvgShape {
-	SvgShapeType type;
+	SvgShapeType type = SvgShapeType::Path;
 	QString id;
 	SvgStyle style;
 	QPointF translate{0, 0};

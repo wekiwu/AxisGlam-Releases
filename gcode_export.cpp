@@ -1,3 +1,4 @@
+#include "pch.h"
 #include "gcode_export.h"
 #include "gcode_raster_export.h"
 #include "gcode_vector_export.h"
@@ -51,7 +52,8 @@ static ViewBox parseViewBox(const QString &viewBox) {
 	// viewBox is: min-x min-y width height (comma/space separated)
 	QString tmp = s;
 	tmp.replace(',', ' ');
-	QStringList parts = tmp.split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
+	static const QRegularExpression reWhitespace(QStringLiteral("\\s+"));
+	QStringList parts = tmp.split(reWhitespace, Qt::SkipEmptyParts);
 	if (parts.size() != 4) {
 		return vb;
 	}
@@ -548,7 +550,8 @@ GcodeResult generateGrblLaserGcode(const SvgDocument &doc, const GcodeSettings &
 	QStringList lines;
 	QStringList warnings;
 
-	// Log start of generation
+	// Log start of generation (debug builds only)
+#ifdef QT_DEBUG
 	{
 		const QString logDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
 		QFile debugLog(logDir + "/raster_optimizer_debug.txt");
@@ -558,12 +561,14 @@ GcodeResult generateGrblLaserGcode(const SvgDocument &doc, const GcodeSettings &
 			debugLog.close();
 		}
 	}
+#endif
 
 	auto appendCustomBlock = [&](const QString &block, const QString &label) {
 		const QString trimmed = block.trimmed();
 		if (trimmed.isEmpty()) return;
 		lines.push_back(QString("; --- %1 ---").arg(label));
-		const QStringList parts = trimmed.split(QRegularExpression("[\r\n]+"), Qt::SkipEmptyParts);
+		static const QRegularExpression reNewlines(QStringLiteral("[\r\n]+"));
+		const QStringList parts = trimmed.split(reNewlines, Qt::SkipEmptyParts);
 		for (const auto &ln : parts) {
 			lines.push_back(ln.trimmed());
 		}
@@ -632,7 +637,8 @@ GcodeResult generateGrblLaserGcode(const SvgDocument &doc, const GcodeSettings &
 	}
 	// For AbsoluteCoords, coordOffset stays at 0
 
-	// Write debug log file for diagnostics
+	// Write debug log file for diagnostics (debug builds only)
+#ifdef QT_DEBUG
 	{
 		const QString logDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
 		QFile debugLog(logDir + "/gcode_debug.txt");
@@ -673,6 +679,7 @@ GcodeResult generateGrblLaserGcode(const SvgDocument &doc, const GcodeSettings &
 			debugLog.close();
 		}
 	}
+#endif
 
 	// Use finalSettings for all coordinate conversions from here on
 	const GcodeSettings &s = finalSettings;
@@ -1089,7 +1096,8 @@ GcodeResult generateGrblLaserGcode(const SvgDocument &doc, const GcodeSettings &
 
 	out.warnings = warnings.join('\n');
 
-	// Post-process raster G-code to optimize move ordering if path optimization is enabled
+	// Post-process debug log (debug builds only)
+#ifdef QT_DEBUG
 	{
 		const QString logDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
 		QFile debugLog(logDir + "/raster_optimizer_debug.txt");
@@ -1101,6 +1109,7 @@ GcodeResult generateGrblLaserGcode(const SvgDocument &doc, const GcodeSettings &
 			debugLog.close();
 		}
 	}
+#endif
 
 	if (s.pathOptimizeMode != PathOptimizeMode::Off && out.gcode.contains("M4", Qt::CaseInsensitive)) {
 		// Optimize raster G-code by reordering islands/sections to minimize travel distance
@@ -1108,7 +1117,8 @@ GcodeResult generateGrblLaserGcode(const SvgDocument &doc, const GcodeSettings &
 		out.gcode = optimizeRasterGcode(out.gcode, s.pathOptimizeMode);
 	}
 
-	// Append first 40 lines of generated G-code to debug log for diagnostics
+	// Append first 40 lines of generated G-code to debug log (debug builds only)
+#ifdef QT_DEBUG
 	{
 		const QString logDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
 		QFile debugLog(logDir + "/gcode_debug.txt");
@@ -1123,6 +1133,7 @@ GcodeResult generateGrblLaserGcode(const SvgDocument &doc, const GcodeSettings &
 			debugLog.close();
 		}
 	}
+#endif
 
 	return out;
 }

@@ -54,7 +54,8 @@ QImage decodeImageFromDataHref(const QString &href) {
         QString payload = h.mid(comma + 1);
         // data: payload may be percent-encoded; decode then strip whitespace.
         payload = QUrl::fromPercentEncoding(payload.toUtf8());
-        payload.remove(QRegularExpression("\\s+"));
+        static const QRegularExpression reWhitespace(QStringLiteral("\\s+"));
+        payload.remove(reWhitespace);
 
         QByteArray bytes;
         if (meta.contains("base64", Qt::CaseInsensitive)) {

@@ -1293,7 +1293,8 @@ void MainWindow::startNextGrblJobIfAny() {
 	// Detect if job uses G92 X/Y (Current Position mode) - if so, don't auto-home
 	// Look for "G92 X" or "G92 Y" which sets work origin, not just G92.1 which clears it
 
-	const bool usesG92WorkOrigin = gcode.contains(QRegularExpression(QStringLiteral("G92\\s*[XY]"), QRegularExpression::CaseInsensitiveOption));
+	static const QRegularExpression reG92WorkOrigin(QStringLiteral("G92\\s*[XY]"), QRegularExpression::CaseInsensitiveOption);
+	const bool usesG92WorkOrigin = gcode.contains(reG92WorkOrigin);
 
 	const QString grblState = grbl_.lastStatusState();
 
@@ -8729,13 +8730,8 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 		// Detect whether the G-code file explicitly sets absolute mode (G90).
 
-		auto isFileAbsolute = [&]() {
-
-			return QRegularExpression("(?:^|\\s)G90(?:\\s|$)", QRegularExpression::CaseInsensitiveOption).match(gcodeActive).hasMatch();
-
-		};
-
-		const bool fileIsAbsolute = isFileAbsolute();
+		static const QRegularExpression reG90(QStringLiteral("(?:^|\\s)G90(?:\\s|$)"), QRegularExpression::CaseInsensitiveOption);
+		const bool fileIsAbsolute = reG90.match(gcodeActive).hasMatch();
 
 		QVector<GcodePreviewSegment> segs;
 
@@ -8875,7 +8871,7 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 				// toolpath from machine origin (0,0) to the first coordinate.
 
-				if (first.rapid && (atOrigin || atTopLeft || atNegTopLeft) && !isFileAbsolute()) {
+				if (first.rapid && (atOrigin || atTopLeft || atNegTopLeft) && !fileIsAbsolute) {
 
 					first.a = first.b; // collapse initial rapid so it won't render
 
