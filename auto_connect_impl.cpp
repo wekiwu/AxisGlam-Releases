@@ -23,7 +23,9 @@ void MainWindow::triggerStartupAutoDiscovery() {
     }
 
     // Library is empty - start auto-discovery
+#ifdef QT_DEBUG
     qDebug() << "[AutoConnect] Starting startup discovery (empty library)";
+#endif
     
     // Create discovery compartment if not already existing
     if (!autoDiscoveryCompartment_) {
@@ -70,7 +72,9 @@ void MainWindow::onAutoDiscoveredMachineAdded(const QString &machineName) {
 // ============================================================================
 
 void MainWindow::showMachinePickerDialog() {
+#ifdef QT_DEBUG
     qDebug() << "[AutoConnect] Showing machine picker for multiple machines";
+#endif
 
     QDialog *pickerDlg = new QDialog(this);
     pickerDlg->setWindowTitle("Select Active Machine");
@@ -102,7 +106,9 @@ void MainWindow::showMachinePickerDialog() {
 
     if (pickerDlg->exec() == QDialog::Accepted) {
         const QString selectedMachine = machineList->currentItem()->text();
+#ifdef QT_DEBUG
         qDebug() << "[AutoConnect] User selected machine:" << selectedMachine;
+#endif
         ProfilesManager::instance().setActiveMachine(selectedMachine);
         connectToActiveMachine();
         
@@ -224,7 +230,9 @@ void MainWindow::monitorAutoReconnect() {
 
     // If disconnected, attempt to reconnect
     if (!isCurrentlyConnected) {
+#ifdef QT_DEBUG
         qDebug() << "[AutoConnect] Machine disconnected, attempting auto-reconnect";
+#endif
         connectToActiveMachine();
     } else {
         // Still connected - update status pill to green
@@ -241,9 +249,6 @@ void MainWindow::updateConnectionStatusPill(const QString &status, bool isConnec
     if (machineManagerCompartment_) {
         machineManagerCompartment_->setConnectionStatus(status, isConnected);
     }
-
-    // Also update any other status indicators
-    qDebug() << "[AutoConnect] Status:" << status << (isConnected ? "(Connected)" : "(Disconnected)");
 }
 
 // ============================================================================

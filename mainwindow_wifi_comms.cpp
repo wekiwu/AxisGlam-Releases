@@ -66,7 +66,9 @@ void MainWindow::startXtoolWifiStatusPolling() {
 void MainWindow::probeXtoolWifiConnection() {
 	const QString host = xtoolWifiHost_.trimmed();
 	const int port = std::clamp(xtoolWifiPort_, 1, 65535);
+#ifdef QT_DEBUG
 	qDebug() << "[xTool WiFi] probeXtoolWifiConnection: host=" << host << "port=" << port;
+#endif
 	if (host.isEmpty()) {
 		xtoolWifiConnected_ = false;
 		updateMachineManagerConnectionStatus();
@@ -90,7 +92,6 @@ void MainWindow::probeXtoolWifiConnection() {
 			bool success = false;
 			if (reply->error() == QNetworkReply::NoError) {
 				const QByteArray body = reply->readAll();
-				qDebug() << "[xTool WiFi] probe" << path << "response:" << body.left(200);
 				QJsonParseError pe;
 				const QJsonDocument doc = QJsonDocument::fromJson(body, &pe);
 				if (pe.error == QJsonParseError::NoError && doc.isObject()) {
@@ -110,7 +111,9 @@ void MainWindow::probeXtoolWifiConnection() {
 				updateMachineStatus();
 			} else if (!isFallback) {
 				// /progress failed, try /status as fallback
+#ifdef QT_DEBUG
 				qDebug() << "[xTool WiFi] /progress failed, trying /status fallback";
+#endif
 				probeXtoolWifiEndpoint(QStringLiteral("/status"), true);
 			} else {
 				xtoolWifiConnected_ = false;
@@ -139,7 +142,6 @@ void MainWindow::probeXtoolWifiEndpoint(const QString &path, bool isFallback) {
 		bool success = false;
 		if (reply->error() == QNetworkReply::NoError) {
 			const QByteArray body = reply->readAll();
-			qDebug() << "[xTool WiFi] fallback probe" << path << "response:" << body.left(200);
 			QJsonParseError pe;
 			const QJsonDocument doc = QJsonDocument::fromJson(body, &pe);
 			if (pe.error == QJsonParseError::NoError && doc.isObject()) {

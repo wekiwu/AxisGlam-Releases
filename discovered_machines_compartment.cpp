@@ -155,7 +155,9 @@ void DiscoveredMachinesCompartment::setupDiscoveredSection() {
 					ip = ip.left(colonIdx);
 				}
 			}
+#ifdef QT_DEBUG
 			qDebug() << "[AutoDiscovery] Manual probe:" << ip << "port" << port;
+#endif
 			networkScanXtoolPort_ = std::clamp(port, 1, 65535);
 			// Save as default for next time
 			QSettings s("AxisGlam", "AxisGlam");
@@ -439,7 +441,9 @@ void DiscoveredMachinesCompartment::startNetworkScan() {
 	if (!networkScanTimeoutTimer_) {
 		networkScanTimeoutTimer_ = new QTimer(this);
 		connect(networkScanTimeoutTimer_, &QTimer::timeout, this, [this]() {
+#ifdef QT_DEBUG
 			qDebug() << "[AutoDiscovery] 10-second timeout reached, finishing scan";
+#endif
 			finishNetworkScan();
 		});
 	}
@@ -466,7 +470,9 @@ void DiscoveredMachinesCompartment::startNetworkScan() {
 	// Immediately probe the saved/default xTool IP before the full scan
 	const QString savedHost = s.value("machine/xtoolWifiHost", "192.168.0.80").toString();
 	if (!savedHost.isEmpty()) {
+#ifdef QT_DEBUG
 		qDebug() << "[AutoDiscovery] Priority probe: saved xTool host" << savedHost << "port" << networkScanXtoolPort_;
+#endif
 		probeNetworkHost(savedHost);
 	}
 
@@ -480,12 +486,10 @@ void DiscoveredMachinesCompartment::startNetworkScan() {
 	for (const auto &iface : interfaces) {
 		if (!(iface.flags() & QNetworkInterface::IsUp)) continue;
 		if (iface.flags() & QNetworkInterface::IsLoopBack) continue;
-		qDebug() << "[AutoDiscovery] Interface:" << iface.humanReadableName() << "flags:" << iface.flags();
 		const auto entries = iface.addressEntries();
 		for (const auto &entry : entries) {
 			if (entry.ip().protocol() != QAbstractSocket::IPv4Protocol) continue;
 			const QString ipStr = entry.ip().toString();
-			qDebug() << "[AutoDiscovery] Local IP:" << ipStr << "netmask:" << entry.netmask().toString();
 			if (!ipStr.startsWith("169.254.")) {
 				localIps.insert(ipStr);
 			}
@@ -508,15 +512,13 @@ void DiscoveredMachinesCompartment::startNetworkScan() {
 		// Android: /proc/net/arp is more reliable than the arp binary
 		QFile arpFile("/proc/net/arp");
 		if (arpFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
-			qDebug() << "[AutoDiscovery] /proc/net/arp opened successfully";
 			QRegularExpression ipRe("(\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3})");
 			bool firstLine = true;
 			while (!arpFile.atEnd()) {
 				const QString line = QString::fromUtf8(arpFile.readLine()).trimmed();
-				if (firstLine) { firstLine = false; qDebug() << "[AutoDiscovery] ARP header:" << line; continue; }
+				if (firstLine) { firstLine = false; continue; }
 				auto m = ipRe.match(line);
 				if (m.hasMatch()) {
-					qDebug() << "[AutoDiscovery] ARP entry:" << line;
 					arpHosts.insert(m.captured(0));
 				}
 			}
@@ -554,13 +556,17 @@ void DiscoveredMachinesCompartment::startNetworkScan() {
 		}
 #endif
 
+#ifdef QT_DEBUG
 		qDebug() << "[AutoDiscovery] ARP cache found" << arpHosts.size() << "hosts:" << arpHosts;
+#endif
 		for (const QString &h : arpHosts) {
 			enqueueHost(h);
 		}
 	}
 
+#ifdef QT_DEBUG
 	qDebug() << "[AutoDiscovery] Hosts queued after ARP:" << networkScanQueue_.size();
+#endif
 
 	// SSDP / UPnP discovery: ask the network what devices are present
 	// Send M-SEARCH multicast — all UPnP devices respond with their IPs
@@ -590,7 +596,9 @@ void DiscoveredMachinesCompartment::startNetworkScan() {
 						if (dm.connectionStr.startsWith(senderIp)) { alreadyQueued = true; break; }
 					}
 					if (!alreadyQueued) {
-						qDebug() << "[AutoDiscovery] SSDP found device at" << senderIp;
+	#ifdef QT_DEBUG
+					qDebug() << "[AutoDiscovery] SSDP found device at" << senderIp;
+#endif
 						// Probe this host directly
 						probeNetworkHost(senderIp);
 					}
@@ -633,8 +641,10 @@ void DiscoveredMachinesCompartment::startNetworkScan() {
 	}
 
 	networkScanTotal_ = networkScanQueue_.size() * networkScanProbesPerHost_;
+#ifdef QT_DEBUG
 	qDebug() << "[AutoDiscovery] Total hosts to probe:" << networkScanQueue_.size()
 			 << "total probes:" << networkScanTotal_;
+#endif
 	if (networkScanTotal_ == 0) {
 		qDebug() << "[AutoDiscovery] No hosts to probe, finishing immediately";
 		finishNetworkScan();
@@ -723,8 +733,10 @@ void DiscoveredMachinesCompartment::probeNetworkHost(const QString &host) {
 				displayName = QString("xTool @ %1:%2").arg(host).arg(port);
 			} else {
 				// Random HTTP server returning JSON — not an xTool, skip
+#ifdef QT_DEBUG
 				qDebug() << "[AutoDiscovery] JSON from" << host << ":" << port << path
 						 << "but no xTool fields — ignoring";
+#endif
 				done();
 				return;
 			}
@@ -751,7 +763,9 @@ void DiscoveredMachinesCompartment::probeNetworkHost(const QString &host) {
 			if (*finished) return;
 			*finished = true;
 			if (connected && token == networkScanToken_) {
+#ifdef QT_DEBUG
 				qDebug() << "[AutoDiscovery] TCP port" << port << "open on" << host << "— verifying with HTTP";
+#endif
 				// Verify with both /status and /progress endpoints
 				startHttpProbeImpl(port, QStringLiteral("/status"));
 				startHttpProbeImpl(port, QStringLiteral("/progress"));

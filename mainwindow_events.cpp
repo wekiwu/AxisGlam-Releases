@@ -849,7 +849,9 @@ void MainWindow::dropEvent(QDropEvent *event) {
 		for (const QUrl &url : mimeData->urls()) {
 			QString filePath = url.toLocalFile();
 			if (!filePath.isEmpty()) {
+#ifdef QT_DEBUG
 				qDebug() << "[DragDrop] Image dropped:" << filePath;
+#endif
 				// Import the image file
 				importImageAtPath(filePath);
 			}

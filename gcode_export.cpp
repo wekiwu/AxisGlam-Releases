@@ -620,11 +620,13 @@ GcodeResult generateGrblLaserGcode(const SvgDocument &doc, const GcodeSettings &
 	finalSettings.coordOffsetX = 0.0;
 	finalSettings.coordOffsetY = 0.0;
 
+#ifdef QT_DEBUG
 	qDebug() << "[generateGrblLaserGcode] startFrom=" << int(settings.startFrom)
 		<< "useAbsolute=" << settings.useAbsolute
 		<< "jobOrigin=" << int(settings.jobOrigin)
 		<< "originPoint=" << originPoint
 		<< "jobBounds=" << jobBounds;
+#endif
 
 	if (settings.startFrom == StartFrom::CurrentPosition) {
 		// For current position mode, offset so job origin is at (0,0)

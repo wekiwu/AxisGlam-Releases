@@ -1895,7 +1895,9 @@ ParseResult tryParseStructuredSvg(const QByteArray &svgUtf8, StructuredSvgMode m
 							shape.rect = QRectF(0.0, 0.0, *w, *h);
 							shape.transform = affine;
 							shape.translate += trans;
+#ifdef QT_DEBUG
 							qDebug() << "Rect with pattern fill converted to Image href" << phref << "affine" << affine << "trans" << trans;
+#endif
 						} else {
 							QPointF off = shape.rect.topLeft();
 							shape.rect.translate(-off);
@@ -2103,7 +2105,6 @@ ParseResult tryParseStructuredSvg(const QByteArray &svgUtf8, StructuredSvgMode m
 				shape.rect = QRectF(0.0, 0.0, shape.rect.width(), shape.rect.height());
 				shape.transform = affine;
 				shape.translate += trans;
-				qDebug() << "Normalized image: affine preserved" << affine << "translate" << trans;
 			} else {
 				// Fold top-left into translate for translate-only cases (consistent with other primitives)
 				QPointF off = shape.rect.topLeft();
@@ -2554,7 +2555,9 @@ ParseResult tryParseStructuredSvg(const QByteArray &svgUtf8, StructuredSvgMode m
 	if (userUnitToMm <= 0.0) userUnitToMm = 25.4 / 96.0;
 
 	if (!qFuzzyCompare(userUnitToMm, 25.4 / 96.0)) {
+#ifdef QT_DEBUG
 		qDebug() << "SVG unit conversion: userUnitToMm=" << userUnitToMm << "(mm per user-unit)";
+#endif
 	}
 
 	// Apply conversion to all parsed geometry so structured coordinates are in mm.
@@ -2660,7 +2663,9 @@ ParseResult tryParseStructuredSvg(const QByteArray &svgUtf8, StructuredSvgMode m
 					s.outputEnabled = false;
 					result.suppressedRects.push_back(b);
 					result.suppressedMessages.push_back(QString("suppressed background fill: brightness=%1 overlaps=%2").arg(brightness).arg(overlapCount));
+#ifdef QT_DEBUG
 					qDebug() << "SVG import: suppressed probable background fill (type" << int(s.type) << ") at" << b << "overlaps" << overlapCount << "shapes; brightness" << brightness;
+#endif
 				}
 			}
 		}

@@ -1448,7 +1448,9 @@ void MainWindow::setRasterOverridesEnabledForSelectedImage(bool enabled) {
 
 void MainWindow::importImageAtPath(const QString &path) {
 
+#ifdef QT_DEBUG
 	qDebug() << "importImageAtPath: starting for" << path;
+#endif
 
 	if (path.trimmed().isEmpty()) return;
 
@@ -1496,7 +1498,9 @@ void MainWindow::importImageAtPath(const QString &path) {
 
 	const QImage img = reader.read();
 
+#ifdef QT_DEBUG
 	qDebug() << "importImageAtPath: image read result null?" << img.isNull() << "error:" << reader.errorString();
+#endif
 
 	if (img.isNull()) {
 
@@ -1600,7 +1604,6 @@ void MainWindow::importImageAtPath(const QString &path) {
 	}
 	const QString base64 = imgData.toBase64();
 	shape.href = QString("data:image/png;base64,%1").arg(base64);
-	qDebug() << "importImageAtPath: embedded image as data URI, size:" << imgData.size() << "bytes";
 
 	shape.translate = QPointF(
 
@@ -1615,26 +1618,6 @@ void MainWindow::importImageAtPath(const QString &path) {
 	activeLayerIndex_ = newLayerIndex;
 
 	undoStack_.push(new ReplaceDocumentCommand(this, "Import Image Into New Layer", before, after));
-
-	qDebug() << "importImageAtPath: pushed undo, finishing";
-
-
-
-	// Debug: log created layer and shape info to help diagnose import visibility issues
-
-	qDebug() << "importImageAtPath: created layer index" << newLayerIndex << "name" << newLayer.name << "parentLayer" << parentLayerIndex;
-
-	qDebug() << "importImageAtPath: new shape href" << shape.href << "rect" << shape.rect << "translate" << shape.translate << "layerIndex" << shape.layerIndex;
-
-	for (int i = 0; i < after.shapes.size(); ++i) {
-
-		const auto &s = after.shapes[i];
-
-		qDebug() << "importImageAtPath: after.shapes[" << i << "] type=" << int(s.type) << "layerIndex=" << s.layerIndex << "rect=" << s.rect << "translate=" << s.translate;
-
-	}
-
-
 
 	// Auto-repro sequence removed to avoid import-time crashes.
 

@@ -3029,12 +3029,9 @@ void MainWindow::syncOperationsUiFromDoc() {
 
 		// If we're already syncing (e.g., from a spinbox value change), don't rebuild
 		if (syncingOperationsUi_) {
-			qDebug() << "[syncOperationsUiFromDoc] SKIPPED - flag is true (guarded rebuild)";
 			return;
 
 		}
-
-		qDebug() << "[syncOperationsUiFromDoc] REBUILDING TABLE - flag was false";
 
 		const QSignalBlocker tableBlock(operationsTable_);
 
@@ -3229,17 +3226,13 @@ void MainWindow::syncOperationsUiFromDoc() {
 			speedSpin->setSingleStep(1.0);
 
 			speedSpin->setKeyboardTracking(false);
-			qDebug() << "[syncOperationsUiFromDoc] Created speedSpin for row" << i << "- keyboardTracking=" << speedSpin->keyboardTracking();
 
 			speedSpin->setValue(std::max(0.0, layer.feedRateMmPerMin) / 60.0);
 
 			operationsTable_->setCellWidget(i, 3, speedSpin);
 
 			connect(speedSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this, i](double v) {
-				qDebug() << "[speedSpin valueChanged] row=" << i << "value=" << v << "flag=" << syncingOperationsUi_;
-
 				if (syncingOperationsUi_) {
-					qDebug() << "[speedSpin] SKIPPED - flag already true";
 					return;
 
 				}
@@ -3258,13 +3251,11 @@ void MainWindow::syncOperationsUiFromDoc() {
 
 				structuredDoc_->layers[i].feedRateMmPerMin = std::max(0.01, v) * 60.0;
 
-				qDebug() << "[speedSpin] Setting flag TRUE and calling applyDocument";
 				// Prevent table rebuild during value change
 				syncingOperationsUi_ = true;
 				applyDocument(*structuredDoc_, true);
 				// Defer reset to allow all pending events to process
 				QTimer::singleShot(0, this, [this]() {
-					qDebug() << "[speedSpin deferred] Setting flag FALSE";
 					syncingOperationsUi_ = false;
 				});
 

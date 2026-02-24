@@ -470,7 +470,9 @@ QImage autoClearBackground(QImage img) {
 					if (dr <= tol && dg <= tol && db <= tol) { stackX.push_back(x); stackY.push_back(y-1); }
 				}
 			}
+#ifdef QT_DEBUG
 			qDebug() << "Auto-cleared background color" << dominant << "count" << bestCount << "of" << total << "cleared" << cleared;
+#endif
 
 			// If border seed cleared nothing, try to find large dark connected components
 			// anywhere in the image (covers cases where a dark rectangle is embedded
@@ -560,7 +562,9 @@ QImage autoClearBackground(QImage img) {
 								}
 							}
 						}
+#ifdef QT_DEBUG
 						if (cleared2 > 0) qDebug() << "Auto-cleared large dark component" << bestRect << "pixels" << cleared2 << "fillRatio" << fillRatio;
+#endif
 					}
 				}
 			}

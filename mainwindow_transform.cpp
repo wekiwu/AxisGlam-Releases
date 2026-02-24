@@ -2606,9 +2606,11 @@ void MainWindow::traceSelectedImage() {
 
 						for (int y = 0; y < h; ++y) {
 
+							const auto *row = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+
 							for (int x = 0; x < w; ++x) {
 
-								const QRgb px = img.pixel(x, y);
+								const QRgb px = row[x];
 
 								if (qAlpha(px) <= 8) continue;
 
@@ -2670,27 +2672,33 @@ void MainWindow::traceSelectedImage() {
 
 						for (int y = 1; y < h - 1; ++y) {
 
+							const auto *rowPrev = reinterpret_cast<const QRgb *>(img.constScanLine(y - 1));
+
+							const auto *rowCurr = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+
+							const auto *rowNext = reinterpret_cast<const QRgb *>(img.constScanLine(y + 1));
+
 							for (int x = 1; x < w - 1; ++x) {
 
-								const QRgb px = img.pixel(x, y);
+								const QRgb px = rowCurr[x];
 
 								if (qAlpha(px) <= 8) continue;
 
-								const int g00 = qGray(img.pixel(x - 1, y - 1));
+								const int g00 = qGray(rowPrev[x - 1]);
 
-								const int g10 = qGray(img.pixel(x, y - 1));
+								const int g10 = qGray(rowPrev[x]);
 
-								const int g20 = qGray(img.pixel(x + 1, y - 1));
+								const int g20 = qGray(rowPrev[x + 1]);
 
-								const int g01 = qGray(img.pixel(x - 1, y));
+								const int g01 = qGray(rowCurr[x - 1]);
 
-								const int g21 = qGray(img.pixel(x + 1, y));
+								const int g21 = qGray(rowCurr[x + 1]);
 
-								const int g02 = qGray(img.pixel(x - 1, y + 1));
+								const int g02 = qGray(rowNext[x - 1]);
 
-								const int g12 = qGray(img.pixel(x, y + 1));
+								const int g12 = qGray(rowNext[x]);
 
-								const int g22 = qGray(img.pixel(x + 1, y + 1));
+								const int g22 = qGray(rowNext[x + 1]);
 
 								const int gx = -g00 - (g01 * 2) - g02 + g20 + (g21 * 2) + g22;
 
@@ -2756,9 +2764,11 @@ void MainWindow::traceSelectedImage() {
 
 					for (int y = 0; y < h; ++y) {
 
+						const auto *row = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+
 						for (int x = 0; x < w; ++x) {
 
-							const QRgb px = img.pixel(x, y);
+							const QRgb px = row[x];
 
 							const int a = qAlpha(px);
 
@@ -2788,9 +2798,15 @@ void MainWindow::traceSelectedImage() {
 
 					for (int y = 1; y < h - 1; ++y) {
 
+						const auto *rowPrev = reinterpret_cast<const QRgb *>(img.constScanLine(y - 1));
+
+						const auto *rowCurr = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+
+						const auto *rowNext = reinterpret_cast<const QRgb *>(img.constScanLine(y + 1));
+
 						for (int x = 1; x < w - 1; ++x) {
 
-							const QRgb px = img.pixel(x, y);
+							const QRgb px = rowCurr[x];
 
 							const int a = qAlpha(px);
 
@@ -2802,21 +2818,21 @@ void MainWindow::traceSelectedImage() {
 
 							}
 
-							const int g00 = qGray(img.pixel(x - 1, y - 1));
+							const int g00 = qGray(rowPrev[x - 1]);
 
-							const int g10 = qGray(img.pixel(x, y - 1));
+							const int g10 = qGray(rowPrev[x]);
 
-							const int g20 = qGray(img.pixel(x + 1, y - 1));
+							const int g20 = qGray(rowPrev[x + 1]);
 
-							const int g01 = qGray(img.pixel(x - 1, y));
+							const int g01 = qGray(rowCurr[x - 1]);
 
-							const int g21 = qGray(img.pixel(x + 1, y));
+							const int g21 = qGray(rowCurr[x + 1]);
 
-							const int g02 = qGray(img.pixel(x - 1, y + 1));
+							const int g02 = qGray(rowNext[x - 1]);
 
-							const int g12 = qGray(img.pixel(x, y + 1));
+							const int g12 = qGray(rowNext[x]);
 
-							const int g22 = qGray(img.pixel(x + 1, y + 1));
+							const int g22 = qGray(rowNext[x + 1]);
 
 							const int gx = -g00 - (g01 * 2) - g02 + g20 + (g21 * 2) + g22;
 
@@ -2934,9 +2950,11 @@ void MainWindow::traceSelectedImage() {
 
 			for (int y = 0; y < h; y += stride) {
 
+				const auto *row = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+
 				for (int x = 0; x < w; x += stride) {
 
-					const QRgb px = img.pixel(x, y);
+					const QRgb px = row[x];
 
 					if (qAlpha(px) <= 8) continue;
 
@@ -3052,11 +3070,13 @@ void MainWindow::traceSelectedImage() {
 
 			for (int y = 0; y < h; ++y) {
 
+				const auto *row = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+
 				for (int x = 0; x < w; ++x) {
 
 					const int i = y * w + x;
 
-					const QRgb px = img.pixel(x, y);
+					const QRgb px = row[x];
 
 					if (qAlpha(px) <= 8) { valid[i] = 0; labels[i] = 0; continue; }
 

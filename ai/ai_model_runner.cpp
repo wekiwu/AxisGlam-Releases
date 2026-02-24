@@ -1692,16 +1692,18 @@ QImage AiModelRunner::denoiseFallback(const QImage &input, const DenoiseParams &
 	QImage result(w, h, QImage::Format_ARGB32);
 	for (int y = 0; y < h; ++y) {
 		QRgb *outRow = reinterpret_cast<QRgb *>(result.scanLine(y));
+		const auto *imgRow = reinterpret_cast<const QRgb *>(img.constScanLine(y));
 		for (int x = 0; x < w; ++x) {
 			double sumR = 0, sumG = 0, sumB = 0, sumW = 0;
-			const QRgb centerPx = img.pixel(x, y);
+			const QRgb centerPx = imgRow[x];
 			const int cR = qRed(centerPx), cG = qGreen(centerPx), cB = qBlue(centerPx);
 			
 			for (int dy = -radius; dy <= radius; ++dy) {
+				int ny = std::clamp(y + dy, 0, h - 1);
+				const auto *nRow = reinterpret_cast<const QRgb *>(img.constScanLine(ny));
 				for (int dx = -radius; dx <= radius; ++dx) {
 					int nx = std::clamp(x + dx, 0, w - 1);
-					int ny = std::clamp(y + dy, 0, h - 1);
-					const QRgb px = img.pixel(nx, ny);
+					const QRgb px = nRow[nx];
 					const int pR = qRed(px), pG = qGreen(px), pB = qBlue(px);
 					
 					// Spatial weight
@@ -1759,12 +1761,16 @@ QImage AiModelRunner::styleFallback(const QImage &input, const StyleTransferPara
 			const double multiplier = (params.style == StyleTransferParams::Style::Pencil) ? 1.5 : 1.0;
 			for (int y = 1; y < h - 1; ++y) {
 				QRgb *outRow = reinterpret_cast<QRgb *>(result.scanLine(y));
+				const auto *rowPrev = reinterpret_cast<const QRgb *>(img.constScanLine(y - 1));
+				const auto *rowCurr = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+				const auto *rowNext = reinterpret_cast<const QRgb *>(img.constScanLine(y + 1));
 				for (int x = 1; x < w - 1; ++x) {
 					// Get 3x3 neighborhood grayscale values
 					int p[3][3];
+					const QRgb *rows[3] = {rowPrev, rowCurr, rowNext};
 					for (int dy = -1; dy <= 1; ++dy) {
 						for (int dx = -1; dx <= 1; ++dx) {
-							p[dy+1][dx+1] = qGray(img.pixel(x+dx, y+dy));
+							p[dy+1][dx+1] = qGray(rows[dy+1][x+dx]);
 						}
 					}
 					// Sobel kernels
@@ -1773,23 +1779,24 @@ QImage AiModelRunner::styleFallback(const QImage &input, const StyleTransferPara
 					int edge = std::min(255, int(std::sqrt(gx*gx + gy*gy)));
 					int val = 255 - int(edge * strength * multiplier);
 					val = std::clamp(val, 0, 255);
-					outRow[x] = qRgba(val, val, val, qAlpha(img.pixel(x, y)));
+					outRow[x] = qRgba(val, val, val, qAlpha(rowCurr[x]));
 				}
 			}
 			// Handle borders
 			for (int y = 0; y < h; ++y) {
+				const auto *imgRow = reinterpret_cast<const QRgb *>(img.constScanLine(y));
 				if (y == 0 || y == h-1) {
 					QRgb *row = reinterpret_cast<QRgb *>(result.scanLine(y));
 					for (int x = 0; x < w; ++x) {
-						int g = qGray(img.pixel(x, y));
-						row[x] = qRgba(g, g, g, qAlpha(img.pixel(x, y)));
+						int g = qGray(imgRow[x]);
+						row[x] = qRgba(g, g, g, qAlpha(imgRow[x]));
 					}
 				} else {
 					QRgb *row = reinterpret_cast<QRgb *>(result.scanLine(y));
-					int g0 = qGray(img.pixel(0, y));
-					row[0] = qRgba(g0, g0, g0, qAlpha(img.pixel(0, y)));
-					int g1 = qGray(img.pixel(w-1, y));
-					row[w-1] = qRgba(g1, g1, g1, qAlpha(img.pixel(w-1, y)));
+					int g0 = qGray(imgRow[0]);
+					row[0] = qRgba(g0, g0, g0, qAlpha(imgRow[0]));
+					int g1 = qGray(imgRow[w-1]);
+					row[w-1] = qRgba(g1, g1, g1, qAlpha(imgRow[w-1]));
 				}
 			}
 			break;
@@ -1798,22 +1805,26 @@ QImage AiModelRunner::styleFallback(const QImage &input, const StyleTransferPara
 			// Canny-like edge detection
 			for (int y = 1; y < h - 1; ++y) {
 				QRgb *outRow = reinterpret_cast<QRgb *>(result.scanLine(y));
+				const auto *rowPrev = reinterpret_cast<const QRgb *>(img.constScanLine(y - 1));
+				const auto *rowCurr = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+				const auto *rowNext = reinterpret_cast<const QRgb *>(img.constScanLine(y + 1));
 				for (int x = 1; x < w - 1; ++x) {
-					int gx = qGray(img.pixel(x+1, y)) - qGray(img.pixel(x-1, y));
-					int gy = qGray(img.pixel(x, y+1)) - qGray(img.pixel(x, y-1));
+					int gx = qGray(rowCurr[x+1]) - qGray(rowCurr[x-1]);
+					int gy = qGray(rowNext[x]) - qGray(rowPrev[x]);
 					int edge = std::min(255, int(std::sqrt(gx*gx + gy*gy) * 2));
 					int threshold = int(128 * (1.0 - strength));
 					int val = (edge > threshold) ? 0 : 255;
-					outRow[x] = qRgba(val, val, val, qAlpha(img.pixel(x, y)));
+					outRow[x] = qRgba(val, val, val, qAlpha(rowCurr[x]));
 				}
 			}
 			for (int y = 0; y < h; ++y) {
 				QRgb *row = reinterpret_cast<QRgb *>(result.scanLine(y));
+				const auto *imgRow = reinterpret_cast<const QRgb *>(img.constScanLine(y));
 				if (y == 0 || y == h-1) {
-					for (int x = 0; x < w; ++x) row[x] = qRgba(255, 255, 255, qAlpha(img.pixel(x, y)));
+					for (int x = 0; x < w; ++x) row[x] = qRgba(255, 255, 255, qAlpha(imgRow[x]));
 				} else {
-					row[0] = qRgba(255, 255, 255, qAlpha(img.pixel(0, y)));
-					row[w-1] = qRgba(255, 255, 255, qAlpha(img.pixel(w-1, y)));
+					row[0] = qRgba(255, 255, 255, qAlpha(imgRow[0]));
+					row[w-1] = qRgba(255, 255, 255, qAlpha(imgRow[w-1]));
 				}
 			}
 			break;
@@ -1822,8 +1833,9 @@ QImage AiModelRunner::styleFallback(const QImage &input, const StyleTransferPara
 			// Stipple effect using dithering
 			for (int y = 0; y < h; ++y) {
 				QRgb *outRow = reinterpret_cast<QRgb *>(result.scanLine(y));
+				const auto *imgRow = reinterpret_cast<const QRgb *>(img.constScanLine(y));
 				for (int x = 0; x < w; ++x) {
-					int g = qGray(img.pixel(x, y));
+					int g = qGray(imgRow[x]);
 					// Bayer 4x4 dithering
 					static const int bayer[4][4] = {
 						{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}
@@ -1831,7 +1843,7 @@ QImage AiModelRunner::styleFallback(const QImage &input, const StyleTransferPara
 					double threshold = (bayer[y % 4][x % 4] + 0.5) / 16.0;
 					double lum = g / 255.0;
 					int val = (lum > threshold * (1.0 + (1.0 - strength))) ? 255 : 0;
-					outRow[x] = qRgba(val, val, val, qAlpha(img.pixel(x, y)));
+					outRow[x] = qRgba(val, val, val, qAlpha(imgRow[x]));
 				}
 			}
 			break;
@@ -1840,12 +1852,13 @@ QImage AiModelRunner::styleFallback(const QImage &input, const StyleTransferPara
 			// High contrast posterization with edge enhancement
 			for (int y = 0; y < h; ++y) {
 				QRgb *outRow = reinterpret_cast<QRgb *>(result.scanLine(y));
+				const auto *imgRow = reinterpret_cast<const QRgb *>(img.constScanLine(y));
 				for (int x = 0; x < w; ++x) {
-					int g = qGray(img.pixel(x, y));
+					int g = qGray(imgRow[x]);
 					int levels = 3 + int((1.0 - strength) * 4);
 					int level = (g * levels) / 256;
 					int val = (level * 255) / (levels - 1);
-					outRow[x] = qRgba(val, val, val, qAlpha(img.pixel(x, y)));
+					outRow[x] = qRgba(val, val, val, qAlpha(imgRow[x]));
 				}
 			}
 			break;
@@ -1855,8 +1868,9 @@ QImage AiModelRunner::styleFallback(const QImage &input, const StyleTransferPara
 			// First pass: posterize
 			for (int y = 0; y < h; ++y) {
 				QRgb *outRow = reinterpret_cast<QRgb *>(result.scanLine(y));
+				const auto *imgRow = reinterpret_cast<const QRgb *>(img.constScanLine(y));
 				for (int x = 0; x < w; ++x) {
-					QRgb px = img.pixel(x, y);
+					QRgb px = imgRow[x];
 					int levels = 6;
 					int r = ((qRed(px) * levels) / 256) * 255 / (levels - 1);
 					int g = ((qGreen(px) * levels) / 256) * 255 / (levels - 1);
@@ -1871,12 +1885,15 @@ QImage AiModelRunner::styleFallback(const QImage &input, const StyleTransferPara
 			}
 			for (int y = 1; y < h - 1; ++y) {
 				QRgb *outRow = reinterpret_cast<QRgb *>(result.scanLine(y));
+				const auto *edgePrev = reinterpret_cast<const QRgb *>(edged.constScanLine(y - 1));
+				const auto *edgeCurr = reinterpret_cast<const QRgb *>(edged.constScanLine(y));
+				const auto *edgeNext = reinterpret_cast<const QRgb *>(edged.constScanLine(y + 1));
 				for (int x = 1; x < w - 1; ++x) {
-					int gx = qGray(edged.pixel(x+1, y)) - qGray(edged.pixel(x-1, y));
-					int gy = qGray(edged.pixel(x, y+1)) - qGray(edged.pixel(x, y-1));
+					int gx = qGray(edgeCurr[x+1]) - qGray(edgeCurr[x-1]);
+					int gy = qGray(edgeNext[x]) - qGray(edgePrev[x]);
 					int edge = std::min(255, int(std::sqrt(gx*gx + gy*gy) * 2));
 					if (edge > 30) {
-						outRow[x] = qRgba(0, 0, 0, qAlpha(edged.pixel(x, y)));
+						outRow[x] = qRgba(0, 0, 0, qAlpha(edgeCurr[x]));
 					}
 				}
 			}
@@ -1889,6 +1906,7 @@ QImage AiModelRunner::styleFallback(const QImage &input, const StyleTransferPara
 			const int radius = std::clamp(3 + int(strength * 10.0), 3, maxRadius);
 			for (int y = radius; y < h - radius; ++y) {
 				QRgb *outRow = reinterpret_cast<QRgb *>(result.scanLine(y));
+				const auto *imgRow = reinterpret_cast<const QRgb *>(img.constScanLine(y));
 				for (int x = radius; x < w - radius; ++x) {
 					// Sample 4 quadrants and pick the one with lowest variance
 					struct Region { double sumR, sumG, sumB, sumSqR, sumSqG, sumSqB; int count; };
@@ -1896,10 +1914,11 @@ QImage AiModelRunner::styleFallback(const QImage &input, const StyleTransferPara
 					int offsets[4][2] = {{-1,-1}, {1,-1}, {-1,1}, {1,1}};
 					for (int q = 0; q < 4; ++q) {
 						for (int dy = 0; dy <= radius; ++dy) {
+							int ny = std::clamp(y + offsets[q][1] * dy, 0, h - 1);
+							const auto *nRow = reinterpret_cast<const QRgb *>(img.constScanLine(ny));
 							for (int dx = 0; dx <= radius; ++dx) {
-								int nx = x + offsets[q][0] * dx;
-								int ny = y + offsets[q][1] * dy;
-								QRgb px = img.pixel(std::clamp(nx, 0, w-1), std::clamp(ny, 0, h-1));
+								int nx = std::clamp(x + offsets[q][0] * dx, 0, w - 1);
+								QRgb px = nRow[nx];
 								regions[q].sumR += qRed(px);
 								regions[q].sumG += qGreen(px);
 								regions[q].sumB += qBlue(px);
@@ -1922,21 +1941,27 @@ QImage AiModelRunner::styleFallback(const QImage &input, const StyleTransferPara
 					int r = std::clamp(int(totalR / totalCount), 0, 255);
 					int g = std::clamp(int(totalG / totalCount), 0, 255);
 					int b = std::clamp(int(totalB / totalCount), 0, 255);
-					outRow[x] = qRgba(r, g, b, qAlpha(img.pixel(x, y)));
+					outRow[x] = qRgba(r, g, b, qAlpha(imgRow[x]));
 				}
 			}
 			// Fill borders
-			for (int y = 0; y < radius; ++y)
-				for (int x = 0; x < w; ++x)
-					result.setPixel(x, y, img.pixel(x, y));
-			for (int y = h - radius; y < h; ++y)
-				for (int x = 0; x < w; ++x)
-					result.setPixel(x, y, img.pixel(x, y));
+			for (int y = 0; y < radius; ++y) {
+				auto *dstRow = reinterpret_cast<QRgb *>(result.scanLine(y));
+				const auto *srcRow = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+				std::memcpy(dstRow, srcRow, w * sizeof(QRgb));
+			}
+			for (int y = h - radius; y < h; ++y) {
+				auto *dstRow = reinterpret_cast<QRgb *>(result.scanLine(y));
+				const auto *srcRow = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+				std::memcpy(dstRow, srcRow, w * sizeof(QRgb));
+			}
 			for (int y = radius; y < h - radius; ++y) {
+				auto *dstRow = reinterpret_cast<QRgb *>(result.scanLine(y));
+				const auto *srcRow = reinterpret_cast<const QRgb *>(img.constScanLine(y));
 				for (int x = 0; x < radius; ++x)
-					result.setPixel(x, y, img.pixel(x, y));
+					dstRow[x] = srcRow[x];
 				for (int x = w - radius; x < w; ++x)
-					result.setPixel(x, y, img.pixel(x, y));
+					dstRow[x] = srcRow[x];
 			}
 			break;
 		}
@@ -1948,8 +1973,9 @@ QImage AiModelRunner::styleFallback(const QImage &input, const StyleTransferPara
 		if (params.preserveColors && params.style != StyleTransferParams::Style::Cartoon) {
 			for (int y = 0; y < h; ++y) {
 				QRgb *row = reinterpret_cast<QRgb *>(result.scanLine(y));
+				const auto *imgRow = reinterpret_cast<const QRgb *>(img.constScanLine(y));
 				for (int x = 0; x < w; ++x) {
-					QRgb orig = img.pixel(x, y);
+					QRgb orig = imgRow[x];
 					int gray = qGray(row[x]);
 					// Use original color with style luminance
 					double factor = gray / 255.0;
@@ -2017,20 +2043,23 @@ QImage AiModelRunner::depthFallback(const QImage &input, const DepthEstimationPa
 			depth.fill(0);
 			for (int y = 1; y < h - 1; ++y) {
 				uchar *drow = depth.scanLine(y);
+				const auto *rowPrev = reinterpret_cast<const QRgb *>(rgb.constScanLine(y - 1));
+				const auto *rowCurr = reinterpret_cast<const QRgb *>(rgb.constScanLine(y));
+				const auto *rowNext = reinterpret_cast<const QRgb *>(rgb.constScanLine(y + 1));
 				for (int x = 1; x < w - 1; ++x) {
 					int gx = 0, gy = 0;
-					gx += -1 * qGray(rgb.pixel(x-1, y-1));
-					gx += -2 * qGray(rgb.pixel(x-1, y));
-					gx += -1 * qGray(rgb.pixel(x-1, y+1));
-					gx +=  1 * qGray(rgb.pixel(x+1, y-1));
-					gx +=  2 * qGray(rgb.pixel(x+1, y));
-					gx +=  1 * qGray(rgb.pixel(x+1, y+1));
-					gy += -1 * qGray(rgb.pixel(x-1, y-1));
-					gy += -2 * qGray(rgb.pixel(x, y-1));
-					gy += -1 * qGray(rgb.pixel(x+1, y-1));
-					gy +=  1 * qGray(rgb.pixel(x-1, y+1));
-					gy +=  2 * qGray(rgb.pixel(x, y+1));
-					gy +=  1 * qGray(rgb.pixel(x+1, y+1));
+					gx += -1 * qGray(rowPrev[x-1]);
+					gx += -2 * qGray(rowCurr[x-1]);
+					gx += -1 * qGray(rowNext[x-1]);
+					gx +=  1 * qGray(rowPrev[x+1]);
+					gx +=  2 * qGray(rowCurr[x+1]);
+					gx +=  1 * qGray(rowNext[x+1]);
+					gy += -1 * qGray(rowPrev[x-1]);
+					gy += -2 * qGray(rowPrev[x]);
+					gy += -1 * qGray(rowPrev[x+1]);
+					gy +=  1 * qGray(rowNext[x-1]);
+					gy +=  2 * qGray(rowNext[x]);
+					gy +=  1 * qGray(rowNext[x+1]);
 					double mag = std::sqrt(gx*gx + gy*gy);
 					int val = static_cast<int>(std::min(255.0, mag / 2.0));
 					drow[x] = static_cast<uchar>(val);
@@ -2266,8 +2295,9 @@ QImage AiModelRunner::colorizeFallback(const QImage &input, const ColorizeParams
 	// Check if already color
 	bool isGray = true;
 	for (int y = 0; y < std::min(h, 10) && isGray; ++y) {
+		const auto *row = reinterpret_cast<const QRgb *>(img.constScanLine(y));
 		for (int x = 0; x < std::min(w, 10) && isGray; ++x) {
-			QRgb px = img.pixel(x, y);
+			QRgb px = row[x];
 			if (std::abs(qRed(px) - qGreen(px)) > 5 || std::abs(qGreen(px) - qBlue(px)) > 5) {
 				isGray = false;
 			}
@@ -2447,7 +2477,9 @@ QImage AiModelRunner::edgesFallback(const QImage &input) {
 }
 
 QPainterPath AiModelRunner::vectorizeFallback(const QImage &input, const VectorizeParams &params) {
+#ifdef QT_DEBUG
 	qDebug() << "VectorizeFallback: Starting with image size" << input.size() << "params simplify:" << params.simplifyLevel;
+#endif
 	// Edge detection followed by contour tracing
 	QImage edges = edgesFallback(input);
 	const int w = edges.width();
@@ -2585,7 +2617,9 @@ QPainterPath AiModelRunner::vectorizeFallback(const QImage &input, const Vectori
 		}
 	}
 	
+#ifdef QT_DEBUG
 	qDebug() << "VectorizeFallback: Returning path with" << path.elementCount() << "elements";
+#endif
 	return path;
 }
 
@@ -3250,10 +3284,14 @@ QVector<QRectF> AiModelRunner::detectFaces(const QImage &input, QString *errorOu
 	QImage skin(w, h, QImage::Format_Grayscale8);
 	skin.fill(0);
 	
+	const QImage input32 = input.format() == QImage::Format_ARGB32
+	                            ? input
+	                            : input.convertToFormat(QImage::Format_ARGB32);
 	for (int y = 0; y < h; ++y) {
 		uchar *srow = skin.scanLine(y);
+		const auto *inRow = reinterpret_cast<const QRgb *>(input32.constScanLine(y));
 		for (int x = 0; x < w; ++x) {
-			QRgb px = input.pixel(x, y);
+			QRgb px = inRow[x];
 			int r = qRed(px), g = qGreen(px), b = qBlue(px);
 			// Simple skin color detection in RGB space
 			bool isSkin = (r > 95 && g > 40 && b > 20 &&
@@ -3521,19 +3559,14 @@ QImage AiModelRunner::enhanceFaces(const QImage &input, const FaceEnhanceParams 
 		// Apply unsharp mask to face region
 		for (int y = fy + 1; y < fy + fh - 1; ++y) {
 			QRgb *row = reinterpret_cast<QRgb *>(result.scanLine(y));
+			const auto *rowPrev = reinterpret_cast<const QRgb *>(result.constScanLine(y - 1));
+			const auto *rowNext = reinterpret_cast<const QRgb *>(result.constScanLine(y + 1));
 			for (int x = fx + 1; x < fx + fw - 1; ++x) {
-				// 3x3 Laplacian
-				int sumR = 0, sumG = 0, sumB = 0;
-				for (int dy = -1; dy <= 1; ++dy) {
-					for (int dx = -1; dx <= 1; ++dx) {
-						QRgb px = result.pixel(x + dx, y + dy);
-						int weight = (dx == 0 && dy == 0) ? 5 : -1;
-						if (dx != 0 && dy != 0) weight = 0;
-						sumR += qRed(px) * weight;
-						sumG += qGreen(px) * weight;
-						sumB += qBlue(px) * weight;
-					}
-				}
+				// 3x3 Laplacian — only center row and top/bottom center
+				// weights: center=5, N/S/E/W=-1, diagonals=0
+				int sumR = 5 * qRed(row[x])   - qRed(row[x-1])   - qRed(row[x+1])   - qRed(rowPrev[x])   - qRed(rowNext[x]);
+				int sumG = 5 * qGreen(row[x]) - qGreen(row[x-1]) - qGreen(row[x+1]) - qGreen(rowPrev[x]) - qGreen(rowNext[x]);
+				int sumB = 5 * qBlue(row[x])  - qBlue(row[x-1])  - qBlue(row[x+1])  - qBlue(rowPrev[x])  - qBlue(rowNext[x]);
 				QRgb center = row[x];
 				double strength = params.enhanceStrength * 0.5;
 				int r = std::clamp(qRed(center) + int(sumR * strength), 0, 255);
@@ -3655,13 +3688,17 @@ QVector<SegmentedObject> AiModelRunner::segmentObjects(const QImage &input, cons
 		std::vector<QRgb> centroids;
 	
 	// Initialize centroids from random samples
+	const QImage input32 = input.format() == QImage::Format_ARGB32
+	                            ? input
+	                            : input.convertToFormat(QImage::Format_ARGB32);
 	std::mt19937 rng(std::random_device{}());
 	std::uniform_int_distribution<int> distX(0, w - 1);
 	std::uniform_int_distribution<int> distY(0, h - 1);
 	for (int i = 0; i < k; ++i) {
 		int x = distX(rng);
 		int y = distY(rng);
-		centroids.push_back(input.pixel(x, y));
+		const auto *row = reinterpret_cast<const QRgb *>(input32.constScanLine(y));
+		centroids.push_back(row[x]);
 	}
 	
 	// Assign pixels to clusters
@@ -3669,8 +3706,9 @@ QVector<SegmentedObject> AiModelRunner::segmentObjects(const QImage &input, cons
 	for (int iter = 0; iter < 10; ++iter) {
 		// Assign
 		for (int y = 0; y < h; ++y) {
+			const auto *inRow = reinterpret_cast<const QRgb *>(input32.constScanLine(y));
 			for (int x = 0; x < w; ++x) {
-				QRgb px = input.pixel(x, y);
+				QRgb px = inRow[x];
 				int bestC = 0;
 				double bestDist = std::numeric_limits<double>::max();
 				for (int c = 0; c < k; ++c) {
@@ -3691,9 +3729,10 @@ QVector<SegmentedObject> AiModelRunner::segmentObjects(const QImage &input, cons
 		std::vector<long long> sumR(k, 0), sumG(k, 0), sumB(k, 0);
 		std::vector<int> counts(k, 0);
 		for (int y = 0; y < h; ++y) {
+			const auto *inRow = reinterpret_cast<const QRgb *>(input32.constScanLine(y));
 			for (int x = 0; x < w; ++x) {
 				int c = labels[y][x];
-				QRgb px = input.pixel(x, y);
+				QRgb px = inRow[x];
 				sumR[c] += qRed(px);
 				sumG[c] += qGreen(px);
 				sumB[c] += qBlue(px);
@@ -3777,9 +3816,13 @@ QVector<MaterialResult> AiModelRunner::classifyMaterial(const QImage &input, con
 	double variance = 0;
 	int count = 0;
 	
+	const QImage mat32 = input.format() == QImage::Format_ARGB32
+	                         ? input
+	                         : input.convertToFormat(QImage::Format_ARGB32);
 	for (int y = 0; y < h; y += 4) {
+		const auto *row = reinterpret_cast<const QRgb *>(mat32.constScanLine(y));
 		for (int x = 0; x < w; x += 4) {
-			QRgb px = input.pixel(x, y);
+			QRgb px = row[x];
 			avgR += qRed(px);
 			avgG += qGreen(px);
 			avgB += qBlue(px);
@@ -3791,8 +3834,9 @@ QVector<MaterialResult> AiModelRunner::classifyMaterial(const QImage &input, con
 	avgB /= count;
 	
 	for (int y = 0; y < h; y += 4) {
+		const auto *row = reinterpret_cast<const QRgb *>(mat32.constScanLine(y));
 		for (int x = 0; x < w; x += 4) {
-			int g = qGray(input.pixel(x, y));
+			int g = qGray(row[x]);
 			double avgGray = (avgR + avgG + avgB) / 3.0;
 			variance += (g - avgGray) * (g - avgGray);
 		}
@@ -4338,25 +4382,33 @@ QVector<DetectedObject> AiModelRunner::detectObjectsYOLO(const QImage &input, co
 
 		// Try ONNX YOLO model first
 		const QString modelPath = defaultYOLOModelPath();
+#ifdef QT_DEBUG
 		qDebug() << "YOLO model path:" << modelPath << "exists:" << QFileInfo::exists(modelPath);
+#endif
 		if (!ensureYOLOLoaded(modelPath, errorOut)) {
 			return QVector<DetectedObject>(); // Error already set by ensureYOLOLoaded
 		}
+#ifdef QT_DEBUG
 		qDebug() << "YOLO model loaded successfully. Input names:" << yoloInputNames_.size() << "Output names:" << yoloOutputNames_.size();
+#endif
 
 		// Prepare input image for YOLO (typically 640x640)
 		const int targetSize = 640;
 		QImage resized = input.scaled(targetSize, targetSize, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
-		qDebug() << "Input image size:" << input.width() << "x" << input.height() << "-> resized to" << resized.width() << "x" << resized.height();
 
 		// Convert to float16 tensor (0-1 range) - YOLOv5n expects float16 input
 		const int channels = 3; // RGB
 		const int totalElements = targetSize * targetSize * channels;
 		std::vector<Ort::Float16_t> inputTensor(totalElements);
 
+		const QImage resized32 = resized.format() == QImage::Format_ARGB32
+		                            ? resized
+		                            : resized.convertToFormat(QImage::Format_ARGB32);
+
 		for (int i = 0; i < targetSize; ++i) {
+			const auto *row = reinterpret_cast<const QRgb *>(resized32.constScanLine(i));
 			for (int j = 0; j < targetSize; ++j) {
-				QRgb pixel = resized.pixel(j, i);
+				QRgb pixel = row[j];
 				int baseIdx = (i * targetSize + j) * channels;
 				// Convert float to float16
 				inputTensor[baseIdx] = Ort::Float16_t(qRed(pixel) / 255.0f);
@@ -4370,7 +4422,6 @@ QVector<DetectedObject> AiModelRunner::detectObjectsYOLO(const QImage &input, co
 		Ort::MemoryInfo memoryInfo = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
 		Ort::Value inputValue = Ort::Value::CreateTensor<Ort::Float16_t>(memoryInfo, inputTensor.data(),
 			inputTensor.size(), inputShape.data(), inputShape.size());
-		qDebug() << "Created float16 input tensor with shape:" << inputShape[0] << inputShape[1] << inputShape[2] << inputShape[3];
 
 		// Run inference
 		std::vector<const char*> inputNamesCStr;
@@ -4381,20 +4432,16 @@ QVector<DetectedObject> AiModelRunner::detectObjectsYOLO(const QImage &input, co
 		for (const auto& name : yoloOutputNames_) {
 			outputNamesCStr.push_back(name.c_str());
 		}
-		qDebug() << "Running inference with" << inputNamesCStr.size() << "inputs and" << outputNamesCStr.size() << "outputs";
 		
 		std::vector<Ort::Value> outputValues = yoloSession_->Run(Ort::RunOptions{nullptr},
 			inputNamesCStr.data(), &inputValue, 1, outputNamesCStr.data(), outputNamesCStr.size());
-		qDebug() << "Inference completed, got" << outputValues.size() << "output tensors";
 
 		// Process output (YOLOv5 format: [batch, 25200, 85])
 		// 85 = 4 bbox coords + 1 conf + 80 class probs, 25200 = 80x80 + 40x40 + 20x20 grids
 		Ort::TensorTypeAndShapeInfo shapeInfo = outputValues[0].GetTensorTypeAndShapeInfo();
 		std::vector<int64_t> outputShape = shapeInfo.GetShape();
-		qDebug() << "YOLO output shape:" << outputShape[0] << outputShape[1] << outputShape[2];
 
 		ONNXTensorElementDataType dataType = shapeInfo.GetElementType();
-		qDebug() << "YOLO output data type:" << static_cast<int>(dataType);
 
 		if (outputShape.size() != 3 || outputShape[2] != 85) {
 			if (errorOut) *errorOut = QStringLiteral("Unexpected YOLO output shape. Expected [batch, 25200, 85] for YOLOv5.");
@@ -4403,7 +4450,6 @@ QVector<DetectedObject> AiModelRunner::detectObjectsYOLO(const QImage &input, co
 
 		const int numPredictions = static_cast<int>(outputShape[1]); // 25200
 		QVector<DetectedObject> detections;
-		qDebug() << "Processing" << numPredictions << "predictions";
 		int validDetections = 0;
 
 		// Handle different data types
@@ -4418,11 +4464,15 @@ QVector<DetectedObject> AiModelRunner::detectObjectsYOLO(const QImage &input, co
 			return QVector<DetectedObject>();
 		}
 
+#ifdef QT_DEBUG
 		qDebug() << "Found" << validDetections << "valid detections before NMS, detections vector size:" << detections.size();
+#endif
 
 		// Apply non-maximum suppression
 		QVector<DetectedObject> finalDetections = applyNMS(detections, params.nmsThreshold);
+#ifdef QT_DEBUG
 		qDebug() << "YOLO detected" << finalDetections.size() << "objects after NMS";
+#endif
 
 		return finalDetections;
 

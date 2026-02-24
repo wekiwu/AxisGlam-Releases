@@ -71,43 +71,46 @@ QImage cylinderWarpImage(const QImage &src, const CylinderConfig &cfg, double dp
     double srcWidthMm = srcW / pxPerMm;
     double centerMm = srcWidthMm / 2.0;
 
-    // Output image: same dimensions
-    QImage dst(srcW, srcH, src.format());
+    // Work in ARGB32 for fast scanLine access
+    QImage src32 = src.format() == QImage::Format_ARGB32
+                       ? src
+                       : src.convertToFormat(QImage::Format_ARGB32);
+    QImage dst(srcW, srcH, QImage::Format_ARGB32);
     dst.fill(Qt::white);
 
     bool horizontal = cfg.xAxis;
 
     for (int dstY = 0; dstY < srcH; ++dstY) {
-        for (int dstX = 0; dstX < srcW; ++dstX) {
-            double dstMm, srcMm;
+        auto *dstLine = reinterpret_cast<QRgb *>(dst.scanLine(dstY));
 
-            if (horizontal) {
-                // For each destination X pixel, find the source X pixel
-                // Inverse of x' = r * sin(x/r):  x = r * asin(x'/r)
-                dstMm = (dstX / pxPerMm) - centerMm;
-
-                // Clamp to valid asin range
+        if (horizontal) {
+            const auto *srcLine =
+                reinterpret_cast<const QRgb *>(src32.constScanLine(dstY));
+            for (int dstX = 0; dstX < srcW; ++dstX) {
+                double dstMm = (dstX / pxPerMm) - centerMm;
                 double ratio = dstMm / r;
                 if (ratio < -1.0 || ratio > 1.0) continue;
 
-                srcMm = r * std::asin(ratio);
+                double srcMm = r * std::asin(ratio);
                 double srcPx = (srcMm + centerMm) * pxPerMm;
                 int sx = static_cast<int>(std::round(srcPx));
                 if (sx < 0 || sx >= srcW) continue;
-                dst.setPixel(dstX, dstY, src.pixel(sx, dstY));
-            } else {
-                // Vertical cylinder: warp Y
+                dstLine[dstX] = srcLine[sx];
+            }
+        } else {
+            for (int dstX = 0; dstX < srcW; ++dstX) {
                 double centerMmY = (srcH / pxPerMm) / 2.0;
-                dstMm = (dstY / pxPerMm) - centerMmY;
-
+                double dstMm = (dstY / pxPerMm) - centerMmY;
                 double ratio = dstMm / r;
                 if (ratio < -1.0 || ratio > 1.0) continue;
 
-                srcMm = r * std::asin(ratio);
+                double srcMm = r * std::asin(ratio);
                 double srcPx = (srcMm + centerMmY) * pxPerMm;
                 int sy = static_cast<int>(std::round(srcPx));
                 if (sy < 0 || sy >= srcH) continue;
-                dst.setPixel(dstX, dstY, src.pixel(dstX, sy));
+                const auto *srcLine =
+                    reinterpret_cast<const QRgb *>(src32.constScanLine(sy));
+                dstLine[dstX] = srcLine[dstX];
             }
         }
     }

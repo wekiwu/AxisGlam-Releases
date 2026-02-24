@@ -3225,7 +3225,9 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 	// tight non-transparent bbox. This helps match full-SVG previews (e.g.
 	// VSCode) when structured parsing yields nothing useful.
 	if (doc.shapes.empty()) {
+#ifdef QT_DEBUG
 		qDebug() << "SvgView::showStructured: shapes empty — attempting full-document raster fallback";
+#endif
 		// Prefer the shared renderer if available, otherwise rasterize from
 		// the structured document's serialized SVG text.
 		bool usedRenderer = false;
@@ -3606,8 +3608,9 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 				// Build height map from grayscale
 				QVector<double> heightMap(w * h);
 				for (int y = 0; y < h; ++y) {
+					const auto *row = reinterpret_cast<const QRgb *>(img.constScanLine(y));
 					for (int x = 0; x < w; ++x) {
-						const QRgb px = img.pixel(x, y);
+						const QRgb px = row[x];
 						const double g = double(qGray(px)) / 255.0;
 						// Treat lighter pixels as higher (raised) in the relief
 						heightMap[y * w + x] = shape.rasterInvertOverride ? (1.0 - g) : g;
@@ -3684,8 +3687,9 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 				const int h = img.height();
 				QVector<int> lum(w * h, 255);
 				for (int y = 0; y < h; ++y) {
+					const auto *row = reinterpret_cast<const QRgb *>(img.constScanLine(y));
 					for (int x = 0; x < w; ++x) {
-						lum[y * w + x] = displayGrayFromPixel(img.pixel(x, y), invertFlag);
+						lum[y * w + x] = displayGrayFromPixel(row[x], invertFlag);
 					}
 				}
 				QVector<qint64> integral((w + 1) * (h + 1), 0);
@@ -3726,8 +3730,9 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 				const int h = img.height();
 				QVector<int> lum(w * h, 255);
 				for (int y = 0; y < h; ++y) {
+					const auto *row = reinterpret_cast<const QRgb *>(img.constScanLine(y));
 					for (int x = 0; x < w; ++x) {
-						lum[y * w + x] = displayGrayFromPixel(img.pixel(x, y), invertFlag);
+						lum[y * w + x] = displayGrayFromPixel(row[x], invertFlag);
 					}
 				}
 				const int thr = std::clamp(shape.rasterThresholdValue, 0, 255);
@@ -3768,14 +3773,15 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 					err[dy][x] += e * w;
 				};
 				for (int y = 0; y < img.height(); ++y) {
+					auto *rowOut = reinterpret_cast<QRgb *>(img.scanLine(y));
 					for (int x = 0; x < img.width(); ++x) {
-						const QRgb px = img.pixel(x, y);
+						const QRgb px = rowOut[x];
 						const int a = qAlpha(px);
 						if (a <= 0) continue;
 						double lum = double(displayGrayFromPixel(px, invertFlag)) + err[0][x];
 						lum = std::clamp(lum, 0.0, 255.0);
 						const int outGray = (lum >= 128.0) ? 255 : 0;
-						img.setPixel(x, y, qRgba(outGray, outGray, outGray, a));
+						rowOut[x] = qRgba(outGray, outGray, outGray, a);
 						const double e = lum - double(outGray);
 						for (const auto &t : taps) {
 							addErr(t.dy, x + t.dx, e, t.w / div);
@@ -3876,8 +3882,9 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 				const int h = img.height();
 				QVector<int> lum(w * h, 255);
 				for (int y = 0; y < h; ++y) {
+					const auto *row = reinterpret_cast<const QRgb *>(img.constScanLine(y));
 					for (int x = 0; x < w; ++x) {
-						lum[y * w + x] = displayGrayFromPixel(img.pixel(x, y), invertFlag);
+						lum[y * w + x] = displayGrayFromPixel(row[x], invertFlag);
 					}
 				}
 				for (int y = 0; y < h; ++y) {
@@ -3929,8 +3936,9 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 				// Step 1: Convert to grayscale
 				QVector<int> gray(w * h);
 				for (int y = 0; y < h; ++y) {
+					const auto *row = reinterpret_cast<const QRgb *>(img.constScanLine(y));
 					for (int x = 0; x < w; ++x) {
-						gray[y * w + x] = qGray(img.pixel(x, y));
+						gray[y * w + x] = qGray(row[x]);
 					}
 				}
 				
@@ -4009,8 +4017,9 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 				if (w < 3 || h < 3) return img;
 				QVector<int> lum(w * h, 255);
 				for (int y = 0; y < h; ++y) {
+					const auto *row = reinterpret_cast<const QRgb *>(img.constScanLine(y));
 					for (int x = 0; x < w; ++x) {
-						lum[y * w + x] = displayGrayFromPixel(img.pixel(x, y), invertFlag);
+						lum[y * w + x] = displayGrayFromPixel(row[x], invertFlag);
 					}
 				}
 				// Use Canny-like edge detection with hysteresis
@@ -4054,8 +4063,9 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 				if (w < 3 || h < 3) return img;
 				QVector<int> lum(w * h, 255);
 				for (int y = 0; y < h; ++y) {
+					const auto *row = reinterpret_cast<const QRgb *>(img.constScanLine(y));
 					for (int x = 0; x < w; ++x) {
-						lum[y * w + x] = displayGrayFromPixel(img.pixel(x, y), invertFlag);
+						lum[y * w + x] = displayGrayFromPixel(row[x], invertFlag);
 					}
 				}
 				// Posterize to 4 levels for flat cartoon fills
@@ -4215,11 +4225,9 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 							b.top() + double(miny) / sy,
 							double(maxx - minx + 1) / sx,
 							double(maxy - miny + 1) / sy);
-						qDebug() << "Computed tight renderer bbox for element" << shape.id << docRect;
 						initialTranslate = QPointF(docRect.left(), docRect.top());
 						rectForItem = QRectF(0.0, 0.0, docRect.width(), docRect.height());
 					} else {
-						qDebug() << "Using renderer bounds for initial image placement:" << b;
 						initialTranslate = QPointF(b.left(), b.top());
 						rectForItem = QRectF(0.0, 0.0, b.width(), b.height());
 					}
@@ -4236,7 +4244,6 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 							affine.m21(), affine.m22(), affine.m23(),
 							0.0, 0.0, affine.m33());
 				img->setTransform(affine);
-				qDebug() << "Applied transform (translation removed) to ImageItem index" << i << affine;
 			}
 			// Start background load of the real image (QImage) to avoid creating QPixmap on worker thread.
 			// Implement a worker-friendly image loader that returns QImage (no QPixmap creation on worker thread).
@@ -4481,7 +4488,7 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 			QImage work = imgRes.convertToFormat(QImage::Format_ARGB32);
 			// Diagnostic: save pre-processed work image to help trace alpha changes
 			{
-				QString diagDir = QDir::tempPath(); QDir d(diagDir); if (!d.exists("AxisGlamDiagnostics")) d.mkdir("AxisGlamDiagnostics"); d.cd("AxisGlamDiagnostics"); QString out = d.filePath(QStringLiteral("work_before_%1.png").arg(i)); QImage dbg = work.convertToFormat(QImage::Format_ARGB32); int trans=0, tot=0; for (int yy=0; yy<dbg.height(); ++yy){ const QRgb *row=reinterpret_cast<const QRgb*>(dbg.constScanLine(yy)); for (int xx=0; xx<dbg.width(); ++xx){ ++tot; if (qAlpha(row[xx])==0) ++trans; } } bool wrote = dbg.save(out, "PNG"); qDebug() << "Diag saved:" << out << "transparent:" << trans << "of" << tot << "wrote:" << wrote;
+				QString diagDir = QDir::tempPath(); QDir d(diagDir); if (!d.exists("AxisGlamDiagnostics")) d.mkdir("AxisGlamDiagnostics"); d.cd("AxisGlamDiagnostics"); QString out = d.filePath(QStringLiteral("work_before_%1.png").arg(i)); QImage dbg = work.convertToFormat(QImage::Format_ARGB32); int trans=0, tot=0; for (int yy=0; yy<dbg.height(); ++yy){ const QRgb *row=reinterpret_cast<const QRgb*>(dbg.constScanLine(yy)); for (int xx=0; xx<dbg.width(); ++xx){ ++tot; if (qAlpha(row[xx])==0) ++trans; } } dbg.save(out, "PNG");
 			}
 			int w = work.width();
 			int h = work.height();
@@ -4577,7 +4584,11 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 							if (dr <= tol && dg <= tol && db <= tol) { stackX.push_back(x); stackY.push_back(y-1); }
 						}
 					}
-					if (cleared > 0) { clearedAny = true; qDebug() << "Auto-cleared background color" << dominant << "count" << bestCount << "of" << total << "cleared" << cleared; }
+					if (cleared > 0) { clearedAny = true;
+#ifdef QT_DEBUG
+						qDebug() << "Auto-cleared background color" << dominant << "count" << bestCount << "of" << total << "cleared" << cleared;
+#endif
+					}
 				}
 				if (!clearedAny) {
 					// Try large dark components like before
@@ -4658,7 +4669,9 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 									}
 								}
 							}
+#ifdef QT_DEBUG
 							if (cleared2 > 0) qDebug() << "Auto-cleared large dark component" << bestRect << "pixels" << cleared2 << "fillRatio" << fillRatio;
+#endif
 						}
 					}
 				}
@@ -4708,7 +4721,9 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 						}
 						if (cleared>0) {
 							double frac=double(cleared)/(double(w)*double(h));
+#ifdef QT_DEBUG
 							qDebug() << "Flood cleared" << cleared << "pixels (frac" << frac << ")";
+#endif
 							// Safety: if we cleared almost everything, revert. This prevents blank canvases.
 							if (frac >= 0.98) {
 								qDebug() << "Flood clear removed nearly all pixels; reverting";
@@ -4721,14 +4736,16 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 				};
 				// Diagnostic: save preview before background removal
 				{
-					QString diagDir = QDir::tempPath(); QDir d(diagDir); if (!d.exists("AxisGlamDiagnostics")) d.mkdir("AxisGlamDiagnostics"); d.cd("AxisGlamDiagnostics"); QString out = d.filePath(QStringLiteral("preview_before_removebg_%1.png").arg(i)); QImage dbg = previewImg.convertToFormat(QImage::Format_ARGB32); int trans=0, tot=0; for (int yy=0; yy<dbg.height(); ++yy){ const QRgb *row=reinterpret_cast<const QRgb*>(dbg.constScanLine(yy)); for (int xx=0; xx<dbg.width(); ++xx){ ++tot; if (qAlpha(row[xx])==0) ++trans; } } bool wrote = dbg.save(out, "PNG"); qDebug() << "Diag saved:" << out << "transparent:" << trans << "of" << tot << "wrote:" << wrote;
+					QString diagDir = QDir::tempPath(); QDir d(diagDir); if (!d.exists("AxisGlamDiagnostics")) d.mkdir("AxisGlamDiagnostics"); d.cd("AxisGlamDiagnostics"); QString out = d.filePath(QStringLiteral("preview_before_removebg_%1.png").arg(i)); QImage dbg = previewImg.convertToFormat(QImage::Format_ARGB32); int trans=0, tot=0; for (int yy=0; yy<dbg.height(); ++yy){ const QRgb *row=reinterpret_cast<const QRgb*>(dbg.constScanLine(yy)); for (int xx=0; xx<dbg.width(); ++xx){ ++tot; if (qAlpha(row[xx])==0) ++trans; } } dbg.save(out, "PNG");
 				}
 				bool bgRemoved = removeBg(previewImg);
 				// Diagnostic: save preview after background removal
 				{
-					QString diagDir = QDir::tempPath(); QDir d(diagDir); if (!d.exists("AxisGlamDiagnostics")) d.mkdir("AxisGlamDiagnostics"); d.cd("AxisGlamDiagnostics"); QString out = d.filePath(QStringLiteral("preview_after_removebg_%1.png").arg(i)); QImage dbg = previewImg.convertToFormat(QImage::Format_ARGB32); int trans=0, tot=0; for (int yy=0; yy<dbg.height(); ++yy){ const QRgb *row=reinterpret_cast<const QRgb*>(dbg.constScanLine(yy)); for (int xx=0; xx<dbg.width(); ++xx){ ++tot; if (qAlpha(row[xx])==0) ++trans; } } bool wrote = dbg.save(out, "PNG"); qDebug() << "Diag saved:" << out << "transparent:" << trans << "of" << tot << "wrote:" << wrote;
+					QString diagDir = QDir::tempPath(); QDir d(diagDir); if (!d.exists("AxisGlamDiagnostics")) d.mkdir("AxisGlamDiagnostics"); d.cd("AxisGlamDiagnostics"); QString out = d.filePath(QStringLiteral("preview_after_removebg_%1.png").arg(i)); QImage dbg = previewImg.convertToFormat(QImage::Format_ARGB32); int trans=0, tot=0; for (int yy=0; yy<dbg.height(); ++yy){ const QRgb *row=reinterpret_cast<const QRgb*>(dbg.constScanLine(yy)); for (int xx=0; xx<dbg.width(); ++xx){ ++tot; if (qAlpha(row[xx])==0) ++trans; } } dbg.save(out, "PNG");
 				}
+#ifdef QT_DEBUG
 				if (bgRemoved) qDebug() << "Preview background removed by flood-fill";
+#endif
 				QPixmap pmPreview = QPixmap::fromImage(previewImg.convertToFormat(QImage::Format_ARGB32_Premultiplied));
 				// Apply hue-band filtering to preview if enabled for this shape
 				pmPreview = applyHueBandFilter(pmPreview, shape);
@@ -4736,10 +4753,6 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 					// inside the item for on-demand conversion to QPixmap.
 					// If a renderer is available and this shape had an element id, log renderer bounds to help
 				// understand placement differences versus structured translate.
-				if (!shape.id.isEmpty() && renderer_ && renderer_->isValid()) {
-					QRectF b = renderer_->boundsOnElement(shape.id);
-					qDebug() << "Renderer bounds for element id" << shape.id << b;
-				}
 				// Diagnostic: save processed preview to temp and log transparency stats.
 				{
 					QString diagDir = QDir::tempPath();
@@ -4750,8 +4763,7 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 						QImage diagImg = previewImg.convertToFormat(QImage::Format_ARGB32);
 						int trans = 0; int tot = 0;
 						for (int yy=0; yy<diagImg.height(); ++yy) { const QRgb *row = reinterpret_cast<const QRgb*>(diagImg.constScanLine(yy)); for (int xx=0; xx<diagImg.width(); ++xx) { ++tot; if (qAlpha(row[xx]) == 0) ++trans; } }
-						bool wrote = diagImg.save(outFile, "PNG");
-						qDebug() << "Diagnostic preview saved:" << outFile << "size:" << diagImg.size() << "transparent pixels:" << trans << "of" << tot << "wrote:" << wrote;
+						diagImg.save(outFile, "PNG");
 						// If the preview image is fully opaque, try fallbacks to reproduce
 						// masks/filters that may make the element transparent when rendered
 						// in-document. First prefer element-level rasterization when an
@@ -4780,7 +4792,6 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 							QImage elImg;
 								if (!callerSvgBytes.isEmpty()) {
 									QByteArray iso = svg_image_utils::buildIsolatedElementSvgBytes(callerSvgBytes, shape.id, bounds);
-									qDebug() << "Isolated SVG bytes length for id" << shape.id << "->" << iso.size();
 									if (!iso.isEmpty()) {
 										// Save isolated SVG bytes for inspection
 										QDir dtmp(QStandardPaths::writableLocation(QStandardPaths::TempLocation));
@@ -4791,7 +4802,6 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 										if (fout.open(QIODevice::WriteOnly)) {
 											fout.write(iso);
 											fout.close();
-											qDebug() << "Wrote isolated SVG to" << isoPath;
 										} else {
 											qDebug() << "Failed to write isolated SVG" << isoPath;
 										}
@@ -4810,20 +4820,19 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 											}
 											ts << "callerSvgBytes length: " << callerSvgBytes.size() << "\n";
 											fout2.close();
-											qDebug() << "Wrote isolated-failed note to" << notePath;
 										}
 									}
 								if (!iso.isEmpty()) {
 									// Try in-process Cairo/librsvg rasterization first (more accurate for masks/filters).
 									QImage cairoImg;
 									bool cairoOk = laserapp::renderSvgBytesWithCairo(iso, cairoImg, targetPx);
-									qDebug() << "Isolated element cairo rasterized?" << cairoOk << "imgNull" << cairoImg.isNull() << "targetPx" << targetPx;
 									if (cairoOk && !cairoImg.isNull()) {
 										elImg = cairoImg.convertToFormat(QImage::Format_ARGB32);
-										qDebug() << "Isolated element cairo produced image size" << elImg.size();
 									} else {
 										QString pngUrl = svg_image_utils::rasterizeSvgBytesToCachedPngUrl(iso, targetPx);
+#ifdef QT_DEBUG
 										qDebug() << "Cairo failed; fallback cached pngUrl:" << pngUrl;
+#endif
 										if (!pngUrl.isEmpty()) {
 											// pngUrl is file:// or local path; try to load it.
 											QUrl u(pngUrl);
@@ -4882,7 +4891,6 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 									if (!callerSvgBytes.isEmpty()) {
 										QImage cairoFull;
 										fullCairoOk = laserapp::renderSvgBytesWithCairo(callerSvgBytes, cairoFull, fullTarget);
-										qDebug() << "Full-document cairo rasterized?" << fullCairoOk << "imgNull" << cairoFull.isNull() << "fullTarget" << fullTarget;
 										if (fullCairoOk && !cairoFull.isNull()) {
 											fullImg = cairoFull.convertToFormat(QImage::Format_ARGB32);
 										}
@@ -4947,7 +4955,9 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 								QRect pixelRect(minx, miny, maxx - minx + 1, maxy - miny + 1);
 								QImage cropped = elImg.copy(pixelRect).convertToFormat(QImage::Format_ARGB32_Premultiplied);
 								QPixmap pm2 = QPixmap::fromImage(cropped);
+#ifdef QT_DEBUG
 								qDebug() << "Renderer element fallback: replacing preview for shape" << i << "with element crop pixelRect" << pixelRect;
+#endif
 								pmPreview = pm2;
 								imgResProcessed = elImg; // keep full element raster as full image
 							}
@@ -6779,12 +6789,6 @@ void SvgView::mousePressEvent(QMouseEvent *event) {
 				} else if (h == TransformHandle::TextBend) {
 					m = TransformMode::TextBend;
 				}
-				if (false /* debugTransformLog removed */) {
-					qDebug() << "[TransformDebug] BeginTransform" << "mode" << static_cast<int>(m)
-							 << "handle" << static_cast<int>(h)
-							 << "bounds" << bounds
-							 << "pressScene" << scenePos;
-				}
 				beginTransform(m, h, scenePos, bounds);
 				event->accept();
 				return;
@@ -8073,6 +8077,7 @@ void SvgView::mouseMoveEvent(QMouseEvent *event) {
 
 		// --- Grid snapping (check all edges/center, pick closest) ---
 		if (snapEnabled_) {
+#ifdef QT_DEBUG
 			static bool gridSnapLogged = false;
 			if (!gridSnapLogged) {
 				qDebug() << "[GridSnap] ACTIVE step=" << step
@@ -8081,6 +8086,7 @@ void SvgView::mouseMoveEvent(QMouseEvent *event) {
 						 << "bounds=" << groupMoveStartBounds_;
 				gridSnapLogged = true;
 			}
+#endif
 			const QRectF gridProposed = groupMoveStartBounds_.translated(finalDelta);
 			if (!snappedXObj) {
 				const qreal xs[] = { gridProposed.left(), gridProposed.center().x(), gridProposed.right() };
@@ -8204,13 +8210,6 @@ void SvgView::mouseMoveEvent(QMouseEvent *event) {
 	if (transforming_) {
 		QPointF scenePos = mapToScene(event->position().toPoint());
 		// Don't snap during resize/rotate - it causes jumping. Snapping should only apply to final result.
-		if (false /* debugTransformLog removed */) {
-			qDebug() << "[TransformDebug] MouseMove" << "vp" << event->position().toPoint()
-					 << "scene" << scenePos
-					 << "mode" << static_cast<int>(transformMode_)
-					 << "handle" << static_cast<int>(activeHandle_)
-					 << "anchor" << transformAnchorScene_;
-		}
 		updateTransformPreview(scenePos, event->modifiers());
 		event->accept();
 		return;
@@ -8419,13 +8418,6 @@ void SvgView::mouseReleaseEvent(QMouseEvent *event) {
 		return;
 	}
 	if (transforming_ && event->button() == Qt::LeftButton) {
-		if (false /* debugTransformLog removed */) {
-			qDebug() << "[TransformDebug] MouseRelease" << "vp" << event->position().toPoint()
-					 << "scene" << mapToScene(event->position().toPoint())
-					 << "mode" << static_cast<int>(transformMode_)
-					 << "handle" << static_cast<int>(activeHandle_)
-					 << "delta" << transformDelta_;
-		}
 		endTransform(true);
 		event->accept();
 		return;

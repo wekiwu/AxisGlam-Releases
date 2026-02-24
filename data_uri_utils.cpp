@@ -116,11 +116,6 @@ QString imageToDataUri(const QImage &img, const QString &format) {
         const int dpm = qRound(96.0 * 39.3701); // 96 DPI in dots per meter
         imgWithDpi.setDotsPerMeterX(dpm);
         imgWithDpi.setDotsPerMeterY(dpm);
-        qDebug() << "imageToDataUri: Set default DPI (96) on image";
-    } else {
-        qDebug() << "imageToDataUri: Image already has DPI:"
-                 << (imgWithDpi.dotsPerMeterX() / 39.3701) << "x"
-                 << (imgWithDpi.dotsPerMeterY() / 39.3701);
     }
 
     // Encode image to specified format (default PNG which preserves DPI)

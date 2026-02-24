@@ -332,7 +332,11 @@ void ImageItem::contextMenuEvent(QGraphicsSceneContextMenuEvent *event) {
 						if (dr <= tol && dg <= tol && db <= tol) { stackX.push_back(x); stackY.push_back(y-1); }
 					}
 				}
-				if (cleared > 0) { clearedAny = true; clearedTotal += cleared; qDebug() << "Auto-cleared background color" << dominant << "count" << bestCount << "of" << total << "cleared" << cleared; }
+				if (cleared > 0) { clearedAny = true; clearedTotal += cleared;
+#ifdef QT_DEBUG
+				qDebug() << "Auto-cleared background color" << dominant << "count" << bestCount << "of" << total << "cleared" << cleared;
+#endif
+				}
 			}
 		}
 		if (!clearedAny && allowDark) {
@@ -413,7 +417,11 @@ void ImageItem::contextMenuEvent(QGraphicsSceneContextMenuEvent *event) {
 							}
 						}
 					}
-					if (cleared2 > 0) { clearedTotal += cleared2; qDebug() << "Auto-cleared large dark component" << bestRect << "pixels" << cleared2 << "fillRatio" << fillRatio; }
+					if (cleared2 > 0) { clearedTotal += cleared2;
+#ifdef QT_DEBUG
+					qDebug() << "Auto-cleared large dark component" << bestRect << "pixels" << cleared2 << "fillRatio" << fillRatio;
+#endif
+					}
 				}
 			}
 		}
@@ -479,7 +487,6 @@ void ImageItem::contextMenuEvent(QGraphicsSceneContextMenuEvent *event) {
 		out += QString("Has alpha channel: %1\n").arg(img.hasAlphaChannel() ? "yes" : "no");
 		out += QString("Pixels total: %1\nFully transparent: %2\nPartial alpha: %3\nFully opaque: %4\n").arg(total).arg(fullyTransparent).arg(partial).arg(fullyOpaque);
 		out += QString("Corners: TL %1, TR %2, BL %3, BR %4\n").arg(fmt(tl)).arg(fmt(tr)).arg(fmt(bl)).arg(fmt(br));
-		qDebug() << "Inspect image:" << out;
 		QMessageBox::information(nullptr, QStringLiteral("Inspect image"), out);
 	});
 

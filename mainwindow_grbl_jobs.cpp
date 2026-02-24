@@ -5075,7 +5075,9 @@ void MainWindow::showFrameSettingsDialog() {
 		}
 
 		doc.shapes = std::move(outlineShapes);
+#ifdef QT_DEBUG
 		qDebug() << "[Frame Outline] Generating G-code for" << doc.shapes.size() << "shape outlines";
+#endif
 
 		laserapp::GcodeResult res = laserapp::generateGrblLaserGcode(doc, frameSettings);
 		if (warningsOut) *warningsOut = res.warnings;
@@ -5689,7 +5691,9 @@ void MainWindow::loadMachineType() {
 
 		xtoolWifiPort_ = std::clamp(xtoolWifiPort_, 1, 65535);
 
+#ifdef QT_DEBUG
 		qDebug() << "Loaded xTool Wi-Fi settings: host=" << xtoolWifiHost_ << "port=" << xtoolWifiPort_;
+#endif
 
 		xtoolWifiAutoHomeInAbsolute_ = s.value("machine/xtoolWifiAutoHomeInAbsolute", xtoolWifiAutoHomeInAbsolute_).toBool();
 
@@ -7355,9 +7359,11 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 			hasExportDoc = true;
 
+#ifdef QT_DEBUG
 			qDebug() << "[processJob] startFrom=" << int(exportSettings.startFrom)
 				<< "useAbsolute=" << exportSettings.useAbsolute
 				<< "jobOrigin=" << int(exportSettings.jobOrigin);
+#endif
 
 			laserapp::GcodeResult res = laserapp::generateGrblLaserGcode(exportDoc, exportSettings);
 
@@ -9579,9 +9585,11 @@ void MainWindow::processJob(bool pauseAtEnd) {
 		// Regenerate base G-code when Start From / Job Origin changes
 		regenerateBaseGcode = [&]() {
 			if (!hasExportDoc) return;
+#ifdef QT_DEBUG
 			qDebug() << "[regenerateBaseGcode] startFrom=" << int(exportSettings.startFrom)
 				<< "useAbsolute=" << exportSettings.useAbsolute
 				<< "jobOrigin=" << int(exportSettings.jobOrigin);
+#endif
 
 			// Show progress for optimization
 			if (previewInfo && exportSettings.pathOptimizeMode != laserapp::PathOptimizeMode::Off) {
@@ -12282,7 +12290,6 @@ void MainWindow::processJob(bool pauseAtEnd) {
 		};
 
 		auto hideAllPanels = [&]() {
-			qDebug() << "hideAllPanels: hiding all containers";
 			queueContainer->setVisible(false);
 			consoleContainer->setVisible(false);
 			jogContainer->setVisible(false);
@@ -12318,7 +12325,6 @@ void MainWindow::processJob(bool pauseAtEnd) {
 			if (floatingMachineWidget) {
 				floatingMachineWidget->setVisible(false);
 			}
-			qDebug() << "machineConnContainer visible after hide=" << machineConnContainer->isVisible();
 		};
 
 		auto togglePanel = [&](QWidget *panel, QPushButton *btn) {
@@ -12375,12 +12381,10 @@ void MainWindow::processJob(bool pauseAtEnd) {
 						QTimer::singleShot(100, grblUnlockButton_, &QPushButton::click);
 						// Disable homing requirement so jogging works even if not homed (GRBL ALARM:9)
 						QTimer::singleShot(200, this, [this]() {
-							qDebug() << "Sending $22=0 to disable homing requirement";
 							grbl_.sendImmediateLine("$22=0");
 						});
 						// Also send it again after a delay to ensure it takes effect
 						QTimer::singleShot(500, this, [this]() {
-							qDebug() << "Sending $22=0 again to ensure it takes effect";
 							grbl_.sendImmediateLine("$22=0");
 						});
 					}
@@ -12395,12 +12399,10 @@ void MainWindow::processJob(bool pauseAtEnd) {
 					QTimer::singleShot(100, grblUnlockButton_, &QPushButton::click);
 					// Disable homing requirement so jogging works even if not homed (GRBL ALARM:9)
 					QTimer::singleShot(200, this, [this]() {
-						qDebug() << "Sending $22=0 to disable homing requirement (tab)";
 						grbl_.sendImmediateLine("$22=0");
 					});
 					// Also send it again after a delay to ensure it takes effect
 					QTimer::singleShot(500, this, [this]() {
-						qDebug() << "Sending $22=0 again to ensure it takes effect (tab)";
 						grbl_.sendImmediateLine("$22=0");
 					});
 				}
@@ -12419,24 +12421,13 @@ void MainWindow::processJob(bool pauseAtEnd) {
 		});
 
 		connect(btnMachine, &QPushButton::clicked, this, [&]() { 
-			qDebug() << "=== Machine button clicked ===";
-			qDebug() << "floatingMachineWidget=" << floatingMachineWidget;
-			qDebug() << "floatingMachineWidget->isVisible()=" << (floatingMachineWidget ? floatingMachineWidget->isVisible() : false);
 			const bool wasVisible = floatingMachineWidget &&  floatingMachineWidget->isVisible();
-			qDebug() << "wasVisible=" << wasVisible;
 			hideAllPanels();
-			qDebug() << "hideAllPanels called";
 			if (!wasVisible && floatingMachineWidget) {
-				qDebug() << "Trying to show floatingMachineWidget";
 				floatingMachineWidget->setVisible(true);
-				qDebug() << "setVisible(true) called. Now visible=" << floatingMachineWidget->isVisible();
 				positionFloatingOverlays();
-				qDebug() << "positionFloatingOverlays called. Position=" << floatingMachineWidget->pos();
 				floatingMachineWidget->raise();
 				btnMachine->setChecked(true);
-				qDebug() << "Machine button handler complete";
-			} else {
-				qDebug() << "Skipping show - wasVisible=" << wasVisible << "widget exists=" << (floatingMachineWidget != nullptr);
 			}
 		});
 
@@ -14542,9 +14533,11 @@ void MainWindow::refreshRunJobDock(bool recompute) {
 
 				const auto settingsCopy = lastGcodeSettings_;
 
+#ifdef QT_DEBUG
 				qDebug() << "[refreshRunJobDock] startFrom=" << int(settingsCopy.startFrom)
 					<< "useAbsolute=" << settingsCopy.useAbsolute
 					<< "jobOrigin=" << int(settingsCopy.jobOrigin);
+#endif
 
 				// Show immediate feedback.
 

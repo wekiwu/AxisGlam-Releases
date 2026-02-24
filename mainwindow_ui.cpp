@@ -452,9 +452,6 @@ void MainWindow::setObjectPropertiesVisible(bool visible) {
 }
 
 void MainWindow::setLayerPropertiesVisible(bool visible) {
-	if (!visible && layerPropsCompartmentVisible_) {
-		qDebug() << "[setLayerPropertiesVisible] HIDING layer props panel";
-	}
 	layerPropsVisible_ = visible;
 	layerPropsCompartmentVisible_ = visible;
 

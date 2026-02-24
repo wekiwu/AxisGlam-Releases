@@ -437,13 +437,17 @@ void GalvoController::lightMode() {
 // Initialization sequence (from meerk40t init_laser)
 // ===========================================================================
 bool GalvoController::initLaser() {
+#ifdef QT_DEBUG
     qDebug() << "GalvoController: Initializing laser...";
+#endif
 
     // 1. Get serial number
     auto sn = command(GetSerialNo);
     if (sn.size() >= 4) {
         serialNumber_ = QString::number((uint32_t(sn[1]) << 16) | sn[2]);
+#ifdef QT_DEBUG
         qDebug() << "  Serial number:" << serialNumber_;
+#endif
     }
 
     // 2. Get firmware version
@@ -451,7 +455,9 @@ bool GalvoController::initLaser() {
     if (ver.size() >= 4) {
         firmwareVersion_ = QStringLiteral("%1.%2.%3")
                                .arg(ver[1]).arg(ver[2]).arg(ver[3]);
+#ifdef QT_DEBUG
         qDebug() << "  Firmware version:" << firmwareVersion_;
+#endif
     }
 
     // 3. Reset controller
@@ -461,8 +467,10 @@ bool GalvoController::initLaser() {
     // 4. Write correction file (if configured)
     if (!lensConfig_.correctionFile.isEmpty()) {
         // TODO: parse .cor file and send via WriteCorLine / WriteCorTable
+#ifdef QT_DEBUG
         qDebug() << "  Correction file:" << lensConfig_.correctionFile
                  << "(loading not yet implemented)";
+#endif
     }
 
     // 5. Enable laser
@@ -516,7 +524,9 @@ bool GalvoController::initLaser() {
     // 20. Short settling delay
     QThread::msleep(50);
 
+#ifdef QT_DEBUG
     qDebug() << "GalvoController: Initialization complete.";
+#endif
     return true;
 }
 
@@ -911,7 +921,9 @@ bool GalvoController::frame(const QRectF &boundingBox, double feedRate) {
     uint16_t gx2 = mmToGalvo(x2, fieldMm);
     uint16_t gy2 = mmToGalvo(y2, fieldMm);
 
+#ifdef QT_DEBUG
     qDebug() << "GalvoController: Frame preview" << boundingBox;
+#endif
 
     lightMode();
 

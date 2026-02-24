@@ -1981,11 +1981,13 @@ void MainWindow::createActions() {
 
 			preview_->setSnapEnabled(snapEnabled_);
 
+#ifdef QT_DEBUG
 			qDebug() << "[SnapChip] Grid snap toggled:" << checked
 
 					 << "snapEnabled_=" << snapEnabled_
 
 					 << "gridStep=" << preview_->gridStep();
+#endif
 
 			if (checked && snapToObjectsAction_) {
 

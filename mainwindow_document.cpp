@@ -323,8 +323,6 @@ bool MainWindow::openFilePath(const QString &path) {
 
 			QImage thumbImg = thumbReader.read();
 
-			qDebug() << "thumbnail decode ms:" << t.elapsed() << "path:" << path;
-
 			if (!thumbImg.isNull()) {
 
 				QByteArray png;
@@ -392,11 +390,11 @@ bool MainWindow::openFilePath(const QString &path) {
 
 		statusBar()->showMessage("Loading image...");
 
+#ifdef QT_DEBUG
 		qDebug() << "openFilePath: launching worker for" << pathCopy;
+#endif
 
 		auto worker = [pathCopy, gcodeSettingsCopy]() -> LoadResult {
-
-			qDebug() << "worker: started for" << pathCopy;
 
 			LoadResult r;
 
@@ -537,11 +535,11 @@ bool MainWindow::openFilePath(const QString &path) {
 
 		connect(watcher, &QFutureWatcher<LoadResult>::finished, this, [this, watcher, path]() {
 
-			qDebug() << "watcher: finished for" << path << "thread:" << QThread::currentThread();
-
 			const auto result = watcher->future().result();
 
+#ifdef QT_DEBUG
 			qDebug() << "watcher: result.ok=" << result.ok;
+#endif
 
 			if (!result.ok) {
 				QMessageBox::critical(this, "Open Failed", QString("Failed to read image:\n%1\n\n%2").arg(path, result.error));
@@ -1745,7 +1743,6 @@ void MainWindow::importImageIntoNewLayer() {
 	}
 	const QString base64 = imgData.toBase64();
 	shape.href = QString("data:image/png;base64,%1").arg(base64);
-	qDebug() << "importImageIntoNewLayer: embedded image as data URI, size:" << imgData.size() << "bytes";
 
 	after.shapes.push_back(shape);
 

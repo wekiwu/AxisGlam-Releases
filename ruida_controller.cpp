@@ -546,7 +546,9 @@ void RuidaController::handleReply(const QByteArray &data) {
             // Current U position (rotary)
             else if (memHi == MEM_CURRENT_U_0 && memLo == MEM_CURRENT_U_1) {
                 // U-axis stored but not yet exposed in ControllerStatus
+#ifdef QT_DEBUG
                 qDebug() << "[Ruida] U-axis position:" << decode32(val) / 1000.0 << "mm";
+#endif
             }
             // Bed size X
             else if (memHi == MEM_BED_SIZE_X_0 && memLo == MEM_BED_SIZE_X_1) {

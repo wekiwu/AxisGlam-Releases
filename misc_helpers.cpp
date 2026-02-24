@@ -118,30 +118,22 @@ void applyTransformToShape(laserapp::SvgShape &shape, const QTransform &t) {
         // We want: first map to scene (sceneTransform), then apply delta
         QTransform combined = sceneTransform * t;
         
-        qDebug() << "[applyTransformToShape] shape.type:" << (int)shape.type
-                 << "translate:" << shape.translate << "transform:" << shape.transform
-                 << "delta:" << t << "combined:" << combined;
-        
         // Transform geometry based on shape type
         QRectF beforeBounds;
         switch (shape.type) {
             case laserapp::SvgShapeType::Path:
                 beforeBounds = shape.path.boundingRect();
                 shape.path = combined.map(shape.path);
-                qDebug() << "[applyTransformToShape] Path before:" << beforeBounds 
-                         << "after:" << shape.path.boundingRect();
                 break;
             case laserapp::SvgShapeType::Polyline:
             case laserapp::SvgShapeType::Polygon:
                 for (int i = 0; i < shape.points.size(); ++i) {
                     shape.points[i] = combined.map(shape.points[i]);
                 }
-                qDebug() << "[applyTransformToShape] Polyline/Polygon points transformed";
                 break;
             case laserapp::SvgShapeType::Line:
                 shape.p1 = combined.map(shape.p1);
                 shape.p2 = combined.map(shape.p2);
-                qDebug() << "[applyTransformToShape] Line p1:" << shape.p1 << "p2:" << shape.p2;
                 break;
             case laserapp::SvgShapeType::Rect:
             case laserapp::SvgShapeType::Circle:
@@ -168,8 +160,10 @@ void applyTransformToShape(laserapp::SvgShape &shape, const QTransform &t) {
                         // Change type to Path so it renders correctly
                         shape.type = laserapp::SvgShapeType::Path;
                         shape.rect = QRectF(); // Clear rect since we're now a path
+#ifdef QT_DEBUG
                         qDebug() << "[applyTransformToShape] Rect/Circle/Ellipse converted to Path due to rotation"
                                  << "newPath.bounds:" << shape.path.boundingRect();
+#endif
                     } else {
                         // Pure scale+translate: just update the rect
                         QPolygonF poly;
@@ -181,7 +175,6 @@ void applyTransformToShape(laserapp::SvgShape &shape, const QTransform &t) {
                             shape.type == laserapp::SvgShapeType::Ellipse) {
                             shape.p1 = combined.map(shape.p1);
                         }
-                        qDebug() << "[applyTransformToShape] Rect/Circle/Ellipse scaled, before:" << r << "after:" << shape.rect;
                     }
                 }
                 break;
@@ -189,7 +182,6 @@ void applyTransformToShape(laserapp::SvgShape &shape, const QTransform &t) {
                 if (!shape.path.isEmpty()) {
                     shape.path = combined.map(shape.path);
                 }
-                qDebug() << "[applyTransformToShape] Default case";
                 break;
         }
         

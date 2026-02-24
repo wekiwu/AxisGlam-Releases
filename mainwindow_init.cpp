@@ -385,7 +385,6 @@ MainWindow::MainWindow() {
 	// Install event filter to close layer properties on canvas click
 	auto canvasClickFilter = new CanvasClickFilter([this]() {
 		if (layerPropsCompartmentVisible_) {
-			qDebug() << "[canvasClickFilter] CLOSING layer props panel due to canvas click";
 			setLayerPropertiesVisible(false);
 			layerPropsCompartmentLayerIndex_ = -1;
 		}
@@ -2431,10 +2430,10 @@ MainWindow::MainWindow() {
 	// === Phase 2: Trigger auto-discovery if machine library is empty ===
 	QTimer::singleShot(500, this, [this]() {
 		if (ProfilesManager::instance().machines().isEmpty()) {
+#ifdef QT_DEBUG
 			qDebug() << "[AutoDiscovery] Machine library is empty, starting auto-discovery on startup";
+#endif
 			if (discoveredMachinesCompartment_) {
-				qDebug() << "[AutoDiscovery] Compartment pointer valid, making visible";
-				qDebug() << "[AutoDiscovery] Canvas container: " << canvasContainer_ << " visible: " << (canvasContainer_ ? canvasContainer_->isVisible() : false);
 				// Aggressive visibility: ensure compartment is shown with proper z-order
 #ifdef Q_OS_ANDROID
 				discoveredMachinesCompartment_->setFixedWidth(240);
@@ -2457,8 +2456,6 @@ MainWindow::MainWindow() {
 #endif
 				discoveredMachinesCompartment_->raise();
 				discoveredMachinesCompartment_->activateWindow();
-				qDebug() << "[AutoDiscovery] Discovery compartment shown at (" << discoveredMachinesCompartment_->x() << "," << discoveredMachinesCompartment_->y() << ") size: " << discoveredMachinesCompartment_->size();
-				qDebug() << "[AutoDiscovery] Compartment visible: " << discoveredMachinesCompartment_->isVisible();
 				// Start network scan to find machines
 				QTimer::singleShot(100, discoveredMachinesCompartment_, &DiscoveredMachinesCompartment::startAutoDiscoveryScan);
 			} else {
@@ -2502,10 +2499,11 @@ MainWindow::MainWindow() {
 	};
 
 	preview_->onShapeEdited = [this](int shapeIndex, const laserapp::SvgShape &shape, QString label) {
-		qDebug() << "[onShapeEdited] Called with index:" << shapeIndex << "label:" << label;
 
 		if (!structuredDoc_.has_value()) {
+#ifdef QT_DEBUG
 			qDebug() << "[onShapeEdited] No structured document, returning";
+#endif
 			return;
 		}
 
@@ -2514,7 +2512,7 @@ MainWindow::MainWindow() {
 			return;
 		}
 
-		qDebug() << "[onShapeEdited] Pushing ReplaceDocumentCommand";
+
 		auto before = *structuredDoc_;
 
 		auto after = before;
@@ -2531,7 +2529,6 @@ MainWindow::MainWindow() {
 
 			after));
 
-		qDebug() << "[onShapeEdited] Command pushed";
 	};
 
 
@@ -6297,10 +6294,11 @@ void MainWindow::createMachineManagerCompartment() {
 		// Probe xTool WiFi connection if the active machine has wifiHost configured
 		QTimer::singleShot(500, this, [this]() {
 			const QString active = ProfilesManager::instance().activeMachineName();
+#ifdef QT_DEBUG
 			qDebug() << "[xTool WiFi] startup probe: active machine=" << active << "xtoolWifiHost_=" << xtoolWifiHost_;
+#endif
 			if (active.isEmpty()) return;
 			const auto mp = ProfilesManager::instance().machineByName(active);
-			qDebug() << "[xTool WiFi] startup probe: profile extras keys=" << mp.extras.keys();
 			if (mp.extras.contains(QStringLiteral("wifiHost"))) {
 				xtoolWifiHost_ = mp.extras.value(QStringLiteral("wifiHost")).toString().trimmed();
 				xtoolWifiHostConfigured_ = !xtoolWifiHost_.isEmpty();

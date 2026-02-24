@@ -509,9 +509,11 @@ void IndustrialController::handleWriteResponse(const PendingRequest &req,
                                                 const QByteArray &pdu) {
     Q_UNUSED(pdu);
     // Write confirmed — nothing special to do
+#ifdef QT_DEBUG
     qDebug() << "IndustrialController: Write confirmed, FC"
              << Qt::hex << req.functionCode
              << "addr" << req.startAddress;
+#endif
 }
 
 // ============================================================================
@@ -785,8 +787,10 @@ bool IndustrialController::isPaused() const {
 bool IndustrialController::jog(double dx, double dy, double dz, double feedRate) {
     if (connState_ != ConnectionState::Connected) return false;
 
+#ifdef QT_DEBUG
     qDebug() << "IndustrialController: Jog dx=" << dx << "dy=" << dy
              << "dz=" << dz << "feed=" << feedRate;
+#endif
 
     // Jog each axis that has non-zero displacement
     struct JogCmd { int axis; double dist; };

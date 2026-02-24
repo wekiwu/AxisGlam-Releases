@@ -902,7 +902,9 @@ void MainWindow::aiGenerateLivePreview(laserapp::ai::AiToolsPanel::Operation op)
 
 	} else if (op == laserapp::ai::AiToolsPanel::Operation::Vectorize) {
 
+#ifdef QT_DEBUG
 		qDebug() << "Starting vectorize operation on image size:" << srcImg.size();
+#endif
 
 		auto settings = aiToolsPanel_->vectorizeSettings();
 
@@ -942,9 +944,9 @@ void MainWindow::aiGenerateLivePreview(laserapp::ai::AiToolsPanel::Operation op)
 
 			QPainterPath path = watcher->result();
 
-			qDebug() << "Vectorize result received - path isEmpty:" << path.isEmpty() << "elementCount:" << path.elementCount();
-
+#ifdef QT_DEBUG
 			qDebug() << "Vectorize finished - path isEmpty:" << path.isEmpty() << "elementCount:" << path.elementCount();
+#endif
 
 			QImage preview;
 
@@ -974,10 +976,6 @@ void MainWindow::aiGenerateLivePreview(laserapp::ai::AiToolsPanel::Operation op)
 
 				const QSize displaySize(1024, 576);  // Reasonable preview size
 
-				qDebug() << "Drawing vector path preview - path bounds:" << path.boundingRect() << "display size:" << displaySize;
-
-
-
 				// Scale path to fit the display size
 
 				QPainterPath scaledPath = path;
@@ -987,8 +985,6 @@ void MainWindow::aiGenerateLivePreview(laserapp::ai::AiToolsPanel::Operation op)
 
 
 				if (!pathBounds.isEmpty()) {
-
-					qDebug() << "Scaling path to fit display bounds";
 
 					// Calculate scale to fit path in display size with some margin
 
@@ -1010,8 +1006,6 @@ void MainWindow::aiGenerateLivePreview(laserapp::ai::AiToolsPanel::Operation op)
 
 					scaledPath = transform.map(path);
 
-					qDebug() << "Scaled path bounds:" << scaledPath.boundingRect();
-
 				}
 
 
@@ -1031,8 +1025,6 @@ void MainWindow::aiGenerateLivePreview(laserapp::ai::AiToolsPanel::Operation op)
 				const bool ended = painter.end();
 
 				Q_UNUSED(ended);
-
-				qDebug() << "Vector path preview drawn on" << displaySize << "canvas";
 
 				statusBar()->showMessage(QStringLiteral("Vectorization complete"), 3000);
 
