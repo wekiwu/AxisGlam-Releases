@@ -149,6 +149,7 @@ namespace laserapp {
 	class ProbeCompartment;
 	class ToolLibraryCompartment;
 	class WorkOffsetCompartment;
+	class TransportDockCompartment;
 }
 
 namespace laserapp {
@@ -481,6 +482,8 @@ private:
 	void createCameraDock();
 	void createAiToolsDock();
 	void createShapeLibraryDock();
+	void createTransportDock();
+	void showTransportManager();
 
 	// Workflow and initialization
 	void showStartupWorkflow(bool onLaunch);
@@ -1737,6 +1740,9 @@ private:
 	QDockWidget *main3dControlsDock_ = nullptr;
 	QDockWidget *materialPreviewDock_ = nullptr;
 	QDockWidget *aiToolsDock_ = nullptr;
+
+	// Transport system
+	QDockWidget *transportDock_ = nullptr;
 
 	// Auxiliary I/O
 	AuxiliaryCompartment *auxiliaryCompartment_ = nullptr;

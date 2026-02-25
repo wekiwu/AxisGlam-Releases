@@ -25,6 +25,12 @@ enum class AuxEvent {
 	JobResumed,
 	JobCompletedSuccess,
 	JobCompletedFailed,
+	TransportRequested,
+	TransportPickedUp,
+	TransportDelivered,
+	TransportFailed,
+	RobotLowBattery,
+	DroneEmergencyLand,
 	Count, // sentinel
 };
 

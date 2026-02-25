@@ -17,6 +17,12 @@ QString auxEventLabel(AuxEvent event) {
 	case AuxEvent::JobResumed:          return QStringLiteral("Job Resumed");
 	case AuxEvent::JobCompletedSuccess: return QStringLiteral("Job Completed (Success)");
 	case AuxEvent::JobCompletedFailed:  return QStringLiteral("Job Completed (Failed)");
+	case AuxEvent::TransportRequested:  return QStringLiteral("Transport Requested");
+	case AuxEvent::TransportPickedUp:   return QStringLiteral("Transport Picked Up");
+	case AuxEvent::TransportDelivered:  return QStringLiteral("Transport Delivered");
+	case AuxEvent::TransportFailed:     return QStringLiteral("Transport Failed");
+	case AuxEvent::RobotLowBattery:     return QStringLiteral("Robot Low Battery");
+	case AuxEvent::DroneEmergencyLand:  return QStringLiteral("Drone Emergency Land");
 	default: return QStringLiteral("Unknown");
 	}
 }

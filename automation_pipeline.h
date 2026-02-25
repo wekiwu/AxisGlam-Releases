@@ -27,6 +27,10 @@ enum class PipelineStageType {
 	CooldownWait,       // Wait a fixed duration (material cooling, etc.)
 	ConveyorEject,      // Advance conveyor to eject finished workpiece
 	CustomScript,       // Run an AuxScript
+	RobotFetch,         // Robot picks up material from a station
+	RobotDeliver,       // Robot delivers material to a station
+	DroneTransport,     // Drone carries material between stations
+	AIDecision,         // AI planner evaluates and dispatches
 };
 
 struct PipelineStage {
@@ -37,6 +41,12 @@ struct PipelineStage {
 	QString expectedBarcode;        // For BarcodeVerify (regex or exact match)
 	QString script;                 // For CustomScript
 	int scriptDeviceIndex = 0;      // Which aux device to run the script on
+
+	// Transport stage fields
+	QString sourceStationId;        // For RobotFetch, DroneTransport
+	QString destStationId;          // For RobotDeliver, DroneTransport
+	QString preferredUnitId;        // Optional: specific unit preference
+	int timeoutMs = 120000;         // Max wait for transport completion
 };
 
 struct PipelineConfig {
