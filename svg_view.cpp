@@ -586,7 +586,7 @@ void SvgView::loadSvg(const QByteArray &svg) {
 		QImage fullImg;
 		if (useCairo) {
 			QImage cairoImg;
-			if (laserapp::renderSvgBytesWithCairo(patched, cairoImg, target)) {
+			if (laserapp::renderSvgBytesWithCairo(svg, cairoImg, target)) {
 				fullImg = cairoImg.convertToFormat(QImage::Format_ARGB32);
 			}
 		}
