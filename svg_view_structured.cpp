@@ -1437,9 +1437,9 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 			const QString hrefExt = QFileInfo(hrefPath).suffix().trimmed().toLower();
 			const bool isRaster = (hrefExt == "png" || hrefExt == "jpg" || hrefExt == "jpeg" || hrefExt == "bmp");
 			
-			// Always allow raster preview for now - the safe-mode was causing blank canvas issues.
-			// TODO: Reintroduce safe-mode only for very large external images if needed.
-			bool allowRasterPreview = true;
+			// Always allow raster preview — a previous safe-mode for very
+			// large external images was causing blank canvas issues.
+			constexpr bool allowRasterPreview = true;
 #ifdef QT_DEBUG
 			qDebug() << "Image shape" << i << "href:" << hrefCopy << "isRaster:" << isRaster << "allowPreview:" << allowRasterPreview;
 #endif

@@ -1,12 +1,11 @@
+#include "pch.h"
 #include "zip_extractor.h"
+#include <private/qzipreader_p.h>
 #include <QFile>
 #include <QDir>
 #include <QFileInfo>
-#include <QDebug>
-
-// Simplified ZIP extractor stub implementation
-// All materials are pre-extracted during build, so runtime ZIP extraction is not needed
-// This can be implemented later using zlib/minizip if on-demand download is required
+#include <QBuffer>
+#include <QRegularExpression>
 
 namespace laserapp {
 
@@ -19,81 +18,274 @@ namespace {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// File Extraction (Stubs)
+// File Extraction
 // ═══════════════════════════════════════════════════════════════════════════
 
 QByteArray ZipExtractor::extractFile(const QString &zipPath, const QString &fileName) {
-    Q_UNUSED(zipPath);
-    Q_UNUSED(fileName);
-    setError("ZIP extraction not implemented");
-    return QByteArray();
+    clearError();
+    QZipReader zip(zipPath);
+    if (!zip.isReadable()) {
+        setError(QStringLiteral("Cannot open ZIP file: ") + zipPath);
+        return QByteArray();
+    }
+
+    const QByteArray data = zip.fileData(fileName);
+    if (data.isEmpty()) {
+        // Try case-insensitive match
+        const auto entries = zip.fileInfoList();
+        for (const auto &entry : entries) {
+            if (entry.filePath.compare(fileName, Qt::CaseInsensitive) == 0) {
+                return zip.fileData(entry.filePath);
+            }
+        }
+        setError(QStringLiteral("File not found in ZIP: ") + fileName);
+    }
+    return data;
 }
 
 bool ZipExtractor::extractAll(const QString &zipPath, const QString &destDir, bool overwrite) {
-    Q_UNUSED(zipPath);
-    Q_UNUSED(destDir);
-    Q_UNUSED(overwrite);
-    setError("ZIP extraction not implemented");
-    return false;
+    clearError();
+    QZipReader zip(zipPath);
+    if (!zip.isReadable()) {
+        setError(QStringLiteral("Cannot open ZIP file: ") + zipPath);
+        return false;
+    }
+
+    if (!ensureDirectory(destDir)) {
+        setError(QStringLiteral("Cannot create destination directory: ") + destDir);
+        return false;
+    }
+
+    // Check total uncompressed size against limit
+    qint64 totalSize = 0;
+    const auto entries = zip.fileInfoList();
+    for (const auto &entry : entries) {
+        if (!entry.isDir)
+            totalSize += entry.size;
+    }
+    const qint64 limitBytes = static_cast<qint64>(maxExtractionSizeMB_) * 1024 * 1024;
+    if (totalSize > limitBytes) {
+        setError(QStringLiteral("ZIP exceeds size limit (%1 MB > %2 MB)")
+                     .arg(totalSize / (1024 * 1024))
+                     .arg(maxExtractionSizeMB_));
+        return false;
+    }
+
+    bool success = true;
+    for (const auto &entry : entries) {
+        if (entry.isDir) continue;
+
+        const QString safePath = sanitizePath(entry.filePath);
+        if (safePath.isEmpty()) continue;
+
+        const QString fullPath = destDir + QStringLiteral("/") + safePath;
+        QFileInfo fi(fullPath);
+        if (!ensureDirectory(fi.path())) {
+            success = false;
+            continue;
+        }
+
+        if (!overwrite && fi.exists()) continue;
+
+        const QByteArray data = zip.fileData(entry.filePath);
+        if (!writeFile(fullPath, data, overwrite)) {
+            success = false;
+        }
+    }
+    return success;
 }
 
-int ZipExtractor::extractPattern(const QString &zipPath, const QString &destDir, 
+int ZipExtractor::extractPattern(const QString &zipPath, const QString &destDir,
                                   const QString &pattern, bool overwrite) {
-    Q_UNUSED(zipPath);
-    Q_UNUSED(destDir);
-    Q_UNUSED(pattern);
-    Q_UNUSED(overwrite);
-    setError("ZIP extraction not implemented");
-    return 0;
+    clearError();
+    QZipReader zip(zipPath);
+    if (!zip.isReadable()) {
+        setError(QStringLiteral("Cannot open ZIP file: ") + zipPath);
+        return 0;
+    }
+
+    if (!ensureDirectory(destDir)) {
+        setError(QStringLiteral("Cannot create destination directory: ") + destDir);
+        return 0;
+    }
+
+    // Convert wildcard pattern to regex
+    const QRegularExpression rx(QRegularExpression::wildcardToRegularExpression(pattern),
+                                QRegularExpression::CaseInsensitiveOption);
+    int extracted = 0;
+    const auto entries = zip.fileInfoList();
+    for (const auto &entry : entries) {
+        if (entry.isDir) continue;
+        if (!rx.match(entry.filePath).hasMatch()) continue;
+
+        const QString safePath = sanitizePath(entry.filePath);
+        if (safePath.isEmpty()) continue;
+
+        const QString fullPath = destDir + QStringLiteral("/") + safePath;
+        QFileInfo fi(fullPath);
+        if (!ensureDirectory(fi.path())) continue;
+        if (!overwrite && fi.exists()) continue;
+
+        const QByteArray data = zip.fileData(entry.filePath);
+        if (writeFile(fullPath, data, overwrite))
+            ++extracted;
+    }
+    return extracted;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// Memory-Based Extraction (Stubs)
+// Memory-Based Extraction
 // ═══════════════════════════════════════════════════════════════════════════
 
-bool ZipExtractor::extractFromMemory(const QByteArray &zipData, const QString &destDir, 
+bool ZipExtractor::extractFromMemory(const QByteArray &zipData, const QString &destDir,
                                       bool overwrite) {
-    Q_UNUSED(zipData);
-    Q_UNUSED(destDir);
-    Q_UNUSED(overwrite);
-    setError("ZIP extraction not implemented");
-    return false;
+    clearError();
+    QBuffer buffer;
+    buffer.setData(zipData);
+    buffer.open(QIODevice::ReadOnly);
+    QZipReader zip(&buffer);
+    if (!zip.isReadable()) {
+        setError(QStringLiteral("Cannot read ZIP data from memory"));
+        return false;
+    }
+
+    if (!ensureDirectory(destDir)) {
+        setError(QStringLiteral("Cannot create destination directory: ") + destDir);
+        return false;
+    }
+
+    // Check total uncompressed size
+    qint64 totalSize = 0;
+    const auto entries = zip.fileInfoList();
+    for (const auto &entry : entries) {
+        if (!entry.isDir)
+            totalSize += entry.size;
+    }
+    const qint64 limitBytes = static_cast<qint64>(maxExtractionSizeMB_) * 1024 * 1024;
+    if (totalSize > limitBytes) {
+        setError(QStringLiteral("ZIP exceeds size limit (%1 MB > %2 MB)")
+                     .arg(totalSize / (1024 * 1024))
+                     .arg(maxExtractionSizeMB_));
+        return false;
+    }
+
+    bool success = true;
+    for (const auto &entry : entries) {
+        if (entry.isDir) continue;
+
+        const QString safePath = sanitizePath(entry.filePath);
+        if (safePath.isEmpty()) continue;
+
+        const QString fullPath = destDir + QStringLiteral("/") + safePath;
+        QFileInfo fi(fullPath);
+        if (!ensureDirectory(fi.path())) {
+            success = false;
+            continue;
+        }
+        if (!overwrite && fi.exists()) continue;
+
+        const QByteArray data = zip.fileData(entry.filePath);
+        if (!writeFile(fullPath, data, overwrite)) {
+            success = false;
+        }
+    }
+    return success;
 }
 
 QByteArray ZipExtractor::extractFileFromMemory(const QByteArray &zipData, const QString &fileName) {
-    Q_UNUSED(zipData);
-    Q_UNUSED(fileName);
-    setError("ZIP extraction not implemented");
-    return QByteArray();
+    clearError();
+    QBuffer buffer;
+    buffer.setData(zipData);
+    buffer.open(QIODevice::ReadOnly);
+    QZipReader zip(&buffer);
+    if (!zip.isReadable()) {
+        setError(QStringLiteral("Cannot read ZIP data from memory"));
+        return QByteArray();
+    }
+
+    const QByteArray data = zip.fileData(fileName);
+    if (data.isEmpty()) {
+        // Try case-insensitive match
+        const auto entries = zip.fileInfoList();
+        for (const auto &entry : entries) {
+            if (entry.filePath.compare(fileName, Qt::CaseInsensitive) == 0) {
+                return zip.fileData(entry.filePath);
+            }
+        }
+        setError(QStringLiteral("File not found in ZIP: ") + fileName);
+    }
+    return data;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// Archive Inspection (Stubs - Basic implementation)
+// Archive Inspection
 // ═══════════════════════════════════════════════════════════════════════════
 
 QStringList ZipExtractor::listFiles(const QString &zipPath) {
-    Q_UNUSED(zipPath);
-    setError("ZIP extraction not implemented");
-    return QStringList();
+    clearError();
+    QZipReader zip(zipPath);
+    if (!zip.isReadable()) {
+        setError(QStringLiteral("Cannot open ZIP file: ") + zipPath);
+        return QStringList();
+    }
+
+    QStringList result;
+    const auto entries = zip.fileInfoList();
+    for (const auto &entry : entries) {
+        if (!entry.isDir)
+            result.append(entry.filePath);
+    }
+    return result;
 }
 
 QStringList ZipExtractor::listFilesInMemory(const QByteArray &zipData) {
-    Q_UNUSED(zipData);
-    setError("ZIP extraction not implemented");
-    return QStringList();
+    clearError();
+    QBuffer buffer;
+    buffer.setData(zipData);
+    buffer.open(QIODevice::ReadOnly);
+    QZipReader zip(&buffer);
+    if (!zip.isReadable()) {
+        setError(QStringLiteral("Cannot read ZIP data from memory"));
+        return QStringList();
+    }
+
+    QStringList result;
+    const auto entries = zip.fileInfoList();
+    for (const auto &entry : entries) {
+        if (!entry.isDir)
+            result.append(entry.filePath);
+    }
+    return result;
 }
 
 bool ZipExtractor::containsFile(const QString &zipPath, const QString &fileName) {
-    Q_UNUSED(zipPath);
-    Q_UNUSED(fileName);
-    setError("ZIP extraction not implemented");
+    clearError();
+    QZipReader zip(zipPath);
+    if (!zip.isReadable()) return false;
+
+    const auto entries = zip.fileInfoList();
+    for (const auto &entry : entries) {
+        if (entry.filePath.compare(fileName, Qt::CaseInsensitive) == 0)
+            return true;
+    }
     return false;
 }
 
 qint64 ZipExtractor::totalUncompressedSize(const QString &zipPath) {
-    Q_UNUSED(zipPath);
-    setError("ZIP extraction not implemented");
-    return -1;
+    clearError();
+    QZipReader zip(zipPath);
+    if (!zip.isReadable()) {
+        setError(QStringLiteral("Cannot open ZIP file: ") + zipPath);
+        return -1;
+    }
+
+    qint64 total = 0;
+    const auto entries = zip.fileInfoList();
+    for (const auto &entry : entries) {
+        if (!entry.isDir)
+            total += entry.size;
+    }
+    return total;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -210,13 +402,18 @@ void ZipExtractor::setError(const QString &message) {
 // ═══════════════════════════════════════════════════════════════════════════
 
 bool extractAmbientCGMaterial(const QString &zipPath, const QString &destDir) {
-    Q_UNUSED(zipPath);
-    Q_UNUSED(destDir);
-    
-    qWarning() << "extractAmbientCGMaterial: ZIP extraction not implemented";
-    qWarning() << "Materials should be pre-extracted in resources/materials/";
-    
-    return false;
+    // AmbientCG ZIPs typically contain files at the root or in a single subfolder:
+    //   {AssetID}_{Resolution}-JPG/Color.jpg, Normal.jpg, Roughness.jpg, etc.
+    // We extract the entire archive into destDir.
+    if (!ZipExtractor::isValidZip(zipPath)) {
+        ZipExtractor::clearError();
+        return false;
+    }
+
+    if (!ZipExtractor::extractAll(zipPath, destDir, true)) {
+        return false;
+    }
+    return true;
 }
 
 } // namespace laserapp

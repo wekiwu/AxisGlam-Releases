@@ -1,5 +1,8 @@
 # Function Extraction Summary
 
+> **OBSOLETE** — All functions listed below have been extracted and implemented.
+> This file is retained for historical reference only.
+
 ## Successfully Extracted and Added
 
 ### To mainwindow_document.cpp:

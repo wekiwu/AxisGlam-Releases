@@ -3,6 +3,11 @@
 // This header includes all Qt and common standard library headers
 // to reduce compilation time and token usage
 
+// Prevent Windows min/max macros from interfering with std::min/std::max
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+
 // Qt Core
 #include <QAction>
 #include <QActionGroup>

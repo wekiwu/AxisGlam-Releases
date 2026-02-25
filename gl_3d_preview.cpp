@@ -1,5 +1,6 @@
 #if !defined(__ANDROID__)
 
+#include "pch.h"
 #include "gl_3d_preview.h"
 
 #include <QMouseEvent>

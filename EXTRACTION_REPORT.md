@@ -1,5 +1,8 @@
 # Function Extraction Report
 
+> **OBSOLETE** — All functions listed below have been found, extracted, and implemented.
+> This file is retained for historical reference only.
+
 ## Functions Found and Located in main.cpp
 
 ### Material Functions (→ mainwindow_docks_materials.cpp)

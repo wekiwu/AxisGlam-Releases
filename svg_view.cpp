@@ -552,16 +552,11 @@ void SvgView::loadSvg(const QByteArray &svg) {
 	clearExternalPreview();
 	svgItem_.setVisible(true);
 	{
-		QElapsedTimer _t_rwh; _t_rwh.start();
-		const QByteArray patched = svg; // TODO: implement rewriteSvgImageHrefs
-#ifdef QT_DEBUG
-		qDebug() << "SvgView::loadSvg: rewriteSvgImageHrefs ms:" << _t_rwh.elapsed();
-#endif
-		QElapsedTimer _t_renderer; _t_renderer.start();
 		// Keep a copy of the original raw SVG bytes so we can rasterize
 		// individual elements using the original defs/filters when needed.
 		rawSvgBytes_ = svg;
-		auto renderer = std::make_unique<QSvgRenderer>(patched);
+		QElapsedTimer _t_renderer; _t_renderer.start();
+		auto renderer = std::make_unique<QSvgRenderer>(svg);
 #ifdef QT_DEBUG
 		qDebug() << "SvgView::loadSvg: QSvgRenderer constructor ms:" << _t_renderer.elapsed();
 #endif

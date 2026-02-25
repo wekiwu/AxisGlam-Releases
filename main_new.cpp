@@ -4,10 +4,7 @@
 // This file contains only the application entry point and initialization code.
 // The MainWindow class definition has been moved to mainwindow.h.
 
-// Prevent Windows min/max macros from interfering with std::min/std::max
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
+#include "pch.h"
 
 // Standard library
 #include <exception>

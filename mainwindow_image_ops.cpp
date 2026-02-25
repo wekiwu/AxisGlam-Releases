@@ -1,8 +1,4 @@
-// Prevent Windows min/max macros from interfering with std::min/std::max
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-
+#include "pch.h"
 #include "mainwindow.h"
 #include "crop_helpers.h"
 #include "image_split_preview.h"

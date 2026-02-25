@@ -1,10 +1,7 @@
 // MainWindow constructor and initialization implementation
 // Extracted from main.cpp
 
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-
+#include "pch.h"
 #include "mainwindow.h"
 #include "laser_controller.h"
 #include "controller_registry.h"
