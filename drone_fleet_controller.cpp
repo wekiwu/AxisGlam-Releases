@@ -97,7 +97,7 @@ int DroneFleetController::findAvailableUnit(QPointF nearPosition) const
 	double bestDist = std::numeric_limits<double>::max();
 
 	for (int i = 0; i < units_.size(); ++i) {
-		const auto info = units_.at(i)->info();
+		const auto &info = units_.at(i)->info();
 		if (info.status != TransportUnitInfo::Status::Idle)
 			continue;
 		if (info.batteryPercent != -1 && info.batteryPercent <= 20)
@@ -134,28 +134,39 @@ void DroneFleetController::connectUnitSignals(int index)
 	auto *unit = units_.at(index);
 
 	connect(unit, &DroneUnit::statusChanged, this,
-	        [this, index](TransportUnitInfo::Status) {
-		        emit unitStatusChanged(index);
+	        [this, unit](TransportUnitInfo::Status) {
+		        int idx = units_.indexOf(unit);
+		        if (idx >= 0)
+			        emit unitStatusChanged(idx);
 	        });
 
 	connect(unit, &DroneUnit::errorOccurred, this,
-	        [this, index](const QString &msg) {
-		        qWarning("DroneFleetController: unit %d error: %s", index,
-		                 qUtf8Printable(msg));
-		        emit unitStatusChanged(index);
+	        [this, unit](const QString &msg) {
+		        int idx = units_.indexOf(unit);
+		        if (idx >= 0) {
+			        qWarning("DroneFleetController: unit %d error: %s", idx,
+			                 qUtf8Printable(msg));
+			        emit unitStatusChanged(idx);
+		        }
 	        });
 
-	connect(unit, &DroneUnit::connected, this, [this, index]() {
-		emit unitStatusChanged(index);
+	connect(unit, &DroneUnit::connected, this, [this, unit]() {
+		int idx = units_.indexOf(unit);
+		if (idx >= 0)
+			emit unitStatusChanged(idx);
 	});
 
-	connect(unit, &DroneUnit::disconnected, this, [this, index]() {
-		emit unitStatusChanged(index);
+	connect(unit, &DroneUnit::disconnected, this, [this, unit]() {
+		int idx = units_.indexOf(unit);
+		if (idx >= 0)
+			emit unitStatusChanged(idx);
 	});
 
 	connect(unit, &DroneUnit::batteryUpdated, this,
-	        [this, index](int, double) {
-		        emit unitStatusChanged(index);
+	        [this, unit](int, double) {
+		        int idx = units_.indexOf(unit);
+		        if (idx >= 0)
+			        emit unitStatusChanged(idx);
 	        });
 }
 

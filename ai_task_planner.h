@@ -116,7 +116,8 @@ private:
                                          const QString &trigger);
     QVector<TransportTask> evaluateONNX(const FacilitySnapshot &snap);
     QString selectBestUnit(const TransportTask &task,
-                           const FacilitySnapshot &snap) const;
+                           const FacilitySnapshot &snap,
+                           int preferredUnitType = 0) const;
     void logDecision(const QString &description, const QString &taskId,
                      const QString &trigger, bool automatic);
 

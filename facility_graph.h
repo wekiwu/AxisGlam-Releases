@@ -82,6 +82,8 @@ public:
     // Find nearest station of a type
     QString findNearestStation(const QPointF &pos,
                                FacilityStation::Type type) const;
+    // Find nearest station of any type
+    QString findNearestStation(const QPointF &pos) const;
 
     // Persistence
     QJsonObject toJson() const;
@@ -98,8 +100,10 @@ private:
     QVector<NoGoZone> noGoZones_;
 
     double edgeDistance(const FacilityPath &path) const;
-    static QString stationTypeToString(FacilityStation::Type t);
     static FacilityStation::Type stationTypeFromString(const QString &s);
+
+public:
+    static QString stationTypeToString(FacilityStation::Type t);
 };
 
 } // namespace laserapp

@@ -122,23 +122,32 @@ void RobotFleetController::connectUnitSignals(int index)
 	auto *unit = units_.at(index);
 
 	connect(unit, &RobotUnit::statusChanged, this,
-	        [this, index](TransportUnitInfo::Status) {
-		        emit unitStatusChanged(index);
+	        [this, unit](TransportUnitInfo::Status) {
+		        int idx = units_.indexOf(unit);
+		        if (idx >= 0)
+			        emit unitStatusChanged(idx);
 	        });
 
 	connect(unit, &RobotUnit::errorOccurred, this,
-	        [this, index](const QString &msg) {
-		        qWarning("RobotFleetController: unit %d error: %s", index,
-		                 qUtf8Printable(msg));
-		        emit unitStatusChanged(index);
+	        [this, unit](const QString &msg) {
+		        int idx = units_.indexOf(unit);
+		        if (idx >= 0) {
+			        qWarning("RobotFleetController: unit %d error: %s", idx,
+			                 qUtf8Printable(msg));
+			        emit unitStatusChanged(idx);
+		        }
 	        });
 
-	connect(unit, &RobotUnit::connected, this, [this, index]() {
-		emit unitStatusChanged(index);
+	connect(unit, &RobotUnit::connected, this, [this, unit]() {
+		int idx = units_.indexOf(unit);
+		if (idx >= 0)
+			emit unitStatusChanged(idx);
 	});
 
-	connect(unit, &RobotUnit::disconnected, this, [this, index]() {
-		emit unitStatusChanged(index);
+	connect(unit, &RobotUnit::disconnected, this, [this, unit]() {
+		int idx = units_.indexOf(unit);
+		if (idx >= 0)
+			emit unitStatusChanged(idx);
 	});
 }
 

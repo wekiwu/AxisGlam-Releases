@@ -79,7 +79,7 @@ struct TransportTask {
 	QString materialId;
 
 	Status status = Status::Pending;
-	int priority = 0;           // higher = more urgent
+	int priority = 0;           // lower = more urgent (1=highest, 10=lowest)
 
 	QDateTime createdAt;
 	QDateTime completedAt;
@@ -146,6 +146,7 @@ private:
 	void onTaskTimeout(const QString &taskId);
 	TransportTask *findTask(const QString &taskId);
 	int findAvailableRobot(QPointF nearPos) const;
+	int findAvailableDrone(QPointF nearPos) const;
 	void cleanupTaskConnections(const QString &taskId);
 
 	RobotFleetController *robotFleet_ = nullptr;
@@ -161,6 +162,8 @@ private:
 	QHash<QString, QVector<QMetaObject::Connection>> taskConnections_;
 	// Per-task timeout timers.
 	QHash<QString, QTimer *> taskTimeouts_;
+	// Last-known unit positions for distance accumulation.
+	QHash<QString, QPointF> lastUnitPositions_;
 
 	static constexpr int kTaskTimeoutMs = 120000; // 2 minutes
 };

@@ -205,12 +205,12 @@ QWidget *TransportDockCompartment::createTasksTab()
     auto *lay = new QVBoxLayout(page);
     lay->setContentsMargins(4, 4, 4, 4);
 
-    tasksTable_ = new QTableWidget(0, 7, page);
+    tasksTable_ = new QTableWidget(0, 8, page);
     tasksTable_->setHorizontalHeaderLabels(
         {QStringLiteral("Task ID"), QStringLiteral("From"),
          QStringLiteral("To"), QStringLiteral("Unit"),
          QStringLiteral("Status"), QStringLiteral("Priority"),
-         QStringLiteral("ETA")});
+         QStringLiteral("ETA"), QStringLiteral("Actions")});
     tasksTable_->horizontalHeader()->setStretchLastSection(true);
     tasksTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
     tasksTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -242,6 +242,7 @@ QWidget *TransportDockCompartment::createFacilityTab()
     auto *removeStationAct = toolbar->addAction(QStringLiteral("Remove Station"));
     toolbar->addSeparator();
     auto *addNoGoAct = toolbar->addAction(QStringLiteral("Add No-Go Zone"));
+    auto *addPathAct = toolbar->addAction(QStringLiteral("Add Path"));
     toolbar->addSeparator();
     auto *editModeAct = toolbar->addAction(QStringLiteral("Edit Mode"));
     editModeAct->setCheckable(true);
@@ -336,8 +337,50 @@ QWidget *TransportDockCompartment::createFacilityTab()
         if (!ok || label.isEmpty()) return;
         NoGoZone zone;
         zone.label = label;
-        zone.bounds = QRectF(0, 0, 2, 2); // default small zone
+        // Position at center of existing stations, or (5, 5) fallback
+        QPointF center(5.0, 5.0);
+        auto allStations = manager_->facilityGraph()->stations();
+        if (!allStations.isEmpty()) {
+            double cx = 0.0, cy = 0.0;
+            for (const auto &st : allStations) {
+                cx += st.position.x();
+                cy += st.position.y();
+            }
+            center = QPointF(cx / allStations.size(), cy / allStations.size());
+        }
+        zone.bounds = QRectF(center.x() - 1.0, center.y() - 1.0, 2.0, 2.0);
         manager_->facilityGraph()->addNoGoZone(zone);
+    });
+
+    // Add path between two stations
+    connect(addPathAct, &QAction::triggered, this, [this]() {
+        if (!manager_ || !manager_->facilityGraph()) return;
+        auto stations = manager_->facilityGraph()->stations();
+        if (stations.size() < 2) {
+            QMessageBox::information(this, QStringLiteral("Add Path"),
+                                     QStringLiteral("Need at least 2 stations."));
+            return;
+        }
+        QStringList names;
+        for (const auto &s : stations)
+            names << s.name;
+        bool ok1 = false, ok2 = false;
+        auto from = QInputDialog::getItem(
+            this, QStringLiteral("Add Path"),
+            QStringLiteral("From station:"), names, 0, false, &ok1);
+        if (!ok1) return;
+        auto to = QInputDialog::getItem(
+            this, QStringLiteral("Add Path"),
+            QStringLiteral("To station:"), names, 0, false, &ok2);
+        if (!ok2 || from == to) return;
+        int fromIdx = names.indexOf(from);
+        int toIdx = names.indexOf(to);
+        if (fromIdx < 0 || toIdx < 0) return;
+        FacilityPath path;
+        path.fromStationId = stations[fromIdx].id;
+        path.toStationId = stations[toIdx].id;
+        path.bidirectional = true;
+        manager_->facilityGraph()->addPath(path);
     });
 
     // Toggle edit mode
@@ -521,18 +564,86 @@ void TransportDockCompartment::refreshTasksTable()
     if (!tasksTable_ || !manager_) return;
     tasksTable_->setRowCount(0);
 
+    auto *graph = manager_->facilityGraph();
+    auto *robotFleet = manager_->robotFleet();
+    auto *droneFleet = manager_->droneFleet();
+
     auto tasks = manager_->activeTasks();
+
+    // Build active route pairs for map visualization
+    QVector<QPair<QString, QString>> routePairs;
+
     for (const auto &t : tasks) {
         int row = tasksTable_->rowCount();
         tasksTable_->insertRow(row);
+
+        // Resolve station UUIDs to human-readable names
+        QString fromName = t.sourceStationId;
+        QString toName = t.destStationId;
+        QString unitName = t.assignedUnitId;
+
+        if (graph) {
+            auto fromSt = graph->station(t.sourceStationId);
+            if (!fromSt.id.isEmpty())
+                fromName = fromSt.name;
+            auto toSt = graph->station(t.destStationId);
+            if (!toSt.id.isEmpty())
+                toName = toSt.name;
+        }
+
+        // Resolve unit UUID to name
+        if (robotFleet) {
+            for (int u = 0; u < robotFleet->unitCount(); ++u) {
+                if (robotFleet->unitAt(u)->info().id == t.assignedUnitId) {
+                    unitName = robotFleet->unitAt(u)->info().name;
+                    break;
+                }
+            }
+        }
+        if (droneFleet && unitName == t.assignedUnitId) {
+            for (int u = 0; u < droneFleet->unitCount(); ++u) {
+                if (droneFleet->unitAt(u)->info().id == t.assignedUnitId) {
+                    unitName = droneFleet->unitAt(u)->info().name;
+                    break;
+                }
+            }
+        }
+
         tasksTable_->setItem(row, 0, new QTableWidgetItem(t.id.left(8)));
-        tasksTable_->setItem(row, 1, new QTableWidgetItem(t.sourceStationId));
-        tasksTable_->setItem(row, 2, new QTableWidgetItem(t.destStationId));
-        tasksTable_->setItem(row, 3, new QTableWidgetItem(t.assignedUnitId));
+        tasksTable_->setItem(row, 1, new QTableWidgetItem(fromName));
+        tasksTable_->setItem(row, 2, new QTableWidgetItem(toName));
+        tasksTable_->setItem(row, 3, new QTableWidgetItem(unitName));
         tasksTable_->setItem(row, 4, new QTableWidgetItem(taskStatusString(t.status)));
         tasksTable_->setItem(row, 5, new QTableWidgetItem(QString::number(t.priority)));
-        tasksTable_->setItem(row, 6, new QTableWidgetItem(QStringLiteral("—")));
+        tasksTable_->setItem(row, 6, new QTableWidgetItem(QStringLiteral("\u2014")));
+
+        // Cancel button for active tasks
+        if (t.status == TransportTask::Status::Pending ||
+            t.status == TransportTask::Status::Dispatched ||
+            t.status == TransportTask::Status::EnRoute_Pickup ||
+            t.status == TransportTask::Status::Loading ||
+            t.status == TransportTask::Status::EnRoute_Delivery ||
+            t.status == TransportTask::Status::Unloading) {
+            auto *cancelBtn = new QPushButton(QStringLiteral("Cancel"));
+            cancelBtn->setFixedSize(60, 24);
+            connect(cancelBtn, &QPushButton::clicked, this, [this, taskId = t.id]() {
+                TransportManager::instance().cancelTask(taskId);
+            });
+            tasksTable_->setCellWidget(row, 7, cancelBtn);
+        }
+
+        // Collect active routes for map
+        if (t.status == TransportTask::Status::EnRoute_Pickup ||
+            t.status == TransportTask::Status::Loading ||
+            t.status == TransportTask::Status::EnRoute_Delivery ||
+            t.status == TransportTask::Status::Unloading) {
+            routePairs.append({t.sourceStationId, t.destStationId});
+        }
     }
+
+    // Push active routes to facility map widget
+    if (mapWidget_)
+        mapWidget_->setActiveTaskRoutes(routePairs);
 }
 
 void TransportDockCompartment::refreshHistoryTable()
@@ -544,14 +655,46 @@ void TransportDockCompartment::refreshHistoryTable()
     int successCount = 0;
     qint64 totalDurationMs = 0;
 
+    auto *graph = manager_->facilityGraph();
+    auto *robotFleet = manager_->robotFleet();
+    auto *droneFleet = manager_->droneFleet();
+
     for (const auto &t : history) {
         int row = historyTable_->rowCount();
         historyTable_->insertRow(row);
+
+        // Resolve station and unit UUIDs to names
+        QString fromName = t.sourceStationId;
+        QString toName = t.destStationId;
+        QString unitName = t.assignedUnitId;
+        if (graph) {
+            auto fromSt = graph->station(t.sourceStationId);
+            if (!fromSt.id.isEmpty()) fromName = fromSt.name;
+            auto toSt = graph->station(t.destStationId);
+            if (!toSt.id.isEmpty()) toName = toSt.name;
+        }
+        if (robotFleet) {
+            for (int u = 0; u < robotFleet->unitCount(); ++u) {
+                if (robotFleet->unitAt(u)->info().id == t.assignedUnitId) {
+                    unitName = robotFleet->unitAt(u)->info().name;
+                    break;
+                }
+            }
+        }
+        if (droneFleet && unitName == t.assignedUnitId) {
+            for (int u = 0; u < droneFleet->unitCount(); ++u) {
+                if (droneFleet->unitAt(u)->info().id == t.assignedUnitId) {
+                    unitName = droneFleet->unitAt(u)->info().name;
+                    break;
+                }
+            }
+        }
+
         historyTable_->setItem(row, 0, new QTableWidgetItem(
             t.completedAt.toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"))));
-        historyTable_->setItem(row, 1, new QTableWidgetItem(t.sourceStationId));
-        historyTable_->setItem(row, 2, new QTableWidgetItem(t.destStationId));
-        historyTable_->setItem(row, 3, new QTableWidgetItem(t.assignedUnitId));
+        historyTable_->setItem(row, 1, new QTableWidgetItem(fromName));
+        historyTable_->setItem(row, 2, new QTableWidgetItem(toName));
+        historyTable_->setItem(row, 3, new QTableWidgetItem(unitName));
         historyTable_->setItem(row, 4, new QTableWidgetItem(
             QStringLiteral("%1s").arg(t.durationMs / 1000)));
         historyTable_->setItem(row, 5, new QTableWidgetItem(
@@ -667,7 +810,7 @@ void TransportDockCompartment::onAddDrone()
     info.name = name;
     info.type = TransportUnitInfo::Type::Drone;
     info.address = address;
-    info.connectionType = QStringLiteral("tcp");
+    info.connectionType = QStringLiteral("udp");
     manager_->droneFleet()->addUnit(info);
     refreshUnitsTable();
 }
@@ -820,12 +963,43 @@ void TransportDockCompartment::onExportHistory()
     QTextStream out(&file);
     out << QStringLiteral("Date/Time,From,To,Unit,Duration(s),Distance(m),Status\n");
 
+    auto *graph = manager_->facilityGraph();
+    auto *robotFleet = manager_->robotFleet();
+    auto *droneFleet = manager_->droneFleet();
+
     auto history = manager_->taskHistory();
     for (const auto &t : history) {
+        // Resolve UUIDs to human-readable names
+        QString fromName = t.sourceStationId;
+        QString toName = t.destStationId;
+        QString unitName = t.assignedUnitId;
+        if (graph) {
+            auto fromSt = graph->station(t.sourceStationId);
+            if (!fromSt.id.isEmpty()) fromName = fromSt.name;
+            auto toSt = graph->station(t.destStationId);
+            if (!toSt.id.isEmpty()) toName = toSt.name;
+        }
+        if (robotFleet) {
+            for (int u = 0; u < robotFleet->unitCount(); ++u) {
+                if (robotFleet->unitAt(u)->info().id == t.assignedUnitId) {
+                    unitName = robotFleet->unitAt(u)->info().name;
+                    break;
+                }
+            }
+        }
+        if (droneFleet && unitName == t.assignedUnitId) {
+            for (int u = 0; u < droneFleet->unitCount(); ++u) {
+                if (droneFleet->unitAt(u)->info().id == t.assignedUnitId) {
+                    unitName = droneFleet->unitAt(u)->info().name;
+                    break;
+                }
+            }
+        }
+
         out << t.completedAt.toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"))
-            << QLatin1Char(',') << t.sourceStationId
-            << QLatin1Char(',') << t.destStationId
-            << QLatin1Char(',') << t.assignedUnitId
+            << QLatin1Char(',') << fromName
+            << QLatin1Char(',') << toName
+            << QLatin1Char(',') << unitName
             << QLatin1Char(',') << (t.durationMs / 1000)
             << QLatin1Char(',') << t.distanceTraveled
             << QLatin1Char(',') << taskStatusString(t.status)

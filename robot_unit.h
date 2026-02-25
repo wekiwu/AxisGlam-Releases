@@ -63,10 +63,18 @@ private:
 	void setStatus(TransportUnitInfo::Status s);
 	void startHeartbeat();
 	void stopHeartbeat();
+	void attemptReconnect();
 
 	TransportUnitInfo info_;
 	QByteArray responseBuffer_;
 	QTimer *heartbeatTimer_ = nullptr;
+	QTimer *reconnectTimer_ = nullptr;
+	int reconnectAttempts_ = 0;
+	QString lastHost_;
+	quint16 lastPort_ = 0;
+
+	static constexpr int kMaxReconnectAttempts = 5;
+	static constexpr int kReconnectIntervalMs = 5000;
 
 #ifdef LASERAPP_HAS_SERIALPORT
 	QSerialPort *serialPort_ = nullptr;

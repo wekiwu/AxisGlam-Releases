@@ -122,6 +122,8 @@ public:
 	                                         uint8_t targetComp,
 	                                         float x, float y, float z);
 	QByteArray buildHeartbeat();
+	QByteArray buildSetMode(uint8_t targetSys, uint8_t baseMode,
+	                        uint32_t customMode);
 
 	// ---- payload decoders ----
 	static Heartbeat decodeHeartbeat(const QByteArray &payload);
@@ -137,6 +139,7 @@ private:
 	uint8_t compId_ = 190;      // GCS component ID
 
 	static uint16_t crc16(const uint8_t *data, int len, uint8_t crcExtra);
+	static constexpr uint8_t MSG_SET_MODE = 11;
 	static uint8_t crcExtraForMsgId(uint32_t msgId);
 	QByteArray buildFrame(uint32_t msgId, const QByteArray &payload);
 };

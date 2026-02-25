@@ -32,6 +32,15 @@ DroneUnit::DroneUnit(const TransportUnitInfo &config, QObject *parent)
 	arrivalTimer_ = new QTimer(this);
 	arrivalTimer_->setInterval(250);
 	connect(arrivalTimer_, &QTimer::timeout, this, &DroneUnit::checkArrival);
+
+	staleHeartbeatTimer_ = new QTimer(this);
+	staleHeartbeatTimer_->setSingleShot(true);
+	connect(staleHeartbeatTimer_, &QTimer::timeout, this, [this]() {
+		if (info_.status != TransportUnitInfo::Status::Offline) {
+			setStatus(TransportUnitInfo::Status::Error);
+			emit errorOccurred(QStringLiteral("Heartbeat timeout — no response from drone"));
+		}
+	});
 }
 
 DroneUnit::~DroneUnit()
@@ -86,6 +95,7 @@ bool DroneUnit::connectDevice(QString *error)
 
 	setStatus(TransportUnitInfo::Status::Idle);
 	heartbeatTimer_->start();
+	staleHeartbeatTimer_->start(kHeartbeatTimeoutMs);
 	sendHeartbeat(); // send first heartbeat immediately
 
 	emit connected();
@@ -96,6 +106,7 @@ void DroneUnit::disconnectDevice()
 {
 	heartbeatTimer_->stop();
 	arrivalTimer_->stop();
+	staleHeartbeatTimer_->stop();
 
 	if (socket_) {
 		socket_->close();
@@ -182,6 +193,8 @@ void DroneUnit::navigateTo(QPointF target, double altitudeM)
 	if (!isConnected())
 		return;
 
+	sendSetModeGuided();
+
 	double alt = qMin(altitudeM, maxAltitude_);
 	targetPos_ = target;
 	targetAlt_ = alt;
@@ -228,7 +241,7 @@ double DroneUnit::maxAltitude() const
 // State
 // ---------------------------------------------------------------------------
 
-TransportUnitInfo DroneUnit::info() const
+const TransportUnitInfo &DroneUnit::info() const
 {
 	return info_;
 }
@@ -273,6 +286,7 @@ void DroneUnit::processMessage(const mavlink::MavlinkMessage &msg)
 {
 	switch (msg.msgId) {
 	case mavlink::MSG_HEARTBEAT: {
+		staleHeartbeatTimer_->start(kHeartbeatTimeoutMs);
 		auto hb = mavlink::MavlinkParser::decodeHeartbeat(msg.payload);
 
 		bool wasArmed = armed_;
@@ -321,6 +335,7 @@ void DroneUnit::processMessage(const mavlink::MavlinkMessage &msg)
 
 		info_.position = pos;
 		info_.heading = heading;
+		altitude_ = altitude;
 		emit positionUpdated(pos, altitude, heading);
 
 		// Detect landing.
@@ -371,8 +386,11 @@ void DroneUnit::checkArrival()
 	if (!hasTarget_)
 		return;
 
-	double dist = QLineF(info_.position, targetPos_).length();
-	if (dist < kArrivalThreshold) {
+	double xyDist = QLineF(info_.position, targetPos_).length();
+	double altDiff = std::abs(altitude_ - targetAlt_);
+	constexpr double kXYThreshold = 2.0;   // meters
+	constexpr double kAltThreshold = 1.0;  // meters
+	if (xyDist < kXYThreshold && altDiff < kAltThreshold) {
 		hasTarget_ = false;
 		arrivalTimer_->stop();
 		setStatus(TransportUnitInfo::Status::Idle);
@@ -383,6 +401,13 @@ void DroneUnit::checkArrival()
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+void DroneUnit::sendSetModeGuided()
+{
+	// SET_MODE with custom_mode = 4 (ArduPilot GUIDED),
+	// base_mode = 1 (MAV_MODE_FLAG_CUSTOM_MODE_ENABLED).
+	sendBytes(parser_.buildSetMode(1, 1, 4));
+}
 
 void DroneUnit::setStatus(TransportUnitInfo::Status s)
 {

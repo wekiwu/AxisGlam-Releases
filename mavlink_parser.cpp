@@ -45,6 +45,7 @@ uint8_t MavlinkParser::crcExtraForMsgId(uint32_t msgId)
 	switch (msgId) {
 	case MSG_HEARTBEAT:                      return 50;
 	case MSG_SYS_STATUS:                     return 124;
+	case MSG_SET_MODE:                       return 89;
 	case MSG_LOCAL_POSITION_NED:             return 185;
 	case MSG_GLOBAL_POSITION_INT:            return 104;
 	case MSG_COMMAND_LONG:                   return 152;
@@ -271,6 +272,22 @@ QByteArray MavlinkParser::buildSetPositionTargetLocalNed(uint8_t targetSys,
 }
 
 // ---------------------------------------------------------------------------
+// buildSetMode()
+// ---------------------------------------------------------------------------
+
+QByteArray MavlinkParser::buildSetMode(uint8_t targetSys, uint8_t baseMode,
+                                       uint32_t customMode)
+{
+	// SET_MODE payload: custom_mode(4) + target_system(1) + base_mode(1) = 6 bytes
+	QByteArray payload(6, '\0');
+	auto *d = reinterpret_cast<uint8_t *>(payload.data());
+	std::memcpy(d, &customMode, 4);
+	d[4] = targetSys;
+	d[5] = baseMode;
+	return buildFrame(MSG_SET_MODE, payload);
+}
+
+// ---------------------------------------------------------------------------
 // Decode helpers
 // ---------------------------------------------------------------------------
 
@@ -327,8 +344,11 @@ LocalPositionNed MavlinkParser::decodeLocalPositionNed(const QByteArray &payload
 CommandAck MavlinkParser::decodeCommandAck(const QByteArray &payload)
 {
 	CommandAck ack{};
-	if (payload.size() < 3)
+	if (payload.size() < 8) {
+		qWarning("MavlinkParser: truncated COMMAND_ACK (expected 8 bytes, got %d)",
+		         payload.size());
 		return ack;
+	}
 
 	const auto *d = reinterpret_cast<const uint8_t *>(payload.constData());
 	std::memcpy(&ack.command, d, 2);

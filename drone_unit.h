@@ -39,7 +39,7 @@ public:
 	double maxAltitude() const;
 
 	// State
-	TransportUnitInfo info() const;
+	const TransportUnitInfo &info() const;
 	bool isArmed() const;
 	bool isFlying() const;
 
@@ -61,6 +61,7 @@ private:
 	void processMessage(const mavlink::MavlinkMessage &msg);
 	void sendHeartbeat();
 	void checkArrival();
+	void sendSetModeGuided();
 	void setStatus(TransportUnitInfo::Status s);
 	void sendBytes(const QByteArray &data);
 
@@ -71,14 +72,15 @@ private:
 	mavlink::MavlinkParser parser_;
 	QTimer *heartbeatTimer_ = nullptr;
 	QTimer *arrivalTimer_ = nullptr;
+	QTimer *staleHeartbeatTimer_ = nullptr;
+	static constexpr int kHeartbeatTimeoutMs = 10000; // 10 seconds
 	QPointF targetPos_;
 	double targetAlt_ = 2.0;
 	double maxAltitude_ = 3.0;
+	double altitude_ = 0.0;
 	bool armed_ = false;
 	bool flying_ = false;
 	bool hasTarget_ = false;
-
-	static constexpr double kArrivalThreshold = 0.5; // metres
 };
 
 } // namespace laserapp

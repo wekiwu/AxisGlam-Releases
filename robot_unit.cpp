@@ -28,6 +28,10 @@ RobotUnit::RobotUnit(const TransportUnitInfo &config, QObject *parent)
 		if (isConnected())
 			queryPosition();
 	});
+
+	reconnectTimer_ = new QTimer(this);
+	reconnectTimer_->setSingleShot(true);
+	connect(reconnectTimer_, &QTimer::timeout, this, &RobotUnit::attemptReconnect);
 }
 
 RobotUnit::~RobotUnit()
@@ -85,16 +89,26 @@ bool RobotUnit::connectDevice(QString *error)
 			host = info_.address;
 		}
 
+		lastHost_ = host;
+		lastPort_ = port;
+		reconnectAttempts_ = 0;
+
 		connect(tcpSocket_, &QTcpSocket::readyRead, this,
 		        &RobotUnit::onDataReceived);
 		connect(tcpSocket_, &QTcpSocket::disconnected, this, [this]() {
 			stopHeartbeat();
 			setStatus(TransportUnitInfo::Status::Offline);
 			emit disconnected();
+			// Start reconnect timer if we had a valid connection.
+			if (!lastHost_.isEmpty() && reconnectAttempts_ < kMaxReconnectAttempts) {
+				reconnectTimer_->start(kReconnectIntervalMs);
+			}
 		});
 
 		// Use async connection instead of blocking waitForConnected.
 		connect(tcpSocket_, &QTcpSocket::connected, this, [this]() {
+			reconnectAttempts_ = 0;
+			reconnectTimer_->stop();
 			setStatus(TransportUnitInfo::Status::Idle);
 			startHeartbeat();
 			emit connected();
@@ -234,12 +248,13 @@ void RobotUnit::onDataReceived()
 	QByteArray incoming;
 
 #ifdef LASERAPP_HAS_SERIALPORT
-	if (serialPort_ && serialPort_->bytesAvailable() > 0)
+	if (serialPort_ && serialPort_->bytesAvailable() > 0) {
 		incoming = serialPort_->readAll();
+	} else
 #endif
-
-	if (tcpSocket_ && tcpSocket_->bytesAvailable() > 0)
-		incoming += tcpSocket_->readAll();
+	if (tcpSocket_ && tcpSocket_->bytesAvailable() > 0) {
+		incoming = tcpSocket_->readAll();
+	}
 
 	responseBuffer_ += incoming;
 
@@ -329,6 +344,18 @@ void RobotUnit::stopHeartbeat()
 {
 	if (heartbeatTimer_ && heartbeatTimer_->isActive())
 		heartbeatTimer_->stop();
+}
+
+void RobotUnit::attemptReconnect()
+{
+	if (reconnectAttempts_ >= kMaxReconnectAttempts) {
+		emit errorOccurred(QStringLiteral("Max reconnection attempts reached"));
+		return;
+	}
+	++reconnectAttempts_;
+	qDebug() << "RobotUnit: reconnect attempt" << reconnectAttempts_
+	         << "of" << kMaxReconnectAttempts;
+	connectDevice();
 }
 
 } // namespace laserapp

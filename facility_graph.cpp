@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <queue>
 #include <unordered_map>
 
 namespace laserapp {
@@ -139,7 +140,7 @@ QVector<QString> FacilityGraph::shortestRoute(const QString &from,
     if (from == to)
         return {from};
 
-    // Build adjacency list
+    // Build adjacency list, filtering edges that pass through no-go zones
     struct Edge {
         QString target;
         double weight;
@@ -149,44 +150,91 @@ QVector<QString> FacilityGraph::shortestRoute(const QString &from,
     for (const auto &p : paths_) {
         if (!droneCapable && p.droneOnly)
             continue;
+
+        // Check if edge midpoint or waypoints pass through no-go zones
+        bool blocked = false;
+        QPointF fromPos = station(p.fromStationId).position;
+        QPointF toPos = station(p.toStationId).position;
+
+        // Check edge midpoint
+        QPointF mid((fromPos.x() + toPos.x()) / 2.0,
+                    (fromPos.y() + toPos.y()) / 2.0);
+        if (isInsideNoGoZone(mid))
+            blocked = true;
+
+        // Check waypoints
+        if (!blocked) {
+            for (const auto &wp : p.waypoints) {
+                if (isInsideNoGoZone(wp)) {
+                    blocked = true;
+                    break;
+                }
+            }
+        }
+
+        // Sample points along each segment of the edge (handling waypoints)
+        if (!blocked) {
+            QVector<QPointF> edgePoints;
+            edgePoints.append(fromPos);
+            edgePoints += p.waypoints;
+            edgePoints.append(toPos);
+
+            constexpr int kSamplesPerSegment = 3;
+            for (int seg = 0; seg + 1 < edgePoints.size() && !blocked; ++seg) {
+                const QPointF &segA = edgePoints[seg];
+                const QPointF &segB = edgePoints[seg + 1];
+                for (int s = 1; s <= kSamplesPerSegment; ++s) {
+                    double t = static_cast<double>(s) / (kSamplesPerSegment + 1);
+                    QPointF sample(segA.x() + t * (segB.x() - segA.x()),
+                                   segA.y() + t * (segB.y() - segA.y()));
+                    if (isInsideNoGoZone(sample)) {
+                        blocked = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (blocked)
+            continue;
+
         double d = edgeDistance(p);
         adj[p.fromStationId].append({p.toStationId, d});
         if (p.bidirectional)
             adj[p.toStationId].append({p.fromStationId, d});
     }
 
-    // Dijkstra
+    // Dijkstra with proper min-heap
     std::unordered_map<QString, double> dist;
     std::unordered_map<QString, QString> prev;
     for (const auto &s : stations_)
         dist[s.id] = std::numeric_limits<double>::infinity();
     dist[from] = 0.0;
 
-    // Simple priority queue via sorted vector (sufficient for small graphs)
-    auto cmp = [&](const QString &a, const QString &b) {
-        return dist[a] > dist[b];
-    };
-    QVector<QString> pq;
-    pq.append(from);
+    using PQEntry = std::pair<double, QString>;
+    std::priority_queue<PQEntry, std::vector<PQEntry>, std::greater<PQEntry>> pq;
+    pq.push({0.0, from});
 
     while (!pq.empty()) {
-        std::sort(pq.begin(), pq.end(), cmp);
-        QString u = pq.last();
-        pq.removeLast();
+        auto [d, u] = pq.top();
+        pq.pop();
+
+        if (d > dist[u])
+            continue; // stale entry
 
         if (u == to)
             break;
 
-        if (!adj.count(u))
+        auto it = adj.find(u);
+        if (it == adj.end())
             continue;
 
-        for (const auto &edge : adj[u]) {
+        for (const auto &edge : it->second) {
             double alt = dist[u] + edge.weight;
             if (alt < dist[edge.target]) {
                 dist[edge.target] = alt;
                 prev[edge.target] = u;
-                if (!pq.contains(edge.target))
-                    pq.append(edge.target);
+                pq.push({alt, edge.target});
             }
         }
     }
@@ -280,6 +328,20 @@ QString FacilityGraph::findNearestStation(const QPointF &pos,
     for (const auto &s : stations_) {
         if (s.type != type)
             continue;
+        double d = QLineF(pos, s.position).length();
+        if (d < bestDist) {
+            bestDist = d;
+            bestId = s.id;
+        }
+    }
+    return bestId;
+}
+
+QString FacilityGraph::findNearestStation(const QPointF &pos) const
+{
+    QString bestId;
+    double bestDist = std::numeric_limits<double>::infinity();
+    for (const auto &s : stations_) {
         double d = QLineF(pos, s.position).length();
         if (d < bestDist) {
             bestDist = d;

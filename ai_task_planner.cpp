@@ -13,6 +13,8 @@
 #include <QSettings>
 #include <QUuid>
 
+#include <QLineF>
+
 #include <algorithm>
 #include <cmath>
 
@@ -51,18 +53,6 @@ TransportRule TransportRule::fromJson(const QJsonObject &obj)
 // ===========================================================================
 // Helpers — station type strings
 // ===========================================================================
-
-static QString stationTypeToString(FacilityStation::Type t)
-{
-    switch (t) {
-    case FacilityStation::Type::Machine:      return QStringLiteral("Machine");
-    case FacilityStation::Type::Storage:      return QStringLiteral("Storage");
-    case FacilityStation::Type::Inspection:   return QStringLiteral("Inspection");
-    case FacilityStation::Type::ChargingDock: return QStringLiteral("ChargingDock");
-    case FacilityStation::Type::LoadingZone:  return QStringLiteral("LoadingZone");
-    }
-    return QStringLiteral("Unknown");
-}
 
 static QString auxEventToString(int event)
 {
@@ -184,8 +174,11 @@ void AITaskPlanner::evaluate(const QString &triggerReason)
 
     for (auto &task : proposed) {
         // If no unit assigned yet, try to pick one
-        if (task.assignedUnitId.isEmpty())
-            task.assignedUnitId = selectBestUnit(task, snap);
+        if (task.assignedUnitId.isEmpty()) {
+            int pref = task.materialId.toInt();
+            task.materialId.clear();  // Clean up the temp storage
+            task.assignedUnitId = selectBestUnit(task, snap, pref);
+        }
 
         if (task.assignedUnitId.isEmpty()) {
             logDecision(
@@ -325,24 +318,48 @@ AITaskPlanner::FacilitySnapshot AITaskPlanner::gatherSnapshot() const
     // Active tasks
     snap.activeTasks = manager_->activeTasks();
 
-    // Build material map — conservatively, Machine stations that do NOT
-    // currently have an active pickup task are assumed to have material
-    // once a job completes there.  This heuristic can be refined later
-    // with camera-based detection.
+    // Build material map — determines which stations likely have material
+    // ready for pickup.
+    // - Machine stations without active pickups are assumed ready
+    // - Storage stations always have material available
+    // - LoadingZone stations have material if no active delivery to them
     for (const auto &st : snap.stations) {
         bool hasActivePickup = false;
+        bool hasActiveDelivery = false;
         for (const auto &t : snap.activeTasks) {
-            if (t.sourceStationId == st.id
-                && t.status != TransportTask::Status::Completed
-                && t.status != TransportTask::Status::Failed
-                && t.status != TransportTask::Status::Cancelled) {
+            if (t.status == TransportTask::Status::Completed
+                || t.status == TransportTask::Status::Failed
+                || t.status == TransportTask::Status::Cancelled)
+                continue;
+            if (t.sourceStationId == st.id)
                 hasActivePickup = true;
-                break;
-            }
+            if (t.destStationId == st.id)
+                hasActiveDelivery = true;
         }
-        // Machines that just finished a job likely have material ready
-        snap.stationHasMaterial[st.id] =
-            (st.type == FacilityStation::Type::Machine && !hasActivePickup);
+
+        bool hasMaterial = false;
+        switch (st.type) {
+        case FacilityStation::Type::Machine:
+            // Machine with completed job and no pending pickup
+            hasMaterial = !hasActivePickup;
+            break;
+        case FacilityStation::Type::Storage:
+            // Storage always has material available
+            hasMaterial = true;
+            break;
+        case FacilityStation::Type::LoadingZone:
+            // Loading zones have material unless being delivered to
+            hasMaterial = !hasActiveDelivery;
+            break;
+        case FacilityStation::Type::Inspection:
+            // Inspection stations may hold items awaiting pickup
+            hasMaterial = !hasActivePickup;
+            break;
+        case FacilityStation::Type::ChargingDock:
+            hasMaterial = false;
+            break;
+        }
+        snap.stationHasMaterial[st.id] = hasMaterial;
     }
 
     return snap;
@@ -373,7 +390,7 @@ QVector<TransportTask> AITaskPlanner::evaluateRules(
         QVector<const FacilityStation *> dests;
 
         for (const auto &st : snap.stations) {
-            const QString typeStr = stationTypeToString(st.type);
+            const QString typeStr = FacilityGraph::stationTypeToString(st.type);
 
             if (rule.sourceStationType.isEmpty()
                 || typeStr == rule.sourceStationType) {
@@ -389,8 +406,9 @@ QVector<TransportTask> AITaskPlanner::evaluateRules(
         }
 
         // Create tasks for each source/dest pair
+        const auto *graph = manager_->facilityGraph();
         for (const auto *src : sources) {
-            // Pick closest destination
+            // Pick closest destination using graph distance when available
             const FacilityStation *bestDest = nullptr;
             double bestDist = std::numeric_limits<double>::max();
 
@@ -398,9 +416,16 @@ QVector<TransportTask> AITaskPlanner::evaluateRules(
                 if (dst->id == src->id)
                     continue;
 
-                const double dx = dst->position.x() - src->position.x();
-                const double dy = dst->position.y() - src->position.y();
-                const double dist = std::sqrt(dx * dx + dy * dy);
+                double dist;
+                if (graph) {
+                    auto route = graph->shortestRoute(src->id, dst->id);
+                    if (!route.isEmpty())
+                        dist = graph->routeDistance(route);
+                    else
+                        dist = QLineF(src->position, dst->position).length();
+                } else {
+                    dist = QLineF(src->position, dst->position).length();
+                }
                 if (dist < bestDist) {
                     bestDist = dist;
                     bestDest = dst;
@@ -431,6 +456,7 @@ QVector<TransportTask> AITaskPlanner::evaluateRules(
             task.destStationId   = bestDest->id;
             task.priority        = rule.priority;
             task.createdAt       = QDateTime::currentDateTime();
+            task.materialId      = QString::number(rule.preferredUnitType);
             result.append(task);
         }
     }
@@ -615,7 +641,8 @@ QVector<TransportTask> AITaskPlanner::evaluateONNX(
 // ---------------------------------------------------------------------------
 
 QString AITaskPlanner::selectBestUnit(const TransportTask &task,
-                                      const FacilitySnapshot &snap) const
+                                      const FacilitySnapshot &snap,
+                                      int preferredUnitType) const
 {
     // Resolve source station position
     QPointF srcPos;
@@ -638,13 +665,36 @@ QString AITaskPlanner::selectBestUnit(const TransportTask &task,
         if (u.batteryPercent >= 0 && u.batteryPercent < 20)
             return;
 
+        // Apply unit type preference
+        if (preferredUnitType == 1 && u.type != TransportUnitInfo::Type::WheeledRobot)
+            return;
+        if (preferredUnitType == 2 && u.type != TransportUnitInfo::Type::Drone)
+            return;
+
         // Check the unit isn't in a no-go zone
         if (graph && graph->isInsideNoGoZone(u.position))
             return;
 
-        const double dx = u.position.x() - srcPos.x();
-        const double dy = u.position.y() - srcPos.y();
-        const double dist = std::sqrt(dx * dx + dy * dy);
+        double dist;
+        // Use graph distance when facility graph is available
+        if (graph) {
+            // Find nearest station to the unit
+            auto nearestId = graph->findNearestStation(u.position);
+            if (!nearestId.isEmpty()) {
+                auto route = graph->shortestRoute(nearestId, task.sourceStationId,
+                                                  u.type == TransportUnitInfo::Type::Drone);
+                if (!route.isEmpty()) {
+                    dist = graph->routeDistance(route);
+                } else {
+                    // No route found — fall back to straight-line
+                    dist = QLineF(u.position, srcPos).length();
+                }
+            } else {
+                dist = QLineF(u.position, srcPos).length();
+            }
+        } else {
+            dist = QLineF(u.position, srcPos).length();
+        }
         if (dist < bestDist) {
             bestDist = dist;
             bestId = u.id;
@@ -652,11 +702,6 @@ QString AITaskPlanner::selectBestUnit(const TransportTask &task,
     };
 
     for (const auto &u : snap.units) {
-        // Filter by preferred type
-        if (task.priority > 0) {
-            // preferredUnitType is stored externally; here we simply
-            // consider all idle units as candidates.
-        }
         consider(u);
     }
 

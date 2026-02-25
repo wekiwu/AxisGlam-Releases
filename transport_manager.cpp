@@ -49,9 +49,33 @@ TransportManager::TransportManager(QObject *parent)
 		        auto *unit = droneFleet_->unitAt(index);
 		        if (!unit)
 			        return;
-		        const auto ui = unit->info();
+		        const auto &ui = unit->info();
 		        emit unitStatusChanged(ui.id, ui.status);
 	        });
+
+	// Wire position tracking whenever fleet composition changes.
+	auto wireRobotPositions = [this]() {
+		for (int i = 0; i < robotFleet_->unitCount(); ++i) {
+			auto *unit = robotFleet_->unitAt(i);
+			if (!unit) continue;
+			connect(unit, &RobotUnit::positionUpdated, this,
+			        [this, id = unit->info().id](QPointF pos, double heading) {
+				        onUnitPositionUpdated(id, pos, heading);
+			        }, Qt::UniqueConnection);
+		}
+	};
+	auto wireDronePositions = [this]() {
+		for (int i = 0; i < droneFleet_->unitCount(); ++i) {
+			auto *unit = droneFleet_->unitAt(i);
+			if (!unit) continue;
+			connect(unit, &DroneUnit::positionUpdated, this,
+			        [this, id = unit->info().id](QPointF pos, double, double heading) {
+				        onUnitPositionUpdated(id, pos, heading);
+			        }, Qt::UniqueConnection);
+		}
+	};
+	connect(robotFleet_, &RobotFleetController::unitsChanged, this, wireRobotPositions);
+	connect(droneFleet_, &DroneFleetController::unitsChanged, this, wireDronePositions);
 }
 
 TransportManager::~TransportManager() = default;
@@ -89,12 +113,25 @@ QString TransportManager::dispatch(const TransportTask &task)
 				break;
 			}
 		}
+		// Also check drone fleet for battery
+		for (int i = 0; i < droneFleet_->unitCount(); ++i) {
+			auto *unit = droneFleet_->unitAt(i);
+			if (unit && unit->info().id == t.assignedUnitId) {
+				int bat = unit->info().batteryPercent;
+				if (bat != -1 && bat <= 20) {
+					t.status = TransportTask::Status::Failed;
+					t.failureReason = QStringLiteral("Battery too low (%1%)").arg(bat);
+					history_.append(t);
+					return t.id;
+				}
+				break;
+			}
+		}
 	}
 
 	// --- Auto-assign if no unit specified ----------------------------------
 
 	if (t.assignedUnitId.isEmpty()) {
-		// Resolve source station position from FacilityGraph for nearest-unit lookup.
 		QPointF sourcePos;
 		if (facilityGraph_ && !t.sourceStationId.isEmpty()) {
 			auto src = facilityGraph_->station(t.sourceStationId);
@@ -102,16 +139,23 @@ QString TransportManager::dispatch(const TransportTask &task)
 				sourcePos = src.position;
 		}
 		int idx = findAvailableRobot(sourcePos);
-		if (idx < 0) {
-			t.status = TransportTask::Status::Failed;
-			t.failureReason = QStringLiteral("No available transport unit");
-			history_.append(t);
-			return t.id;
+		if (idx >= 0) {
+			t.assignedUnitId = robotFleet_->unitAt(idx)->info().id;
+		} else {
+			// Try drone fleet as fallback
+			int droneIdx = findAvailableDrone(sourcePos);
+			if (droneIdx >= 0) {
+				t.assignedUnitId = droneFleet_->unitAt(droneIdx)->info().id;
+			} else {
+				t.status = TransportTask::Status::Failed;
+				t.failureReason = QStringLiteral("No available transport unit");
+				history_.append(t);
+				return t.id;
+			}
 		}
-		t.assignedUnitId = robotFleet_->unitAt(idx)->info().id;
 	}
 
-	t.status = TransportTask::Status::Dispatched;
+	t.status = TransportTask::Status::EnRoute_Pickup;
 	tasks_.append(t);
 
 	emit taskDispatched(t);
@@ -125,26 +169,20 @@ QString TransportManager::dispatch(const TransportTask &task)
 			sourceCoords = src.position;
 	}
 
+	// Try to find and dispatch from robot fleet
+	bool unitFound = false;
 	for (int i = 0; i < robotFleet_->unitCount(); ++i) {
 		auto *unit = robotFleet_->unitAt(i);
 		if (unit && unit->info().id == t.assignedUnitId) {
-			// Store connections so we can disconnect them when the task finishes.
 			QVector<QMetaObject::Connection> conns;
 			conns.append(connect(unit, &RobotUnit::arrived, this,
-			                     [this, taskId = t.id]() {
-				                     onUnitArrived(taskId);
-			                     }));
+			                     [this, taskId = t.id]() { onUnitArrived(taskId); }));
 			conns.append(connect(unit, &RobotUnit::loaded, this,
-			                     [this, taskId = t.id]() {
-				                     onUnitLoaded(taskId);
-			                     }));
+			                     [this, taskId = t.id]() { onUnitLoaded(taskId); }));
 			conns.append(connect(unit, &RobotUnit::unloaded, this,
-			                     [this, taskId = t.id]() {
-				                     onUnitUnloaded(taskId);
-			                     }));
+			                     [this, taskId = t.id]() { onUnitUnloaded(taskId); }));
 			taskConnections_[t.id] = conns;
 
-			// Start a timeout timer for this task.
 			auto *timer = new QTimer(this);
 			timer->setSingleShot(true);
 			connect(timer, &QTimer::timeout, this,
@@ -152,9 +190,33 @@ QString TransportManager::dispatch(const TransportTask &task)
 			taskTimeouts_[t.id] = timer;
 			timer->start(kTaskTimeoutMs);
 
-			// Navigate to the resolved source station coordinates.
 			unit->navigateTo(sourceCoords);
+			unitFound = true;
 			break;
+		}
+	}
+	// If not found in robots, try drone fleet
+	if (!unitFound) {
+		for (int i = 0; i < droneFleet_->unitCount(); ++i) {
+			auto *unit = droneFleet_->unitAt(i);
+			if (unit && unit->info().id == t.assignedUnitId) {
+				QVector<QMetaObject::Connection> conns;
+				conns.append(connect(unit, &DroneUnit::arrivedAtTarget, this,
+				                     [this, taskId = t.id]() { onUnitArrived(taskId); }));
+				// Drones don't have loaded/unloaded — we auto-advance on arrival
+				taskConnections_[t.id] = conns;
+
+				auto *timer = new QTimer(this);
+				timer->setSingleShot(true);
+				connect(timer, &QTimer::timeout, this,
+				        [this, taskId = t.id]() { onTaskTimeout(taskId); });
+				taskTimeouts_[t.id] = timer;
+				timer->start(kTaskTimeoutMs);
+
+				unit->navigateTo(sourceCoords, 2.0);
+				unitFound = true;
+				break;
+			}
 		}
 	}
 
@@ -176,6 +238,13 @@ void TransportManager::cancelTask(const QString &taskId)
 		auto *unit = robotFleet_->unitAt(i);
 		if (unit && unit->info().id == t->assignedUnitId) {
 			unit->stop();
+			break;
+		}
+	}
+	for (int i = 0; i < droneFleet_->unitCount(); ++i) {
+		auto *unit = droneFleet_->unitAt(i);
+		if (unit && unit->info().id == t->assignedUnitId) {
+			unit->emergencyStop();
 			break;
 		}
 	}
@@ -380,21 +449,16 @@ void TransportManager::onUnitPositionUpdated(const QString &unitId,
                                              QPointF pos, double heading)
 {
 	Q_UNUSED(heading)
-	// Update distance tracking for active tasks assigned to this unit.
-	for (auto &t : tasks_) {
-		if (t.assignedUnitId != unitId)
-			continue;
-		// Accumulate distance from the unit's last known position.
-		for (int i = 0; i < robotFleet_->unitCount(); ++i) {
-			auto *unit = robotFleet_->unitAt(i);
-			if (unit && unit->info().id == unitId) {
-				QPointF prev = unit->info().position;
-				if (!prev.isNull() && prev != pos)
-					t.distanceTraveled += QLineF(prev, pos).length();
-				break;
-			}
+	// Accumulate distance for active tasks assigned to this unit.
+	QPointF prev = lastUnitPositions_.value(unitId);
+	if (!prev.isNull() && prev != pos) {
+		double segmentDist = QLineF(prev, pos).length();
+		for (auto &t : tasks_) {
+			if (t.assignedUnitId == unitId)
+				t.distanceTraveled += segmentDist;
 		}
 	}
+	lastUnitPositions_[unitId] = pos;
 }
 
 void TransportManager::onTaskStateChanged(const QString &taskId,
@@ -438,6 +502,11 @@ int TransportManager::findAvailableRobot(QPointF nearPos) const
 	return robotFleet_->findAvailableUnit(nearPos);
 }
 
+int TransportManager::findAvailableDrone(QPointF nearPos) const
+{
+	return droneFleet_->findAvailableUnit(nearPos);
+}
+
 // ---------------------------------------------------------------------------
 // Internal callbacks wired during dispatch()
 // ---------------------------------------------------------------------------
@@ -461,6 +530,15 @@ void TransportManager::onUnitArrived(const QString &taskId)
 				break;
 			}
 		}
+		// For drones, auto-advance through loading since they don't have physical pickup
+		for (int i = 0; i < droneFleet_->unitCount(); ++i) {
+			auto *unit = droneFleet_->unitAt(i);
+			if (unit && unit->info().id == t->assignedUnitId) {
+				// Drone skips physical loading — immediately navigate to dest
+				onUnitLoaded(taskId);
+				return;
+			}
+		}
 		break;
 
 	case TransportTask::Status::EnRoute_Delivery:
@@ -471,6 +549,14 @@ void TransportManager::onUnitArrived(const QString &taskId)
 			if (unit && unit->info().id == t->assignedUnitId) {
 				unit->dropoff();
 				break;
+			}
+		}
+		for (int i = 0; i < droneFleet_->unitCount(); ++i) {
+			auto *unit = droneFleet_->unitAt(i);
+			if (unit && unit->info().id == t->assignedUnitId) {
+				unit->land();
+				onUnitUnloaded(taskId);
+				return;
 			}
 		}
 		break;
@@ -501,6 +587,13 @@ void TransportManager::onUnitLoaded(const QString &taskId)
 		auto *unit = robotFleet_->unitAt(i);
 		if (unit && unit->info().id == t->assignedUnitId) {
 			unit->navigateTo(destCoords);
+			break;
+		}
+	}
+	for (int i = 0; i < droneFleet_->unitCount(); ++i) {
+		auto *unit = droneFleet_->unitAt(i);
+		if (unit && unit->info().id == t->assignedUnitId) {
+			unit->navigateTo(destCoords, 2.0);
 			break;
 		}
 	}
@@ -544,6 +637,13 @@ void TransportManager::onTaskTimeout(const QString &taskId)
 		auto *unit = robotFleet_->unitAt(i);
 		if (unit && unit->info().id == t->assignedUnitId) {
 			unit->stop();
+			break;
+		}
+	}
+	for (int i = 0; i < droneFleet_->unitCount(); ++i) {
+		auto *unit = droneFleet_->unitAt(i);
+		if (unit && unit->info().id == t->assignedUnitId) {
+			unit->emergencyStop();
 			break;
 		}
 	}
