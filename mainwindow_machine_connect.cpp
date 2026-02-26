@@ -241,10 +241,16 @@ void MainWindow::handleGrblConnectionChanged(int sessionIndex, bool connected, b
 
 		}
 
-		if (runJobDock_ && runJobDock_->isVisible()) {
-
-			refreshRunJobDock(false);
-
+		if (runJobDock_) {
+			if (runJobDock_->isVisible()) {
+				refreshRunJobDock(false);
+			} else if (connected) {
+				// Auto-show the Run Job dock when a machine connects
+				runJobDock_->setVisible(true);
+				if (toggleRunJobDockAction_)
+					toggleRunJobDockAction_->setChecked(true);
+				refreshRunJobDock(true);
+			}
 		}
 
 		// Enable jog controls if GRBL connected OR active controller connected
@@ -660,6 +666,8 @@ void MainWindow::loadMachineType() {
 		grblAutoUnlockAfterHome_ = s.value("machine/grblAutoUnlockAfterHome", grblAutoUnlockAfterHome_).toBool();
 
 		grblAutoUnlockInRelative_ = s.value("machine/grblAutoUnlockInRelative", grblAutoUnlockInRelative_).toBool();
+
+		grblReturnHomeAfterJob_ = s.value("machine/grblReturnHomeAfterJob", grblReturnHomeAfterJob_).toBool();
 
 		grblAirAssistM8_ = s.value("machine/grblAirAssistM8", grblAirAssistM8_).toBool();
 

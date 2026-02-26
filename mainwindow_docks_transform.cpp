@@ -776,10 +776,51 @@ void MainWindow::createTransformDock() {
 
 	selRoot->addLayout(leftCol);
 
-	// Right section: dimension fields
+	// Right section: position + dimension fields
 	auto *rightCol = new QVBoxLayout();
 	rightCol->setContentsMargins(0, 0, 0, 0);
 	rightCol->setSpacing(2);
+
+	// X [value]  Y [value]  (position row)
+	auto *posRow = new QHBoxLayout();
+	posRow->setContentsMargins(0, 0, 0, 0);
+	posRow->setSpacing(3);
+
+	auto *xPosLabel = new QLabel("X", selectionOverlay_);
+	xPosLabel->setStyleSheet("color: rgba(64,180,255,0.6); font-size: 9px; font-weight: 700;");
+	xPosLabel->setFixedWidth(10);
+	posRow->addWidget(xPosLabel);
+
+	selXSpin_ = new QDoubleSpinBox(selectionOverlay_);
+	selXSpin_->setRange(-100000.0, 100000.0);
+	selXSpin_->setDecimals(1);
+	selXSpin_->setSuffix(QStringLiteral(" mm"));
+	selXSpin_->setKeyboardTracking(false);
+	selXSpin_->setButtonSymbols(QAbstractSpinBox::NoButtons);
+	selXSpin_->setFixedHeight(22);
+	selXSpin_->setMinimumWidth(60);
+	selXSpin_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+	selXSpin_->setEnabled(false);
+	posRow->addWidget(selXSpin_);
+
+	auto *yPosLabel = new QLabel("Y", selectionOverlay_);
+	yPosLabel->setStyleSheet("color: rgba(64,180,255,0.6); font-size: 9px; font-weight: 700;");
+	yPosLabel->setFixedWidth(10);
+	posRow->addWidget(yPosLabel);
+
+	selYSpin_ = new QDoubleSpinBox(selectionOverlay_);
+	selYSpin_->setRange(-100000.0, 100000.0);
+	selYSpin_->setDecimals(1);
+	selYSpin_->setSuffix(QStringLiteral(" mm"));
+	selYSpin_->setKeyboardTracking(false);
+	selYSpin_->setButtonSymbols(QAbstractSpinBox::NoButtons);
+	selYSpin_->setFixedHeight(22);
+	selYSpin_->setMinimumWidth(60);
+	selYSpin_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+	selYSpin_->setEnabled(false);
+	posRow->addWidget(selYSpin_);
+
+	rightCol->addLayout(posRow);
 
 	// W [value] × H [value] ∠ [rotation°]
 	auto *dimRow = new QHBoxLayout();
@@ -2736,6 +2777,28 @@ void MainWindow::createTransformDock() {
 	connect(selWidthSpin_, &QDoubleSpinBox::editingFinished, this, [applySize] { applySize(true); });
 
 	connect(selHeightSpin_, &QDoubleSpinBox::editingFinished, this, [applySize] { applySize(false); });
+
+	// --- Position (X/Y) apply ---
+	auto applyPosition = [this]() {
+		if (syncingTransformUi_) return;
+		if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) return;
+		if (lastSelectionIndices_.isEmpty()) return;
+		if (!selXSpin_ || !selYSpin_) return;
+
+		const double newX = selXSpin_->value();
+		const double newY = selYSpin_->value();
+		const double dx = newX - lastSelectionBounds_.x();
+		const double dy = newY - lastSelectionBounds_.y();
+		if (std::abs(dx) < 1e-6 && std::abs(dy) < 1e-6) return;
+
+		QTransform t;
+		t.translate(dx, dy);
+		commitSelectionTransform(lastSelectionIndices_, t, "Set Position");
+	};
+	if (selXSpin_)
+		connect(selXSpin_, &QDoubleSpinBox::editingFinished, this, applyPosition);
+	if (selYSpin_)
+		connect(selYSpin_, &QDoubleSpinBox::editingFinished, this, applyPosition);
 
 	// --- Rotation angle apply ---
 	auto applyRotation = [this]() {

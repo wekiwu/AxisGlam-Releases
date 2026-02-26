@@ -55,6 +55,7 @@ class AuxiliaryManager;
 
 // Qt Widgets includes
 #include <QTextEdit>
+#include <QProgressBar>
 
 // Qt Widgets
 class QTextEdit;
@@ -677,6 +678,7 @@ private:
 	void syncLayersUiFromDoc();
 	void syncLayerToolbarFromDoc();
 	void setToolActionsEnabled(bool enabled);
+	void hideToolStatusLabels(bool showNodes = false, bool showMeasure = false);
 	void showEstimateLayerDetails();
 	bool centerJobInWorkspace(QString *outReason);
 	void enqueueFrameJobBounds();
@@ -685,6 +687,7 @@ private:
 	void enqueueCurrentDocumentAsGrblJob(bool startNow = false);
 	void startNextGrblJobIfAny();
 	void cancelActiveGrblJob();
+	void emergencyStopAll();
 	QString makeDryRunGcodeLaserOff(const QString &gcode, QString *notesOut = nullptr) const;
 	void populateRasterModeCombo(QComboBox *combo, bool includeHeightMap);
 	void updateRasterQuickModePanel(int mode);
@@ -728,7 +731,7 @@ private:
 	static bool deserializeShapesFromClipboard(const QByteArray &bytes, QVector<laserapp::SvgShape> &outShapes);
 	void updateClipboardActionEnabled();
 	void copySelectionToClipboard();
-	void pasteFromClipboard();
+	void pasteFromClipboard(bool inPlace = false);
 	QStringList loadRecentFiles() const;
 	void saveRecentFiles(const QStringList &files);
 	void addToRecentFiles(const QString &path);
@@ -1045,6 +1048,7 @@ private:
 	QAction *exitAction_ = nullptr;
 	QAction *keyboardShortcutsAction_ = nullptr;
 	QAction *frameXtoolWifiAction_ = nullptr;
+	QAction *emergencyStopAction_ = nullptr;    // Escape (global E-Stop)
 	QAction *frameSelectionAction_ = nullptr;  // F7
 	QAction *frameAllAction_ = nullptr;        // F8
 	QAction *frameOutlineAction_ = nullptr;    // F9
@@ -1067,6 +1071,8 @@ private:
 	QAction *undoHistoryAction_ = nullptr;
 	QAction *copyAction_ = nullptr;
 	QAction *pasteAction_ = nullptr;
+	QAction *pasteInPlaceAction_ = nullptr;
+	QAction *selectAllAction_ = nullptr;
 	QAction *groupAction_ = nullptr;
 	QAction *ungroupAction_ = nullptr;
 	QAction *deleteSelectionAction_ = nullptr;
@@ -1617,6 +1623,8 @@ private:
 	QPushButton *hueSplitApplyButton_ = nullptr;
 
 	bool showPropertiesPanel_ = true;
+	QDoubleSpinBox *selXSpin_ = nullptr;
+	QDoubleSpinBox *selYSpin_ = nullptr;
 	QDoubleSpinBox *selWidthSpin_ = nullptr;
 	QDoubleSpinBox *selHeightSpin_ = nullptr;
 	QDoubleSpinBox *selRotationSpin_ = nullptr;
@@ -1876,6 +1884,15 @@ private:
 
 	// GRBL status and log
 	QLabel *grblProgressLabel_ = nullptr;
+	QProgressBar *grblQueueProgressBar_ = nullptr;
+	QLabel *grblQueueEtaLabel_ = nullptr;
+	QPushButton *grblRunAgainButton_ = nullptr;
+	QElapsedTimer grblJobElapsed_;
+	QWidget *grblOverrideWidget_ = nullptr;
+	QSlider *grblFeedOverrideSlider_ = nullptr;
+	QLabel *grblFeedOverrideLabel_ = nullptr;
+	QSlider *grblPowerOverrideSlider_ = nullptr;
+	QLabel *grblPowerOverrideLabel_ = nullptr;
 	QLabel *grblDetectStatusLabel_ = nullptr;
 	QTextBrowser *grblLog_ = nullptr;
 	QTextBrowser *grblConsoleLogMini_ = nullptr;
@@ -1973,6 +1990,7 @@ private:
 	bool grblAutoHomeInAbsolute_ = true;
 	bool grblAutoUnlockAfterHome_ = true;
 	bool grblAutoUnlockInRelative_ = false;
+	bool grblReturnHomeAfterJob_ = false;
 	bool grblAirAssistM8_ = false;
 
 	// xTool Wi-Fi settings

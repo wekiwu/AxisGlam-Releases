@@ -211,7 +211,15 @@ void MainWindow::createMaterialsDock() {
 
 	actionsLayout->addWidget(applyBtn);
 
-
+	// Auto-Map + Apply — promoted to primary row for beginners
+	auto *autoMapBtn = new QToolButton(actionsRow);
+	autoMapAndApplyMaterialButton_ = autoMapBtn;
+	autoMapBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+	autoMapBtn->setAutoRaise(true);
+	autoMapBtn->setIcon(neonIcon(QStyle::SP_BrowserReload));
+	autoMapBtn->setText("Auto-Map");
+	autoMapBtn->setToolTip("Auto-assign Cut/Engrave from shapes, then apply selected material to all layers");
+	actionsLayout->addWidget(autoMapBtn);
 
 	auto *moreBtn = new QToolButton(actionsRow);
 
@@ -310,22 +318,6 @@ void MainWindow::createMaterialsDock() {
 	applyAllBtn->setToolTip("Apply to all layers");
 
 	advancedLayout->addWidget(applyAllBtn);
-
-
-
-	auto *autoMapBtn = new QToolButton(advancedRow);
-
-	autoMapAndApplyMaterialButton_ = autoMapBtn;
-
-	autoMapBtn->setToolButtonStyle(Qt::ToolButtonIconOnly);
-
-	autoMapBtn->setAutoRaise(true);
-
-	autoMapBtn->setIcon(neonIcon(QStyle::SP_BrowserReload));
-
-	autoMapBtn->setToolTip("Auto-assign layer operations from shapes, then apply selected material to all layers");
-
-	advancedLayout->addWidget(autoMapBtn);
 
 
 
@@ -1293,6 +1285,14 @@ void MainWindow::createMaterialsDock() {
 
 			undoStack_.push(new ReplaceDocumentCommand(this, QString("Apply Material: -%1").arg(materialsList_->currentItem()->text()), before, after));
 
+			statusBar()->showMessage(
+				QStringLiteral("Applied '%1' → %2: %3 mm/min, %4% power")
+					.arg(materialsList_->currentItem()->text())
+					.arg(layer.name.isEmpty() ? QStringLiteral("Layer %1").arg(li) : layer.name)
+					.arg(m->speedMmPerMin, 0, 'f', 0)
+					.arg(m->powerPercent),
+				4000);
+
 			return;
 
 		}
@@ -1340,6 +1340,15 @@ void MainWindow::createMaterialsDock() {
 		layer.powerS = qBound(0, static_cast<int>(std::lround(std::clamp(powerPct, 0, 100) * 10.0)), 1000);
 
 		undoStack_.push(new ReplaceDocumentCommand(this, QString("Apply Material: -%1").arg(selectedMat.name), before, after));
+
+		// Show feedback toast with applied settings
+		statusBar()->showMessage(
+			QStringLiteral("Applied '%1' → %2: %3 mm/min, %4% power")
+				.arg(selectedMat.name)
+				.arg(layer.name.isEmpty() ? QStringLiteral("Layer %1").arg(li) : layer.name)
+				.arg(speed, 0, 'f', 0)
+				.arg(powerPct),
+			4000);
 
 	});
 

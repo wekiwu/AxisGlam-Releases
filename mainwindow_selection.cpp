@@ -191,6 +191,10 @@ void MainWindow::updateClipboardActionEnabled() {
 
 	}
 
+	if (pasteInPlaceAction_) {
+		pasteInPlaceAction_->setEnabled(pasteAction_ ? pasteAction_->isEnabled() : false);
+	}
+
 }
 
 
@@ -279,7 +283,7 @@ void MainWindow::copySelectionToClipboard() {
 
 
 
-void MainWindow::pasteFromClipboard() {
+void MainWindow::pasteFromClipboard(bool inPlace) {
 
 	if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
@@ -330,9 +334,9 @@ void MainWindow::pasteFromClipboard() {
 
 	}
 
-	const int step = ++pasteSerial_;
+	const int step = inPlace ? 0 : ++pasteSerial_;
 
-	const QPointF offset(5.0 * step, 5.0 * step);
+	const QPointF offset(inPlace ? 0.0 : 5.0 * step, inPlace ? 0.0 : 5.0 * step);
 
 
 

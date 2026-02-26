@@ -7,6 +7,7 @@
 #include "misc_helpers.h"
 #include "icons_helpers.h"
 #include "start_screen_helpers.h"
+#include "onboarding_tour.h"
 #include "welcome_dialog.h"
 #include "apply_futuristic_theme.h"
 #include "controller_registry.h"
@@ -296,7 +297,40 @@ void MainWindow::showStartupWorkflow(bool forceShow) {
 
 	cardsGrid->addWidget(cardTestCard, 1, 2);
 
-
+	// Recent Projects section
+	{
+		const QStringList recent = loadRecentFiles();
+		if (!recent.isEmpty()) {
+			auto *recentGroup = new QGroupBox(QStringLiteral("Recent Projects"));
+			recentGroup->setStyleSheet(
+				QStringLiteral("QGroupBox { font-weight: bold; border: 1px solid #444; border-radius: 8px; "
+				"margin-top: 8px; padding: 6px 8px; } "
+				"QGroupBox::title { subcontrol-origin: margin; left: 12px; padding: 0 4px; }")
+			);
+			auto *recentLayout = new QHBoxLayout(recentGroup);
+			recentLayout->setSpacing(8);
+			const int maxShown = qMin(recent.size(), 5);
+			for (int i = 0; i < maxShown; ++i) {
+				const QString &path = recent[i];
+				const QFileInfo fi(path);
+				auto *btn = new QPushButton(fi.fileName());
+				btn->setToolTip(path);
+				btn->setCursor(Qt::PointingHandCursor);
+				btn->setStyleSheet(
+					QStringLiteral("QPushButton { background: #333; color: #ccc; border: 1px solid #555; "
+					"border-radius: 6px; padding: 8px 14px; text-align: left; } "
+					"QPushButton:hover { background: #444; color: white; border-color: #777; }")
+				);
+				connect(btn, &QPushButton::clicked, &dlg, [this, path, &dlg]() {
+					dlg.accept();
+					openFileInNewTab(path);
+				});
+				recentLayout->addWidget(btn);
+			}
+			recentLayout->addStretch();
+			mainLayout->addWidget(recentGroup);
+		}
+	}
 
 	// Bottom Row: Machine info + preferences
 
@@ -788,6 +822,40 @@ void MainWindow::showStartupWorkflow(bool forceShow) {
 
 	dlg.exec();
 
+	// Launch onboarding tour for first-time users (or if never completed)
+	QSettings tourSettings;
+	const bool tourDone = tourSettings.value(QStringLiteral("Onboarding/tourCompleted"), false).toBool();
+	if (isFirstTime && !tourDone) {
+		QTimer::singleShot(500, this, [this] {
+			auto *tour = new OnboardingTour(this);
+			QVector<OnboardingTour::Step> steps;
+			steps.append({QStringLiteral("Your Canvas"),
+				QStringLiteral("This is your design workspace. Import images, draw shapes, "
+				"or use a generator to create content. Zoom with Ctrl+Scroll."),
+				preview_, Qt::BottomEdge});
+			if (layersTable_)
+				steps.append({QStringLiteral("Layers Panel"),
+					QStringLiteral("Each layer can be set to Cut, Engrave, or Tool. "
+					"Adjust speed, power, and passes per layer."),
+					layersTable_, Qt::LeftEdge});
+			if (materialsDock_)
+				steps.append({QStringLiteral("Materials Library"),
+					QStringLiteral("Pick your material to auto-fill laser settings. "
+					"Use Auto-Map to assign materials to all layers at once."),
+					materialsDock_, Qt::LeftEdge});
+			if (runJobDock_)
+				steps.append({QStringLiteral("Run Your Job"),
+					QStringLiteral("Connect your laser, preview the toolpath, then hit Start. "
+					"The job estimate shows time and distance before you begin."),
+					runJobDock_, Qt::LeftEdge});
+			steps.append({QStringLiteral("You're Ready!"),
+				QStringLiteral("That's the basics. Check Help → Quick Start Guide "
+				"for more tips. Happy making!"),
+				nullptr, Qt::BottomEdge});
+			tour->setSteps(steps);
+			tour->start();
+		});
+	}
 }
 
 

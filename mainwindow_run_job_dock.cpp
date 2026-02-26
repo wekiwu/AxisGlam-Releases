@@ -750,6 +750,41 @@ void MainWindow::refreshRunJobDock(bool recompute) {
 
 		}
 
+		// Speed/power sanity checks across enabled layers.
+		if (hasShapes) {
+			bool hasPowerIssue = false;
+			QStringList powerNotes;
+			for (int i = 0; i < structuredDoc_->layers.size(); ++i) {
+				const auto &layer = structuredDoc_->layers[i];
+				if (layer.opType == laserapp::LayerOperationType::Label) continue;
+				// Check if layer has any enabled shapes.
+				bool layerUsed = false;
+				for (const auto &sh : structuredDoc_->shapes) {
+					if (sh.outputEnabled && sh.layerIndex == i) { layerUsed = true; break; }
+				}
+				if (!layerUsed) continue;
+				const QString ln = layer.name.isEmpty() ? QStringLiteral("Layer %1").arg(i) : layer.name;
+				if (layer.powerS >= 1000) {
+					hasPowerIssue = true;
+					powerNotes << QStringLiteral("%1: 100%% power").arg(ln);
+				}
+				if (layer.powerS <= 0) {
+					hasPowerIssue = true;
+					powerNotes << QStringLiteral("%1: 0%% power (won't cut)").arg(ln);
+				}
+				if (layer.feedRateMmPerMin <= 0.0) {
+					hasPowerIssue = true;
+					powerNotes << QStringLiteral("%1: 0 speed").arg(ln);
+				}
+			}
+			const QString powerLink = QStringLiteral("<a href='runjob:show-cuts'>Review Layers</a>");
+			html += checklistLine(!hasPowerIssue, QStringLiteral("Speed/power look safe"), powerLink);
+			if (hasPowerIssue) {
+				for (const auto &note : powerNotes)
+					issues << QStringLiteral("⚠ %1").arg(note);
+			}
+		}
+
 		html += QStringLiteral("</ul>");
 
 		if (!issues.isEmpty()) {

@@ -2705,6 +2705,13 @@ void MainWindow::setDocumentUnits(DocumentUnits u) {
 
 		if (unitsInAction_) unitsInAction_->setChecked(documentUnits_ == DocumentUnits::Inches);
 
+		// Update suffixes on transform spin boxes to match active unit.
+		const QString suffix = (documentUnits_ == DocumentUnits::Inches)
+			? QStringLiteral(" in") : QStringLiteral(" mm");
+		for (auto *spin : {selXSpin_, selYSpin_, selWidthSpin_, selHeightSpin_}) {
+			if (spin) spin->setSuffix(suffix);
+		}
+
 		QSettings s;
 
 		s.setValue(kDocumentUnitsKey, (documentUnits_ == DocumentUnits::Inches) ? 1 : 0);

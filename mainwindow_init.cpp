@@ -2185,6 +2185,15 @@ MainWindow::MainWindow() {
 
 		syncingTransformUi_ = true;
 
+		if (selXSpin_) {
+			selXSpin_->setEnabled(hasSize);
+			if (hasSize) selXSpin_->setValue(bounds.x());
+		}
+		if (selYSpin_) {
+			selYSpin_->setEnabled(hasSize);
+			if (hasSize) selYSpin_->setValue(bounds.y());
+		}
+
 		selWidthSpin_->setEnabled(hasSize);
 
 		selHeightSpin_->setEnabled(hasSize);
@@ -2376,6 +2385,8 @@ MainWindow::MainWindow() {
 	createGrblDock();
 
 	createRunJobDock();
+
+	setupAutoSave();
 
 	createLayerToolbarCompartment();
 	createAdvancedLayerPropertiesCompartment();

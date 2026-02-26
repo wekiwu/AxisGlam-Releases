@@ -120,6 +120,13 @@ bool MainWindow::usesInches() const {
 // ---- Generator overlay management ----
 
 void MainWindow::showGeneratorOverlay(const QString &id) {
+	// Auto-create a new document if none is loaded
+	if (!structuredDoc_.has_value()) {
+		newDocumentFromTemplate();
+		if (!structuredDoc_.has_value())
+			return; // safety bail
+	}
+
 	// Deactivate any currently active overlay
 	if (activeGeneratorOverlay_ && activeGeneratorOverlay_->isActive()) {
 		activeGeneratorOverlay_->deactivate();

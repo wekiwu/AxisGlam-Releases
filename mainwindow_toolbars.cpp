@@ -1,3 +1,4 @@
+﻿#include "pch.h"
 #include "mainwindow.h"
 #include "main_parts/dialogs_chunk1.h"
 #include "penbox.h"
@@ -158,7 +159,7 @@ void MainWindow::createToolBar() {
 			projectTabsOverlay_->setFixedSize(bar.width() + 14, bar.height() + 12);
 		};
 
-		// Catch LayoutRequest on the tab bar — fires on tab insert/remove/resize
+		// Catch LayoutRequest on the tab bar â€” fires on tab insert/remove/resize
 		projectTabsBar_->installEventFilter(this);
 
 		if (compartmentManager_) {
@@ -204,7 +205,7 @@ void MainWindow::createToolBar() {
 		if (openAction_) mainToolbar_->addAction(openAction_);
 		if (saveAction_) mainToolbar_->addAction(saveAction_);
 		mainToolbar_->addSeparator();
-		// Export G-code is available via File menu and Laser menu — kept off the toolbar per user request.
+		// Export G-code is available via File menu and Laser menu â€” kept off the toolbar per user request.
 		if (processJobAction_) {
 			auto *processBtn = new QToolButton(this);
 			processBtn->setDefaultAction(processJobAction_);
@@ -385,8 +386,6 @@ void MainWindow::createToolBar() {
 		selectionToolbar_->setFloatable(false);
 
 		selectionToolbar_->setOrientation(Qt::Horizontal);
-
-		selectionToolbar_->setIconSize(QSize(20, 20));
 
 		selectionToolbar_->setIconSize(QSize(32, 32));
 
@@ -984,17 +983,17 @@ void MainWindow::createToolBar() {
 
 		auto *imageMenu = new QMenu(imageToolsBtn);
 
-		auto *traceAct = imageMenu->addAction("Trace Image…");
+		auto *traceAct = imageMenu->addAction("Trace Imageâ€¦");
 
 		auto *alphaOutlineAct = imageMenu->addAction("Alpha Outline");
 
-		auto *autoSplitAct = imageMenu->addAction("Auto-split (preview)…");
+		auto *autoSplitAct = imageMenu->addAction("Auto-split (preview)â€¦");
 
 		auto *hueSplitAct = imageMenu->addAction("Split into hue layers");
 
 		imageMenu->addSeparator();
 
-		auto *imagePropsAct = imageMenu->addAction("Image Properties…");
+		auto *imagePropsAct = imageMenu->addAction("Image Propertiesâ€¦");
 
 		connect(traceAct, &QAction::triggered, this, [this] { traceSelectedImage(); });
 
@@ -1786,441 +1785,5 @@ void MainWindow::createToolBar() {
 	}
 
 void MainWindow::createLeftToolBar() {
-
-		auto *tools = new QToolBar("Tools", this);
-
-		leftToolsBar_ = tools;
-
-		tools->setMovable(false);
-
-		tools->setOrientation(Qt::Vertical);
-
-		tools->setToolButtonStyle(Qt::ToolButtonIconOnly);
-
-		tools->setIconSize(QSize(20, 20));
-
-		tools->setContentsMargins(2, 2, 2, 2);
-
-		tools->setStyleSheet(
-
-			"QToolBar { spacing: 6px; padding: 4px; }"
-
-			"QToolButton { padding: 4px; border-radius: 6px; }"
-
-			"QToolButton:hover { background: rgba(255,255,255,0.12); }"
-
-			"QToolButton:checked { background: rgba(64,180,255,0.22); border: 1px solid rgba(64,180,255,0.6); }");
-
-		addToolBar(Qt::LeftToolBarArea, tools);
-
-
-
-		auto addSmallSeparator = [tools]() {
-
-			QAction *sep = tools->addSeparator();
-
-			if (auto *w = tools->widgetForAction(sep)) {
-
-				w->setFixedHeight(6);
-
-			}
-
-			return sep;
-
-		};
-
-		if (toggleToolsBarAction_) {
-
-			QSignalBlocker b(toggleToolsBarAction_);
-
-			toggleToolsBarAction_->setChecked(tools->isVisible());
-
-			connect(toggleToolsBarAction_, &QAction::toggled, this, [this](bool visible) {
-
-				// Toggle compartment visibility instead of old toolbar
-				if (leftToolCompartmentContainer_) leftToolCompartmentContainer_->setVisible(visible);
-
-			});
-
-			connect(tools, &QToolBar::visibilityChanged, this, [this](bool visible) {
-
-				if (!toggleToolsBarAction_) return;
-
-				QSignalBlocker b2(toggleToolsBarAction_);
-
-				toggleToolsBarAction_->setChecked(visible);
-
-			});
-
-		}
-
-
-
-		auto *group = new QActionGroup(this);
-
-		group->setExclusive(true);
-
-
-
-		// Selection & Editing tools
-
-		toolSelectAction_ = tools->addAction(toolIconFor("select", tools->palette()), "Select");
-
-		toolSelectAction_->setCheckable(true);
-
-		toolSelectAction_->setChecked(true);
-
-		group->addAction(toolSelectAction_);
-
-		toolSelectAction_->setToolTip("Select (V) - Click to select, drag to move");
-
-		toolSelectAction_->setShortcut(QKeySequence("V"));
-
-
-
-		if (!toolEditNodesAction_) {
-
-			toolEditNodesAction_ = new QAction(toolIconFor("nodes", tools->palette()), "Edit Nodes", this);
-
-			toolEditNodesAction_->setCheckable(true);
-
-			toolEditNodesAction_->setToolTip("Edit Nodes (A) - Edit path points and curves");
-
-			toolEditNodesAction_->setShortcut(QKeySequence("A"));
-
-		}
-
-		group->addAction(toolEditNodesAction_);
-
-
-
-		addSmallSeparator();
-
-
-
-		// Shape tools
-
-		toolRectAction_ = tools->addAction(toolIconFor("rect", tools->palette()), "Rectangle");
-
-		toolRectAction_->setCheckable(true);
-
-		group->addAction(toolRectAction_);
-
-		toolRectAction_->setToolTip("Rectangle (R) - Click and drag to draw");
-
-		toolRectAction_->setShortcut(QKeySequence("R"));
-
-
-
-		toolCircleAction_ = tools->addAction(toolIconFor("circle", tools->palette()), "Ellipse");
-
-		toolCircleAction_->setCheckable(true);
-
-		group->addAction(toolCircleAction_);
-
-		toolCircleAction_->setToolTip("Ellipse (E) - Click and drag to draw");
-
-		toolCircleAction_->setShortcut(QKeySequence("E"));
-
-
-
-		if (addPolygonAction_) {
-
-			tools->addAction(addPolygonAction_);
-
-			addPolygonAction_->setToolTip("Polygon (G) - Insert a regular polygon");
-
-			addPolygonAction_->setShortcut(QKeySequence("G"));
-
-		}
-
-
-
-		toolLineAction_ = tools->addAction(toolIconFor("line", tools->palette()), "Line");
-
-		toolLineAction_->setCheckable(true);
-
-		group->addAction(toolLineAction_);
-
-		toolLineAction_->setToolTip("Line (L) - Click start and end points");
-
-		toolLineAction_->setShortcut(QKeySequence("L"));
-
-
-
-		addSmallSeparator();
-
-
-
-		// Drawing tools
-
-		toolPencilAction_ = tools->addAction(toolIconFor("pencil", tools->palette()), "Pencil");
-
-		toolPencilAction_->setCheckable(true);
-
-		group->addAction(toolPencilAction_);
-
-		toolPencilAction_->setToolTip("Pencil (P) - Freehand drawing");
-
-		toolPencilAction_->setShortcut(QKeySequence("P"));
-
-
-
-		toolBezierPenAction_ = tools->addAction(toolIconFor("pen", tools->palette()), "Pen");
-
-		toolBezierPenAction_->setCheckable(true);
-
-		group->addAction(toolBezierPenAction_);
-
-		toolBezierPenAction_->setToolTip("Pen (B) - Click to add points, drag for curves");
-
-		toolBezierPenAction_->setShortcut(QKeySequence("B"));
-
-
-
-		toolTextAction_ = tools->addAction(toolIconFor("text", tools->palette()), "Text");
-
-		toolTextAction_->setCheckable(true);
-
-		group->addAction(toolTextAction_);
-
-		toolTextAction_->setToolTip("Text (T) - Click to place text");
-
-		toolTextAction_->setShortcut(QKeySequence("T"));
-
-
-
-		addSmallSeparator();
-
-
-
-		// Utility tools
-
-		toolMeasureAction_ = tools->addAction(toolIconFor("measure", tools->palette()), "Measure");
-
-		toolMeasureAction_->setCheckable(true);
-
-		group->addAction(toolMeasureAction_);
-
-		toolMeasureAction_->setToolTip("Measure (M) - Click and drag to measure distance");
-
-		toolMeasureAction_->setShortcut(QKeySequence("M"));
-
-
-
-		// Non-exclusive actions (operations, not tools)
-
-		addSmallSeparator();
-
-
-
-		if (importImageIntoLayerAction_) {
-
-			importImageIntoLayerAction_->setIcon(toolIconFor("import", tools->palette()));
-
-			tools->addAction(importImageIntoLayerAction_);
-
-		}
-
-
-
-		if (!toolOffsetAction_) {
-
-			toolOffsetAction_ = new QAction(toolIconFor("offset", tools->palette()), "Offset", this);
-
-			toolOffsetAction_->setToolTip("Offset Path - Create inset or outset of selection");
-
-			toolOffsetAction_->setEnabled(false);
-
-			connect(toolOffsetAction_, &QAction::triggered, this, [this] {
-
-				dialogs_chunk1::offsetSelection(this);
-
-			});
-
-		}
-
-
-
-		if (!toolTraceAction_) {
-
-			toolTraceAction_ = new QAction(toolIconFor("trace", tools->palette()), "Trace", this);
-
-			toolTraceAction_->setToolTip("Trace Image - Convert bitmap to vector paths");
-
-			toolTraceAction_->setEnabled(false);
-
-			connect(toolTraceAction_, &QAction::triggered, this, [this] {
-
-				dialogs_chunk1::traceSelectedImage(this);
-
-			});
-
-		}
-
-
-
-		if (!toolCropAction_) {
-
-			toolCropAction_ = new QAction(toolIconFor("crop", tools->palette()), "Crop", this);
-
-			toolCropAction_->setCheckable(true);
-
-			toolCropAction_->setToolTip("Crop - Drag handles to resize canvas");
-
-		}
-
-		group->addAction(toolCropAction_);
-
-
-
-		connect(toolSelectAction_, &QAction::triggered, this, [this] {
-
-			preview_->setTool(SvgView::Tool::Select);
-
-			if (measureStatusLabel_) measureStatusLabel_->setVisible(false);
-
-			if (editNodesStatusLabel_) editNodesStatusLabel_->setVisible(false);
-
-			if (filletRadiusLabel_) filletRadiusLabel_->setVisible(false);
-			if (filletRadiusSpin_) filletRadiusSpin_->setVisible(false);
-
-		});
-
-		connect(toolEditNodesAction_, &QAction::triggered, this, [this] {
-
-			preview_->setTool(SvgView::Tool::EditNodes);
-
-			if (measureStatusLabel_) measureStatusLabel_->setVisible(false);
-
-			if (editNodesStatusLabel_) editNodesStatusLabel_->setVisible(true);
-
-			if (filletRadiusLabel_) filletRadiusLabel_->setVisible(true);
-			if (filletRadiusSpin_) filletRadiusSpin_->setVisible(true);
-
-		});
-
-		connect(toolCropAction_, &QAction::triggered, this, [this] {
-
-			if (preview_->tool() == SvgView::Tool::Crop) {
-				// Toggle off: switch back to Select
-				preview_->setTool(SvgView::Tool::Select);
-				statusBar()->showMessage("Select tool", 1500);
-			} else {
-				preview_->setTool(SvgView::Tool::Crop);
-				statusBar()->showMessage("Crop tool: drag handles to resize, drag inside to pan, wheel to zoom", 3000);
-			}
-
-			if (measureStatusLabel_) measureStatusLabel_->setVisible(false);
-
-			if (editNodesStatusLabel_) editNodesStatusLabel_->setVisible(false);
-
-			if (filletRadiusLabel_) filletRadiusLabel_->setVisible(false);
-			if (filletRadiusSpin_) filletRadiusSpin_->setVisible(false);
-
-		});
-
-		connect(toolMeasureAction_, &QAction::triggered, this, [this] {
-
-			preview_->setTool(SvgView::Tool::Measure);
-
-			if (measureStatusLabel_) {
-
-				measureStatusLabel_->setVisible(true);
-
-				measureStatusLabel_->setText("Measure: 0.000 mm");
-
-			}
-
-			if (editNodesStatusLabel_) editNodesStatusLabel_->setVisible(false);
-
-			if (filletRadiusLabel_) filletRadiusLabel_->setVisible(false);
-			if (filletRadiusSpin_) filletRadiusSpin_->setVisible(false);
-
-		});
-
-		connect(toolRectAction_, &QAction::triggered, this, [this] {
-
-			preview_->setTool(SvgView::Tool::Rect);
-
-			if (measureStatusLabel_) measureStatusLabel_->setVisible(false);
-
-			if (editNodesStatusLabel_) editNodesStatusLabel_->setVisible(false);
-
-			if (filletRadiusLabel_) filletRadiusLabel_->setVisible(false);
-			if (filletRadiusSpin_) filletRadiusSpin_->setVisible(false);
-
-		});
-
-		connect(toolCircleAction_, &QAction::triggered, this, [this] {
-
-			preview_->setTool(SvgView::Tool::Circle);
-
-			if (measureStatusLabel_) measureStatusLabel_->setVisible(false);
-
-			if (editNodesStatusLabel_) editNodesStatusLabel_->setVisible(false);
-
-			if (filletRadiusLabel_) filletRadiusLabel_->setVisible(false);
-			if (filletRadiusSpin_) filletRadiusSpin_->setVisible(false);
-
-		});
-
-		connect(toolLineAction_, &QAction::triggered, this, [this] {
-
-			preview_->setTool(SvgView::Tool::Line);
-
-			if (measureStatusLabel_) measureStatusLabel_->setVisible(false);
-
-			if (editNodesStatusLabel_) editNodesStatusLabel_->setVisible(false);
-
-			if (filletRadiusLabel_) filletRadiusLabel_->setVisible(false);
-			if (filletRadiusSpin_) filletRadiusSpin_->setVisible(false);
-
-		});
-
-		connect(toolPencilAction_, &QAction::triggered, this, [this] {
-
-			preview_->setTool(SvgView::Tool::Pencil);
-
-			if (measureStatusLabel_) measureStatusLabel_->setVisible(false);
-
-			if (editNodesStatusLabel_) editNodesStatusLabel_->setVisible(false);
-
-			if (filletRadiusLabel_) filletRadiusLabel_->setVisible(false);
-			if (filletRadiusSpin_) filletRadiusSpin_->setVisible(false);
-
-		});
-
-		connect(toolBezierPenAction_, &QAction::triggered, this, [this] {
-
-			preview_->setTool(SvgView::Tool::BezierPen);
-
-			if (measureStatusLabel_) measureStatusLabel_->setVisible(false);
-
-			if (editNodesStatusLabel_) editNodesStatusLabel_->setVisible(false);
-
-			if (filletRadiusLabel_) filletRadiusLabel_->setVisible(false);
-			if (filletRadiusSpin_) filletRadiusSpin_->setVisible(false);
-
-			statusBar()->showMessage("Pen: Click to add points, drag for curves, Enter to finish, Esc to cancel", 5000);
-
-		});
-
-		connect(toolTextAction_, &QAction::triggered, this, [this] {
-
-			preview_->setTool(SvgView::Tool::Text);
-
-			if (measureStatusLabel_) measureStatusLabel_->setVisible(false);
-
-			if (editNodesStatusLabel_) editNodesStatusLabel_->setVisible(false);
-
-			if (filletRadiusLabel_) filletRadiusLabel_->setVisible(false);
-			if (filletRadiusSpin_) filletRadiusSpin_->setVisible(false);
-
-		});
-
-
-
-		setToolActionsEnabled(false);
-
-	}
+	// Deprecated: tools now use compartment system via createToolCompartments()
+}

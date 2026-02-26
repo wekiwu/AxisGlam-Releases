@@ -81,8 +81,8 @@ struct SvgLayer {
 	double cornerRampMm = 0.0;
 	int cornerPowerS = -1; // -1 = use layer power
 	double cornerFeedScale = 1.0; // 0..1
-	double feedRateMmPerMin = 800.0;
-	int powerS = 1000;
+	double feedRateMmPerMin = 6000.0; // 100 mm/s — safe default for beginners
+	int powerS = 200;                 // 20% — safe default; encourages material-preset use
 	int passes = 1;
 	bool visible = true;
 	bool locked = false;

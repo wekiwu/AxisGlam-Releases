@@ -40,6 +40,7 @@
 #include <QPushButton>
 #include <QCheckBox>
 #include <QDoubleSpinBox>
+#include <QProgressBar>
 #include <QSlider>
 #include <QLineEdit>
 #include <QDockWidget>
@@ -59,6 +60,13 @@
 #include <QtNetwork/QNetworkAccessManager>
 #include <QtNetwork/QNetworkReply>
 #include <QtConcurrent/QtConcurrentRun>
+
+// Extract raw port name from display text like "COM3 — CH340 Serial"
+static QString extractPortName(const QString &displayText)
+{
+	const int sep = displayText.indexOf(QStringLiteral(" — "));
+	return (sep >= 0) ? displayText.left(sep).trimmed() : displayText.trimmed();
+}
 
 void MainWindow::createGrblDock() {
 
@@ -172,7 +180,7 @@ void MainWindow::createGrblDock() {
 
 		connectionGroup->setCheckable(true);
 
-		connectionGroup->setChecked(false);
+		connectionGroup->setChecked(true); // expanded by default for discoverability
 
 		setGroupBoxIcon(connectionGroup, ":/icons/connection.svg", "Connection");
 
@@ -915,11 +923,116 @@ void MainWindow::createGrblDock() {
 
 		jobLayout->addWidget(grblQueueList_);
 
+		// Inline E-Stop button — always visible in Queue dock for quick access
+		auto *queueEStopButton = new QPushButton(QStringLiteral("⛔  EMERGENCY STOP"), container);
+		queueEStopButton->setFixedHeight(32);
+		queueEStopButton->setStyleSheet(QStringLiteral(
+			"QPushButton { background-color: #cc2222; color: white; font-weight: bold; border-radius: 4px; }"
+			"QPushButton:hover { background-color: #ee3333; }"
+			"QPushButton:pressed { background-color: #991111; }"));
+		queueEStopButton->setToolTip(QStringLiteral("Emergency Stop — cancel all jobs and halt machine (Ctrl+Shift+Esc)"));
+		connect(queueEStopButton, &QPushButton::clicked, this, &MainWindow::emergencyStopAll);
+		jobLayout->addWidget(queueEStopButton);
+
 
 
 		grblProgressLabel_ = new QLabel("Idle", container);
 
 		jobLayout->addWidget(grblProgressLabel_);
+
+		// Progress bar for active job
+		grblQueueProgressBar_ = new QProgressBar(container);
+		grblQueueProgressBar_->setRange(0, 100);
+		grblQueueProgressBar_->setValue(0);
+		grblQueueProgressBar_->setTextVisible(true);
+		grblQueueProgressBar_->setFixedHeight(18);
+		grblQueueProgressBar_->setVisible(false);
+		jobLayout->addWidget(grblQueueProgressBar_);
+
+		// Elapsed / ETA label
+		grblQueueEtaLabel_ = new QLabel(container);
+		grblQueueEtaLabel_->setStyleSheet(QStringLiteral("color: #888; font-size: 11px;"));
+		grblQueueEtaLabel_->setVisible(false);
+		jobLayout->addWidget(grblQueueEtaLabel_);
+
+		// Real-time override sliders (Feed % / Power %)
+		grblOverrideWidget_ = new QWidget(container);
+		grblOverrideWidget_->setVisible(false);
+		auto *overrideLayout = new QVBoxLayout(grblOverrideWidget_);
+		overrideLayout->setContentsMargins(0, 4, 0, 4);
+		overrideLayout->setSpacing(2);
+		{
+			auto *feedRow = new QHBoxLayout();
+			feedRow->setSpacing(4);
+			auto *feedLabel = new QLabel(QStringLiteral("Feed:"), grblOverrideWidget_);
+			feedLabel->setFixedWidth(40);
+			feedLabel->setStyleSheet(QStringLiteral("font-size: 11px;"));
+			grblFeedOverrideSlider_ = new QSlider(Qt::Horizontal, grblOverrideWidget_);
+			grblFeedOverrideSlider_->setRange(10, 200);
+			grblFeedOverrideSlider_->setValue(100);
+			grblFeedOverrideSlider_->setTickInterval(10);
+			grblFeedOverrideLabel_ = new QLabel(QStringLiteral("100%"), grblOverrideWidget_);
+			grblFeedOverrideLabel_->setFixedWidth(38);
+			grblFeedOverrideLabel_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+			grblFeedOverrideLabel_->setStyleSheet(QStringLiteral("font-size: 11px;"));
+			feedRow->addWidget(feedLabel);
+			feedRow->addWidget(grblFeedOverrideSlider_, 1);
+			feedRow->addWidget(grblFeedOverrideLabel_);
+			overrideLayout->addLayout(feedRow);
+
+			auto *powerRow = new QHBoxLayout();
+			powerRow->setSpacing(4);
+			auto *powerLabel = new QLabel(QStringLiteral("Power:"), grblOverrideWidget_);
+			powerLabel->setFixedWidth(40);
+			powerLabel->setStyleSheet(QStringLiteral("font-size: 11px;"));
+			grblPowerOverrideSlider_ = new QSlider(Qt::Horizontal, grblOverrideWidget_);
+			grblPowerOverrideSlider_->setRange(10, 200);
+			grblPowerOverrideSlider_->setValue(100);
+			grblPowerOverrideSlider_->setTickInterval(10);
+			grblPowerOverrideLabel_ = new QLabel(QStringLiteral("100%"), grblOverrideWidget_);
+			grblPowerOverrideLabel_->setFixedWidth(38);
+			grblPowerOverrideLabel_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+			grblPowerOverrideLabel_->setStyleSheet(QStringLiteral("font-size: 11px;"));
+			powerRow->addWidget(powerLabel);
+			powerRow->addWidget(grblPowerOverrideSlider_, 1);
+			powerRow->addWidget(grblPowerOverrideLabel_);
+			overrideLayout->addLayout(powerRow);
+		}
+		connect(grblFeedOverrideSlider_, &QSlider::valueChanged, this, [this](int v) {
+			grblFeedOverrideLabel_->setText(QStringLiteral("%1%").arg(v));
+			// GRBL real-time feed override: 0x90=reset, 0x91=+10%, 0x92=-10%, 0x93=+1%, 0x94=-1%
+			if (grbl_.isConnected()) {
+				grbl_.sendRealtimeChar(char(0x90)); // reset to 100%
+				const int delta = v - 100;
+				for (int i = 0; i < qAbs(delta / 10); ++i)
+					grbl_.sendRealtimeChar(delta > 0 ? char(0x91) : char(0x92));
+				for (int i = 0; i < qAbs(delta % 10); ++i)
+					grbl_.sendRealtimeChar((delta % 10) > 0 ? char(0x93) : char(0x94));
+			}
+		});
+		connect(grblPowerOverrideSlider_, &QSlider::valueChanged, this, [this](int v) {
+			grblPowerOverrideLabel_->setText(QStringLiteral("%1%").arg(v));
+			// GRBL real-time spindle/power override: 0x99=reset, 0x9A=+10%, 0x9B=-10%, 0x9C=+1%, 0x9D=-1%
+			if (grbl_.isConnected()) {
+				grbl_.sendRealtimeChar(char(0x99)); // reset to 100%
+				const int delta = v - 100;
+				for (int i = 0; i < qAbs(delta / 10); ++i)
+					grbl_.sendRealtimeChar(delta > 0 ? char(0x9A) : char(0x9B));
+				for (int i = 0; i < qAbs(delta % 10); ++i)
+					grbl_.sendRealtimeChar((delta % 10) > 0 ? char(0x9C) : char(0x9D));
+			}
+		});
+		jobLayout->addWidget(grblOverrideWidget_);
+
+		// "Run Again" button — shown after job completion
+		grblRunAgainButton_ = new QPushButton(QStringLiteral("▶  Run Again"), container);
+		grblRunAgainButton_->setFixedHeight(28);
+		grblRunAgainButton_->setVisible(false);
+		connect(grblRunAgainButton_, &QPushButton::clicked, this, [this] {
+			grblRunAgainButton_->setVisible(false);
+			enqueueCurrentDocumentAsGrblJob();
+		});
+		jobLayout->addWidget(grblRunAgainButton_);
 
 
 
@@ -933,7 +1046,65 @@ void MainWindow::createGrblDock() {
 
 		queueContainerLayout->addWidget(jobGroup);
 
+		// ====== JOB HISTORY PANEL ======
+		{
+			auto *histGroup = new QGroupBox(QStringLiteral("Job History"), queueContainer);
+			histGroup->setCheckable(true);
+			histGroup->setChecked(false);
+			auto *histGroupLayout = new QVBoxLayout(histGroup);
+			histGroupLayout->setContentsMargins(8, 4, 8, 4);
+			histGroupLayout->setSpacing(2);
+			auto *histBody = new QWidget(histGroup);
+			auto *histLayout = new QVBoxLayout(histBody);
+			histLayout->setSpacing(2);
+			histLayout->setContentsMargins(0, 0, 0, 0);
 
+			auto *histList = new QListWidget(histBody);
+			histList->setSelectionMode(QAbstractItemView::NoSelection);
+			histList->setMinimumHeight(60);
+			histList->setMaximumHeight(160);
+			histLayout->addWidget(histList);
+
+			// Populate with recent jobs
+			auto populateHistory = [histList]() {
+				histList->clear();
+				const auto records = laserapp::JobHistory::instance().recentRecords(10);
+				if (records.isEmpty()) {
+					histList->addItem(QStringLiteral("No jobs recorded yet."));
+					return;
+				}
+				for (const auto &rec : records) {
+					const QFileInfo fi(rec.fileName);
+					const QString name = fi.fileName().isEmpty() ? QStringLiteral("(untitled)") : fi.fileName();
+					QString status;
+					switch (rec.result) {
+					case laserapp::JobRecord::Result::Completed: status = QStringLiteral("✓"); break;
+					case laserapp::JobRecord::Result::Cancelled: status = QStringLiteral("✗"); break;
+					case laserapp::JobRecord::Result::Error:     status = QStringLiteral("⚠"); break;
+					default:                                     status = QStringLiteral("…"); break;
+					}
+					const QString dur = rec.durationSeconds > 0
+						? QStringLiteral("%1:%2")
+							.arg(static_cast<int>(rec.durationSeconds) / 60)
+							.arg(static_cast<int>(rec.durationSeconds) % 60, 2, 10, QLatin1Char('0'))
+						: QStringLiteral("--:--");
+					const QString time = rec.startTime.isValid()
+						? rec.startTime.toString(QStringLiteral("MMM d hh:mm"))
+						: QStringLiteral("");
+					histList->addItem(QStringLiteral("%1  %2  %3  %4").arg(status, name, dur, time));
+				}
+			};
+			populateHistory();
+
+			// Refresh when history changes
+			connect(&laserapp::JobHistory::instance(), &laserapp::JobHistory::historyChanged,
+				histList, populateHistory);
+
+			histGroupLayout->addWidget(histBody);
+			histBody->setVisible(false); // collapsed by default
+			connect(histGroup, &QGroupBox::toggled, histBody, &QWidget::setVisible);
+			queueContainerLayout->addWidget(histGroup);
+		}
 
 		// ====== CONSOLE PANEL ======
 
@@ -1429,6 +1600,28 @@ void MainWindow::createGrblDock() {
 
 			grblProgressLabel_->setText(QString("Sending %1/%2").arg(sent).arg(total));
 
+			// Update progress bar and ETA
+			if (grblQueueProgressBar_) {
+				const int pct = (total > 0) ? static_cast<int>(100LL * sent / total) : 0;
+				grblQueueProgressBar_->setValue(pct);
+				grblQueueProgressBar_->setVisible(true);
+			}
+			if (grblQueueEtaLabel_ && total > 0 && sent > 0) {
+				const qint64 elapsedMs = grblJobElapsed_.elapsed();
+				const double msPerLine = static_cast<double>(elapsedMs) / sent;
+				const int remainingLines = total - sent;
+				const qint64 etaMs = static_cast<qint64>(msPerLine * remainingLines);
+				const int elSec = static_cast<int>(elapsedMs / 1000);
+				const int etaSec = static_cast<int>(etaMs / 1000);
+				grblQueueEtaLabel_->setText(
+					QString("Elapsed %1:%2  |  ETA ~%3:%4")
+						.arg(elSec / 60, 2, 10, QLatin1Char('0'))
+						.arg(elSec % 60, 2, 10, QLatin1Char('0'))
+						.arg(etaSec / 60, 2, 10, QLatin1Char('0'))
+						.arg(etaSec % 60, 2, 10, QLatin1Char('0')));
+				grblQueueEtaLabel_->setVisible(true);
+			}
+
 			if (grblActiveJobIndex_ >= 0 && grblActiveJobIndex_ < grblQueue_.size()) {
 
 				GrblJob &job = grblQueue_[grblActiveJobIndex_];
@@ -1619,6 +1812,102 @@ void MainWindow::createGrblDock() {
 							success ? QStringLiteral("Completed") : QStringLiteral("Failed"));
 					activeMonitorJobId_.clear();
 				}
+
+				// ── User-facing job completion notification ──
+				sleepGuard_.release();
+
+				// Build elapsed-time string for summary
+				const qint64 elMs = grblJobElapsed_.isValid() ? grblJobElapsed_.elapsed() : 0;
+				const int elSec = static_cast<int>(elMs / 1000);
+				const QString elStr = QString("%1:%2")
+					.arg(elSec / 60, 2, 10, QLatin1Char('0'))
+					.arg(elSec % 60, 2, 10, QLatin1Char('0'));
+
+				if (success) {
+					statusBar()->showMessage(
+						QStringLiteral("✓ Job completed successfully — %1 elapsed").arg(elStr), 15000);
+					QApplication::beep();
+					if (!isActiveWindow())
+						QApplication::alert(this, 5000);
+				} else {
+					statusBar()->showMessage(
+						QStringLiteral("✗ Job stopped / failed — %1 elapsed").arg(elStr), 10000);
+					QApplication::alert(this, 3000);
+				}
+
+				// Reset progress bar, show Run Again button
+				if (grblQueueProgressBar_) {
+					grblQueueProgressBar_->setValue(success ? 100 : 0);
+					// Hide after a short delay
+					QTimer::singleShot(3000, this, [this] {
+						if (grblQueueProgressBar_) grblQueueProgressBar_->setVisible(false);
+					});
+				}
+				if (grblQueueEtaLabel_) {
+					grblQueueEtaLabel_->setText(
+						success ? QStringLiteral("Done in %1").arg(elStr) : QStringLiteral("Stopped"));
+					QTimer::singleShot(5000, this, [this] {
+						if (grblQueueEtaLabel_) grblQueueEtaLabel_->setVisible(false);
+					});
+				}
+				if (grblRunAgainButton_) grblRunAgainButton_->setVisible(true);
+				if (grblOverrideWidget_) grblOverrideWidget_->setVisible(false);
+				if (grblProgressLabel_) grblProgressLabel_->setText(QStringLiteral("Idle"));
+
+				// Return head to home position after job (if enabled)
+				if (success && grblReturnHomeAfterJob_ && grbl_.isConnected()) {
+					grbl_.sendImmediateLine(QStringLiteral("G0 X0 Y0"));
+				}
+
+				// Post-job summary dialog (non-modal)
+				if (success) {
+					auto *summaryDlg = new QDialog(this);
+					summaryDlg->setWindowTitle(QStringLiteral("Job Complete"));
+					summaryDlg->setAttribute(Qt::WA_DeleteOnClose);
+					summaryDlg->setModal(false);
+					auto *sl = new QVBoxLayout(summaryDlg);
+					sl->setSpacing(8);
+					auto *titleLabel = new QLabel(QStringLiteral("<b>✓ Job Completed</b>"), summaryDlg);
+					titleLabel->setAlignment(Qt::AlignCenter);
+					sl->addWidget(titleLabel);
+					sl->addWidget(new QLabel(QStringLiteral("Elapsed: %1").arg(elStr), summaryDlg));
+					// Show layer settings
+					if (structuredDoc_.has_value()) {
+						QString layerInfo;
+						for (int i = 0; i < structuredDoc_->layers.size(); ++i) {
+							const auto &ly = structuredDoc_->layers[i];
+							if (ly.opType == laserapp::LayerOperationType::Label) continue;
+							const QString opName = (ly.opType == laserapp::LayerOperationType::Cut) ? QStringLiteral("Cut")
+								: (ly.opType == laserapp::LayerOperationType::Engrave) ? QStringLiteral("Engrave")
+								: QStringLiteral("Tool");
+							layerInfo += QStringLiteral("  %1: %2 — %3 mm/min, %4% power, %5 pass(es)\n")
+								.arg(ly.name.isEmpty() ? QStringLiteral("Layer %1").arg(i) : ly.name)
+								.arg(opName)
+								.arg(ly.feedRateMmPerMin, 0, 'f', 0)
+								.arg(ly.powerS / 10)
+								.arg(ly.passes);
+						}
+						if (!layerInfo.isEmpty()) {
+							auto *layerLabel = new QLabel(QStringLiteral("Layer Settings:\n%1").arg(layerInfo.trimmed()), summaryDlg);
+							layerLabel->setStyleSheet(QStringLiteral("font-family: monospace; font-size: 10pt;"));
+							sl->addWidget(layerLabel);
+						}
+					}
+					auto *btnRow = new QHBoxLayout();
+					auto *runAgainBtn = new QPushButton(QStringLiteral("▶ Run Again"), summaryDlg);
+					connect(runAgainBtn, &QPushButton::clicked, this, [this, summaryDlg] {
+						summaryDlg->close();
+						enqueueCurrentDocumentAsGrblJob();
+					});
+					auto *closeBtn = new QPushButton(QStringLiteral("Close"), summaryDlg);
+					connect(closeBtn, &QPushButton::clicked, summaryDlg, &QDialog::close);
+					btnRow->addStretch();
+					btnRow->addWidget(runAgainBtn);
+					btnRow->addWidget(closeBtn);
+					sl->addLayout(btnRow);
+					summaryDlg->resize(360, 240);
+					summaryDlg->show();
+				}
 			};
 
 			// Wire position updates to MachineControlCompartment and remote monitor
@@ -1757,12 +2046,36 @@ void MainWindow::createGrblDock() {
 			}
 
 			const QString current = grblPortCombo_->currentText();
+			// Extract plain port name from display text (may contain " — description")
+			const QString currentPort = current.contains(QStringLiteral(" — "))
+				? current.left(current.indexOf(QStringLiteral(" — ")))
+				: current;
 
 			grblPortCombo_->clear();
 
+			// Populate with port name + description for discoverability
+#if defined(LASERAPP_USE_QT_SERIALPORT)
+			const auto portInfos = QSerialPortInfo::availablePorts();
+			for (const auto &pi : portInfos) {
+				QString label = pi.portName();
+				const QString desc = pi.description();
+				if (!desc.isEmpty())
+					label += QStringLiteral(" — ") + desc;
+				grblPortCombo_->addItem(label);
+			}
+#else
 			grblPortCombo_->addItems(grbl_.availablePorts());
+#endif
 
-			const int idx = grblPortCombo_->findText(current);
+			// Restore previous selection by matching port name prefix
+			int idx = -1;
+			for (int i = 0; i < grblPortCombo_->count(); ++i) {
+				const QString item = grblPortCombo_->itemText(i);
+				const QString itemPort = item.contains(QStringLiteral(" — "))
+					? item.left(item.indexOf(QStringLiteral(" — ")))
+					: item;
+				if (itemPort == currentPort) { idx = i; break; }
+			}
 
 			if (idx >= 0) {
 
@@ -1792,7 +2105,7 @@ void MainWindow::createGrblDock() {
 
 			QSettings s("AxisGlam", "AxisGlam");
 
-			const QString port = grblPortCombo_->currentText().trimmed();
+			const QString port = extractPortName(grblPortCombo_->currentText());
 
 			const int baud = grblBaudCombo_->currentText().toInt();
 
@@ -1850,7 +2163,7 @@ void MainWindow::createGrblDock() {
 
 		auto isSerialPortName = [this](const QString &text) {
 
-			const QString t = text.trimmed();
+			const QString t = extractPortName(text);
 
 			if (t.isEmpty()) {
 
@@ -2164,7 +2477,7 @@ void MainWindow::createGrblDock() {
 
 			}
 
-			const QString port = grblPortCombo_->currentText().trimmed();
+			const QString port = extractPortName(grblPortCombo_->currentText());
 
 			if (port.isEmpty()) {
 
@@ -2434,7 +2747,7 @@ void MainWindow::createGrblDock() {
 
 			QString err;
 
-			const QString port = grblPortCombo_->currentText().trimmed();
+			const QString port = extractPortName(grblPortCombo_->currentText());
 
 			const int baud = grblBaudCombo_->currentText().toInt();
 

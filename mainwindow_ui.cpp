@@ -1395,6 +1395,13 @@ void MainWindow::setOutputEnabledForSelection(const QVector<int> &indices, bool 
 
 }
 
+void MainWindow::hideToolStatusLabels(bool showNodes, bool showMeasure) {
+	if (measureStatusLabel_) measureStatusLabel_->setVisible(showMeasure);
+	if (editNodesStatusLabel_) editNodesStatusLabel_->setVisible(showNodes);
+	if (filletRadiusLabel_) filletRadiusLabel_->setVisible(showNodes);
+	if (filletRadiusSpin_) filletRadiusSpin_->setVisible(showNodes);
+}
+
 void MainWindow::setToolActionsEnabled(bool enabled) {
 
 	if (toolRectAction_) toolRectAction_->setEnabled(enabled);
@@ -1425,107 +1432,108 @@ void MainWindow::setToolActionsEnabled(bool enabled) {
 
 	}
 
-	if (generateGearAction_) generateGearAction_->setEnabled(enabled);
+	// Generators are always enabled — they auto-create a document when triggered
+	if (generateGearAction_) generateGearAction_->setEnabled(true);
 
-	if (generateGearPairAction_) generateGearPairAction_->setEnabled(enabled);
+	if (generateGearPairAction_) generateGearPairAction_->setEnabled(true);
 
-	if (generateRackPinionAction_) generateRackPinionAction_->setEnabled(enabled);
+	if (generateRackPinionAction_) generateRackPinionAction_->setEnabled(true);
 
-	if (generateInternalGearPinionAction_) generateInternalGearPinionAction_->setEnabled(enabled);
+	if (generateInternalGearPinionAction_) generateInternalGearPinionAction_->setEnabled(true);
 
-	if (generateGearPairSolveAction_) generateGearPairSolveAction_->setEnabled(enabled);
+	if (generateGearPairSolveAction_) generateGearPairSolveAction_->setEnabled(true);
 
-	if (generatePlanetaryGearAction_) generatePlanetaryGearAction_->setEnabled(enabled);
+	if (generatePlanetaryGearAction_) generatePlanetaryGearAction_->setEnabled(true);
 
-	if (showGearAnimatorAction_) showGearAnimatorAction_->setEnabled(enabled);
+	if (showGearAnimatorAction_) showGearAnimatorAction_->setEnabled(true);
 
-	if (generateHelicalGearPairAction_) generateHelicalGearPairAction_->setEnabled(enabled);
+	if (generateHelicalGearPairAction_) generateHelicalGearPairAction_->setEnabled(true);
 
-	if (generateBevelGearsAction_) generateBevelGearsAction_->setEnabled(enabled);
+	if (generateBevelGearsAction_) generateBevelGearsAction_->setEnabled(true);
 
-	if (generateWormGearsAction_) generateWormGearsAction_->setEnabled(enabled);
+	if (generateWormGearsAction_) generateWormGearsAction_->setEnabled(true);
 
-	if (generateGearTrainSolverAction_) generateGearTrainSolverAction_->setEnabled(enabled);
+	if (generateGearTrainSolverAction_) generateGearTrainSolverAction_->setEnabled(true);
 
-	if (generateBearingAction_) generateBearingAction_->setEnabled(enabled);
+	if (generateBearingAction_) generateBearingAction_->setEnabled(true);
 
-	if (generateShaftAction_) generateShaftAction_->setEnabled(enabled);
+	if (generateShaftAction_) generateShaftAction_->setEnabled(true);
 
-	if (generateMountingPlateAction_) generateMountingPlateAction_->setEnabled(enabled);
+	if (generateMountingPlateAction_) generateMountingPlateAction_->setEnabled(true);
 
-	if (generateBoxAction_) generateBoxAction_->setEnabled(enabled);
+	if (generateBoxAction_) generateBoxAction_->setEnabled(true);
 
-	if (generateCardboardBoxAction_) generateCardboardBoxAction_->setEnabled(enabled);
+	if (generateCardboardBoxAction_) generateCardboardBoxAction_->setEnabled(true);
 
-	if (generateMapSignAction_) generateMapSignAction_->setEnabled(enabled);
+	if (generateMapSignAction_) generateMapSignAction_->setEnabled(true);
 
-	if (generateOrnamentAction_) generateOrnamentAction_->setEnabled(enabled);
+	if (generateOrnamentAction_) generateOrnamentAction_->setEnabled(true);
 
-	if (generateKerfTestAction_) generateKerfTestAction_->setEnabled(enabled);
+	if (generateKerfTestAction_) generateKerfTestAction_->setEnabled(true);
 
-	if (generate3dSlicesAction_) generate3dSlicesAction_->setEnabled(enabled);
+	if (generate3dSlicesAction_) generate3dSlicesAction_->setEnabled(true);
 
-	if (generateQrCodeAction_) generateQrCodeAction_->setEnabled(enabled);
+	if (generateQrCodeAction_) generateQrCodeAction_->setEnabled(true);
 
-	if (generateBarcodeAction_) generateBarcodeAction_->setEnabled(enabled);
+	if (generateBarcodeAction_) generateBarcodeAction_->setEnabled(true);
 
-	if (generateDataMatrixAction_) generateDataMatrixAction_->setEnabled(enabled);
+	if (generateDataMatrixAction_) generateDataMatrixAction_->setEnabled(true);
 
-	if (generateAztecAction_) generateAztecAction_->setEnabled(enabled);
+	if (generateAztecAction_) generateAztecAction_->setEnabled(true);
 
-	if (generateMicroQrAction_) generateMicroQrAction_->setEnabled(enabled);
+	if (generateMicroQrAction_) generateMicroQrAction_->setEnabled(true);
 
-	if (generatePuzzleAction_) generatePuzzleAction_->setEnabled(enabled);
+	if (generatePuzzleAction_) generatePuzzleAction_->setEnabled(true);
 
-	if (generateMaterialTestAction_) generateMaterialTestAction_->setEnabled(enabled);
-	if (generateLivingHingeAction_) generateLivingHingeAction_->setEnabled(enabled);
-	if (generateSpirographAction_) generateSpirographAction_->setEnabled(enabled);
-	if (generateHoneycombAction_) generateHoneycombAction_->setEnabled(enabled);
-	if (generateWaveLatticeAction_) generateWaveLatticeAction_->setEnabled(enabled);
-	if (generateVoronoiAction_) generateVoronoiAction_->setEnabled(enabled);
-	if (generateCelticKnotAction_) generateCelticKnotAction_->setEnabled(enabled);
-	if (generateCoasterAction_) generateCoasterAction_->setEnabled(enabled);
-	if (generateRulerScaleAction_) generateRulerScaleAction_->setEnabled(enabled);
-	if (generateMazeAction_) generateMazeAction_->setEnabled(enabled);
-	if (generateFractalAction_) generateFractalAction_->setEnabled(enabled);
-	if (generateMandalaAction_) generateMandalaAction_->setEnabled(enabled);
-	if (generateStencilTextAction_) generateStencilTextAction_->setEnabled(enabled);
-	if (generateDovetailJointAction_) generateDovetailJointAction_->setEnabled(enabled);
-	if (generateSlotTabJointAction_) generateSlotTabJointAction_->setEnabled(enabled);
-	if (generatePhoneStandAction_) generatePhoneStandAction_->setEnabled(enabled);
-	if (generateDividerTrayAction_) generateDividerTrayAction_->setEnabled(enabled);
-	if (generateHingedLidBoxAction_) generateHingedLidBoxAction_->setEnabled(enabled);
-	if (generateSlidingLidBoxAction_) generateSlidingLidBoxAction_->setEnabled(enabled);
-	if (generateElectronicsEnclosureAction_) generateElectronicsEnclosureAction_->setEnabled(enabled);
-	if (generateShelfAction_) generateShelfAction_->setEnabled(enabled);
-	if (generateNameplateAction_) generateNameplateAction_->setEnabled(enabled);
-	if (generatePictureFrameAction_) generatePictureFrameAction_->setEnabled(enabled);
-	if (generateEaselAction_) generateEaselAction_->setEnabled(enabled);
-	if (generateLaptopStandAction_) generateLaptopStandAction_->setEnabled(enabled);
-	if (generateClockFaceAction_) generateClockFaceAction_->setEnabled(enabled);
-	if (generateLampBoxAction_) generateLampBoxAction_->setEnabled(enabled);
-	if (generatePegboardAction_) generatePegboardAction_->setEnabled(enabled);
-	if (generateStorageBinAction_) generateStorageBinAction_->setEnabled(enabled);
-	if (generateConsolePanelAction_) generateConsolePanelAction_->setEnabled(enabled);
-	if (generateSpoolAction_) generateSpoolAction_->setEnabled(enabled);
-	if (generateWallHookAction_) generateWallHookAction_->setEnabled(enabled);
-	if (generateCamProfileAction_) generateCamProfileAction_->setEnabled(enabled);
-	if (generateFlexureSpringAction_) generateFlexureSpringAction_->setEnabled(enabled);
-	if (generateCrossLapJointAction_) generateCrossLapJointAction_->setEnabled(enabled);
-	if (generateGridfinityAction_) generateGridfinityAction_->setEnabled(enabled);
-	if (generateDiceTowerAction_) generateDiceTowerAction_->setEnabled(enabled);
-	if (generatePulleyAction_) generatePulleyAction_->setEnabled(enabled);
-	if (generateSquiggleCamAction_) generateSquiggleCamAction_->setEnabled(enabled);
-	if (generateSnowflakeAction_) generateSnowflakeAction_->setEnabled(enabled);
-	if (generateInterlockingBaubleAction_) generateInterlockingBaubleAction_->setEnabled(enabled);
-	if (generateShadowBoxOrnamentAction_) generateShadowBoxOrnamentAction_->setEnabled(enabled);
-	if (generateNameOrnamentAction_) generateNameOrnamentAction_->setEnabled(enabled);
-	if (generateGeometricStarAction_) generateGeometricStarAction_->setEnabled(enabled);
-	if (generateChristmasTree3dAction_) generateChristmasTree3dAction_->setEnabled(enabled);
-	if (generateArticulatedFigureAction_) generateArticulatedFigureAction_->setEnabled(enabled);
-	if (generateWreathAction_) generateWreathAction_->setEnabled(enabled);
-	if (generateNestingOrnamentAction_) generateNestingOrnamentAction_->setEnabled(enabled);
-	if (generateGeodesicOrnamentAction_) generateGeodesicOrnamentAction_->setEnabled(enabled);
+	if (generateMaterialTestAction_) generateMaterialTestAction_->setEnabled(true);
+	if (generateLivingHingeAction_) generateLivingHingeAction_->setEnabled(true);
+	if (generateSpirographAction_) generateSpirographAction_->setEnabled(true);
+	if (generateHoneycombAction_) generateHoneycombAction_->setEnabled(true);
+	if (generateWaveLatticeAction_) generateWaveLatticeAction_->setEnabled(true);
+	if (generateVoronoiAction_) generateVoronoiAction_->setEnabled(true);
+	if (generateCelticKnotAction_) generateCelticKnotAction_->setEnabled(true);
+	if (generateCoasterAction_) generateCoasterAction_->setEnabled(true);
+	if (generateRulerScaleAction_) generateRulerScaleAction_->setEnabled(true);
+	if (generateMazeAction_) generateMazeAction_->setEnabled(true);
+	if (generateFractalAction_) generateFractalAction_->setEnabled(true);
+	if (generateMandalaAction_) generateMandalaAction_->setEnabled(true);
+	if (generateStencilTextAction_) generateStencilTextAction_->setEnabled(true);
+	if (generateDovetailJointAction_) generateDovetailJointAction_->setEnabled(true);
+	if (generateSlotTabJointAction_) generateSlotTabJointAction_->setEnabled(true);
+	if (generatePhoneStandAction_) generatePhoneStandAction_->setEnabled(true);
+	if (generateDividerTrayAction_) generateDividerTrayAction_->setEnabled(true);
+	if (generateHingedLidBoxAction_) generateHingedLidBoxAction_->setEnabled(true);
+	if (generateSlidingLidBoxAction_) generateSlidingLidBoxAction_->setEnabled(true);
+	if (generateElectronicsEnclosureAction_) generateElectronicsEnclosureAction_->setEnabled(true);
+	if (generateShelfAction_) generateShelfAction_->setEnabled(true);
+	if (generateNameplateAction_) generateNameplateAction_->setEnabled(true);
+	if (generatePictureFrameAction_) generatePictureFrameAction_->setEnabled(true);
+	if (generateEaselAction_) generateEaselAction_->setEnabled(true);
+	if (generateLaptopStandAction_) generateLaptopStandAction_->setEnabled(true);
+	if (generateClockFaceAction_) generateClockFaceAction_->setEnabled(true);
+	if (generateLampBoxAction_) generateLampBoxAction_->setEnabled(true);
+	if (generatePegboardAction_) generatePegboardAction_->setEnabled(true);
+	if (generateStorageBinAction_) generateStorageBinAction_->setEnabled(true);
+	if (generateConsolePanelAction_) generateConsolePanelAction_->setEnabled(true);
+	if (generateSpoolAction_) generateSpoolAction_->setEnabled(true);
+	if (generateWallHookAction_) generateWallHookAction_->setEnabled(true);
+	if (generateCamProfileAction_) generateCamProfileAction_->setEnabled(true);
+	if (generateFlexureSpringAction_) generateFlexureSpringAction_->setEnabled(true);
+	if (generateCrossLapJointAction_) generateCrossLapJointAction_->setEnabled(true);
+	if (generateGridfinityAction_) generateGridfinityAction_->setEnabled(true);
+	if (generateDiceTowerAction_) generateDiceTowerAction_->setEnabled(true);
+	if (generatePulleyAction_) generatePulleyAction_->setEnabled(true);
+	if (generateSquiggleCamAction_) generateSquiggleCamAction_->setEnabled(true);
+	if (generateSnowflakeAction_) generateSnowflakeAction_->setEnabled(true);
+	if (generateInterlockingBaubleAction_) generateInterlockingBaubleAction_->setEnabled(true);
+	if (generateShadowBoxOrnamentAction_) generateShadowBoxOrnamentAction_->setEnabled(true);
+	if (generateNameOrnamentAction_) generateNameOrnamentAction_->setEnabled(true);
+	if (generateGeometricStarAction_) generateGeometricStarAction_->setEnabled(true);
+	if (generateChristmasTree3dAction_) generateChristmasTree3dAction_->setEnabled(true);
+	if (generateArticulatedFigureAction_) generateArticulatedFigureAction_->setEnabled(true);
+	if (generateWreathAction_) generateWreathAction_->setEnabled(true);
+	if (generateNestingOrnamentAction_) generateNestingOrnamentAction_->setEnabled(true);
+	if (generateGeodesicOrnamentAction_) generateGeodesicOrnamentAction_->setEnabled(true);
 
 	if (addPolygonAction_) addPolygonAction_->setEnabled(enabled);
 

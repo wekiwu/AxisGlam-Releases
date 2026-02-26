@@ -999,13 +999,45 @@ void SvgView::setImageShapePixmap(int shapeIndex, const QPixmap &pm) {
 
 bool SvgView::hasValidSvg() const { return renderer_ != nullptr && renderer_->isValid(); }
 
+// Zoom anchored to selection center, or mouse position, or view center (fallback).
+static void anchoredZoom(SvgView *view, double factor)
+{
+	// 1. Try anchoring to selected objects' center
+	QRectF selBounds;
+	if (view->selectionShapeBounds(selBounds) && selBounds.isValid()) {
+		const QPointF anchor = selBounds.center();
+		const QPointF vp = view->mapFromScene(anchor);
+		const QPointF sceneBefore = view->mapToScene(vp.toPoint());
+		view->scale(factor, factor);
+		const QPointF sceneAfter = view->mapToScene(vp.toPoint());
+		const QPointF delta = sceneAfter - sceneBefore;
+		view->translate(delta.x(), delta.y());
+		return;
+	}
+
+	// 2. If mouse is over the viewport, anchor to cursor position
+	const QPoint globalCursor = QCursor::pos();
+	const QPoint localCursor = view->viewport()->mapFromGlobal(globalCursor);
+	if (view->viewport()->rect().contains(localCursor)) {
+		const QPointF sceneBefore = view->mapToScene(localCursor);
+		view->scale(factor, factor);
+		const QPointF sceneAfter = view->mapToScene(localCursor);
+		const QPointF delta = sceneAfter - sceneBefore;
+		view->translate(delta.x(), delta.y());
+		return;
+	}
+
+	// 3. Fallback: zoom around view center
+	view->scale(factor, factor);
+}
+
 void SvgView::zoomIn() {
-	scale(1.2, 1.2);
+	anchoredZoom(this, 1.2);
 	if (onViewTransformChanged) onViewTransformChanged();
 }
 
 void SvgView::zoomOut() {
-	scale(1.0 / 1.2, 1.0 / 1.2);
+	anchoredZoom(this, 1.0 / 1.2);
 	if (onViewTransformChanged) onViewTransformChanged();
 }
 

@@ -841,18 +841,30 @@ void MainWindow::dragMoveEvent(QDragMoveEvent *event) {
 
 void MainWindow::dropEvent(QDropEvent *event) {
 
-	// Handle dropped images and files
+	// Handle dropped files with smart type routing
 	const auto mimeData = event->mimeData();
 
-	// Check for file URLs
 	if (mimeData->hasUrls()) {
 		for (const QUrl &url : mimeData->urls()) {
-			QString filePath = url.toLocalFile();
-			if (!filePath.isEmpty()) {
+			const QString filePath = url.toLocalFile();
+			if (filePath.isEmpty())
+				continue;
+			const QString ext = QFileInfo(filePath).suffix().trimmed().toLower();
+
+			// Route by file type
+			if (ext == QStringLiteral("laserapp") || ext == QStringLiteral("svg")
+				|| ext == QStringLiteral("dxf") || ext == QStringLiteral("lbrn")
+				|| ext == QStringLiteral("lbrn2") || ext == QStringLiteral("xcs")
+				|| ext == QStringLiteral("plt") || ext == QStringLiteral("hpgl")
+				|| ext == QStringLiteral("pdf") || ext == QStringLiteral("ai")
+				|| ext == QStringLiteral("eps")) {
+				// Vector/project files → open in new tab via standard file loader
+				openFileInNewTab(filePath);
+			} else {
+				// Images (png, jpg, bmp, etc.) → import into current document
 #ifdef QT_DEBUG
 				qDebug() << "[DragDrop] Image dropped:" << filePath;
 #endif
-				// Import the image file
 				importImageAtPath(filePath);
 			}
 		}

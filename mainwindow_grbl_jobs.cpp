@@ -147,6 +147,15 @@ void MainWindow::updateGrblQueueUi() {
 
 			grblQueueList_->addItem(text);
 
+			// Highlight the active job with bold text and accent background
+			if (i == grblActiveJobIndex_) {
+				auto *item = grblQueueList_->item(grblQueueList_->count() - 1);
+				QFont f = item->font();
+				f.setBold(true);
+				item->setFont(f);
+				item->setBackground(QColor(0, 120, 215, 60));
+			}
+
 		}
 
 	}
@@ -159,7 +168,7 @@ void MainWindow::enqueueCurrentDocumentAsGrblJob(bool startNow) {
 
 	if (!structuredDoc_.has_value()) {
 
-		statusBar()->showMessage("Load a simple SVG (structured mode) first.", 2500);
+		statusBar()->showMessage(QStringLiteral("⚠ Load a document first (File → Open or File → New)."), 8000);
 
 		return;
 
@@ -167,7 +176,7 @@ void MainWindow::enqueueCurrentDocumentAsGrblJob(bool startNow) {
 
 	if (!grbl_.isConnected()) {
 
-		statusBar()->showMessage("Connect to GRBL first.", 2500);
+		statusBar()->showMessage(QStringLiteral("⚠ Not connected — open Laser → Select Machine to configure connection."), 8000);
 
 		return;
 
@@ -175,7 +184,7 @@ void MainWindow::enqueueCurrentDocumentAsGrblJob(bool startNow) {
 
 	if (grbl_.isSending()) {
 
-		statusBar()->showMessage("Already sending. Cancel or wait for completion.", 2500);
+		statusBar()->showMessage(QStringLiteral("⚠ Job in progress — cancel or wait for completion."), 8000);
 
 		return;
 
@@ -195,7 +204,7 @@ void MainWindow::enqueueCurrentDocumentAsGrblJob(bool startNow) {
 
 	if (gcode.isEmpty()) {
 
-		statusBar()->showMessage("No G-code generated.", 2500);
+		statusBar()->showMessage(QStringLiteral("⚠ No G-code generated — check layer settings."), 8000);
 
 		return;
 
@@ -219,7 +228,7 @@ bool MainWindow::enqueueGrblGcodeJob(const QString &name, const QString &gcode, 
 
 	if (!grbl_.isConnected()) {
 
-		statusBar()->showMessage("Connect to GRBL first.", 2500);
+		statusBar()->showMessage(QStringLiteral("⚠ Not connected — open Laser → Select Machine to configure connection."), 8000);
 
 		return false;
 
@@ -227,7 +236,7 @@ bool MainWindow::enqueueGrblGcodeJob(const QString &name, const QString &gcode, 
 
 	if (grbl_.isSending()) {
 
-		statusBar()->showMessage("Already sending. Cancel or wait for completion.", 2500);
+		statusBar()->showMessage(QStringLiteral("⚠ Job in progress — cancel or wait for completion."), 8000);
 
 		return false;
 
@@ -235,7 +244,7 @@ bool MainWindow::enqueueGrblGcodeJob(const QString &name, const QString &gcode, 
 
 	if (gcode.trimmed().isEmpty()) {
 
-		statusBar()->showMessage("No G-code generated.", 2500);
+		statusBar()->showMessage(QStringLiteral("⚠ No G-code to send."), 8000);
 
 		return false;
 
@@ -808,6 +817,16 @@ void MainWindow::startNextGrblJobIfAny() {
 
 	grbl_.startSendProgramFromLine(program, startIndex);
 
+	// Start job timer for ETA calculation in Queue dock
+	grblJobElapsed_.start();
+	if (grblRunAgainButton_) grblRunAgainButton_->setVisible(false);
+	// Show real-time override sliders
+	if (grblOverrideWidget_) {
+		if (grblFeedOverrideSlider_) grblFeedOverrideSlider_->setValue(100);
+		if (grblPowerOverrideSlider_) grblPowerOverrideSlider_->setValue(100);
+		grblOverrideWidget_->setVisible(true);
+	}
+
 	flushGrblQueueCheckpoint();
 
 	updateGrblQueueUi();
@@ -844,6 +863,39 @@ void MainWindow::cancelActiveGrblJob() {
 
 }
 
+
+void MainWindow::emergencyStopAll() {
+
+	// 1) Cancel any active GRBL job (sends soft-reset 0x18 internally)
+	if (grbl_.isConnected()) {
+		grbl_.cancelSendAndStop();
+	}
+
+	// 2) Stop any active controller (Ruida, Smoothie, etc.)
+	auto *ctrl = getActiveController();
+	if (ctrl && ctrl->connectionState() == laserapp::ConnectionState::Connected) {
+		ctrl->cancelJob();
+	}
+
+	// 3) Cancel queue state
+	if (grblActiveJobIndex_ >= 0 && grblActiveJobIndex_ < grblQueue_.size()) {
+		const auto job = grblQueue_[grblActiveJobIndex_];
+		if (!job.gcodePath.trimmed().isEmpty())
+			QFile::remove(job.gcodePath);
+		grblQueue_.removeAt(grblActiveJobIndex_);
+	}
+	grblActiveJobIndex_ = -1;
+	grblIsQueueRunning_ = false;
+	flushGrblQueueCheckpoint();
+	updateGrblQueueUi();
+
+	// 4) Release sleep guard
+	sleepGuard_.release();
+
+	// 5) Alert the user
+	statusBar()->showMessage(QStringLiteral("⚠ EMERGENCY STOP — all outputs halted"), 15000);
+	QApplication::beep();
+}
 
 
 void MainWindow::flushGrblQueueCheckpoint() {

@@ -1622,7 +1622,7 @@ void MainWindow::createDefaultCompartment() {
 		toolGroupStack_->addWidget(shapeToolsGroup_);
 		
 		// Helper to add a tool-switching button that directly calls setTool
-		auto addToolBtn = [&](QVBoxLayout *targetLayout, const QString &iconName, const QString &tooltip, QAction *action) {
+		auto addToolBtn = [&](QVBoxLayout *targetLayout, const QString &iconName, const QString &tooltip, QAction * /*action*/) {
 			auto *btn = new QToolButton(defaultCompartment_);
 			btn->setIcon(toolIconFor(iconName, palette()));
 			btn->setToolTip(tooltip);
@@ -1689,17 +1689,13 @@ void MainWindow::createDefaultCompartment() {
 		// Map of compartment buttons for visual sync
 		auto &toolBtns = compartmentToolButtons_;
 		toolBtns.clear();
-		toolBtns.clear();
 		
 		auto wireToolBtn = [&](QToolButton *btn, QAction *act, auto toolEnum) {
 			connect(btn, &QToolButton::clicked, this, [this, act, toolEnum]() {
 				if (!preview_) return;
 				preview_->setTool(toolEnum);
 				if (act) act->setChecked(true);
-				if (measureStatusLabel_) measureStatusLabel_->setVisible(false);
-				if (editNodesStatusLabel_) editNodesStatusLabel_->setVisible(false);
-				if (filletRadiusLabel_) filletRadiusLabel_->setVisible(false);
-				if (filletRadiusSpin_) filletRadiusSpin_->setVisible(false);
+				hideToolStatusLabels();
 			});
 			toolBtns.push_back({btn, act});
 		};
@@ -1736,10 +1732,7 @@ void MainWindow::createDefaultCompartment() {
 			if (!preview_) return;
 			preview_->setTool(SvgView::Tool::BezierPen);
 			if (toolBezierPenAction_) toolBezierPenAction_->setChecked(true);
-			if (measureStatusLabel_) measureStatusLabel_->setVisible(false);
-			if (editNodesStatusLabel_) editNodesStatusLabel_->setVisible(false);
-			if (filletRadiusLabel_) filletRadiusLabel_->setVisible(false);
-			if (filletRadiusSpin_) filletRadiusSpin_->setVisible(false);
+			hideToolStatusLabels();
 			statusBar()->showMessage("Pen: Click to add points, drag for curves, Enter to finish, Esc to cancel", 5000);
 		});
 		toolBtns.push_back({penBtn, toolBezierPenAction_});
@@ -1755,13 +1748,8 @@ void MainWindow::createDefaultCompartment() {
 			if (!preview_) return;
 			preview_->setTool(SvgView::Tool::Measure);
 			if (toolMeasureAction_) toolMeasureAction_->setChecked(true);
-			if (measureStatusLabel_) {
-				measureStatusLabel_->setVisible(true);
-				measureStatusLabel_->setText("Measure: 0.000 mm");
-			}
-			if (editNodesStatusLabel_) editNodesStatusLabel_->setVisible(false);
-			if (filletRadiusLabel_) filletRadiusLabel_->setVisible(false);
-			if (filletRadiusSpin_) filletRadiusSpin_->setVisible(false);
+			hideToolStatusLabels(false, true);
+			if (measureStatusLabel_) measureStatusLabel_->setText("Measure: 0.000 mm");
 		});
 		toolBtns.push_back({measBtn, toolMeasureAction_});
 		
@@ -1899,10 +1887,7 @@ void MainWindow::createDefaultCompartment() {
 			if (!preview_) return;
 			preview_->setTool(SvgView::Tool::EditNodes);
 			if (toolEditNodesAction_) toolEditNodesAction_->setChecked(true);
-			if (measureStatusLabel_) measureStatusLabel_->setVisible(false);
-			if (editNodesStatusLabel_) editNodesStatusLabel_->setVisible(true);
-			if (filletRadiusLabel_) filletRadiusLabel_->setVisible(true);
-			if (filletRadiusSpin_) filletRadiusSpin_->setVisible(true);
+			hideToolStatusLabels(true);
 		});
 		toolBtns.push_back({nodesBtn, toolEditNodesAction_});
 		shapeLayout->addSpacing(4);

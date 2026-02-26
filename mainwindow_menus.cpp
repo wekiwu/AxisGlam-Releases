@@ -327,6 +327,14 @@ void MainWindow::createActions() {
 		handleFrameOutline();
 	});
 
+	// Emergency Stop (Ctrl+Shift+Escape)
+	emergencyStopAction_ = new QAction(QStringLiteral("Emergency Stop"), this);
+	emergencyStopAction_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Escape));
+	emergencyStopAction_->setShortcutContext(Qt::WindowShortcut);
+	emergencyStopAction_->setToolTip(QStringLiteral("Emergency stop — halt all machine outputs (Ctrl+Shift+Esc)"));
+	addAction(emergencyStopAction_);
+	connect(emergencyStopAction_, &QAction::triggered, this, &MainWindow::emergencyStopAll);
+
 		selectMachineAction_ = new QAction("Select &Machine…", this);
 
 		selectMachineAction_->setIcon(makeComputerIcon(palette().color(QPalette::Highlight), palette().color(QPalette::WindowText)));
@@ -472,7 +480,29 @@ void MainWindow::createActions() {
 
 		});
 
+		pasteInPlaceAction_ = new QAction("Paste In &Place", this);
+		pasteInPlaceAction_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_V));
+		pasteInPlaceAction_->setShortcutContext(Qt::WindowShortcut);
+		addAction(pasteInPlaceAction_);
+		pasteInPlaceAction_->setEnabled(false);
+		connect(pasteInPlaceAction_, &QAction::triggered, this, [this] {
+			pasteFromClipboard(true);
+		});
 
+		selectAllAction_ = new QAction("Select &All", this);
+		selectAllAction_->setShortcut(QKeySequence::SelectAll);
+		selectAllAction_->setShortcutContext(Qt::WindowShortcut);
+		addAction(selectAllAction_);
+		connect(selectAllAction_, &QAction::triggered, this, [this] {
+			if (!structuredDoc_.has_value() || !preview_) return;
+			QVector<int> all;
+			all.reserve(structuredDoc_->shapes.size());
+			for (int i = 0; i < structuredDoc_->shapes.size(); ++i) {
+				if (structuredDoc_->shapes[i].outputEnabled)
+					all.append(i);
+			}
+			preview_->setSelectedShapeIndices(all);
+		});
 
 		const QColor selectionAccent = palette().color(QPalette::Highlight);
 
@@ -1971,7 +2001,10 @@ void MainWindow::createActions() {
 
 		snapAction_->setCheckable(true);
 
-		snapAction_->setChecked(false);
+		{
+			QSettings snapSettings;
+			snapAction_->setChecked(snapSettings.value("view/snapToGrid", true).toBool());
+		}
 
 		snapAction_->setToolTip("Snap to grid intersections (Alt: disable snapping; Shift: avoid point-to-point; Ctrl: grid-only)");
 
@@ -1980,6 +2013,8 @@ void MainWindow::createActions() {
 			snapEnabled_ = checked;
 
 			preview_->setSnapEnabled(snapEnabled_);
+
+			{ QSettings s; s.setValue("view/snapToGrid", checked); }
 
 #ifdef QT_DEBUG
 			qDebug() << "[SnapChip] Grid snap toggled:" << checked
@@ -2599,6 +2634,7 @@ void MainWindow::createMenus() {
 
 		auto *fileMenu = menuBar()->addMenu("&File");
 
+		if (showStartScreenAction_) fileMenu->addAction(showStartScreenAction_);
 		if (newAction_) fileMenu->addAction(newAction_);
 
 		if (openAction_) fileMenu->addAction(openAction_);
@@ -2689,7 +2725,11 @@ void MainWindow::createMenus() {
 
 		if (pasteAction_) editMenu->addAction(pasteAction_);
 
+		if (pasteInPlaceAction_) editMenu->addAction(pasteInPlaceAction_);
+
 		if (deleteSelectionAction_) editMenu->addAction(deleteSelectionAction_);
+
+		if (selectAllAction_) editMenu->addAction(selectAllAction_);
 
 		editMenu->addSeparator();
 
@@ -3213,6 +3253,9 @@ void MainWindow::createMenus() {
 	if (frameAllAction_) laserMenu->addAction(frameAllAction_);
 	if (frameOutlineAction_) laserMenu->addAction(frameOutlineAction_);
 
+		laserMenu->addSeparator();
+		if (emergencyStopAction_) laserMenu->addAction(emergencyStopAction_);
+
 		if (grblSettingsViewerAction_) laserMenu->addAction(grblSettingsViewerAction_);
 
 		laserMenu->addSeparator();
@@ -3234,6 +3277,7 @@ void MainWindow::createMenus() {
 		overlay.exec();
 	});
 	helpMenu->addAction(keyboardShortcutsAction);
+	if (quickStartAction_) helpMenu->addAction(quickStartAction_);
 	helpMenu->addSeparator();
 
 	// Hide menu bar (replaced by MenuCompartment overlay)

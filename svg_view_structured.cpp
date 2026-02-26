@@ -1109,8 +1109,8 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 						const int out = (mag >= highThreshold) ? 0 : 
 						               ((mag >= lowThreshold) ? 128 : 255);
 						// Final binary decision
-						const int final = (out < 192) ? 0 : 255;
-						row[x] = qRgba(final, final, final, a);
+						const int finalGray = (out < 192) ? 0 : 255;
+						row[x] = qRgba(finalGray, finalGray, finalGray, a);
 					}
 				}
 				return img;

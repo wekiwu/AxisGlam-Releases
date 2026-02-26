@@ -109,6 +109,8 @@ void MainWindow::saveMachineType() {
 
 	s.setValue("machine/grblAutoUnlockInRelative", grblAutoUnlockInRelative_);
 
+	s.setValue("machine/grblReturnHomeAfterJob", grblReturnHomeAfterJob_);
+
 	s.setValue("machine/grblAirAssistM8", grblAirAssistM8_);
 
 	s.setValue("machine/xtoolWifiHost", xtoolWifiHost_);
@@ -586,7 +588,12 @@ void MainWindow::selectMachineType(bool forceDialog) {
 
 		form->addRow(QString(), grblAutoUnlockRel);
 
-
+		auto *grblReturnHome = new QCheckBox("Return to home (G0 X0 Y0) after job completes", content);
+		grblReturnHome->setChecked(grblReturnHomeAfterJob_);
+		grblReturnHome->setToolTip(
+			"When enabled, AxisGlam will send G0 X0 Y0 after each job completes to return the head to the origin.\n"
+			"This makes it easy to place the next workpiece.");
+		form->addRow(QString(), grblReturnHome);
 
 		auto *grblAirAssist = new QCheckBox("Air assist (M8/M9) during serial jobs", content);
 
@@ -1402,6 +1409,8 @@ void MainWindow::selectMachineType(bool forceDialog) {
 		grblAutoUnlockAfterHome_ = grblAutoUnlockAfterHome->isChecked();
 
 		grblAutoUnlockInRelative_ = grblAutoUnlockRel->isChecked();
+
+		grblReturnHomeAfterJob_ = grblReturnHome->isChecked();
 
 		grblAirAssistM8_ = grblAirAssist->isChecked();
 

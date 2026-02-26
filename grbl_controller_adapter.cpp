@@ -329,20 +329,45 @@ bool GrblControllerAdapter::testFire(double powerPercent, int durationMs)
 
 bool GrblControllerAdapter::overrideFeedRate(int percent)
 {
-	Q_UNUSED(percent);
-	return false; // Realtime feed override requires raw byte sending
+	// GRBL real-time feed override bytes:
+	// 0x90 = reset to 100%, 0x91 = +10%, 0x92 = -10%, 0x93 = +1%, 0x94 = -1%
+	// We reset to 100% first, then step to the desired value.
+	if (!grbl_) return false;
+	grbl_->sendRealtimeChar(char(0x90)); // reset to 100%
+	const int delta = percent - 100;
+	const int bigSteps = delta / 10;
+	const int smallSteps = delta % 10;
+	for (int i = 0; i < qAbs(bigSteps); ++i)
+		grbl_->sendRealtimeChar(bigSteps > 0 ? char(0x91) : char(0x92));
+	for (int i = 0; i < qAbs(smallSteps); ++i)
+		grbl_->sendRealtimeChar(smallSteps > 0 ? char(0x93) : char(0x94));
+	return true;
 }
 
 bool GrblControllerAdapter::overrideLaserPower(int percent)
 {
-	Q_UNUSED(percent);
-	return false;
+	// GRBL real-time spindle/laser override bytes:
+	// 0x99 = reset to 100%, 0x9A = +10%, 0x9B = -10%, 0x9C = +1%, 0x9D = -1%
+	if (!grbl_) return false;
+	grbl_->sendRealtimeChar(char(0x99)); // reset to 100%
+	const int delta = percent - 100;
+	const int bigSteps = delta / 10;
+	const int smallSteps = delta % 10;
+	for (int i = 0; i < qAbs(bigSteps); ++i)
+		grbl_->sendRealtimeChar(bigSteps > 0 ? char(0x9A) : char(0x9B));
+	for (int i = 0; i < qAbs(smallSteps); ++i)
+		grbl_->sendRealtimeChar(smallSteps > 0 ? char(0x9C) : char(0x9D));
+	return true;
 }
 
 bool GrblControllerAdapter::overrideRapidRate(int percent)
 {
-	Q_UNUSED(percent);
-	return false;
+	// GRBL rapid overrides: 0x95 = 100%, 0x96 = 50%, 0x97 = 25%
+	if (!grbl_) return false;
+	if (percent >= 100)     grbl_->sendRealtimeChar(char(0x95));
+	else if (percent >= 50) grbl_->sendRealtimeChar(char(0x96));
+	else                    grbl_->sendRealtimeChar(char(0x97));
+	return true;
 }
 
 // ---------------------------------------------------------------------------

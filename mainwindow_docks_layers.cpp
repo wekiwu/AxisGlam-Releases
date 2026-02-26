@@ -470,7 +470,7 @@ void MainWindow::createOperationsDock() {
 
 	operationsTable_->verticalHeader()->setVisible(false);
 
-	operationsTable_->horizontalHeader()->setVisible(false);
+	operationsTable_->horizontalHeader()->setVisible(true); // show headers so Speed/Power/Passes are labeled
 
 	operationsTable_->setAlternatingRowColors(true);
 
@@ -520,10 +520,12 @@ void MainWindow::createOperationsDock() {
 
 	operationsTable_->setVisible(false);
 
+	// Show Speed/Power/Passes columns inline for quick editing
+	// Column 0: Layer name/swatch (always visible)
+	// Columns 1-2: Type, Mode (hidden — available in layer properties)
+	// Columns 3-5: Speed, Power, Passes (visible for inline editing)
 	for (int c = 1; c < operationsTable_->columnCount(); ++c) {
-
-		operationsTable_->setColumnHidden(c, true);
-
+		operationsTable_->setColumnHidden(c, c < 3); // hide Type(1) and Mode(2)
 	}
 
 
@@ -1035,7 +1037,31 @@ void MainWindow::createOperationsDock() {
 
 	});
 
-
+	// Layer navigation keyboard shortcuts
+	auto *layerUpShortcut = new QShortcut(QKeySequence(Qt::ALT | Qt::Key_Up), this);
+	connect(layerUpShortcut, &QShortcut::activated, this, [this] {
+		if (!structuredDoc_.has_value() || structuredDoc_->layers.isEmpty()) return;
+		int idx = activeLayerIndex_ - 1;
+		if (idx < 0) idx = structuredDoc_->layers.size() - 1;
+		activeLayerIndex_ = idx;
+		if (operationsTable_) {
+			const QSignalBlocker tb(operationsTable_);
+			operationsTable_->setCurrentCell(idx, 0);
+		}
+		selectAllShapesInLayer(idx);
+	});
+	auto *layerDownShortcut = new QShortcut(QKeySequence(Qt::ALT | Qt::Key_Down), this);
+	connect(layerDownShortcut, &QShortcut::activated, this, [this] {
+		if (!structuredDoc_.has_value() || structuredDoc_->layers.isEmpty()) return;
+		int idx = activeLayerIndex_ + 1;
+		if (idx >= structuredDoc_->layers.size()) idx = 0;
+		activeLayerIndex_ = idx;
+		if (operationsTable_) {
+			const QSignalBlocker tb(operationsTable_);
+			operationsTable_->setCurrentCell(idx, 0);
+		}
+		selectAllShapesInLayer(idx);
+	});
 
 	setOperationsUiEnabled(false);
 
@@ -1417,7 +1443,27 @@ void MainWindow::onLayerVisibilityToggled(int layerIndex) {
 
 	auto after = *structuredDoc_;
 
-
+	// Alt+Click: Solo mode — show only this layer, hide all others.
+	// If this layer is already the only visible one, restore all to visible.
+	const bool altHeld = (QApplication::keyboardModifiers() & Qt::AltModifier);
+	if (altHeld) {
+		bool isAlreadySolo = true;
+		for (int i = 0; i < after.layers.size(); ++i) {
+			if (i == layerIndex) { if (!after.layers[i].visible) isAlreadySolo = false; }
+			else { if (after.layers[i].visible) isAlreadySolo = false; }
+		}
+		if (isAlreadySolo) {
+			// Un-solo: show all layers
+			for (auto &ly : after.layers) ly.visible = true;
+		} else {
+			// Solo: show only this layer
+			for (int i = 0; i < after.layers.size(); ++i)
+				after.layers[i].visible = (i == layerIndex);
+		}
+		undoStack_.push(new ReplaceDocumentCommand(this, QStringLiteral("Solo Layer"), before, after));
+		syncLayersUiFromDoc();
+		return;
+	}
 
 	after.layers[layerIndex].visible = !after.layers[layerIndex].visible;
 
@@ -3045,6 +3091,7 @@ void MainWindow::syncOperationsUiFromDoc() {
 
 		if (!structuredDoc_.has_value() || structuredDoc_->layers.isEmpty()) {
 
+			operationsTable_->setVisible(false);
 			syncingOperationsUi_ = false;
 
 			return;
@@ -3373,7 +3420,7 @@ void MainWindow::syncOperationsUiFromDoc() {
 
 		operationsTable_->setCurrentCell(row, 0);
 
-
+		operationsTable_->setVisible(true);
 
 		syncingOperationsUi_ = false;
 

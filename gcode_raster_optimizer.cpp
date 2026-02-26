@@ -1,3 +1,4 @@
+#include "pch.h"
 #include "gcode_raster_optimizer.h"
 
 #include <QtCore/QStringList>
@@ -22,6 +23,13 @@ struct RasterMove {
     int powerS = 0;       // S value (laser power)
 };
 
+// Cached regex patterns for G-code parsing
+static const QRegularExpression kXRe(QStringLiteral("X([-+]?[0-9]*\\.?[0-9]+)"), QRegularExpression::CaseInsensitiveOption);
+static const QRegularExpression kYRe(QStringLiteral("Y([-+]?[0-9]*\\.?[0-9]+)"), QRegularExpression::CaseInsensitiveOption);
+static const QRegularExpression kFRe(QStringLiteral("F([-+]?[0-9]*\\.?[0-9]+)"), QRegularExpression::CaseInsensitiveOption);
+static const QRegularExpression kSRe(QStringLiteral("S([-+]?[0-9]*\\.?[0-9]+)"), QRegularExpression::CaseInsensitiveOption);
+static const QRegularExpression kG0Re(QStringLiteral("G0(?![0-9])"), QRegularExpression::CaseInsensitiveOption);
+
 // Parse raster G-code into move points
 static QVector<RasterMove> parseRasterMoves(const QString &gcode) {
     QVector<RasterMove> moves;
@@ -40,17 +48,10 @@ static QVector<RasterMove> parseRasterMoves(const QString &gcode) {
         double feedRate = 0;
         int powerS = 0;
 
-        // Simple parsing: look for X, Y, F, S
-        QRegularExpression xRe("X([-+]?[0-9]*\\.?[0-9]+)", QRegularExpression::CaseInsensitiveOption);
-        QRegularExpression yRe("Y([-+]?[0-9]*\\.?[0-9]+)", QRegularExpression::CaseInsensitiveOption);
-        QRegularExpression fRe("F([-+]?[0-9]*\\.?[0-9]+)", QRegularExpression::CaseInsensitiveOption);
-        QRegularExpression sRe("S([-+]?[0-9]*\\.?[0-9]+)", QRegularExpression::CaseInsensitiveOption);
-        QRegularExpression g0Re("G0(?![0-9])", QRegularExpression::CaseInsensitiveOption);
-
-        auto xMatch = xRe.match(trimmed);
-        auto yMatch = yRe.match(trimmed);
-        auto fMatch = fRe.match(trimmed);
-        auto sMatch = sRe.match(trimmed);
+        auto xMatch = kXRe.match(trimmed);
+        auto yMatch = kYRe.match(trimmed);
+        auto fMatch = kFRe.match(trimmed);
+        auto sMatch = kSRe.match(trimmed);
 
         if (xMatch.hasMatch()) {
             pos.setX(xMatch.captured(1).toDouble());
@@ -66,7 +67,7 @@ static QVector<RasterMove> parseRasterMoves(const QString &gcode) {
         if (sMatch.hasMatch()) {
             powerS = int(sMatch.captured(1).toDouble());
         }
-        if (g0Re.match(trimmed).hasMatch()) {
+        if (kG0Re.match(trimmed).hasMatch()) {
             isRapid = true;
         }
 
@@ -226,26 +227,25 @@ static QString reconstructRasterGcode(const QString &originalGcode, const QVecto
         result.push_back(line);
     }
 
-    // Log reconstruction stats
+#ifndef QT_NO_DEBUG
+    // Log reconstruction stats (debug builds only)
     {
         const QString logDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-        QFile debugLog(logDir + "/raster_optimizer_debug.txt");
+        QFile debugLog(logDir + QStringLiteral("/raster_optimizer_debug.txt"));
         if (debugLog.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text)) {
             QTextStream ts(&debugLog);
-            ts << QString("[reconstruct] Original moves: %1, optimized moves added: %2, original move lines skipped: %3\n")
+            ts << QStringLiteral("[reconstruct] Original moves: %1, optimized moves added: %2, original move lines skipped: %3\n")
                 .arg(moves.size()).arg(nMoveLinesAdded).arg(linesSkipped);
 
-            // Log first few lines of result to check for M4
-            const QStringList resultLines = result;
             int m4Count = 0;
-            for (const QString &l : resultLines) {
-                if (l.contains("M4", Qt::CaseInsensitive)) m4Count++;
+            for (const QString &l : result) {
+                if (l.contains(QStringLiteral("M4"), Qt::CaseInsensitive)) m4Count++;
             }
-            ts << QString("[reconstruct] M4 count in output: %1\n").arg(m4Count);
-
+            ts << QStringLiteral("[reconstruct] M4 count in output: %1\n").arg(m4Count);
             debugLog.close();
         }
     }
+#endif
 
     return result.join('\n');
 }
@@ -299,10 +299,8 @@ static QVector<RasterSection> extractSections(const QStringList &gcodeLines) {
 
             // Extract coordinates for section bbox center
             if (trimmed.contains('X') && trimmed.contains('Y')) {
-                QRegularExpression xRe("X([-+]?[0-9]*\\.?[0-9]+)");
-                QRegularExpression yRe("Y([-+]?[0-9]*\\.?[0-9]+)");
-                auto xMatch = xRe.match(trimmed);
-                auto yMatch = yRe.match(trimmed);
+                auto xMatch = kXRe.match(trimmed);
+                auto yMatch = kYRe.match(trimmed);
                 if (xMatch.hasMatch() && yMatch.hasMatch()) {
                     const double x = xMatch.captured(1).toDouble();
                     const double y = yMatch.captured(1).toDouble();
@@ -327,17 +325,18 @@ static QVector<RasterSection> extractSections(const QStringList &gcodeLines) {
 }
 
 QString optimizeRasterGcode(const QString &gcodeIn, PathOptimizeMode mode) {
+#ifndef QT_NO_DEBUG
     auto writeDebugLog = [](const QString &msg) {
         const QString logDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-        QFile debugLog(logDir + "/raster_optimizer_debug.txt");
+        QFile debugLog(logDir + QStringLiteral("/raster_optimizer_debug.txt"));
         if (debugLog.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text)) {
             QTextStream ts(&debugLog);
-            ts << msg << "\n";
+            ts << msg << QStringLiteral("\n");
             debugLog.close();
         }
     };
-
-    writeDebugLog(QString("[RasterOptimizer] Island optimizer called with mode=%1").arg(int(mode)));
+    writeDebugLog(QStringLiteral("[RasterOptimizer] Island optimizer called with mode=%1").arg(int(mode)));
+#endif
 
     if (mode == PathOptimizeMode::Off) {
         return gcodeIn;
@@ -350,7 +349,9 @@ QString optimizeRasterGcode(const QString &gcodeIn, PathOptimizeMode mode) {
     const QStringList originalLines = gcodeIn.split('\n');
     QVector<RasterSection> sections = extractSections(originalLines);
 
-    writeDebugLog(QString("[RasterOptimizer] Extracted %1 raster islands/sections").arg(sections.size()));
+#ifndef QT_NO_DEBUG
+    writeDebugLog(QStringLiteral("[RasterOptimizer] Extracted %1 raster islands/sections").arg(sections.size()));
+#endif
 
     if (sections.size() < 2) {
         // Single section - no reordering benefit
@@ -383,7 +384,9 @@ QString optimizeRasterGcode(const QString &gcodeIn, PathOptimizeMode mode) {
         }
     }
 
-    writeDebugLog(QString("[RasterOptimizer] Reordered %1 islands for optimized path").arg(sections.size()));
+#ifndef QT_NO_DEBUG
+    writeDebugLog(QStringLiteral("[RasterOptimizer] Reordered %1 islands for optimized path").arg(sections.size()));
+#endif
 
     return result.join('\n');
 }
