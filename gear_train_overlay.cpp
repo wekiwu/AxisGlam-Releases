@@ -235,8 +235,7 @@ void GearTrainOverlay::updatePreviewForRow(int row) {
 	const auto &sol = solutions_[row];
 	const double m = computeModuleMmLocal(useInches_, moduleOrDpSpin_->value());
 	const double pa = pressureSpin_->value();
-	const double kerfMm = kerfSpin_->value() * unitToMm_;
-	const double backlashMm = (backlashSpin_->value() * unitToMm_) - kerfMm;
+	const double backlashMm = backlashSpin_->value() * unitToMm_;
 	const double clearanceMm = clearanceSpin_->value() * unitToMm_;
 	const double cd1 = 0.5 * m * (sol.gear1Teeth + sol.gear2Teeth);
 	const bool twoStage = (sol.gear3Teeth > 0 && sol.gear4Teeth > 0);
@@ -348,8 +347,7 @@ void GearTrainOverlay::commitToCanvas() {
 	const auto &sol = solutions_[sel];
 	const double m = computeModuleMmLocal(useInches_, moduleOrDpSpin_->value());
 	const double pa = pressureSpin_->value();
-	const double kerfMm = kerfSpin_->value() * unitToMm_;
-	const double backlashMm = (backlashSpin_->value() * unitToMm_) - kerfMm;
+	const double backlashMm = backlashSpin_->value() * unitToMm_;
 	const double clearanceMm = clearanceSpin_->value() * unitToMm_;
 	const double cd1 = 0.5 * m * (sol.gear1Teeth + sol.gear2Teeth);
 	const bool twoStage = (sol.gear3Teeth > 0 && sol.gear4Teeth > 0);

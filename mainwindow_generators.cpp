@@ -945,7 +945,9 @@ void MainWindow::rotateShapes(QVector<laserapp::SvgShape> &shapes, double deg) {
 
 		// Some path polygonization/toolpath steps can treat marginal connections as separate islands.
 
-		// Union with a slightly-overlapping disk at the involute start radius so teeth are always one solid.
+		// Union with a disk so teeth are always one solid, but cap the disk radius
+
+		// at rp - module so it never fills the tooth space where mating gear tips must reach.
 
 		{
 
@@ -963,19 +965,35 @@ void MainWindow::rotateShapes(QVector<laserapp::SvgShape> &shapes, double deg) {
 
 			const double connectMm = std::max(0.15, 0.05 * moduleMm);
 
-			QPainterPath disk;
+			// Don't let the disk extend beyond where the mating gear's tips need to
 
-			disk.setFillRule(Qt::WindingFill);
+			// reach (rp - module at standard center distance).  Without this cap, gears
 
-			disk.addEllipse(QPointF(0.0, 0.0), rStart + connectMm, rStart + connectMm);
+			// with fewer than ~34 teeth at 20deg PA have their tooth spaces filled in,
 
-			QPainterPath u = p.united(disk);
+			// causing mesh interference.
 
-			if (!u.isEmpty()) {
+			const double safeR = rp - moduleMm;
 
-				p = u.simplified();
+			const double diskR = std::min(rStart + connectMm, std::max(rf, safeR));
 
-				p.setFillRule(Qt::WindingFill);
+			if (diskR > rf + 0.01) {
+
+				QPainterPath disk;
+
+				disk.setFillRule(Qt::WindingFill);
+
+				disk.addEllipse(QPointF(0.0, 0.0), diskR, diskR);
+
+				QPainterPath u = p.united(disk);
+
+				if (!u.isEmpty()) {
+
+					p = u.simplified();
+
+					p.setFillRule(Qt::WindingFill);
+
+				}
 
 			}
 
@@ -2098,8 +2116,9 @@ void MainWindow::applyGearAnimatorToCanvas(GearAnimatorDialog::GeneratorTarget t
 	const double pa = std::clamp(getDouble(QStringLiteral("pressureAngleDeg"), 20.0), 5.0, 35.0);
 
 	const double kerfMm = std::max(0.0, getDouble(QStringLiteral("kerfMm"), 0.0));
-
-	const double backlashMm = getDouble(QStringLiteral("backlashMm"), 0.0) - kerfMm;
+	// kerf compensation for tooth profile is NOT applied here — kerf naturally
+	// adds backlash during laser cutting. kerfMm is still used for bore reduction.
+	const double backlashMm = getDouble(QStringLiteral("backlashMm"), 0.0);
 
 	const double clearanceMm = std::max(0.0, getDouble(QStringLiteral("clearanceMm"), 0.0));
 

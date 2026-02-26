@@ -461,7 +461,7 @@ void GearAnimatorDialog::setupUI() {
 	backlashSpin_ = new QDoubleSpinBox(this);
 	backlashSpin_->setRange(-1.0, 5.0);
 	backlashSpin_->setDecimals(3);
-	backlashSpin_->setValue(0.0);
+	backlashSpin_->setValue(0.15);
 	controlLayout->addWidget(backlashSpin_, row, 1);
 
 	// Clearance
@@ -469,7 +469,7 @@ void GearAnimatorDialog::setupUI() {
 	clearanceSpin_ = new QDoubleSpinBox(this);
 	clearanceSpin_->setRange(0.0, 10.0);
 	clearanceSpin_->setDecimals(3);
-	clearanceSpin_->setValue(0.0);
+	clearanceSpin_->setValue(0.10);
 	controlLayout->addWidget(clearanceSpin_, row, 3);
 	row++;
 

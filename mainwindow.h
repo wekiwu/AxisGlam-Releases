@@ -1986,7 +1986,7 @@ private:
 
 	// G-code preview
 	GcodePreviewView *currentGcodePreviewView_ = nullptr;
-	bool suppressJobBoundsOverlay_ = false;
+	bool suppressJobBoundsOverlay_ = true;  // No Run Job panel; overlay only during explicit framing
 
 	// Undo/redo
 	QUndoStack undoStack_;

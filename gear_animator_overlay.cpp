@@ -66,14 +66,14 @@ void GearAnimatorOverlay::buildForm(QFormLayout *form) {
 	backlashSpin_ = new QDoubleSpinBox(this);
 	backlashSpin_->setRange(0.0, 5.0);
 	backlashSpin_->setDecimals(3);
-	backlashSpin_->setValue(0.0);
+	backlashSpin_->setValue(0.15);
 	backlashSpin_->setSuffix(QStringLiteral(" mm"));
 	form->addRow(QStringLiteral("Backlash:"), backlashSpin_);
 
 	clearanceSpin_ = new QDoubleSpinBox(this);
 	clearanceSpin_->setRange(0.0, 10.0);
 	clearanceSpin_->setDecimals(3);
-	clearanceSpin_->setValue(0.0);
+	clearanceSpin_->setValue(0.10);
 	clearanceSpin_->setSuffix(QStringLiteral(" mm"));
 	form->addRow(QStringLiteral("Root clearance:"), clearanceSpin_);
 
@@ -146,8 +146,8 @@ void GearAnimatorOverlay::loadSettings(QSettings &s) {
 	teeth2Spin_->setValue(s.value(QStringLiteral("teeth2"), 40).toInt());
 	moduleSpin_->setValue(s.value(QStringLiteral("module"), 2.0).toDouble());
 	pressureSpin_->setValue(s.value(QStringLiteral("pressureAngle"), 20.0).toDouble());
-	backlashSpin_->setValue(s.value(QStringLiteral("backlash"), 0.0).toDouble());
-	clearanceSpin_->setValue(s.value(QStringLiteral("clearance"), 0.0).toDouble());
+	backlashSpin_->setValue(s.value(QStringLiteral("backlash"), 0.15).toDouble());
+	clearanceSpin_->setValue(s.value(QStringLiteral("clearance"), 0.10).toDouble());
 	kerfSpin_->setValue(s.value(QStringLiteral("kerf"), 0.10).toDouble());
 	speedSlider_->setValue(s.value(QStringLiteral("speed"), 30).toInt());
 	layersSpin_->setValue(s.value(QStringLiteral("layers"), 1).toInt());
@@ -188,8 +188,7 @@ void GearAnimatorOverlay::onAnimationTick() {
 	const int t2 = teeth2Spin_->value();
 	const double m = moduleSpin_->value();
 	const double pa = pressureSpin_->value();
-	const double kerfMm = kerfSpin_->value();
-	const double backlashMm = backlashSpin_->value() - kerfMm;
+	const double backlashMm = backlashSpin_->value();
 	const double clearanceMm = clearanceSpin_->value();
 
 	// Advance angle
@@ -262,8 +261,7 @@ void GearAnimatorOverlay::commitToCanvas() {
 	const int t2 = teeth2Spin_->value();
 	const double m = moduleSpin_->value();
 	const double pa = pressureSpin_->value();
-	const double kerfMm = kerfSpin_->value();
-	const double backlashMm = backlashSpin_->value() - kerfMm;
+	const double backlashMm = backlashSpin_->value();
 	const double clearanceMm = clearanceSpin_->value();
 
 	QVector<laserapp::SvgShape> g1 = mw->makeGearShapes(t1, m, pa, 0.0, backlashMm, clearanceMm);

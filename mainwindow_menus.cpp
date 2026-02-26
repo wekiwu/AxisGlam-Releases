@@ -1239,7 +1239,7 @@ void MainWindow::createActions() {
 
 		connect(showGearAnimatorAction_, &QAction::triggered, this, [this] {
 
-			showGeneratorOverlay(QStringLiteral("gear-animator"));
+			showGearAnimator();
 
 		});
 
