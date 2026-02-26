@@ -61,7 +61,8 @@ public:
 		QAction *rotaryAct, QAction *firmwareAct,
 		QAction *processJobAct, QAction *exportGcodeAct,
 		const QList<QAction*> &frameActions,
-		QAction *grblSettingsAct, QAction *ruidaAct);
+		QAction *grblSettingsAct, QAction *ruidaAct,
+		QAction *print3dAct = nullptr);
 
 	void populateHelpSection(QAction *keyboardShortcutsAct);
 

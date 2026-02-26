@@ -352,32 +352,35 @@ SlicerConfig SlicerConfig::fromJson(const QJsonObject &obj)
 QString slicerBackendToString(SlicerBackend b)
 {
 	switch (b) {
+	case SlicerBackend::BuiltIn:     return QStringLiteral("builtin");
 	case SlicerBackend::PrusaSlicer: return QStringLiteral("prusa");
 	case SlicerBackend::OrcaSlicer:  return QStringLiteral("orca");
 	case SlicerBackend::CuraEngine:  return QStringLiteral("cura");
 	case SlicerBackend::Custom:      return QStringLiteral("custom");
 	}
-	return QStringLiteral("prusa");
+	return QStringLiteral("builtin");
 }
 
 SlicerBackend slicerBackendFromString(const QString &s)
 {
-	if (s == QStringLiteral("prusa"))  return SlicerBackend::PrusaSlicer;
-	if (s == QStringLiteral("orca"))   return SlicerBackend::OrcaSlicer;
-	if (s == QStringLiteral("cura"))   return SlicerBackend::CuraEngine;
-	if (s == QStringLiteral("custom")) return SlicerBackend::Custom;
-	return SlicerBackend::PrusaSlicer;
+	if (s == QStringLiteral("builtin")) return SlicerBackend::BuiltIn;
+	if (s == QStringLiteral("prusa"))   return SlicerBackend::PrusaSlicer;
+	if (s == QStringLiteral("orca"))    return SlicerBackend::OrcaSlicer;
+	if (s == QStringLiteral("cura"))    return SlicerBackend::CuraEngine;
+	if (s == QStringLiteral("custom"))  return SlicerBackend::Custom;
+	return SlicerBackend::BuiltIn;
 }
 
 QString slicerBackendDisplayName(SlicerBackend b)
 {
 	switch (b) {
+	case SlicerBackend::BuiltIn:     return QStringLiteral("AxisGlam Built-in");
 	case SlicerBackend::PrusaSlicer: return QStringLiteral("PrusaSlicer");
 	case SlicerBackend::OrcaSlicer:  return QStringLiteral("OrcaSlicer");
 	case SlicerBackend::CuraEngine:  return QStringLiteral("CuraEngine");
 	case SlicerBackend::Custom:      return QStringLiteral("Custom");
 	}
-	return QStringLiteral("PrusaSlicer");
+	return QStringLiteral("AxisGlam Built-in");
 }
 
 } // namespace laserapp

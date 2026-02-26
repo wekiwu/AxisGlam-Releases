@@ -277,6 +277,10 @@ void MainWindow::createActions() {
 		printDesignAction_->setToolTip("Print the design layout to a printer");
 		connect(printDesignAction_, &QAction::triggered, this, &MainWindow::printDesign);
 
+		print3dAction_ = new QAction("3D &Print (Slice && Send)\u2026", this);
+		print3dAction_->setToolTip("Slice an STL/OBJ model and send to a 3D printer via serial");
+		connect(print3dAction_, &QAction::triggered, this, &MainWindow::show3dPrintDialog);
+
 		printPreviewDesignAction_ = new QAction("Print Pre&view\u2026", this);
 		printPreviewDesignAction_->setIcon(neonIcon(QStyle::SP_FileDialogDetailedView));
 		printPreviewDesignAction_->setToolTip("Preview the design layout before printing");
@@ -3393,6 +3397,9 @@ void MainWindow::createMenus() {
 
 		laserMenu->addSeparator();
 		if (toggleRuidaEmulatorAction_) laserMenu->addAction(toggleRuidaEmulatorAction_);
+
+		laserMenu->addSeparator();
+		if (print3dAction_) laserMenu->addAction(print3dAction_);
 
 		// ============================================================
 

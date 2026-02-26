@@ -553,3 +553,28 @@ void MarlinController::onTimeoutCheck()
 }
 
 } // namespace laserapp
+
+// ---------------------------------------------------------------------------
+// Controller registry self-registration
+// ---------------------------------------------------------------------------
+#include "controller_registry.h"
+namespace {
+struct MarlinRegistrar {
+	MarlinRegistrar() {
+		using namespace laserapp;
+		ControllerRegistry::instance().registerController({
+			QStringLiteral("marlin"),
+			QStringLiteral("Marlin (3D Printer)"),
+			ControllerFamily::Printer3D,
+			ControllerCap::SerialTransport | ControllerCap::GcodeStreaming
+				| ControllerCap::Homing | ControllerCap::Jogging | ControllerCap::PauseResume
+				| ControllerCap::StatusPolling | ControllerCap::PositionFeedback
+				| ControllerCap::TemperatureCtrl | ControllerCap::MultiAxis,
+			[](QObject *parent) -> std::unique_ptr<LaserController> {
+				return std::make_unique<MarlinController>(parent);
+			}
+		});
+	}
+};
+static MarlinRegistrar marlinRegistrar_;
+}

@@ -1477,7 +1477,8 @@ void MainWindow::createMenuCompartment() {
 		rotarySetupWizardAction_, firmwareUpdateAction_,
 		processJobAction_, exportGcodeAction_,
 		{frameXtoolWifiAction_, frameSelectionAction_, frameAllAction_, frameOutlineAction_},
-		grblSettingsViewerAction_, toggleRuidaEmulatorAction_);
+		grblSettingsViewerAction_, toggleRuidaEmulatorAction_,
+		print3dAction_);
 
 	// Populate HELP section
 	menuCompartment_->populateHelpSection(keyboardShortcutsAction_);

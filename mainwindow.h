@@ -409,6 +409,9 @@ private:
 	void renderSceneToPrinter(QGraphicsScene *scene, const QRectF &contentRect, QPrinter *printer, bool scaleToFit);
 	void printGcodeText(const QString &gcode);
 
+	// 3D Printing
+	void show3dPrintDialog();
+
 	// Session management
 	GrblSession &createGrblSession(const QString &name = QString());
 
@@ -1059,6 +1062,7 @@ private:
 	QAction *manageMachinesAction_ = nullptr;
 	QAction *firmwareUpdateAction_ = nullptr;
 	QAction *quickStartAction_ = nullptr;
+	QAction *print3dAction_ = nullptr;
 	QMenu *recentFilesMenu_ = nullptr;
 
 	// Actions - Edit

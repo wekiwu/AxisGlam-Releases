@@ -15,6 +15,7 @@ namespace laserapp {
 // Slicer backend
 // ---------------------------------------------------------------------------
 enum class SlicerBackend {
+	BuiltIn,      // AxisGlam built-in slicer (no external tool needed)
 	PrusaSlicer,
 	OrcaSlicer,
 	CuraEngine,
