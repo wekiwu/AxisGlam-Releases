@@ -78,7 +78,7 @@ void GeneratorOverlay::activate() {
 	// Position at bottom-center of canvas
 	adjustSize();
 	const int margin = 10;
-	const int processButtonWidth = 180;
+	const int processButtonWidth = 160;
 	const int w = width();
 	const int h = height();
 	const int x = (canvasContainer_->width() - w - processButtonWidth) / 2;

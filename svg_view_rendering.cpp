@@ -24,10 +24,10 @@ void SvgView::resizeEvent(QResizeEvent *event) {
 
 	// Position process button overlay in bottom-right corner
 	if (processButton_) {
-		const int margin = 10;  // Tighter spacing to feel integrated with status bar
+		const int margin = 28;  // Enough clearance above status bar
 		// Use reasonable button size (don't let stylesheet make it too wide)
-		const int buttonWidth = std::max(processButton_->minimumWidth(), 180);  // Cap at reasonable width
-		const int buttonHeight = std::max(processButton_->minimumHeight(), 50);
+		const int buttonWidth = std::max(processButton_->minimumWidth(), 160);
+		const int buttonHeight = std::max(processButton_->minimumHeight(), 36);
 
 		// Set explicit size to prevent stylesheet from making it too large
 		processButton_->setFixedSize(buttonWidth, buttonHeight);

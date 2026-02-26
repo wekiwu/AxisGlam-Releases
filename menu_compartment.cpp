@@ -390,7 +390,6 @@ void MenuCompartment::populateEditSection(
 
 void MenuCompartment::populateDesignSection(
 	const QList<QAction*> &shapeActions,
-	const QList<QPair<QString, QList<QAction*>>> &generatorCategories,
 	const QList<QAction*> &transformActions,
 	const QList<QAction*> &alignActions,
 	const QList<QAction*> &arrangeActions,
@@ -402,26 +401,8 @@ void MenuCompartment::populateDesignSection(
 	const QColor a(64, 180, 255), s(255, 255, 255);
 
 	auto *designMenu = createStyledMenu(scrollContent_);
-	addSubmenu(designMenu, QStringLiteral("Create Shape"),
+	addSubmenu(designMenu, QStringLiteral("Draw"),
 			   makeNewFileIcon(a, s), shapeActions);
-
-	// Build categorized Generators submenu
-	if (!generatorCategories.isEmpty()) {
-		auto *genMenu = createStyledMenu(designMenu);
-		genMenu->setTitle(QStringLiteral("Generators"));
-		genMenu->setIcon(makePlayIcon(a, s));
-		for (const auto &cat : generatorCategories) {
-			if (cat.second.isEmpty()) continue;
-			auto *catMenu = createStyledMenu(genMenu);
-			catMenu->setTitle(cat.first);
-			for (auto *act : cat.second) {
-				if (act) catMenu->addAction(act);
-			}
-			genMenu->addMenu(catMenu);
-		}
-		designMenu->addMenu(genMenu);
-	}
-
 	designMenu->addSeparator();
 	addSubmenu(designMenu, QStringLiteral("Transform"),
 			   makeFlipIcon(true, a, s), transformActions);
@@ -430,16 +411,37 @@ void MenuCompartment::populateDesignSection(
 	addSubmenu(designMenu, QStringLiteral("Arrange"),
 			   makeArrangeIcon(0, a, s), arrangeActions);
 	designMenu->addSeparator();
-	addSubmenu(designMenu, QStringLiteral("Path Operations"),
+	addSubmenu(designMenu, QStringLiteral("Path"),
 			   makeArrowRightIcon(a, s), pathActions);
-	addSubmenu(designMenu, QStringLiteral("Image Tools"),
+	addSubmenu(designMenu, QStringLiteral("Image"),
 			   makeImageIcon(a, s), imageActions);
-	addSubmenu(designMenu, QStringLiteral("Text Tools"),
+	addSubmenu(designMenu, QStringLiteral("Text"),
 			   makeDetailsIcon(a, s), textActions);
 	designMenu->addSeparator();
 	if (resizeDocAct) designMenu->addAction(resizeDocAct);
 
 	addCategoryRow(QStringLiteral("Design"), makeNewFileIcon(a, s), designMenu);
+}
+
+void MenuCompartment::populateGenerateSection(
+	const QList<QPair<QString, QList<QAction*>>> &generatorCategories)
+{
+	const QColor a(64, 180, 255), s(255, 255, 255);
+
+	if (generatorCategories.isEmpty()) return;
+
+	auto *genMenu = createStyledMenu(scrollContent_);
+	for (const auto &cat : generatorCategories) {
+		if (cat.second.isEmpty()) continue;
+		auto *catMenu = createStyledMenu(genMenu);
+		catMenu->setTitle(cat.first);
+		for (auto *act : cat.second) {
+			if (act) catMenu->addAction(act);
+		}
+		genMenu->addMenu(catMenu);
+	}
+
+	addCategoryRow(QStringLiteral("Generate"), makePlayIcon(a, s), genMenu);
 }
 
 void MenuCompartment::populateViewSection(

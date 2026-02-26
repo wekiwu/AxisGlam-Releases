@@ -2749,11 +2749,11 @@ void MainWindow::createMenus() {
 
 
 
-		// Create shapes submenu
+		// Draw submenu
 
 		{
 
-			auto *shapesMenu = designMenu->addMenu("&Create Shape");
+			auto *shapesMenu = designMenu->addMenu("&Draw");
 
 			if (toolRectAction_) shapesMenu->addAction(toolRectAction_);
 
@@ -2768,115 +2768,6 @@ void MainWindow::createMenus() {
 			if (toolTextAction_) shapesMenu->addAction(toolTextAction_);
 
 			if (toolPencilAction_) shapesMenu->addAction(toolPencilAction_);
-
-		}
-
-
-
-		// Generators submenu
-
-		{
-
-			auto *generatorsMenu = designMenu->addMenu("&Generators");
-
-			// ---- Boxes & Enclosures ----
-			auto *boxesMenu = generatorsMenu->addMenu("&Boxes && Enclosures");
-			if (generateBoxAction_) boxesMenu->addAction(generateBoxAction_);
-			if (generateCardboardBoxAction_) boxesMenu->addAction(generateCardboardBoxAction_);
-			if (generateHingedLidBoxAction_) boxesMenu->addAction(generateHingedLidBoxAction_);
-			if (generateSlidingLidBoxAction_) boxesMenu->addAction(generateSlidingLidBoxAction_);
-			if (generateElectronicsEnclosureAction_) boxesMenu->addAction(generateElectronicsEnclosureAction_);
-			if (generateLampBoxAction_) boxesMenu->addAction(generateLampBoxAction_);
-			if (generateStorageBinAction_) boxesMenu->addAction(generateStorageBinAction_);
-			if (generateDividerTrayAction_) boxesMenu->addAction(generateDividerTrayAction_);
-			if (generateGridfinityAction_) boxesMenu->addAction(generateGridfinityAction_);
-
-			// ---- Gears & Mechanical ----
-			auto *mechMenu = generatorsMenu->addMenu("Gears && &Mechanical");
-			if (showGearAnimatorAction_) mechMenu->addAction(showGearAnimatorAction_);
-			if (generatePlanetaryGearAction_) mechMenu->addAction(generatePlanetaryGearAction_);
-			if (generateGearTrainSolverAction_) mechMenu->addAction(generateGearTrainSolverAction_);
-			mechMenu->addSeparator();
-			if (generateBearingAction_) mechMenu->addAction(generateBearingAction_);
-			if (generateShaftAction_) mechMenu->addAction(generateShaftAction_);
-			if (generateCamProfileAction_) mechMenu->addAction(generateCamProfileAction_);
-			if (generatePulleyAction_) mechMenu->addAction(generatePulleyAction_);
-			if (generateSpoolAction_) mechMenu->addAction(generateSpoolAction_);
-			if (generateFlexureSpringAction_) mechMenu->addAction(generateFlexureSpringAction_);
-
-			// ---- Joinery ----
-			auto *joineryMenu = generatorsMenu->addMenu("&Joinery");
-			if (generateDovetailJointAction_) joineryMenu->addAction(generateDovetailJointAction_);
-			if (generateSlotTabJointAction_) joineryMenu->addAction(generateSlotTabJointAction_);
-			if (generateCrossLapJointAction_) joineryMenu->addAction(generateCrossLapJointAction_);
-			if (generateLivingHingeAction_) joineryMenu->addAction(generateLivingHingeAction_);
-			if (generateMountingPlateAction_) joineryMenu->addAction(generateMountingPlateAction_);
-
-			// ---- Furniture & Fixtures ----
-			auto *furnitureMenu = generatorsMenu->addMenu("&Furniture && Fixtures");
-			if (generateShelfAction_) furnitureMenu->addAction(generateShelfAction_);
-			if (generatePictureFrameAction_) furnitureMenu->addAction(generatePictureFrameAction_);
-			if (generateEaselAction_) furnitureMenu->addAction(generateEaselAction_);
-			if (generateLaptopStandAction_) furnitureMenu->addAction(generateLaptopStandAction_);
-			if (generatePhoneStandAction_) furnitureMenu->addAction(generatePhoneStandAction_);
-			if (generateWallHookAction_) furnitureMenu->addAction(generateWallHookAction_);
-			if (generatePegboardAction_) furnitureMenu->addAction(generatePegboardAction_);
-			if (generateConsolePanelAction_) furnitureMenu->addAction(generateConsolePanelAction_);
-			if (generateNameplateAction_) furnitureMenu->addAction(generateNameplateAction_);
-			if (generateClockFaceAction_) furnitureMenu->addAction(generateClockFaceAction_);
-
-			// ---- Patterns & Decorative ----
-			auto *patternsMenu = generatorsMenu->addMenu("&Patterns && Decorative");
-			if (generateSpirographAction_) patternsMenu->addAction(generateSpirographAction_);
-			if (generateHoneycombAction_) patternsMenu->addAction(generateHoneycombAction_);
-			if (generateWaveLatticeAction_) patternsMenu->addAction(generateWaveLatticeAction_);
-			if (generateVoronoiAction_) patternsMenu->addAction(generateVoronoiAction_);
-			if (generateCelticKnotAction_) patternsMenu->addAction(generateCelticKnotAction_);
-			if (generateMandalaAction_) patternsMenu->addAction(generateMandalaAction_);
-			if (generateFractalAction_) patternsMenu->addAction(generateFractalAction_);
-			if (generateMazeAction_) patternsMenu->addAction(generateMazeAction_);
-			if (generateCoasterAction_) patternsMenu->addAction(generateCoasterAction_);
-			if (generateRulerScaleAction_) patternsMenu->addAction(generateRulerScaleAction_);
-
-			// ---- Christmas Ornaments ----
-			auto *ornamentsMenu = generatorsMenu->addMenu("Christmas &Ornaments");
-			if (generateOrnamentAction_) ornamentsMenu->addAction(generateOrnamentAction_);
-			if (generateSnowflakeAction_) ornamentsMenu->addAction(generateSnowflakeAction_);
-			if (generateInterlockingBaubleAction_) ornamentsMenu->addAction(generateInterlockingBaubleAction_);
-			if (generateShadowBoxOrnamentAction_) ornamentsMenu->addAction(generateShadowBoxOrnamentAction_);
-			if (generateNameOrnamentAction_) ornamentsMenu->addAction(generateNameOrnamentAction_);
-			if (generateGeometricStarAction_) ornamentsMenu->addAction(generateGeometricStarAction_);
-			if (generateChristmasTree3dAction_) ornamentsMenu->addAction(generateChristmasTree3dAction_);
-			if (generateArticulatedFigureAction_) ornamentsMenu->addAction(generateArticulatedFigureAction_);
-			if (generateWreathAction_) ornamentsMenu->addAction(generateWreathAction_);
-			if (generateNestingOrnamentAction_) ornamentsMenu->addAction(generateNestingOrnamentAction_);
-			if (generateGeodesicOrnamentAction_) ornamentsMenu->addAction(generateGeodesicOrnamentAction_);
-
-			// ---- Codes & Labels ----
-			auto *codesMenu = generatorsMenu->addMenu("&Codes && Labels");
-			if (generateQrCodeAction_) codesMenu->addAction(generateQrCodeAction_);
-			if (generateBarcodeAction_) codesMenu->addAction(generateBarcodeAction_);
-			if (generateDataMatrixAction_) codesMenu->addAction(generateDataMatrixAction_);
-			if (generateAztecAction_) codesMenu->addAction(generateAztecAction_);
-			if (generateMicroQrAction_) codesMenu->addAction(generateMicroQrAction_);
-			codesMenu->addSeparator();
-			if (generateMapSignAction_) codesMenu->addAction(generateMapSignAction_);
-			if (generateStencilTextAction_) codesMenu->addAction(generateStencilTextAction_);
-
-			// ---- Image to Vector ----
-			auto *imageMenu = generatorsMenu->addMenu("&Image to Vector");
-			if (generateSquiggleCamAction_) imageMenu->addAction(generateSquiggleCamAction_);
-
-			// ---- Fun & Games ----
-			auto *funMenu = generatorsMenu->addMenu("F&un && Games");
-			if (generatePuzzleAction_) funMenu->addAction(generatePuzzleAction_);
-			if (generateDiceTowerAction_) funMenu->addAction(generateDiceTowerAction_);
-
-			// ---- Testing & Calibration ----
-			generatorsMenu->addSeparator();
-			if (generateKerfTestAction_) generatorsMenu->addAction(generateKerfTestAction_);
-			if (generateMaterialTestAction_) generatorsMenu->addAction(generateMaterialTestAction_);
-			if (generate3dSlicesAction_) generatorsMenu->addAction(generate3dSlicesAction_);
 
 		}
 
@@ -3028,6 +2919,10 @@ void MainWindow::createMenus() {
 
 			imageMenu->addSeparator();
 
+			if (generateSquiggleCamAction_) imageMenu->addAction(generateSquiggleCamAction_);
+
+			imageMenu->addSeparator();
+
 			if (maskImageWithSelectionAction_) imageMenu->addAction(maskImageWithSelectionAction_);
 
 			if (clearImageMaskAction_) imageMenu->addAction(clearImageMaskAction_);
@@ -3057,6 +2952,254 @@ void MainWindow::createMenus() {
 		designMenu->addSeparator();
 
 		if (resizeDocumentAction_) designMenu->addAction(resizeDocumentAction_);
+
+
+
+		// ============================================================
+
+		// GENERATE MENU - Parametric shape generators
+
+		// ============================================================
+
+		auto *generateMenu = menuBar()->addMenu("&Generate");
+
+
+
+		// ---- Boxes & Enclosures ----
+
+		{
+
+			auto *boxesMenu = generateMenu->addMenu("&Boxes && Enclosures");
+
+			if (generateBoxAction_) boxesMenu->addAction(generateBoxAction_);
+
+			if (generateCardboardBoxAction_) boxesMenu->addAction(generateCardboardBoxAction_);
+
+			if (generateHingedLidBoxAction_) boxesMenu->addAction(generateHingedLidBoxAction_);
+
+			if (generateSlidingLidBoxAction_) boxesMenu->addAction(generateSlidingLidBoxAction_);
+
+			if (generateElectronicsEnclosureAction_) boxesMenu->addAction(generateElectronicsEnclosureAction_);
+
+			if (generateLampBoxAction_) boxesMenu->addAction(generateLampBoxAction_);
+
+			if (generateStorageBinAction_) boxesMenu->addAction(generateStorageBinAction_);
+
+			if (generateDividerTrayAction_) boxesMenu->addAction(generateDividerTrayAction_);
+
+			if (generateGridfinityAction_) boxesMenu->addAction(generateGridfinityAction_);
+
+		}
+
+
+
+		// ---- Gears & Mechanical ----
+
+		{
+
+			auto *mechMenu = generateMenu->addMenu("&Gears && Mechanical");
+
+			if (showGearAnimatorAction_) mechMenu->addAction(showGearAnimatorAction_);
+
+			if (generatePlanetaryGearAction_) mechMenu->addAction(generatePlanetaryGearAction_);
+
+			if (generateGearTrainSolverAction_) mechMenu->addAction(generateGearTrainSolverAction_);
+
+			mechMenu->addSeparator();
+
+			if (generateBearingAction_) mechMenu->addAction(generateBearingAction_);
+
+			if (generateShaftAction_) mechMenu->addAction(generateShaftAction_);
+
+			if (generateCamProfileAction_) mechMenu->addAction(generateCamProfileAction_);
+
+			if (generatePulleyAction_) mechMenu->addAction(generatePulleyAction_);
+
+			if (generateSpoolAction_) mechMenu->addAction(generateSpoolAction_);
+
+			if (generateFlexureSpringAction_) mechMenu->addAction(generateFlexureSpringAction_);
+
+		}
+
+
+
+		// ---- Joinery ----
+
+		{
+
+			auto *joineryMenu = generateMenu->addMenu("&Joinery");
+
+			if (generateDovetailJointAction_) joineryMenu->addAction(generateDovetailJointAction_);
+
+			if (generateSlotTabJointAction_) joineryMenu->addAction(generateSlotTabJointAction_);
+
+			if (generateCrossLapJointAction_) joineryMenu->addAction(generateCrossLapJointAction_);
+
+			if (generateLivingHingeAction_) joineryMenu->addAction(generateLivingHingeAction_);
+
+			if (generateMountingPlateAction_) joineryMenu->addAction(generateMountingPlateAction_);
+
+		}
+
+
+
+		generateMenu->addSeparator();
+
+
+
+		// ---- Displays & Fixtures ----
+
+		{
+
+			auto *displaysMenu = generateMenu->addMenu("&Displays && Fixtures");
+
+			if (generateShelfAction_) displaysMenu->addAction(generateShelfAction_);
+
+			if (generatePictureFrameAction_) displaysMenu->addAction(generatePictureFrameAction_);
+
+			if (generateEaselAction_) displaysMenu->addAction(generateEaselAction_);
+
+			if (generateLaptopStandAction_) displaysMenu->addAction(generateLaptopStandAction_);
+
+			if (generatePhoneStandAction_) displaysMenu->addAction(generatePhoneStandAction_);
+
+			if (generateWallHookAction_) displaysMenu->addAction(generateWallHookAction_);
+
+			if (generatePegboardAction_) displaysMenu->addAction(generatePegboardAction_);
+
+			if (generateConsolePanelAction_) displaysMenu->addAction(generateConsolePanelAction_);
+
+			if (generateNameplateAction_) displaysMenu->addAction(generateNameplateAction_);
+
+			if (generateClockFaceAction_) displaysMenu->addAction(generateClockFaceAction_);
+
+		}
+
+
+
+		// ---- Patterns & Decorative ----
+
+		{
+
+			auto *patternsMenu = generateMenu->addMenu("&Patterns && Decorative");
+
+			if (generateSpirographAction_) patternsMenu->addAction(generateSpirographAction_);
+
+			if (generateHoneycombAction_) patternsMenu->addAction(generateHoneycombAction_);
+
+			if (generateWaveLatticeAction_) patternsMenu->addAction(generateWaveLatticeAction_);
+
+			if (generateVoronoiAction_) patternsMenu->addAction(generateVoronoiAction_);
+
+			if (generateCelticKnotAction_) patternsMenu->addAction(generateCelticKnotAction_);
+
+			if (generateMandalaAction_) patternsMenu->addAction(generateMandalaAction_);
+
+			if (generateFractalAction_) patternsMenu->addAction(generateFractalAction_);
+
+			if (generateMazeAction_) patternsMenu->addAction(generateMazeAction_);
+
+			if (generateCoasterAction_) patternsMenu->addAction(generateCoasterAction_);
+
+		}
+
+
+
+		// ---- Ornaments ----
+
+		{
+
+			auto *ornamentsMenu = generateMenu->addMenu("&Ornaments");
+
+			if (generateOrnamentAction_) ornamentsMenu->addAction(generateOrnamentAction_);
+
+			if (generateSnowflakeAction_) ornamentsMenu->addAction(generateSnowflakeAction_);
+
+			if (generateInterlockingBaubleAction_) ornamentsMenu->addAction(generateInterlockingBaubleAction_);
+
+			if (generateShadowBoxOrnamentAction_) ornamentsMenu->addAction(generateShadowBoxOrnamentAction_);
+
+			if (generateNameOrnamentAction_) ornamentsMenu->addAction(generateNameOrnamentAction_);
+
+			if (generateGeometricStarAction_) ornamentsMenu->addAction(generateGeometricStarAction_);
+
+			if (generateChristmasTree3dAction_) ornamentsMenu->addAction(generateChristmasTree3dAction_);
+
+			if (generateArticulatedFigureAction_) ornamentsMenu->addAction(generateArticulatedFigureAction_);
+
+			if (generateWreathAction_) ornamentsMenu->addAction(generateWreathAction_);
+
+			if (generateNestingOrnamentAction_) ornamentsMenu->addAction(generateNestingOrnamentAction_);
+
+			if (generateGeodesicOrnamentAction_) ornamentsMenu->addAction(generateGeodesicOrnamentAction_);
+
+		}
+
+
+
+		generateMenu->addSeparator();
+
+
+
+		// ---- Codes & Labels ----
+
+		{
+
+			auto *codesMenu = generateMenu->addMenu("&Codes && Labels");
+
+			if (generateQrCodeAction_) codesMenu->addAction(generateQrCodeAction_);
+
+			if (generateBarcodeAction_) codesMenu->addAction(generateBarcodeAction_);
+
+			if (generateDataMatrixAction_) codesMenu->addAction(generateDataMatrixAction_);
+
+			if (generateAztecAction_) codesMenu->addAction(generateAztecAction_);
+
+			if (generateMicroQrAction_) codesMenu->addAction(generateMicroQrAction_);
+
+			codesMenu->addSeparator();
+
+			if (generateMapSignAction_) codesMenu->addAction(generateMapSignAction_);
+
+			if (generateStencilTextAction_) codesMenu->addAction(generateStencilTextAction_);
+
+		}
+
+
+
+		// ---- Fun & Games ----
+
+		{
+
+			auto *funMenu = generateMenu->addMenu("&Fun && Games");
+
+			if (generatePuzzleAction_) funMenu->addAction(generatePuzzleAction_);
+
+			if (generateDiceTowerAction_) funMenu->addAction(generateDiceTowerAction_);
+
+		}
+
+
+
+		generateMenu->addSeparator();
+
+
+
+		// ---- Testing & Calibration ----
+
+		{
+
+			auto *testMenu = generateMenu->addMenu("&Testing && Calibration");
+
+			if (generateKerfTestAction_) testMenu->addAction(generateKerfTestAction_);
+
+			if (generateMaterialTestAction_) testMenu->addAction(generateMaterialTestAction_);
+
+			if (generateRulerScaleAction_) testMenu->addAction(generateRulerScaleAction_);
+
+			if (generate3dSlicesAction_) testMenu->addAction(generate3dSlicesAction_);
+
+		}
 
 
 

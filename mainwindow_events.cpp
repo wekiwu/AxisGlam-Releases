@@ -326,7 +326,7 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
 					rasterOverridesOverlay_->adjustSize();
 
 					const int margin = 10;  // Tighter spacing to feel integrated with status bar
-					const int processButtonWidth = 180;  // Approximate width of Process button
+			const int processButtonWidth = 160;  // Approximate width of Process button
 					const int overlayWidth = rasterOverridesOverlay_->width();
 					const int overlayHeight = rasterOverridesOverlay_->height();
 

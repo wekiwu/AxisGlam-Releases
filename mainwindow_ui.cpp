@@ -425,7 +425,7 @@ void MainWindow::setObjectPropertiesVisible(bool visible) {
 
 			// Position as floating overlay at bottom center-left
 			const int margin = 10;  // Tighter spacing to feel integrated with status bar
-			const int processButtonWidth = 180;  // Approximate width of Process button
+			const int processButtonWidth = 160;  // Approximate width of Process button
 			const int overlayWidth = selectionOverlay_->width();
 			const int overlayHeight = selectionOverlay_->height();
 
@@ -731,7 +731,7 @@ void MainWindow::showTextToolOverlay(const QPointF &scenePos) {
 	// Position at bottom-center of canvas
 	textToolOverlay_->adjustSize();
 	const int margin = 10;
-	const int processButtonWidth = 180;
+	const int processButtonWidth = 160;
 	const int overlayWidth = textToolOverlay_->width();
 	const int overlayHeight = textToolOverlay_->height();
 	const int x = (canvasContainer_->width() - overlayWidth - processButtonWidth) / 2;
@@ -855,7 +855,7 @@ void MainWindow::showPolygonOverlay() {
 	// Position at bottom-center of canvas
 	polygonToolOverlay_->adjustSize();
 	const int margin = 10;
-	const int processButtonWidth = 180;
+	const int processButtonWidth = 160;
 	const int overlayWidth = polygonToolOverlay_->width();
 	const int overlayHeight = polygonToolOverlay_->height();
 	const int x = (canvasContainer_->width() - overlayWidth - processButtonWidth) / 2;

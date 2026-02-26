@@ -32,7 +32,6 @@ public:
 
 	void populateDesignSection(
 		const QList<QAction*> &shapeActions,
-		const QList<QPair<QString, QList<QAction*>>> &generatorCategories,
 		const QList<QAction*> &transformActions,
 		const QList<QAction*> &alignActions,
 		const QList<QAction*> &arrangeActions,
@@ -40,6 +39,9 @@ public:
 		const QList<QAction*> &imageActions,
 		const QList<QAction*> &textActions,
 		QAction *resizeDocAct);
+
+	void populateGenerateSection(
+		const QList<QPair<QString, QList<QAction*>>> &generatorCategories);
 
 	void populateViewSection(
 		QAction *zoomInAct, QAction *zoomOutAct,

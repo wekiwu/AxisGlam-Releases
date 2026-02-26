@@ -300,7 +300,7 @@ QIODevice *GrblController::ioDevice() const {
 }
 
 bool GrblController::isConnected() const {
-	return ioDevice() != nullptr;
+	return transport_ && transport_->isConnected();
 }
 
 QString GrblController::portName() const {

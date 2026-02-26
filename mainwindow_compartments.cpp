@@ -1377,55 +1377,6 @@ void MainWindow::createMenuCompartment() {
 	menuCompartment_->populateDesignSection(
 		/* shapes */ {toolRectAction_, toolCircleAction_, toolLineAction_,
 					  addPolygonAction_, toolTextAction_, toolPencilAction_},
-		/* generators (categorized) */ {
-			{QStringLiteral("Boxes & Enclosures"), {
-				generateBoxAction_, generateCardboardBoxAction_,
-				generateHingedLidBoxAction_, generateSlidingLidBoxAction_,
-				generateElectronicsEnclosureAction_, generateLampBoxAction_,
-				generateStorageBinAction_, generateDividerTrayAction_,
-				generateGridfinityAction_}},
-			{QStringLiteral("Gears & Mechanical"), {
-				showGearAnimatorAction_, generatePlanetaryGearAction_,
-				generateGearTrainSolverAction_,
-				generateBearingAction_, generateShaftAction_,
-				generateCamProfileAction_, generatePulleyAction_,
-				generateSpoolAction_, generateFlexureSpringAction_}},
-			{QStringLiteral("Joinery"), {
-				generateDovetailJointAction_, generateSlotTabJointAction_,
-				generateCrossLapJointAction_,
-				generateLivingHingeAction_, generateMountingPlateAction_}},
-			{QStringLiteral("Furniture & Fixtures"), {
-				generateShelfAction_, generatePictureFrameAction_,
-				generateEaselAction_, generateLaptopStandAction_,
-				generatePhoneStandAction_, generateWallHookAction_,
-				generatePegboardAction_, generateConsolePanelAction_,
-				generateNameplateAction_, generateClockFaceAction_}},
-			{QStringLiteral("Patterns & Decorative"), {
-				generateSpirographAction_, generateHoneycombAction_,
-				generateWaveLatticeAction_, generateVoronoiAction_,
-				generateCelticKnotAction_, generateMandalaAction_,
-				generateFractalAction_, generateMazeAction_,
-				generateCoasterAction_, generateRulerScaleAction_}},
-			{QStringLiteral("Christmas Ornaments"), {
-				generateOrnamentAction_, generateSnowflakeAction_,
-				generateInterlockingBaubleAction_, generateShadowBoxOrnamentAction_,
-				generateNameOrnamentAction_, generateGeometricStarAction_,
-				generateChristmasTree3dAction_, generateArticulatedFigureAction_,
-				generateWreathAction_, generateNestingOrnamentAction_,
-				generateGeodesicOrnamentAction_}},
-			{QStringLiteral("Codes & Labels"), {
-				generateQrCodeAction_, generateBarcodeAction_,
-				generateDataMatrixAction_, generateAztecAction_,
-				generateMicroQrAction_,
-				generateMapSignAction_, generateStencilTextAction_}},
-			{QStringLiteral("Image to Vector"), {
-				generateSquiggleCamAction_}},
-			{QStringLiteral("Fun & Games"), {
-				generatePuzzleAction_, generateDiceTowerAction_}},
-			{QStringLiteral("Testing & Calibration"), {
-				generateKerfTestAction_, generateMaterialTestAction_,
-				generate3dSlicesAction_}},
-		},
 		/* transform */ {resizeSelectionAction_, rotateSelectionAction_,
 						 rotate90CwAction_, rotate90CcwAction_,
 						 flipHorizontalAction_, flipVerticalAction_,
@@ -1442,9 +1393,59 @@ void MainWindow::createMenuCompartment() {
 					weldCloseOpenPathsAction_},
 		/* image */ {traceImageAction_, alphaOutlineAction_,
 					 aiRemoveBackgroundAction_, aiUpscaleImage2xAction_,
+					 generateSquiggleCamAction_,
 					 maskImageWithSelectionAction_, clearImageMaskAction_},
 		/* text */ {textOnPathAction_, variableTextAction_, textToOutlineAction_},
 		resizeDocumentAction_);
+
+	// Populate GENERATE section
+	menuCompartment_->populateGenerateSection({
+		{QStringLiteral("Boxes && Enclosures"), {
+			generateBoxAction_, generateCardboardBoxAction_,
+			generateHingedLidBoxAction_, generateSlidingLidBoxAction_,
+			generateElectronicsEnclosureAction_, generateLampBoxAction_,
+			generateStorageBinAction_, generateDividerTrayAction_,
+			generateGridfinityAction_}},
+		{QStringLiteral("Gears && Mechanical"), {
+			showGearAnimatorAction_, generatePlanetaryGearAction_,
+			generateGearTrainSolverAction_,
+			generateBearingAction_, generateShaftAction_,
+			generateCamProfileAction_, generatePulleyAction_,
+			generateSpoolAction_, generateFlexureSpringAction_}},
+		{QStringLiteral("Joinery"), {
+			generateDovetailJointAction_, generateSlotTabJointAction_,
+			generateCrossLapJointAction_,
+			generateLivingHingeAction_, generateMountingPlateAction_}},
+		{QStringLiteral("Displays && Fixtures"), {
+			generateShelfAction_, generatePictureFrameAction_,
+			generateEaselAction_, generateLaptopStandAction_,
+			generatePhoneStandAction_, generateWallHookAction_,
+			generatePegboardAction_, generateConsolePanelAction_,
+			generateNameplateAction_, generateClockFaceAction_}},
+		{QStringLiteral("Patterns && Decorative"), {
+			generateSpirographAction_, generateHoneycombAction_,
+			generateWaveLatticeAction_, generateVoronoiAction_,
+			generateCelticKnotAction_, generateMandalaAction_,
+			generateFractalAction_, generateMazeAction_,
+			generateCoasterAction_}},
+		{QStringLiteral("Ornaments"), {
+			generateOrnamentAction_, generateSnowflakeAction_,
+			generateInterlockingBaubleAction_, generateShadowBoxOrnamentAction_,
+			generateNameOrnamentAction_, generateGeometricStarAction_,
+			generateChristmasTree3dAction_, generateArticulatedFigureAction_,
+			generateWreathAction_, generateNestingOrnamentAction_,
+			generateGeodesicOrnamentAction_}},
+		{QStringLiteral("Codes && Labels"), {
+			generateQrCodeAction_, generateBarcodeAction_,
+			generateDataMatrixAction_, generateAztecAction_,
+			generateMicroQrAction_,
+			generateMapSignAction_, generateStencilTextAction_}},
+		{QStringLiteral("Fun && Games"), {
+			generatePuzzleAction_, generateDiceTowerAction_}},
+		{QStringLiteral("Testing && Calibration"), {
+			generateKerfTestAction_, generateMaterialTestAction_,
+			generateRulerScaleAction_, generate3dSlicesAction_}},
+	});
 
 	// Populate VIEW section
 	menuCompartment_->populateViewSection(

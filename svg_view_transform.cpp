@@ -683,26 +683,26 @@ SvgView::SvgView(QWidget *parent)
 
 	// Create process button overlay
 	processButton_ = new QPushButton(QStringLiteral("Process Job…"), this);
-	processButton_->setMinimumHeight(40);
-	processButton_->setMinimumWidth(140);
+	processButton_->setMinimumHeight(32);
+	processButton_->setMinimumWidth(130);
 	processButton_->setCursor(Qt::PointingHandCursor);
 	processButton_->setStyleSheet(
 		"QPushButton {"
-		"  background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(56,189,248,0.90), stop:1 rgba(14,165,233,0.90));"
-		"  color: white;"
-		"  border: 1px solid rgba(56,189,248,0.8);"
-		"  border-radius: 20px;"
-		"  font-size: 14px;"
-		"  font-weight: bold;"
-		"  padding: 8px 20px;"
-		"  box-shadow: 0 4px 12px rgba(0,0,0,0.25);"
+		"  background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(56,189,248,0.72), stop:1 rgba(14,165,233,0.72));"
+		"  color: rgba(255,255,255,0.92);"
+		"  border: 1px solid rgba(56,189,248,0.50);"
+		"  border-radius: 16px;"
+		"  font-size: 12px;"
+		"  font-weight: 600;"
+		"  padding: 6px 16px;"
 		"}"
 		"QPushButton:hover {"
-		"  background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(56,189,248,1.0), stop:1 rgba(14,165,233,1.0));"
-		"  border: 1px solid rgba(56,189,248,1.0);"
+		"  background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(56,189,248,0.90), stop:1 rgba(14,165,233,0.90));"
+		"  border: 1px solid rgba(56,189,248,0.80);"
+		"  color: white;"
 		"}"
 		"QPushButton:pressed {"
-		"  background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(14,165,233,1.0), stop:1 rgba(2,132,199,1.0));"
+		"  background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(14,165,233,0.90), stop:1 rgba(2,132,199,0.90));"
 		"}"
 	);
 	processButton_->raise();
