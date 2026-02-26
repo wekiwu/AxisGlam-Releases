@@ -2545,14 +2545,6 @@ void MainWindow::createActions() {
 
 
 
-		toggleRunJobDockAction_ = new QAction("Show &Run Job", this);
-
-		toggleRunJobDockAction_->setCheckable(true);
-
-		toggleRunJobDockAction_->setChecked(false);
-
-
-
 		toggleCameraDockAction_ = new QAction("Show &Camera", this);
 
 		toggleCameraDockAction_->setCheckable(true);
@@ -3155,8 +3147,6 @@ void MainWindow::createMenus() {
 			panelsMenu->addSeparator();
 
 			// Machine/Job panels
-
-			if (toggleRunJobDockAction_) panelsMenu->addAction(toggleRunJobDockAction_);
 
 			if (toggleCameraDockAction_) panelsMenu->addAction(toggleCameraDockAction_);
 

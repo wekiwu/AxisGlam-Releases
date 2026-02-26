@@ -2384,8 +2384,6 @@ MainWindow::MainWindow() {
 
 	createGrblDock();
 
-	createRunJobDock();
-
 	setupAutoSave();
 
 	createLayerToolbarCompartment();

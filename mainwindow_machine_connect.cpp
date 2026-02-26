@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "mainwindow.h"
+
 #include "grbl_controller.h"
 #include "grbl_auto_detector.h"
 #include "ruida_controller.h"
@@ -241,17 +242,7 @@ void MainWindow::handleGrblConnectionChanged(int sessionIndex, bool connected, b
 
 		}
 
-		if (runJobDock_) {
-			if (runJobDock_->isVisible()) {
-				refreshRunJobDock(false);
-			} else if (connected) {
-				// Auto-show the Run Job dock when a machine connects
-				runJobDock_->setVisible(true);
-				if (toggleRunJobDockAction_)
-					toggleRunJobDockAction_->setChecked(true);
-				refreshRunJobDock(true);
-			}
-		}
+		refreshRunJobDock(false);
 
 		// Enable jog controls if GRBL connected OR active controller connected
 		auto *activeCtrl = getActiveController();
@@ -596,11 +587,6 @@ void MainWindow::updateMachineUi() {
 
 		}
 
-		// Update Send button tooltip with current machine type
-		if (runJobSendGrblAction_) {
-			runJobSendGrblAction_->setToolTip(QString("Send\nSend job to %1\nKeyboard: Click dropdown for options").arg(machineTypeDisplayName(machineType_)));
-		}
-
 		if (preview_) {
 
 			preview_->setWorkAreaRect(QRectF(0, 0, lastGcodeSettings_.canvasWidthMm, lastGcodeSettings_.canvasHeightMm));
@@ -609,19 +595,7 @@ void MainWindow::updateMachineUi() {
 
 		}
 
-		// Baud defaults are commonly 115200 for GRBL, but keep list as-is.
-		if (runJobStartFromCombo_) {
-			const int idx = runJobStartFromCombo_->findData(int(lastGcodeSettings_.startFrom));
-			if (idx >= 0) runJobStartFromCombo_->setCurrentIndex(idx);
-		}
-		if (runJobJobOriginCombo_) {
-			const int idx = runJobJobOriginCombo_->findData(int(lastGcodeSettings_.jobOrigin));
-			if (idx >= 0) runJobJobOriginCombo_->setCurrentIndex(idx);
-			runJobJobOriginCombo_->setVisible(lastGcodeSettings_.startFrom != laserapp::StartFrom::AbsoluteCoords);
-		}
-		if (runJobDock_ && runJobDock_->isVisible()) {
-			refreshRunJobDock(false);
-		}
+		refreshRunJobDock(false);
 	}
 void MainWindow::loadMachineType() {
 

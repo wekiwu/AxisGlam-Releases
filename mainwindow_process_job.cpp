@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "mainwindow.h"
+
 #include "grbl_controller.h"
 #include "grbl_auto_detector.h"
 #include "machine_manager_compartment.h"
@@ -198,40 +199,6 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 		};
 
-		struct RunJobCompactState {
-
-			bool valid = false;
-
-			bool setupVisible = false;
-
-			bool estimateVisible = false;
-
-			bool boundsVisible = false;
-
-			bool detailsVisible = false;
-
-			bool issuesVisible = false;
-
-			bool advancedVisible = false;
-
-			bool advancedToggleChecked = false;
-
-			bool updateVisible = false;
-
-			bool processVisible = false;
-
-			bool sendVisible = false;
-
-			bool summaryWordWrap = true;
-
-			int summaryMaxHeight = -1;
-
-			QMargins margins;
-
-			int spacing = -1;
-
-		};
-
 		auto embedDock = [&](QDockWidget *dock, QWidget *newParent) -> DockEmbedState {
 
 			DockEmbedState state;
@@ -261,8 +228,6 @@ void MainWindow::processJob(bool pauseAtEnd) {
 		};
 
 		QVector<DockEmbedState> embeddedDocks;
-
-		RunJobCompactState runJobCompactState;
 
 		const bool grblConnectionWasVisible = grblConnectionDock_ ? grblConnectionDock_->isVisible() : false;
 
@@ -5237,15 +5202,9 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 		connect(btnSettings, &QPushButton::clicked, this, [this]() {
 
-			if (runJobSettingsMenuBtn_ && runJobSettingsMenuBtn_->menu()) {
+			lastGcodeSettings_.machineType = machineType_;
 
-				runJobSettingsMenuBtn_->menu()->exec(QCursor::pos());
-
-				return;
-
-			}
-
-			if (runJobEditSettingsBtn_) runJobEditSettingsBtn_->click();
+			promptGcodeSettings(lastGcodeSettings_);
 
 		});
 
@@ -6673,7 +6632,7 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 		// Restore machine control docks when dialog closes
 
-		QObject::connect(&dlg, &QDialog::finished, this, [this, dockStateBefore, embeddedDocks, grblConnectionWasVisible, runJobCompactState]() {
+		QObject::connect(&dlg, &QDialog::finished, this, [this, dockStateBefore, embeddedDocks, grblConnectionWasVisible]() {
 
 			for (const auto &state : embeddedDocks) {
 
@@ -6691,94 +6650,6 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 				state.dock->setVisible(state.wasVisible);
 
-
-			}
-
-			if (runJobCompactState.valid) {
-
-				if (runJobSummaryLabel_) {
-
-					runJobSummaryLabel_->setWordWrap(runJobCompactState.summaryWordWrap);
-
-					runJobSummaryLabel_->setMaximumHeight(runJobCompactState.summaryMaxHeight);
-
-				}
-
-				if (runJobSetupBox_) {
-
-					runJobSetupBox_->setVisible(runJobCompactState.setupVisible);
-
-				}
-
-				if (runJobEstimateLabel_) {
-
-					runJobEstimateLabel_->setVisible(runJobCompactState.estimateVisible);
-
-				}
-
-				if (runJobDetailsButton_) {
-
-					runJobDetailsButton_->setVisible(runJobCompactState.detailsVisible);
-
-				}
-
-				if (runJobBoundsLabel_) {
-
-					runJobBoundsLabel_->setVisible(runJobCompactState.boundsVisible);
-
-				}
-
-				if (runJobIssuesBox_) {
-
-					runJobIssuesBox_->setVisible(runJobCompactState.issuesVisible);
-
-				}
-
-				if (runJobUpdateBtn_) {
-
-					runJobUpdateBtn_->setVisible(runJobCompactState.updateVisible);
-
-				}
-
-				if (runJobProcessBtn_) {
-
-					runJobProcessBtn_->setVisible(runJobCompactState.processVisible);
-
-				}
-
-				if (runJobQueueBtn_) {
-
-					runJobQueueBtn_->setVisible(runJobCompactState.sendVisible);
-
-				}
-
-				if (runJobAdvancedPanel_) {
-
-					runJobAdvancedPanel_->setVisible(runJobCompactState.advancedVisible);
-
-				}
-
-				if (runJobAdvancedToggle_) {
-
-					runJobAdvancedToggle_->setChecked(runJobCompactState.advancedToggleChecked);
-
-				}
-
-				if (runJobDock_) {
-
-					if (auto *runJobRoot = runJobDock_->widget()) {
-
-						if (auto *runJobLayout = qobject_cast<QVBoxLayout *>(runJobRoot->layout())) {
-
-							runJobLayout->setContentsMargins(runJobCompactState.margins);
-
-							runJobLayout->setSpacing(runJobCompactState.spacing);
-
-						}
-
-					}
-
-				}
 
 			}
 

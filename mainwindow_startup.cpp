@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "mainwindow.h"
+
 #include "profiles_manager.h"
 #include "svg_view.h"
 #include "gcode_export.h"
@@ -857,15 +858,7 @@ void MainWindow::showStartupWorkflow(bool forceShow) {
 				s.arrowEdge = Qt::LeftEdge;
 				steps.append(s);
 			}
-			if (runJobDock_) {
-				OnboardingTour::Step s;
-				s.title = QStringLiteral("Run Your Job");
-				s.description = QStringLiteral("Connect your laser, preview the toolpath, then hit Start. "
-					"The job estimate shows time and distance before you begin.");
-				s.anchor = runJobDock_;
-				s.arrowEdge = Qt::LeftEdge;
-				steps.append(s);
-			}
+
 			{
 				OnboardingTour::Step s;
 				s.title = QStringLiteral("You're Ready!");

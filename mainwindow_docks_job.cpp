@@ -1,3 +1,4 @@
+#include "pch.h"
 #include "mainwindow.h"
 #include "grbl_controller.h"
 #include "laser_controller.h"
@@ -8,7 +9,6 @@
 #include <QSizePolicy>
 
 // Qt Widgets
-#include <QDockWidget>
 #include <QWidget>
 #include <QLabel>
 #include <QPushButton>
@@ -30,25 +30,19 @@
 #include <QIcon>
 #include <QStyle>
 
-void MainWindow::createRunJobDock() {
+// createRunJobCompartment() was removed — the Run Job panel is no longer
+// shown in the main window. The Process Job dialog is the workhorse for
+// job processing. Job computation state is maintained by refreshRunJobDock()
+// in mainwindow_run_job_dock.cpp for framing ops, export, etc.
 
-		runJobDock_ = new QDockWidget(QStringLiteral("Run Job"), this);
+#if 0  // ---- REMOVED: createRunJobCompartment() ----
+static void _removed_createRunJobCompartment() {
 
-		runJobDock_->setObjectName(QStringLiteral("RunJobDock"));
+		runJobCompartment_ = new RunJobCompartment(canvasContainer_);
 
-		runJobDock_->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea | Qt::BottomDockWidgetArea);
+		auto *root = runJobCompartment_->contentLayout();
 
-		runJobDock_->setFeatures(QDockWidget::NoDockWidgetFeatures);
-
-
-
-		auto *container = new QWidget(runJobDock_);
-
-		auto *root = new QVBoxLayout(container);
-
-		root->setContentsMargins(6, 6, 6, 6);
-
-		root->setSpacing(6);
+		auto *container = runJobCompartment_;
 
 		installAdvanceOnEnter(container);
 
@@ -405,64 +399,7 @@ void MainWindow::createRunJobDock() {
 
 		root->addWidget(runJobIssuesBox_, 1);
 
-		auto applyCompactButtons = [](QWidget *root) {
-
-			if (!root) return;
-
-			root->setStyleSheet(QStringLiteral(
-
-				"QPushButton, QToolButton { padding: 4px 10px; margin: 0px; height: 30px; border-radius: 6px; }"
-
-				"QPushButton { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.16); }"
-
-				"QToolButton { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.16); }"
-
-				"QPushButton:hover, QToolButton:hover { background: rgba(255,255,255,0.12); border-color: rgba(255,255,255,0.28); }"
-
-				"QPushButton[primary=\"true\"], QToolButton[primary=\"true\"] { "
-
-				" background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(64,180,255,0.95), stop:1 rgba(52,120,240,0.95)); "
-
-				" border: 1px solid rgba(120,200,255,0.9); color: white; font-weight: 600; }"
-
-				"QPushButton[primary=\"true\"]:hover, QToolButton[primary=\"true\"]:hover { "
-
-				" background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(80,200,255,1.0), stop:1 rgba(64,140,255,1.0)); }"));
-
-			for (auto *btn : root->findChildren<QPushButton *>()) {
-
-				if (!btn) continue;
-
-				btn->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Fixed);
-
-				btn->setMinimumWidth(0);
-
-				btn->setMaximumHeight(30);
-
-				btn->setMinimumHeight(30);
-
-			}
-
-			for (auto *btn : root->findChildren<QToolButton *>()) {
-
-				if (!btn) continue;
-
-				btn->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Fixed);
-
-				btn->setMinimumWidth(0);
-
-				btn->setMaximumHeight(30);
-
-				btn->setMinimumHeight(30);
-
-			}
-
-		};
-
-		applyCompactButtons(container);
-
-
-
+		// Compact button styling is provided by the CanvasCompartment base class.
 		auto performRunJobAction = [this](const QString &id) {
 
 			if (id == QStringLiteral("select-machine")) {
@@ -585,11 +522,12 @@ void MainWindow::createRunJobDock() {
 
 
 
-		runJobDock_->setWidget(container);
-
-		addDockWidget(Qt::BottomDockWidgetArea, runJobDock_);
-
-		runJobDock_->hide();
+		// Register compartment with manager (positioned on right side of canvas)
+		if (compartmentManager_) {
+			compartmentManager_->registerCompartment(QStringLiteral("RunJob"), runJobCompartment_, 47);
+			compartmentManager_->setCompartmentDefaultPosition(QStringLiteral("RunJob"), QPointF(600, 40));
+		}
+		runJobCompartment_->hide();
 
 
 
@@ -946,13 +884,13 @@ void MainWindow::createRunJobDock() {
 
 			connect(toggleRunJobDockAction_, &QAction::toggled, this, [this](bool visible) {
 
-				if (runJobDock_) {
+				if (runJobCompartment_) {
 
-					runJobDock_->setVisible(visible);
+					runJobCompartment_->setVisible(visible);
 
 					if (visible) {
 
-						runJobDock_->raise();
+						runJobCompartment_->raise();
 
 						refreshRunJobDock(true);
 
@@ -964,33 +902,12 @@ void MainWindow::createRunJobDock() {
 
 		}
 
-		connect(runJobDock_, &QDockWidget::visibilityChanged, this, [this](bool visible) {
-
-			if (toggleRunJobDockAction_) {
-
-				QSignalBlocker b(toggleRunJobDockAction_);
-
-				toggleRunJobDockAction_->setChecked(visible);
-
-			}
-
-			if (visible) {
-
-				refreshRunJobDock(true);
-
-			} else if (preview_) {
-
-				preview_->clearExternalPreview(this, QStringLiteral("toolpath"));
-
-			}
-
-		});
-
 
 
 		refreshRunJobDock(false);
 
 }
+#endif // removed RunJob compartment
 
 void MainWindow::createRasterSettingsDock() {
 

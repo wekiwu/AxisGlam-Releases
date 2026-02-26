@@ -458,7 +458,7 @@ private:
 	void createStatusBar();
 	void createLayerPaletteBar();
 	void createGrblDock();
-	void createRunJobDock();
+
 	void createToolCompartments();
 	void createToolBar();
 	void createLeftToolBar();
@@ -1054,7 +1054,7 @@ private:
 	QAction *frameSelectionAction_ = nullptr;  // F7
 	QAction *frameAllAction_ = nullptr;        // F8
 	QAction *frameOutlineAction_ = nullptr;    // F9
-	QPushButton *runJobFrameOutlineBtn_ = nullptr;
+
 	QAction *selectMachineAction_ = nullptr;
 	QAction *manageMachinesAction_ = nullptr;
 	QAction *firmwareUpdateAction_ = nullptr;
@@ -1226,7 +1226,7 @@ private:
 	QAction *toggleGrblMovementDockAction_ = nullptr;
 	QAction *toggleGrblQueueDockAction_ = nullptr;
 	QAction *toggleGrblConsoleDockAction_ = nullptr;
-	QAction *toggleRunJobDockAction_ = nullptr;
+
 	QAction *toggleCameraDockAction_ = nullptr;
 	QAction *toggle3dControlsDockAction_ = nullptr;
 	QAction *toggleMaterialPreviewDockAction_ = nullptr;
@@ -1744,7 +1744,7 @@ private:
 	QDockWidget *grblMovementDock_ = nullptr;
 	QDockWidget *grblQueueDock_ = nullptr;
 	QDockWidget *grblConsoleDock_ = nullptr;
-	QDockWidget *runJobDock_ = nullptr;
+
 	QWidget *cameraDock_ = nullptr;
 	CameraDockWidget *cameraDockWidget_ = nullptr;
 	QDockWidget *main3dControlsDock_ = nullptr;
@@ -1803,34 +1803,7 @@ private:
 	QComboBox *materialPreviewTypeCombo_ = nullptr;
 	QSlider *materialPreviewBurnSlider_ = nullptr;
 
-	// Run job panel
-	QLabel *runJobSummaryLabel_ = nullptr;
-	QLabel *runJobSetupLabel_ = nullptr;
-	QLabel *runJobEstimateLabel_ = nullptr;
-	QLabel *runJobBoundsLabel_ = nullptr;
-	QGroupBox *runJobSetupBox_ = nullptr;
-	QPushButton *runJobDetailsButton_ = nullptr;
-	QTextBrowser *runJobIssuesBox_ = nullptr;
-	QPushButton *runJobUpdateBtn_ = nullptr;
-	QPushButton *runJobFixNextBtn_ = nullptr;
-	QPushButton *runJobProcessBtn_ = nullptr;
-	QPushButton *runJobSelectMachineBtn_ = nullptr;
-	QPushButton *runJobFrameBtn_ = nullptr;
-	QPushButton *runJobLoadGcodeBtn_ = nullptr;
-	QPushButton *runJobEditSettingsBtn_ = nullptr;
-	QToolButton *runJobSettingsMenuBtn_ = nullptr;
-	QToolButton *runJobAdvancedToggle_ = nullptr;
-	QWidget *runJobAdvancedPanel_ = nullptr;
-	QAbstractButton *runJobQueueBtn_ = nullptr;
-	QAction *runJobSendGrblAction_ = nullptr;
-	QAction *runJobQueueGrblAction_ = nullptr;
-	QAction *runJobSendWifiAction_ = nullptr;
-	QPushButton *runJobCenterBtn_ = nullptr;
-	QPushButton *runJobFrameBoundsBtn_ = nullptr;
-	QPushButton *runJobDryRunBtn_ = nullptr;
-
-	QString runJobNextActionId_;
-	QString runJobLastAutoOpenedActionId_;
+	// Job computation state (used by framing ops, export, etc.)
 	QString runJobLastGcode_;
 	QString runJobLastWarnings_;
 	QString externalProcessGcode_;
@@ -1840,9 +1813,6 @@ private:
 	GcodeEstimate runJobLastEstimate_;
 	QRectF runJobLastBounds_;
 	bool showToolpathPreview_ = false;
-	QCheckBox *runJobToolpathCheck_ = nullptr;
-	QComboBox *runJobStartFromCombo_ = nullptr;
-	QComboBox *runJobJobOriginCombo_ = nullptr;
 
 	// GRBL connection panel
 	QComboBox *grblPortCombo_ = nullptr;

@@ -113,7 +113,7 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
 					QWidget *panels[] = {
 						layersDock_, rasterSettingsDock_, cameraDock_, operationsDock_, materialsDock_,
 						transformDock_, grblConnectionDock_, grblMovementDock_, grblQueueDock_,
-						grblConsoleDock_, runJobDock_, materialPreviewDock_, aiToolsDock_,
+						grblConsoleDock_, materialPreviewDock_, aiToolsDock_,
 						main3dControlsDock_
 					};
 
@@ -1011,7 +1011,6 @@ void MainWindow::applyDefaultDockLayout() {
 	if (grblMovementDock_) grblMovementDock_->setVisible(false);
 	if (grblQueueDock_) grblQueueDock_->setVisible(false);
 	if (grblConsoleDock_) grblConsoleDock_->setVisible(false);
-	if (runJobDock_) runJobDock_->setVisible(false);
 	if (cameraDock_) cameraDock_->setVisible(false);
 	if (toggleCameraDockAction_) {
 		QSignalBlocker b(toggleCameraDockAction_);
@@ -1060,20 +1059,9 @@ void MainWindow::applyDefaultDockLayout() {
 		resizeDocks({grblConnectionDock_, grblMovementDock_}, {320, 340}, Qt::Vertical);
 	}
 
-	if (runJobDock_) {
-
-		if (grblConnectionDock_) {
-			splitDockWidget(grblConnectionDock_, runJobDock_, Qt::Horizontal);
-		} else {
-			addDockWidget(Qt::BottomDockWidgetArea, runJobDock_);
-		}
-	}
-
 	if (materialPreviewDock_) {
 
 		addDockWidget(Qt::BottomDockWidgetArea, materialPreviewDock_);
-
-		if (runJobDock_) tabifyDockWidget(runJobDock_, materialPreviewDock_);
 	}
 
 	if (grblConnectionDock_) grblConnectionDock_->raise();
@@ -1124,12 +1112,11 @@ void MainWindow::ensurePanelsVisible() {
 		|| dockVisibleOnscreen(grblConnectionDock_)
 		|| dockVisibleOnscreen(grblMovementDock_)
 		|| dockVisibleOnscreen(grblQueueDock_)
-		|| dockVisibleOnscreen(grblConsoleDock_)
-		|| dockVisibleOnscreen(runJobDock_);
+		|| dockVisibleOnscreen(grblConsoleDock_);
 
 	bool needReset = !anyVisible;
 
-	for (QDockWidget *dock : {operationsDock_, materialsDock_, transformDock_, grblConnectionDock_, grblMovementDock_, grblQueueDock_, grblConsoleDock_, runJobDock_}) {
+	for (QDockWidget *dock : {operationsDock_, materialsDock_, transformDock_, grblConnectionDock_, grblMovementDock_, grblQueueDock_, grblConsoleDock_}) {
 
 		if (!dock || !dock->isVisible()) continue;
 
@@ -1142,7 +1129,7 @@ void MainWindow::ensurePanelsVisible() {
 
 	if (needReset) {
 
-		for (QDockWidget *dock : {operationsDock_, materialsDock_, transformDock_, grblConnectionDock_, grblMovementDock_, grblQueueDock_, grblConsoleDock_, runJobDock_}) {
+		for (QDockWidget *dock : {operationsDock_, materialsDock_, transformDock_, grblConnectionDock_, grblMovementDock_, grblQueueDock_, grblConsoleDock_}) {
 
 			if (dock && dock->isFloating()) {
 				dock->setFloating(false);
@@ -1217,12 +1204,6 @@ void MainWindow::syncDockToggleActionsFromVisibility() {
 
 		QSignalBlocker b(toggleLayersDockAction_);
 		toggleLayersDockAction_->setChecked(layersDock_->isVisible());
-	}
-
-	if (toggleRunJobDockAction_ && runJobDock_) {
-
-		QSignalBlocker b(toggleRunJobDockAction_);
-		toggleRunJobDockAction_->setChecked(runJobDock_->isVisible());
 	}
 
 	if (toggleCameraDockAction_ && cameraDock_) {

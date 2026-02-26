@@ -49,7 +49,6 @@ ProjectMetadata createDefaultMetadata() {
 	// Dock visibility defaults
 	meta.layersDockVisible = true;
 	meta.operationsDockVisible = true;
-	meta.runJobDockVisible = true;
 	
 	return meta;
 }
@@ -96,7 +95,6 @@ QByteArray serializeProject(const SvgDocument &doc, const ProjectMetadata &metad
 	// Serialize dock visibility
 	metaObj["layersDockVisible"] = metadata.layersDockVisible;
 	metaObj["operationsDockVisible"] = metadata.operationsDockVisible;
-	metaObj["runJobDockVisible"] = metadata.runJobDockVisible;
 	
 	// Serialize selected indices
 	QJsonArray selectedArray;
@@ -258,7 +256,6 @@ ProjectDeserializeResult deserializeProject(const QByteArray &bytes) {
 	// Deserialize dock visibility
 	result.metadata.layersDockVisible = metaObj.value("layersDockVisible").toBool(true);
 	result.metadata.operationsDockVisible = metaObj.value("operationsDockVisible").toBool(true);
-	result.metadata.runJobDockVisible = metaObj.value("runJobDockVisible").toBool(true);
 	
 	// Deserialize selected indices
 	QJsonArray selectedArray = metaObj.value("selectedShapeIndices").toArray();

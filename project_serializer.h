@@ -58,7 +58,6 @@ struct ProjectMetadata {
 	// Dock visibility states
 	bool layersDockVisible = true;
 	bool operationsDockVisible = true;
-	bool runJobDockVisible = true;
 	
 	// Additional future state can be added here without breaking compatibility
 };

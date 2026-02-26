@@ -2,6 +2,7 @@
 // Extracted from main.cpp to improve compilation performance
 
 #include "mainwindow.h"
+
 #include "project_serializer.h"
 #include "dxf_import.h"
 #include "hpgl_import.h"
@@ -1016,8 +1017,6 @@ bool MainWindow::save() {
 			if (layersDock_) metadata.layersDockVisible = layersDock_->isVisible();
 
 			if (operationsDock_) metadata.operationsDockVisible = operationsDock_->isVisible();
-
-			if (runJobDock_) metadata.runJobDockVisible = runJobDock_->isVisible();
 
 			bytes = laserapp::serializeProject(doc, metadata);
 

@@ -1456,7 +1456,7 @@ void MainWindow::createMenuCompartment() {
 		/* units */ {unitsMmAction_, unitsInAction_},
 		/* panels */ {toggleToolsBarAction_, toggleOperationsDockAction_,
 					  toggleMaterialsDockAction_, togglePropertiesDockAction_,
-					  toggleRunJobDockAction_, toggleCameraDockAction_,
+					  toggleCameraDockAction_,
 					  toggleGrblConnectionDockAction_, toggleGrblMovementDockAction_,
 					  toggleGrblQueueDockAction_, toggleGrblConsoleDockAction_,
 					  toggleAiToolsDockAction_, toggle3dControlsDockAction_,
