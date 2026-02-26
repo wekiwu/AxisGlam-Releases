@@ -52,11 +52,13 @@
 #include <QTimer>
 #include <QMessageBox>
 #include <QFileDialog>
+#include <QTextStream>
 #include <QColorDialog>
 #include <QGraphicsDropShadowEffect>
 #include <QStackedLayout>
 #include <QProgressDialog>
 #include <QtSerialPort/QSerialPortInfo>
+#include <QtSerialPort/QSerialPort>
 #include <QtNetwork/QNetworkAccessManager>
 #include <QtNetwork/QNetworkReply>
 #include <QtConcurrent/QtConcurrentRun>
@@ -976,8 +978,15 @@ void MainWindow::createGrblDock() {
 			grblFeedOverrideLabel_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
 			grblFeedOverrideLabel_->setStyleSheet(QStringLiteral("font-size: 11px;"));
 			feedRow->addWidget(feedLabel);
+			auto *feedResetBtn = new QPushButton(QStringLiteral("⟲"), grblOverrideWidget_);
+			feedResetBtn->setFixedSize(22, 22);
+			feedResetBtn->setCursor(Qt::PointingHandCursor);
+			feedResetBtn->setToolTip(QStringLiteral("Reset feed to 100%"));
+			feedResetBtn->setStyleSheet(QStringLiteral("QPushButton { border: none; font-size: 11px; } QPushButton:hover { color: #4CAF50; }"));
+			connect(feedResetBtn, &QPushButton::clicked, this, [this] { grblFeedOverrideSlider_->setValue(100); });
 			feedRow->addWidget(grblFeedOverrideSlider_, 1);
 			feedRow->addWidget(grblFeedOverrideLabel_);
+			feedRow->addWidget(feedResetBtn);
 			overrideLayout->addLayout(feedRow);
 
 			auto *powerRow = new QHBoxLayout();
@@ -994,8 +1003,15 @@ void MainWindow::createGrblDock() {
 			grblPowerOverrideLabel_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
 			grblPowerOverrideLabel_->setStyleSheet(QStringLiteral("font-size: 11px;"));
 			powerRow->addWidget(powerLabel);
+			auto *powerResetBtn = new QPushButton(QStringLiteral("⟲"), grblOverrideWidget_);
+			powerResetBtn->setFixedSize(22, 22);
+			powerResetBtn->setCursor(Qt::PointingHandCursor);
+			powerResetBtn->setToolTip(QStringLiteral("Reset power to 100%"));
+			powerResetBtn->setStyleSheet(QStringLiteral("QPushButton { border: none; font-size: 11px; } QPushButton:hover { color: #4CAF50; }"));
+			connect(powerResetBtn, &QPushButton::clicked, this, [this] { grblPowerOverrideSlider_->setValue(100); });
 			powerRow->addWidget(grblPowerOverrideSlider_, 1);
 			powerRow->addWidget(grblPowerOverrideLabel_);
+			powerRow->addWidget(powerResetBtn);
 			overrideLayout->addLayout(powerRow);
 		}
 		connect(grblFeedOverrideSlider_, &QSlider::valueChanged, this, [this](int v) {
@@ -1164,9 +1180,28 @@ void MainWindow::createGrblDock() {
 
 		consoleSendBtn->setMinimumHeight(24);
 
+		auto *consoleSaveLogBtn = new QPushButton(QStringLiteral("Save Log"), consoleContainer);
+		consoleSaveLogBtn->setMinimumHeight(24);
+		consoleSaveLogBtn->setToolTip(QStringLiteral("Save console log to a text file"));
+		connect(consoleSaveLogBtn, &QPushButton::clicked, this, [this] {
+			if (!grblConsoleLogMini_) return;
+			const QString path = QFileDialog::getSaveFileName(this,
+				QStringLiteral("Save Console Log"),
+				QDir::homePath() + QStringLiteral("/console_log.txt"),
+				QStringLiteral("Text Files (*.txt)"));
+			if (path.isEmpty()) return;
+			QFile file(path);
+			if (file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+				file.write(grblConsoleLogMini_->toPlainText().toUtf8());
+				file.close();
+				statusBar()->showMessage(QStringLiteral("Console log saved to %1").arg(path), 4000);
+			}
+		});
+
 		consoleInputRow->addWidget(grblConsoleInput_, 1);
 
 		consoleInputRow->addWidget(consoleSendBtn);
+		consoleInputRow->addWidget(consoleSaveLogBtn);
 
 		consoleLayout->addLayout(consoleInputRow);
 
@@ -1894,6 +1929,70 @@ void MainWindow::createGrblDock() {
 						}
 					}
 					auto *btnRow = new QHBoxLayout();
+
+					// Save as Material Preset button
+					auto *savePresetBtn = new QPushButton(QStringLiteral("💾 Save as Preset"), summaryDlg);
+					savePresetBtn->setToolTip(QStringLiteral("Save these layer settings as a new material preset"));
+					connect(savePresetBtn, &QPushButton::clicked, this, [this, summaryDlg] {
+						if (!structuredDoc_.has_value() || structuredDoc_->layers.isEmpty()) return;
+						const auto &ly = structuredDoc_->layers.first();
+						bool ok = false;
+						const QString name = QInputDialog::getText(summaryDlg,
+							QStringLiteral("Save as Material Preset"),
+							QStringLiteral("Preset name:"),
+							QLineEdit::Normal,
+							QStringLiteral("My Material"), &ok);
+						if (!ok || name.trimmed().isEmpty()) return;
+						ProfilesManager::MaterialProfile mp;
+						mp.name = name.trimmed();
+						mp.speedMmPerMin = ly.feedRateMmPerMin;
+						mp.powerPercent = static_cast<int>(ly.powerS / 10);
+						if (ProfilesManager::instance().addMaterial(mp)) {
+							ProfilesManager::instance().save();
+							statusBar()->showMessage(QStringLiteral("Saved preset '%1'").arg(mp.name), 4000);
+						} else {
+							statusBar()->showMessage(QStringLiteral("Preset '%1' already exists").arg(mp.name), 4000);
+						}
+					});
+					btnRow->addWidget(savePresetBtn);
+
+					// Export Job Log button
+					auto *exportLogBtn = new QPushButton(QStringLiteral("📋 Export Log"), summaryDlg);
+					exportLogBtn->setToolTip(QStringLiteral("Save job details to a text file"));
+					connect(exportLogBtn, &QPushButton::clicked, this, [this, summaryDlg, elStr] {
+						const QString path = QFileDialog::getSaveFileName(summaryDlg,
+							QStringLiteral("Export Job Log"), QDir::homePath() + QStringLiteral("/job_log.txt"),
+							QStringLiteral("Text Files (*.txt)"));
+						if (path.isEmpty()) return;
+						QFile file(path);
+						if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) return;
+						QTextStream ts(&file);
+						ts << QStringLiteral("AxisGlam Job Log\n");
+						ts << QStringLiteral("Date: %1\n").arg(QDateTime::currentDateTime().toString(Qt::ISODate));
+						ts << QStringLiteral("Elapsed: %1\n\n").arg(elStr);
+						if (structuredDoc_.has_value()) {
+							ts << QStringLiteral("Layer Settings:\n");
+							for (int i = 0; i < structuredDoc_->layers.size(); ++i) {
+								const auto &ly = structuredDoc_->layers[i];
+								if (ly.opType == laserapp::LayerOperationType::Label) continue;
+								const QString opName = (ly.opType == laserapp::LayerOperationType::Cut) ? QStringLiteral("Cut")
+									: (ly.opType == laserapp::LayerOperationType::Engrave) ? QStringLiteral("Engrave")
+									: QStringLiteral("Tool");
+								ts << QStringLiteral("  %1: %2 — %3 mm/min, %4% power, %5 pass(es)\n")
+									.arg(ly.name.isEmpty() ? QStringLiteral("Layer %1").arg(i) : ly.name)
+									.arg(opName)
+									.arg(ly.feedRateMmPerMin, 0, 'f', 0)
+									.arg(ly.powerS / 10)
+									.arg(ly.passes);
+							}
+						}
+						ts << QStringLiteral("\nMachine: %1\n").arg(ProfilesManager::instance().activeMachineName());
+						file.close();
+						statusBar()->showMessage(QStringLiteral("Job log saved to %1").arg(path), 4000);
+					});
+					btnRow->addWidget(exportLogBtn);
+
+					btnRow->addStretch();
 					auto *runAgainBtn = new QPushButton(QStringLiteral("▶ Run Again"), summaryDlg);
 					connect(runAgainBtn, &QPushButton::clicked, this, [this, summaryDlg] {
 						summaryDlg->close();
@@ -1901,7 +2000,6 @@ void MainWindow::createGrblDock() {
 					});
 					auto *closeBtn = new QPushButton(QStringLiteral("Close"), summaryDlg);
 					connect(closeBtn, &QPushButton::clicked, summaryDlg, &QDialog::close);
-					btnRow->addStretch();
 					btnRow->addWidget(runAgainBtn);
 					btnRow->addWidget(closeBtn);
 					sl->addLayout(btnRow);
@@ -2051,46 +2149,47 @@ void MainWindow::createGrblDock() {
 				? current.left(current.indexOf(QStringLiteral(" — ")))
 				: current;
 
-			grblPortCombo_->clear();
+			// Enumerate serial ports in a background thread to avoid blocking
+			// the UI — QSerialPortInfo::availablePorts() can stall for seconds
+			// on Windows when Bluetooth COM ports or ghost devices are present.
+			auto *watcher = new QFutureWatcher<QList<QSerialPortInfo>>(this);
+			connect(watcher, &QFutureWatcher<QList<QSerialPortInfo>>::finished, this,
+				[this, watcher, currentPort, current]() {
+				const auto portInfos = watcher->result();
+				watcher->deleteLater();
 
-			// Populate with port name + description for discoverability
-#if defined(LASERAPP_USE_QT_SERIALPORT)
-			const auto portInfos = QSerialPortInfo::availablePorts();
-			for (const auto &pi : portInfos) {
-				QString label = pi.portName();
-				const QString desc = pi.description();
-				if (!desc.isEmpty())
-					label += QStringLiteral(" — ") + desc;
-				grblPortCombo_->addItem(label);
-			}
-#else
-			grblPortCombo_->addItems(grbl_.availablePorts());
-#endif
+				if (!grblPortCombo_) return;
+				grblPortCombo_->clear();
 
-			// Restore previous selection by matching port name prefix
-			int idx = -1;
-			for (int i = 0; i < grblPortCombo_->count(); ++i) {
-				const QString item = grblPortCombo_->itemText(i);
-				const QString itemPort = item.contains(QStringLiteral(" — "))
-					? item.left(item.indexOf(QStringLiteral(" — ")))
-					: item;
-				if (itemPort == currentPort) { idx = i; break; }
-			}
+				for (const auto &pi : portInfos) {
+					QString label = pi.portName();
+					const QString desc = pi.description();
+					if (!desc.isEmpty())
+						label += QStringLiteral(" — ") + desc;
+					grblPortCombo_->addItem(label);
+				}
 
-			if (idx >= 0) {
+				// Restore previous selection by matching port name prefix
+				int idx = -1;
+				for (int i = 0; i < grblPortCombo_->count(); ++i) {
+					const QString item = grblPortCombo_->itemText(i);
+					const QString itemPort = item.contains(QStringLiteral(" — "))
+						? item.left(item.indexOf(QStringLiteral(" — ")))
+						: item;
+					if (itemPort == currentPort) { idx = i; break; }
+				}
 
-				grblPortCombo_->setCurrentIndex(idx);
-
-			} else if (!current.trimmed().isEmpty()) {
-
-				// Keep any custom entry (e.g. TCP host:port) across refresh.
-
-				grblPortCombo_->addItem(current);
-
-				grblPortCombo_->setCurrentIndex(grblPortCombo_->count() - 1);
-
-			}
-
+				if (idx >= 0) {
+					grblPortCombo_->setCurrentIndex(idx);
+				} else if (!current.trimmed().isEmpty()) {
+					// Keep any custom entry (e.g. TCP host:port) across refresh.
+					grblPortCombo_->addItem(current);
+					grblPortCombo_->setCurrentIndex(grblPortCombo_->count() - 1);
+				}
+			});
+			watcher->setFuture(QtConcurrent::run([]() {
+				return QSerialPortInfo::availablePorts();
+			}));
 		};
 
 
@@ -2469,42 +2568,78 @@ void MainWindow::createGrblDock() {
 
 		updateFirmwareUi();
 
-		QTimer::singleShot(0, this, [this]() {
-
-			if (!grblConnectButton_ || !grblPortCombo_) {
-
+		// Silent auto-connect: probe the last-used port in a background thread
+		// to avoid blocking the UI. If the port responds, connect on the main
+		// thread. If not, start a background retry timer.
+		QTimer::singleShot(500, this, [this] {
+			if (!grblPortCombo_ || !grblBaudCombo_ || grbl_.isConnected()) {
 				return;
-
 			}
-
 			const QString port = extractPortName(grblPortCombo_->currentText());
-
 			if (port.isEmpty()) {
-
 				return;
-
 			}
-
-			if (grbl_.isConnected()) {
-
+			// Only attempt serial ports, not TCP entries.
+			if (!port.startsWith(QStringLiteral("COM"), Qt::CaseInsensitive)
+				&& !port.startsWith(QStringLiteral("/dev/"), Qt::CaseInsensitive)) {
 				return;
-
 			}
+			const int baud = grblBaudCombo_->currentText().toInt();
+			const bool assertDtr = grblAssertDtrCheck_ ? grblAssertDtrCheck_->isChecked() : true;
 
-			if (!grblConnectButton_->isEnabled()) {
+			// Probe in background thread — try open+close to verify the port
+			// responds without freezing the UI.
+			auto *watcher = new QFutureWatcher<bool>(this);
+			connect(watcher, &QFutureWatcher<bool>::finished, this,
+				[this, watcher, port, baud, assertDtr]() {
+				const bool portResponds = watcher->result();
+				watcher->deleteLater();
 
-				return;
-
-			}
-
-			if (grblAutoDetector_ && grblAutoDetector_->isRunning()) {
-
-				return;
-
-			}
-
-			grblConnectButton_->click();
-
+				if (!portResponds || grbl_.isConnected()) {
+					if (!portResponds && !grbl_.isConnected()) {
+						statusBar()->showMessage(
+							QStringLiteral("Machine on %1 not responding — will keep trying…").arg(port), 6000);
+						startSilentAutoConnectRetry();
+					}
+					return;
+				}
+				// Port confirmed alive — connect for real on the main thread.
+				if (grblAssertDtrCheck_) {
+					grbl_.setAssertDtrRts(grblAssertDtrCheck_->isChecked());
+				}
+				QString err;
+				if (grbl_.connectTo(port, baud, &err)) {
+					grblLastPortName_ = port;
+					grblLastBaudRate_ = baud;
+					grblAutoReconnectAttempts_ = 0;
+					GrblSession &session = activeGrblSession();
+					session.portName = port;
+					session.baudRate = baud;
+					if (grblFirmwareCombo_) {
+						session.firmwareKey = grblFirmwareCombo_->currentData().toString().trimmed().toLower();
+					}
+					statusBar()->showMessage(QStringLiteral("Connected to %1").arg(port), 4000);
+				} else {
+					statusBar()->showMessage(
+						QStringLiteral("Machine on %1 not responding — will keep trying…").arg(port), 6000);
+					startSilentAutoConnectRetry();
+				}
+			});
+			watcher->setFuture(QtConcurrent::run([port, baud, assertDtr]() -> bool {
+				// Test if port can be opened (runs in worker thread).
+				QSerialPort testPort;
+				testPort.setPortName(port);
+				testPort.setBaudRate(baud);
+				testPort.setDataBits(QSerialPort::Data8);
+				testPort.setParity(QSerialPort::NoParity);
+				testPort.setStopBits(QSerialPort::OneStop);
+				testPort.setFlowControl(QSerialPort::NoFlowControl);
+				if (testPort.open(QIODevice::ReadWrite)) {
+					testPort.close();
+					return true;
+				}
+				return false;
+			}));
 		});
 
 
@@ -2672,6 +2807,9 @@ void MainWindow::createGrblDock() {
 		}
 
 		connect(grblConnectButton_, &QPushButton::clicked, this, [this, isSerialPortName] {
+
+			// Stop silent auto-connect retry — user is connecting manually.
+			stopSilentAutoConnectRetry();
 
 			// --- Ruida DSP controller flow ---
 
@@ -3410,5 +3548,82 @@ void MainWindow::createGrblDock() {
 
 	bool MainWindow::activeMachinePrefersWifiSend() const {
 		return activeMachinePreferredSendMethod() == SendMethod::XtoolWifi;
+	}
+
+	void MainWindow::startSilentAutoConnectRetry() {
+		if (silentAutoConnectTimer_) {
+			return; // Already running.
+		}
+		silentAutoConnectTimer_ = new QTimer(this);
+		silentAutoConnectTimer_->setInterval(10000); // 10 seconds
+		connect(silentAutoConnectTimer_, &QTimer::timeout, this, [this]() {
+			if (grbl_.isConnected()) {
+				stopSilentAutoConnectRetry();
+				return;
+			}
+			if (!grblPortCombo_ || !grblBaudCombo_) {
+				return;
+			}
+			const QString port = extractPortName(grblPortCombo_->currentText());
+			if (port.isEmpty()) {
+				stopSilentAutoConnectRetry();
+				return;
+			}
+			const int baud = grblBaudCombo_->currentText().toInt();
+
+			// Probe port in a background thread so the UI never blocks.
+			auto *watcher = new QFutureWatcher<bool>(this);
+			connect(watcher, &QFutureWatcher<bool>::finished, this,
+				[this, watcher, port, baud]() {
+				const bool portResponds = watcher->result();
+				watcher->deleteLater();
+
+				if (!portResponds || grbl_.isConnected()) {
+					return; // Still offline or already connected — retry next cycle.
+				}
+				// Port responded — connect for real on the main thread.
+				if (grblAssertDtrCheck_) {
+					grbl_.setAssertDtrRts(grblAssertDtrCheck_->isChecked());
+				}
+				QString err;
+				if (grbl_.connectTo(port, baud, &err)) {
+					grblLastPortName_ = port;
+					grblLastBaudRate_ = baud;
+					grblAutoReconnectAttempts_ = 0;
+					GrblSession &session = activeGrblSession();
+					session.portName = port;
+					session.baudRate = baud;
+					if (grblFirmwareCombo_) {
+						session.firmwareKey = grblFirmwareCombo_->currentData().toString().trimmed().toLower();
+					}
+					statusBar()->showMessage(QStringLiteral("Connected to %1").arg(port), 4000);
+					stopSilentAutoConnectRetry();
+				}
+				// On failure, silently continue — timer will fire again in 10s.
+			});
+			watcher->setFuture(QtConcurrent::run([port, baud]() -> bool {
+				QSerialPort testPort;
+				testPort.setPortName(port);
+				testPort.setBaudRate(baud);
+				testPort.setDataBits(QSerialPort::Data8);
+				testPort.setParity(QSerialPort::NoParity);
+				testPort.setStopBits(QSerialPort::OneStop);
+				testPort.setFlowControl(QSerialPort::NoFlowControl);
+				if (testPort.open(QIODevice::ReadWrite)) {
+					testPort.close();
+					return true;
+				}
+				return false;
+			}));
+		});
+		silentAutoConnectTimer_->start();
+	}
+
+	void MainWindow::stopSilentAutoConnectRetry() {
+		if (silentAutoConnectTimer_) {
+			silentAutoConnectTimer_->stop();
+			silentAutoConnectTimer_->deleteLater();
+			silentAutoConnectTimer_ = nullptr;
+		}
 	}
 

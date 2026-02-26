@@ -1,3 +1,4 @@
+#include "pch.h"
 #include "discovered_machines_compartment.h"
 #include "profiles_manager.h"
 #include "ruida_protocol.h"
@@ -413,23 +414,34 @@ void DiscoveredMachinesCompartment::onScanAgain() {
 	});
 #endif
 	
-	// Serial port discovery (desktop only)
+	// Serial port discovery in background thread (desktop only)
 #if !defined(__ANDROID__)
-	auto ports = QSerialPortInfo::availablePorts();
-	for (const auto &port : ports) {
-		DiscoveredMachine dm;
-		dm.id = port.portName();
-		dm.displayName = QString("%1 on %2").arg(port.description(), port.portName());
-		dm.machineType = "grbl_laser";
-		dm.connectionStr = port.portName();
-		dm.details = QString("Vendor: %1").arg(port.manufacturer());
-		dm.confidence = port.hasVendorIdentifier() ? 75 : 40;
-		addDiscoveredMachine(dm);
-	}
-#endif
-
+	auto *portWatcher = new QFutureWatcher<QList<QSerialPortInfo>>(this);
+	connect(portWatcher, &QFutureWatcher<QList<QSerialPortInfo>>::finished, this,
+		[this, portWatcher]() {
+		const auto ports = portWatcher->result();
+		portWatcher->deleteLater();
+		for (const auto &port : ports) {
+			DiscoveredMachine dm;
+			dm.id = port.portName();
+			dm.displayName = QString("%1 on %2").arg(port.description(), port.portName());
+			dm.machineType = "grbl_laser";
+			dm.connectionStr = port.portName();
+			dm.details = QString("Vendor: %1").arg(port.manufacturer());
+			dm.confidence = port.hasVendorIdentifier() ? 75 : 40;
+			addDiscoveredMachine(dm);
+		}
+		scanProgress_->setValue(30);
+		startNetworkScan();
+	});
+	portWatcher->setFuture(QtConcurrent::run([]() {
+		return QSerialPortInfo::availablePorts();
+	}));
+#else
+	// Android: no serial enumeration, go straight to network scan.
 	scanProgress_->setValue(30);
 	startNetworkScan();
+#endif
 }
 
 void DiscoveredMachinesCompartment::startNetworkScan() {

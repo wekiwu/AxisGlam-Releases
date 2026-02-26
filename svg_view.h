@@ -247,6 +247,9 @@ public:
 	// Flush any pending node edit commit to the document
 	void flushPendingNodeCommit();
 
+	// Returns the bounding rect of the current selection in scene coords.
+	bool selectionShapeBounds(QRectF &outBounds) const;
+
 protected:
 	bool viewportEvent(QEvent *event) override;
 	bool event(QEvent *event) override;
@@ -303,7 +306,6 @@ private:
 		QRectF imageRect;
 	};
 
-	bool selectionShapeBounds(QRectF &outBounds) const;
 	qreal sceneUnitsPerPixel() const;
 	QVector<QPair<TransformHandle, QPointF>> handlePointsForBounds(const QRectF &bounds) const;
 	QRectF handleRectAt(const QPointF &scenePoint, qreal sizeScene) const;

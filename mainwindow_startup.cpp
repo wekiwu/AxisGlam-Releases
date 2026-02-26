@@ -8,6 +8,7 @@
 #include "icons_helpers.h"
 #include "start_screen_helpers.h"
 #include "onboarding_tour.h"
+#include "reorderable_operations_table.h"
 #include "welcome_dialog.h"
 #include "apply_futuristic_theme.h"
 #include "controller_registry.h"
@@ -829,30 +830,69 @@ void MainWindow::showStartupWorkflow(bool forceShow) {
 		QTimer::singleShot(500, this, [this] {
 			auto *tour = new OnboardingTour(this);
 			QVector<OnboardingTour::Step> steps;
-			steps.append({QStringLiteral("Your Canvas"),
-				QStringLiteral("This is your design workspace. Import images, draw shapes, "
-				"or use a generator to create content. Zoom with Ctrl+Scroll."),
-				preview_, Qt::BottomEdge});
-			if (layersTable_)
-				steps.append({QStringLiteral("Layers Panel"),
-					QStringLiteral("Each layer can be set to Cut, Engrave, or Tool. "
-					"Adjust speed, power, and passes per layer."),
-					layersTable_, Qt::LeftEdge});
-			if (materialsDock_)
-				steps.append({QStringLiteral("Materials Library"),
-					QStringLiteral("Pick your material to auto-fill laser settings. "
-					"Use Auto-Map to assign materials to all layers at once."),
-					materialsDock_, Qt::LeftEdge});
-			if (runJobDock_)
-				steps.append({QStringLiteral("Run Your Job"),
-					QStringLiteral("Connect your laser, preview the toolpath, then hit Start. "
-					"The job estimate shows time and distance before you begin."),
-					runJobDock_, Qt::LeftEdge});
-			steps.append({QStringLiteral("You're Ready!"),
-				QStringLiteral("That's the basics. Check Help → Quick Start Guide "
-				"for more tips. Happy making!"),
-				nullptr, Qt::BottomEdge});
+			{
+				OnboardingTour::Step s;
+				s.title = QStringLiteral("Your Canvas");
+				s.description = QStringLiteral("This is your design workspace. Import images, draw shapes, "
+					"or use a generator to create content. Zoom with Ctrl+Scroll.");
+				s.anchor = preview_;
+				s.arrowEdge = Qt::BottomEdge;
+				steps.append(s);
+			}
+			if (layersTable_) {
+				OnboardingTour::Step s;
+				s.title = QStringLiteral("Layers Panel");
+				s.description = QStringLiteral("Each layer can be set to Cut, Engrave, or Tool. "
+					"Adjust speed, power, and passes per layer.");
+				s.anchor = static_cast<QWidget *>(layersTable_);
+				s.arrowEdge = Qt::LeftEdge;
+				steps.append(s);
+			}
+			if (materialsDock_) {
+				OnboardingTour::Step s;
+				s.title = QStringLiteral("Materials Library");
+				s.description = QStringLiteral("Pick your material to auto-fill laser settings. "
+					"Use Auto-Map to assign materials to all layers at once.");
+				s.anchor = materialsDock_;
+				s.arrowEdge = Qt::LeftEdge;
+				steps.append(s);
+			}
+			if (runJobDock_) {
+				OnboardingTour::Step s;
+				s.title = QStringLiteral("Run Your Job");
+				s.description = QStringLiteral("Connect your laser, preview the toolpath, then hit Start. "
+					"The job estimate shows time and distance before you begin.");
+				s.anchor = runJobDock_;
+				s.arrowEdge = Qt::LeftEdge;
+				steps.append(s);
+			}
+			{
+				OnboardingTour::Step s;
+				s.title = QStringLiteral("You're Ready!");
+				s.description = QStringLiteral("That's the basics. Check Help \u2192 Quick Start Guide "
+					"for more tips. Happy making!");
+				s.anchor = nullptr;
+				s.arrowEdge = Qt::BottomEdge;
+				steps.append(s);
+			}
 			tour->setSteps(steps);
+			// After tour finishes, prompt to set up machine if none configured
+			connect(tour, &OnboardingTour::tourFinished, this, [this] {
+				const QString machine = ProfilesManager::instance().activeMachineName();
+				if (machine.trimmed().isEmpty()) {
+					QTimer::singleShot(300, this, [this] {
+						const auto result = QMessageBox::question(this,
+							QStringLiteral("Set Up Your Machine"),
+							QStringLiteral("Would you like to set up your laser machine now?\n\n"
+							"This will configure work area size, connection settings, "
+							"and controller type for best results."),
+							QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
+						if (result == QMessageBox::Yes) {
+							selectMachineType(true);
+						}
+					});
+				}
+			});
 			tour->start();
 		});
 	}

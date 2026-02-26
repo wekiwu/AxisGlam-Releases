@@ -63,6 +63,9 @@ public:
 	bool pause();
 	bool resume();
 
+	// Send a single real-time (non-buffered) byte to the controller.
+	bool sendRealtimeChar(char c);
+
 	// Immediate command (single line). Intended for manual commands like jogging.
 	// For safety, this refuses to send while a program is streaming.
 	bool sendImmediateLine(const QString &line);
@@ -107,7 +110,6 @@ private:
 	void handleReadyReadFrom(QIODevice *d);
 	void installTransportConnections();
 	void sendNextIfPossible();
-	bool sendRealtimeChar(char c);
 	void sendStopOutputsSequence(const QString &reason, bool hardReset);
 	void clearSendState();
 	void startAwaitingOkTimeout(const QString &lastSentLine);

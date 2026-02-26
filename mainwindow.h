@@ -614,6 +614,8 @@ private:
 	void saveGrblQueueCheckpointNow();
 	void loadGrblQueueCheckpoint();
 	void attemptGrblReconnect(int sessionIndex);
+	void startSilentAutoConnectRetry();
+	void stopSilentAutoConnectRetry();
 	QStringList parseCsvLine(const QString &line);
 	QString padSerialValue(int value, int digits) const;
 	bool isDefaultSvgTemplatePlaceholderDoc() const;
@@ -1919,6 +1921,7 @@ private:
 	int grblAutoReconnectAttempts_ = 0;
 	bool grblAutoReconnectEnabled_ = false;
 	QTimer *grblAutoReconnectTimer_ = nullptr;
+	QTimer *silentAutoConnectTimer_ = nullptr;
 
 #if defined(LASERAPP_USE_QT_MULTIMEDIA)
 	// Camera widgets

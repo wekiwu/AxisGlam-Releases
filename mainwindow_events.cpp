@@ -19,6 +19,7 @@
 #include <QTimer>
 #include <QUrl>
 #include <QMimeData>
+#include <QFileInfo>
 #include <QDebug>
 
 // Qt Widgets

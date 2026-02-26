@@ -3278,6 +3278,13 @@ void MainWindow::createMenus() {
 	});
 	helpMenu->addAction(keyboardShortcutsAction);
 	if (quickStartAction_) helpMenu->addAction(quickStartAction_);
+	auto *restartTourAction = new QAction(QStringLiteral("Restart &Onboarding Tour"), this);
+	connect(restartTourAction, &QAction::triggered, this, [this] {
+		QSettings s;
+		s.remove(QStringLiteral("Onboarding/tourCompleted"));
+		showStartupWorkflow(true);
+	});
+	helpMenu->addAction(restartTourAction);
 	helpMenu->addSeparator();
 
 	// Hide menu bar (replaced by MenuCompartment overlay)
