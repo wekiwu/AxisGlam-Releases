@@ -36,6 +36,14 @@ void Scene3dDocument::removeObject(int index) {
         else if (si > index) newSel.append(si - 1);
     }
     selectedIndices_ = newSel;
+
+    for (auto &feature : features_) {
+        if (feature.objectIndex == index) {
+            feature.objectIndex = -1;
+        } else if (feature.objectIndex > index) {
+            --feature.objectIndex;
+        }
+    }
 }
 
 void Scene3dDocument::removeObjects(QList<int> indices) {
@@ -64,6 +72,46 @@ const QVector<SceneObject3d> &Scene3dDocument::objects() const {
 void Scene3dDocument::setObjects(const QVector<SceneObject3d> &objs) {
     objects_ = objs;
     selectedIndices_.clear();
+}
+
+int Scene3dDocument::addFeature(const SceneFeature3d &feature) {
+    features_.append(feature);
+    return features_.size() - 1;
+}
+
+int Scene3dDocument::addFeature(const QString &kind, const QString &label, int objectIndex) {
+    SceneFeature3d feature;
+    feature.kind = kind;
+    feature.label = label;
+    feature.objectIndex = objectIndex;
+    feature.suppressed = false;
+    return addFeature(feature);
+}
+
+const QVector<SceneFeature3d> &Scene3dDocument::features() const {
+    return features_;
+}
+
+bool Scene3dDocument::setFeatureSuppressed(int featureIndex, bool suppressed) {
+    if (featureIndex < 0 || featureIndex >= features_.size()) return false;
+    auto &feature = features_[featureIndex];
+    if (feature.suppressed == suppressed) return false;
+    feature.suppressed = suppressed;
+
+    if (feature.objectIndex >= 0 && feature.objectIndex < objects_.size()) {
+        objects_[feature.objectIndex].visible = !suppressed;
+    }
+
+    return true;
+}
+
+bool Scene3dDocument::setFeatureLabel(int featureIndex, const QString &label) {
+    if (featureIndex < 0 || featureIndex >= features_.size()) return false;
+    const QString trimmed = label.trimmed();
+    if (trimmed.isEmpty()) return false;
+    if (features_[featureIndex].label == trimmed) return false;
+    features_[featureIndex].label = trimmed;
+    return true;
 }
 
 // ============================================================================
@@ -248,10 +296,23 @@ QByteArray Scene3dDocument::serialize() const {
         o[QStringLiteral("paramC")] = obj.paramC;
         o[QStringLiteral("segments")] = obj.segments;
         o[QStringLiteral("stressPreset")] = obj.stressMaterialPreset;
+        o[QStringLiteral("infillPercent")] = obj.infillPercent;
+        o[QStringLiteral("infillPattern")] = obj.infillPattern;
         o[QStringLiteral("mesh")] = meshToJson(obj.originalMesh);
         objArray.append(o);
     }
     root[QStringLiteral("objects")] = objArray;
+
+    QJsonArray featureArray;
+    for (const auto &feature : features_) {
+        QJsonObject fo;
+        fo[QStringLiteral("kind")] = feature.kind;
+        fo[QStringLiteral("label")] = feature.label;
+        fo[QStringLiteral("objectIndex")] = feature.objectIndex;
+        fo[QStringLiteral("suppressed")] = feature.suppressed;
+        featureArray.append(fo);
+    }
+    root[QStringLiteral("features")] = featureArray;
 
     QJsonArray selArr;
     for (int si : selectedIndices_) selArr.append(si);
@@ -291,6 +352,8 @@ Scene3dDocument Scene3dDocument::deserialize(const QByteArray &data) {
         obj.paramC = o[QStringLiteral("paramC")].toDouble(10.0);
         obj.segments = o[QStringLiteral("segments")].toInt(32);
         obj.stressMaterialPreset = o[QStringLiteral("stressPreset")].toInt(1);
+        obj.infillPercent = o[QStringLiteral("infillPercent")].toInt(20);
+        obj.infillPattern = o[QStringLiteral("infillPattern")].toInt(0);
         if (o.contains(QStringLiteral("mesh")))
             obj.originalMesh = jsonToMesh(o[QStringLiteral("mesh")].toArray());
 
@@ -306,6 +369,21 @@ Scene3dDocument Scene3dDocument::deserialize(const QByteArray &data) {
         doc.selectedIndices_.append(v.toInt());
     }
 
+    const QJsonArray featureArray = root[QStringLiteral("features")].toArray();
+    for (const auto &v : featureArray) {
+        const QJsonObject fo = v.toObject();
+        SceneFeature3d feature;
+        feature.kind = fo[QStringLiteral("kind")].toString();
+        feature.label = fo[QStringLiteral("label")].toString();
+        feature.objectIndex = fo[QStringLiteral("objectIndex")].toInt(-1);
+        feature.suppressed = fo[QStringLiteral("suppressed")].toBool(false);
+        doc.features_.append(feature);
+
+        if (feature.suppressed && feature.objectIndex >= 0 && feature.objectIndex < doc.objects_.size()) {
+            doc.objects_[feature.objectIndex].visible = false;
+        }
+    }
+
     return doc;
 }
 
@@ -316,6 +394,7 @@ Scene3dDocument Scene3dDocument::deserialize(const QByteArray &data) {
 Scene3dDocument Scene3dDocument::clone() const {
     Scene3dDocument copy;
     copy.objects_ = objects_;
+    copy.features_ = features_;
     copy.selectedIndices_ = selectedIndices_;
     copy.buildPlateSize_ = buildPlateSize_;
     copy.cameraDistance_ = cameraDistance_;

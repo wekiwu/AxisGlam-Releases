@@ -34,6 +34,15 @@ struct SceneObject3d {
     double paramC = 10.0;   ///< Box: height,  —,              —,              Cone: rTop
     int    segments = 32;   ///< Circular segments
     int stressMaterialPreset = 1; ///< 0=Acrylic, 1=Aluminum, 2=Steel
+    int infillPercent = 20; ///< 0..100
+    int infillPattern = 0;  ///< 0=Grid, 1=Triangles, 2=Gyroid-like
+};
+
+struct SceneFeature3d {
+    QString kind;           ///< create, transform, boolean, delete, duplicate
+    QString label;          ///< user-visible timeline label
+    int objectIndex = -1;   ///< optional linked object index
+    bool suppressed = false;
 };
 
 // ── Scene Document ──────────────────────────────────────────────
@@ -87,8 +96,16 @@ public:
     /// Deep copy.
     Scene3dDocument clone() const;
 
+    // ── Feature Timeline ──
+    int addFeature(const SceneFeature3d &feature);
+    int addFeature(const QString &kind, const QString &label, int objectIndex = -1);
+    const QVector<SceneFeature3d> &features() const;
+    bool setFeatureSuppressed(int featureIndex, bool suppressed);
+    bool setFeatureLabel(int featureIndex, const QString &label);
+
 private:
     QVector<SceneObject3d> objects_;
+    QVector<SceneFeature3d> features_;
     QList<int> selectedIndices_;
     QVector3D buildPlateSize_{220, 220, 250}; ///< Default build plate (mm)
 

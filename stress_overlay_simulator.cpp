@@ -43,8 +43,28 @@ float computeNormalizedStress(const SceneObject3d &obj, float timeSec) {
 
     const float dynamicLoad = 0.5f + 0.5f * std::sin(timeSec * 1.9f + obj.position.x() * 0.07f + obj.position.y() * 0.05f);
 
+    const float infillRatio = clampf(float(obj.infillPercent) / 100.0f, 0.0f, 1.0f);
+    const float infillWeakness = 1.0f - infillRatio;
+
+    float patternFactor = 1.0f;
+    switch (obj.infillPattern) {
+    case 0: // Grid
+        patternFactor = 1.00f;
+        break;
+    case 1: // Triangles
+        patternFactor = 0.93f;
+        break;
+    case 2: // Gyroid-like
+        patternFactor = 0.90f;
+        break;
+    default:
+        patternFactor = 1.00f;
+        break;
+    }
+
     const float base = 0.18f + 0.48f * slenderness + 0.24f * scaleAnisotropy;
-    return clampf(base + 0.28f * dynamicLoad, 0.0f, 1.0f);
+    const float infillContribution = 0.38f * infillWeakness;
+    return clampf((base + infillContribution + 0.28f * dynamicLoad) * patternFactor, 0.0f, 1.0f);
 }
 
 } // namespace stress_overlay_simulator

@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "design_3d_dock.h"
+#include "design_3d_timeline_widget.h"
 #include "scene_3d_document.h"
 #include "canvas_3d_widget.h"
 #include "mesh_ops.h"
@@ -22,6 +23,7 @@
 #include <QFormLayout>
 #include <QMatrix4x4>
 #include <QTextEdit>
+#include <QSpinBox>
 
 #if !defined(__ANDROID__)
 
@@ -68,6 +70,7 @@ void Design3dDock::setScene(Scene3dDocument *scene) {
     scene_ = scene;
     refreshObjectTree();
     updateTransformUi();
+    refreshTimelineUi();
 }
 
 void Design3dDock::setCanvas(Canvas3dWidget *canvas) {
@@ -186,11 +189,42 @@ void Design3dDock::buildUi() {
             this, &Design3dDock::onStressPresetChanged);
         txForm->addRow(QStringLiteral("Stress Material"), stressPreset_);
 
+        infillPercent_ = new QSpinBox(txGroup);
+        infillPercent_->setRange(0, 100);
+        infillPercent_->setSingleStep(5);
+        infillPercent_->setSuffix(QStringLiteral(" %"));
+        infillPercent_->setValue(20);
+        connect(infillPercent_, qOverload<int>(&QSpinBox::valueChanged),
+            this, &Design3dDock::onInfillPercentChanged);
+        txForm->addRow(QStringLiteral("Infill"), infillPercent_);
+
+        infillPattern_ = new QComboBox(txGroup);
+        infillPattern_->addItem(QStringLiteral("Grid"));
+        infillPattern_->addItem(QStringLiteral("Triangles"));
+        infillPattern_->addItem(QStringLiteral("Gyroid-like"));
+        connect(infillPattern_, qOverload<int>(&QComboBox::currentIndexChanged),
+            this, &Design3dDock::onInfillPatternChanged);
+        txForm->addRow(QStringLiteral("Pattern"), infillPattern_);
+
         for (auto *s : {posX_, posY_, posZ_, rotX_, rotY_, rotZ_, sclX_, sclY_, sclZ_, sizeX_, sizeY_, sizeZ_}) {
             connect(s, &QDoubleSpinBox::valueChanged, this, &Design3dDock::onTransformChanged);
         }
 
         sceneLayout->addWidget(txGroup);
+
+        auto *timelineGroup = new QGroupBox(QStringLiteral("Feature Timeline"), sceneTab);
+        auto *timelineLayout = new QVBoxLayout(timelineGroup);
+        timelineLayout->setContentsMargins(6, 6, 6, 6);
+        timelineLayout->setSpacing(4);
+
+        timelineWidget_ = new Design3dTimelineWidget(timelineGroup);
+        connect(timelineWidget_, &Design3dTimelineWidget::featureSuppressionChanged,
+            this, &Design3dDock::onTimelineSuppressionChanged);
+        connect(timelineWidget_, &Design3dTimelineWidget::featureLabelChanged,
+            this, &Design3dDock::onTimelineLabelChanged);
+        timelineLayout->addWidget(timelineWidget_);
+
+        sceneLayout->addWidget(timelineGroup, 1);
         tabs_->addTab(sceneTab, QStringLiteral("Scene"));
     }
 
@@ -388,6 +422,7 @@ void Design3dDock::refreshObjectTree() {
     }
     objectTree_->blockSignals(false);
     updateTransformUi();
+    refreshTimelineUi();
 }
 
 // ============================================================================
@@ -418,6 +453,38 @@ QList<int> Design3dDock::selectedIndices() const {
     return scene_->selectedIndices();
 }
 
+void Design3dDock::refreshTimelineUi() {
+    if (!timelineWidget_) return;
+    if (!scene_) {
+        timelineWidget_->setFeatures({});
+        return;
+    }
+    timelineWidget_->setFeatures(scene_->features());
+}
+
+void Design3dDock::logFeature(const QString &kind, const QString &label, int objectIndex) {
+    if (!scene_) return;
+    scene_->addFeature(kind, label, objectIndex);
+    refreshTimelineUi();
+}
+
+void Design3dDock::onTimelineSuppressionChanged(int featureIndex, bool suppressed) {
+    if (!scene_) return;
+    if (!scene_->setFeatureSuppressed(featureIndex, suppressed)) return;
+    refreshObjectTree();
+    if (canvas_) {
+        canvas_->rebuildFromScene();
+    }
+    emit sceneModified();
+}
+
+void Design3dDock::onTimelineLabelChanged(int featureIndex, const QString &label) {
+    if (!scene_) return;
+    if (!scene_->setFeatureLabel(featureIndex, label)) return;
+    refreshTimelineUi();
+    emit sceneModified();
+}
+
 // ============================================================================
 // Transform
 // ============================================================================
@@ -432,6 +499,12 @@ void Design3dDock::updateTransformUi() {
     }
     if (stressPreset_) {
         stressPreset_->setEnabled(hasSelection);
+    }
+    if (infillPercent_) {
+        infillPercent_->setEnabled(hasSelection);
+    }
+    if (infillPattern_) {
+        infillPattern_->setEnabled(hasSelection);
     }
 
     if (hasSelection) {
@@ -453,6 +526,12 @@ void Design3dDock::updateTransformUi() {
         if (stressPreset_) {
             const int preset = qBound(0, obj.stressMaterialPreset, 2);
             stressPreset_->setCurrentIndex(preset);
+        }
+        if (infillPercent_) {
+            infillPercent_->setValue(qBound(0, obj.infillPercent, 100));
+        }
+        if (infillPattern_) {
+            infillPattern_->setCurrentIndex(qBound(0, obj.infillPattern, 2));
         }
     }
     blockTransformSignals_ = false;
@@ -504,6 +583,16 @@ void Design3dDock::onTransformChanged() {
     if (canvas_) {
         canvas_->rebuildFromScene();
     }
+
+    if (!transformFeatureTimer_.isValid()) {
+        transformFeatureTimer_.start();
+    }
+    const qint64 nowMs = transformFeatureTimer_.elapsed();
+    if (nowMs - lastTransformFeatureMs_ > 1200) {
+        logFeature(QStringLiteral("transform"), QStringLiteral("Transform %1").arg(obj.name), idx);
+        lastTransformFeatureMs_ = nowMs;
+    }
+
     emit sceneModified();
 }
 
@@ -516,6 +605,40 @@ void Design3dDock::onStressPresetChanged(int index) {
     for (int idx : sel) {
         if (idx < 0 || idx >= scene_->objectCount()) continue;
         scene_->object(idx).stressMaterialPreset = preset;
+    }
+
+    if (canvas_) {
+        canvas_->update();
+    }
+    emit sceneModified();
+}
+
+void Design3dDock::onInfillPercentChanged(int value) {
+    if (blockTransformSignals_ || !scene_) return;
+    const int infill = qBound(0, value, 100);
+    const auto sel = selectedIndices();
+    if (sel.isEmpty()) return;
+
+    for (int idx : sel) {
+        if (idx < 0 || idx >= scene_->objectCount()) continue;
+        scene_->object(idx).infillPercent = infill;
+    }
+
+    if (canvas_) {
+        canvas_->update();
+    }
+    emit sceneModified();
+}
+
+void Design3dDock::onInfillPatternChanged(int index) {
+    if (blockTransformSignals_ || !scene_) return;
+    const int pattern = qBound(0, index, 2);
+    const auto sel = selectedIndices();
+    if (sel.isEmpty()) return;
+
+    for (int idx : sel) {
+        if (idx < 0 || idx >= scene_->objectCount()) continue;
+        scene_->object(idx).infillPattern = pattern;
     }
 
     if (canvas_) {
@@ -587,6 +710,7 @@ void Design3dDock::addObject(SceneObject3d obj) {
     }
     applyTransformToObject(obj);
     int idx = scene_->addObject(std::move(obj));
+    logFeature(QStringLiteral("create"), QStringLiteral("Create %1").arg(scene_->object(idx).name), idx);
     scene_->setSelectedIndices({idx});
     showPropertiesTab();
     refreshObjectTree();
@@ -676,7 +800,9 @@ void Design3dDock::deleteSelected() {
     if (!scene_) return;
     auto sel = selectedIndices();
     if (sel.isEmpty()) return;
+    const int removedCount = sel.size();
     scene_->removeObjects(sel);
+    logFeature(QStringLiteral("delete"), QStringLiteral("Delete %1 object(s)").arg(removedCount));
     refreshObjectTree();
     if (canvas_) canvas_->rebuildFromScene();
     emit sceneModified();
@@ -695,6 +821,7 @@ void Design3dDock::duplicateSelected() {
         copy.position += QVector3D(10, 10, 0); // Offset so it's visible
         applyTransformToObject(copy);
         int newIdx = scene_->addObject(std::move(copy));
+        logFeature(QStringLiteral("duplicate"), QStringLiteral("Duplicate %1").arg(scene_->object(newIdx).name), newIdx);
         newIndices.append(newIdx);
     }
     scene_->setSelectedIndices(newIndices);
@@ -740,6 +867,7 @@ static void performBoolean(Scene3dDocument *scene, Canvas3dWidget *canvas,
     obj.originalMesh = result;
     obj.transformedMesh = result;
     int idx = scene->addObject(std::move(obj));
+    scene->addFeature(QStringLiteral("boolean"), QStringLiteral("Boolean %1").arg(resultName), idx);
     scene->setSelectedIndices({idx});
     dock->showPropertiesTab();
 

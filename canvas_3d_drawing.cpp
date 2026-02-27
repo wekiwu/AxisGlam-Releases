@@ -397,8 +397,44 @@ void Canvas3dWidget::drawViewportHud() {
                     .arg(stressMin, 0, 'f', 2)
                     .arg(stressMax, 0, 'f', 2)
                     .arg(presetLabel));
+
+            QString selectedLine = QStringLiteral("Selected: none");
+            if (scene_ && !scene_->selectedIndices().isEmpty()) {
+                const auto selected = scene_->selectedIndices();
+                const int firstIdx = selected.first();
+                if (firstIdx >= 0 && firstIdx < scene_->objectCount()) {
+                    const auto &selObj = scene_->object(firstIdx);
+                    QString selPattern = QStringLiteral("Grid");
+                    switch (selObj.infillPattern) {
+                    case 1: selPattern = QStringLiteral("Triangles"); break;
+                    case 2: selPattern = QStringLiteral("Gyroid-like"); break;
+                    default: break;
+                    }
+
+                    QString selMaterial = QStringLiteral("Aluminum");
+                    switch (selObj.stressMaterialPreset) {
+                    case 0: selMaterial = QStringLiteral("Acrylic"); break;
+                    case 2: selMaterial = QStringLiteral("Steel"); break;
+                    default: break;
+                    }
+
+                    selectedLine = QStringLiteral("Selected: %1  |  Infill: %2%  |  Pattern: %3  |  Material: %4")
+                        .arg(selObj.name)
+                        .arg(qBound(0, selObj.infillPercent, 100))
+                        .arg(selPattern)
+                        .arg(selMaterial);
+
+                    if (selected.size() > 1) {
+                        selectedLine += QStringLiteral("  (+%1 more)").arg(selected.size() - 1);
+                    }
+                }
+            }
+
             p.drawText(legendX, legendY + legendH + 12, QStringLiteral("Low"));
             p.drawText(legendX + legendW - 24, legendY + legendH + 12, QStringLiteral("High"));
+
+            p.setPen(QColor(142, 158, 186));
+            p.drawText(legendX, legendY + legendH + 26, selectedLine);
         }
     }
 

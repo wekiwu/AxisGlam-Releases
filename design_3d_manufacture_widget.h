@@ -3,12 +3,18 @@
 #if !defined(__ANDROID__)
 
 #include <QWidget>
+#include <QString>
 
 class QLabel;
+class QComboBox;
+class QDoubleSpinBox;
+class QCheckBox;
 
 namespace laserapp {
 
 class Scene3dDocument;
+struct MillParams;
+struct TriangleMesh;
 
 class Design3dManufactureWidget : public QWidget {
     Q_OBJECT
@@ -23,9 +29,27 @@ signals:
 
 private:
     void buildUi();
+    MillParams currentMillParams() const;
+    TriangleMesh currentMillingMesh() const;
+    void generateMillGcodeToFile();
+    void previewMillGcode();
+    void updateMillingInfo(const QString &statusText = QString());
 
     Scene3dDocument *scene_ = nullptr;
     QLabel *infoLabel_ = nullptr;
+    QComboBox *millStrategy_ = nullptr;
+    QComboBox *millToolPreset_ = nullptr;
+    QDoubleSpinBox *millToolDiameter_ = nullptr;
+    QDoubleSpinBox *millStepDown_ = nullptr;
+    QDoubleSpinBox *millStepOverPct_ = nullptr;
+    QDoubleSpinBox *millSafeZ_ = nullptr;
+    QDoubleSpinBox *millFeedXY_ = nullptr;
+    QDoubleSpinBox *millFeedZ_ = nullptr;
+    QDoubleSpinBox *millSpindleRpm_ = nullptr;
+    QDoubleSpinBox *millStockTop_ = nullptr;
+    QDoubleSpinBox *millTargetDepth_ = nullptr;
+    QCheckBox *millClimb_ = nullptr;
+    QCheckBox *millSelectedOnly_ = nullptr;
 };
 
 } // namespace laserapp

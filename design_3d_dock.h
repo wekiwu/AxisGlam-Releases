@@ -4,6 +4,7 @@
 
 #include <QWidget>
 #include <QVector3D>
+#include <QElapsedTimer>
 #include "tool_3d_compartment.h"
 
 class QTreeWidget;
@@ -15,8 +16,11 @@ class QComboBox;
 class QLabel;
 class QTabWidget;
 class QGroupBox;
+class QSpinBox;
 
 namespace laserapp {
+
+class Design3dTimelineWidget;
 
 class Scene3dDocument;
 class Canvas3dWidget;
@@ -76,11 +80,17 @@ private slots:
     void onTreeSelectionChanged();
     void onTransformChanged();
     void onStressPresetChanged(int index);
+    void onInfillPercentChanged(int value);
+    void onInfillPatternChanged(int index);
+    void onTimelineSuppressionChanged(int featureIndex, bool suppressed);
+    void onTimelineLabelChanged(int featureIndex, const QString &label);
 
 private:
     void buildUi();
     void addObject(SceneObject3d obj);
     void applyTransformToObject(SceneObject3d &obj);
+    void refreshTimelineUi();
+    void logFeature(const QString &kind, const QString &label, int objectIndex = -1);
     int selectedIndex() const;
     QList<int> selectedIndices() const;
 
@@ -101,11 +111,16 @@ private:
     QDoubleSpinBox *sclX_ = nullptr, *sclY_ = nullptr, *sclZ_ = nullptr;
     QDoubleSpinBox *sizeX_ = nullptr, *sizeY_ = nullptr, *sizeZ_ = nullptr;
     QComboBox *stressPreset_ = nullptr;
+    QSpinBox *infillPercent_ = nullptr;
+    QComboBox *infillPattern_ = nullptr;
+    Design3dTimelineWidget *timelineWidget_ = nullptr;
 
     // Info
     QLabel *infoLabel_ = nullptr;
 
     bool blockTransformSignals_ = false;
+    QElapsedTimer transformFeatureTimer_;
+    qint64 lastTransformFeatureMs_ = -10000;
 };
 
 } // namespace laserapp

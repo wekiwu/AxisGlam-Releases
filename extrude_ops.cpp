@@ -355,7 +355,8 @@ QString generateMillGcodeFromMesh(const TriangleMesh &mesh, const MillParams &pa
     // as the contour for pocket/contour operations
     QPainterPath silhouette;
 
-    // Build 2D convex hull of mesh XY projection
+    // Build 2D convex hull of mesh XY projection.
+    // Using an unordered polygon here can self-intersect and produce invalid toolpaths.
     QVector<QPointF> points;
     for (const auto &v : mesh.vertices) {
         points.append(QPointF(v.x(), v.y()));
@@ -363,9 +364,48 @@ QString generateMillGcodeFromMesh(const TriangleMesh &mesh, const MillParams &pa
 
     if (points.size() < 3) return {};
 
-    // Simple bounding polygon
-    QPolygonF poly(points);
-    silhouette.addPolygon(poly);
+    std::sort(points.begin(), points.end(), [](const QPointF &a, const QPointF &b) {
+        if (a.x() != b.x()) return a.x() < b.x();
+        return a.y() < b.y();
+    });
+    points.erase(std::unique(points.begin(), points.end(), [](const QPointF &a, const QPointF &b) {
+        return qFuzzyCompare(1.0 + a.x(), 1.0 + b.x()) && qFuzzyCompare(1.0 + a.y(), 1.0 + b.y());
+    }), points.end());
+
+    if (points.size() < 3) return {};
+
+    auto cross = [](const QPointF &o, const QPointF &a, const QPointF &b) {
+        return (a.x() - o.x()) * (b.y() - o.y()) - (a.y() - o.y()) * (b.x() - o.x());
+    };
+
+    QVector<QPointF> lower;
+    for (const QPointF &p : points) {
+        while (lower.size() >= 2 && cross(lower[lower.size() - 2], lower[lower.size() - 1], p) <= 0.0) {
+            lower.removeLast();
+        }
+        lower.append(p);
+    }
+
+    QVector<QPointF> upper;
+    for (int i = points.size() - 1; i >= 0; --i) {
+        const QPointF p = points[i];
+        while (upper.size() >= 2 && cross(upper[upper.size() - 2], upper[upper.size() - 1], p) <= 0.0) {
+            upper.removeLast();
+        }
+        upper.append(p);
+    }
+
+    if (!lower.isEmpty()) lower.removeLast();
+    if (!upper.isEmpty()) upper.removeLast();
+
+    QPolygonF hull;
+    for (const QPointF &p : lower) hull << p;
+    for (const QPointF &p : upper) hull << p;
+
+    if (hull.size() < 3) return {};
+
+    silhouette.addPolygon(hull);
+    silhouette.closeSubpath();
 
     // Compute Z range for depth
     float minZ = std::numeric_limits<float>::max();
