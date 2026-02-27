@@ -528,18 +528,22 @@ void Design3dDock::applyTimelineToScene() {
     if (!scene_) return;
 
     QSet<int> blockedObjectIds;
-
+    const auto replayStatuses = scene_->featureReplayStatuses();
     const auto &features = scene_->features();
-    for (const auto &feature : features) {
-        if (feature.suppressed) continue;
+    for (int i = 0; i < features.size(); ++i) {
+        const auto &feature = features[i];
+        const QString replayStatus = replayStatuses.value(i);
+        if (replayStatus != QStringLiteral("Active")) {
+            if (replayStatus == QStringLiteral("Boundary") && feature.objectId >= 0) {
+                blockedObjectIds.insert(feature.objectId);
+            }
+            continue;
+        }
+
         const int objectIndex = featureObjectIndex(scene_, feature);
         if (objectIndex < 0 || objectIndex >= scene_->objectCount()) continue;
         const int objectId = scene_->objectIdForIndex(objectIndex);
         if (objectId < 0) continue;
-        if (!isReplayableTimelineFeature(feature.kind)) {
-            blockedObjectIds.insert(objectId);
-            continue;
-        }
         if (blockedObjectIds.contains(objectId)) continue;
 
         auto &obj = scene_->object(objectIndex);

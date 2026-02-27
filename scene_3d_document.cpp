@@ -401,6 +401,7 @@ bool Scene3dDocument::repairFeatureDependencies() {
 QHash<int, QString> Scene3dDocument::featureReplayStatuses() const {
     QHash<int, QString> statuses;
     QSet<int> blockedObjectIds;
+    const auto indexByFeatureId = buildFeatureIndexById(features_);
 
     for (int i = 0; i < features_.size(); ++i) {
         const auto &feature = features_[i];
@@ -420,6 +421,24 @@ QHash<int, QString> Scene3dDocument::featureReplayStatuses() const {
         if (!isReplayableTimelineFeature(feature.kind)) {
             statuses.insert(i, QStringLiteral("Boundary"));
             blockedObjectIds.insert(feature.objectId);
+            continue;
+        }
+
+        bool dependencyBlocked = false;
+        for (int depId : feature.dependsOnFeatureIds) {
+            const int depIndex = indexByFeatureId.value(depId, -1);
+            if (depIndex < 0 || depIndex >= features_.size()) {
+                dependencyBlocked = true;
+                break;
+            }
+            const QString depStatus = statuses.value(depIndex);
+            if (depStatus != QStringLiteral("Active") && depStatus != QStringLiteral("Boundary")) {
+                dependencyBlocked = true;
+                break;
+            }
+        }
+        if (dependencyBlocked) {
+            statuses.insert(i, QStringLiteral("Blocked"));
             continue;
         }
 
