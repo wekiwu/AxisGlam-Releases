@@ -67,6 +67,9 @@ public:
 	explicit Print3dDialog(QWidget *parent = nullptr);
 	~Print3dDialog() override;
 
+	/// Load a model file path into the dialog, update preview, and prepare slicing.
+	bool loadModelPath(const QString &path);
+
 private slots:
 	void browseModelFile();
 	void browseGcodeFile();

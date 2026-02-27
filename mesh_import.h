@@ -55,4 +55,11 @@ struct MeshImportResult {
  */
 MeshImportResult loadMeshFromFile(const QString &filePath);
 
+/// Alias for loadMeshFromFile.
+inline MeshImportResult importTriangleMesh(const QString &path) { return loadMeshFromFile(path); }
+
+/// Export a TriangleMesh to binary STL format.
+/// @return true on success.
+bool exportStlBinary(const QString &filePath, const TriangleMesh &mesh);
+
 } // namespace laserapp

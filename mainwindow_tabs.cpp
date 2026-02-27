@@ -3,6 +3,9 @@
 #include "profiles_manager.h"
 #include "project_serializer.h"
 #include "svg_view.h"
+#include "scene_3d_document.h"
+#include "canvas_3d_widget.h"
+#include "design_3d_dock.h"
 #include <QFileInfo>
 #include <QTimer>
 
@@ -169,6 +172,7 @@ MainWindow::ProjectTabState MainWindow::buildCurrentTabState() const {
 
 	if (currentTabIndex_ >= 0 && currentTabIndex_ < projectTabs_.size()) {
 		state.title = projectTabs_[currentTabIndex_].title;
+		state.tabType = projectTabs_[currentTabIndex_].tabType;
 	}
 
 	state.path = currentPath_;
@@ -177,6 +181,26 @@ MainWindow::ProjectTabState MainWindow::buildCurrentTabState() const {
 	state.machineType = machineType_;
 	state.activeMachine = ProfilesManager::instance().activeMachineName();
 	state.activeMaterial = ProfilesManager::instance().activeMaterialName();
+
+#if !defined(__ANDROID__)
+	// 3D design tabs serialize differently
+	if (state.tabType == TabType::Design3D) {
+		if (scene3dDoc_.has_value()) {
+			laserapp::Scene3dDocument docCopy = scene3dDoc_->clone();
+			if (designCanvas3d_) {
+				docCopy.setCameraDistance(designCanvas3d_->cameraDistance());
+				docCopy.setCameraYaw(designCanvas3d_->cameraYaw());
+				docCopy.setCameraPitch(designCanvas3d_->cameraPitch());
+				docCopy.setCameraTarget(designCanvas3d_->cameraTarget());
+			}
+			state.payload = docCopy.serialize();
+		}
+		if (state.title.isEmpty()) {
+			state.title = QStringLiteral("3D Design");
+		}
+		return state;
+	}
+#endif
 
 	if (structuredDoc_.has_value()) {
 		laserapp::SvgDocument doc = *structuredDoc_;
@@ -221,6 +245,20 @@ bool MainWindow::applyTabState(const ProjectTabState &state) {
 
 	lastGcodeSettings_ = state.gcodeSettings;
 	machineType_ = state.machineType;
+
+#if !defined(__ANDROID__)
+	// 3D design tabs need different restoration
+	if (state.tabType == TabType::Design3D) {
+		apply3dTabState(state);
+		updateMachineStatus();
+		updateClipboardActionEnabled();
+		switchingTabs_ = false;
+		return true;
+	}
+
+	// Switching to a 2D tab — ensure 2D canvas is visible
+	switchCanvasForTabType(TabType::Laser2D);
+#endif
 
 	if (preview_) {
 		preview_->setWorkAreaRect(QRectF(0, 0, lastGcodeSettings_.canvasWidthMm, lastGcodeSettings_.canvasHeightMm));

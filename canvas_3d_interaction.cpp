@@ -1,0 +1,829 @@
+#include "pch.h"
+#include "canvas_3d_widget.h"
+
+#include <QMouseEvent>
+#include <QWheelEvent>
+#include <QKeyEvent>
+#include <QContextMenuEvent>
+#include <QMenu>
+#include <QAction>
+#include <QtMath>
+#include <QOpenGLShaderProgram>
+#include <QOpenGLBuffer>
+#include <QTimer>
+
+#if !defined(__ANDROID__)
+
+namespace laserapp {
+
+// ============================================================================
+// Object Picking (ray-AABB intersection)
+// ============================================================================
+
+int Canvas3dWidget::pickObject(const QPoint &screenPos) const {
+    if (!scene_) return -1;
+
+    // Convert screen to NDC
+    float x = (2.0f * screenPos.x() / width()) - 1.0f;
+    float y = 1.0f - (2.0f * screenPos.y() / height());
+
+    QMatrix4x4 invVP = (projectionMatrix() * viewMatrix()).inverted();
+    QVector3D nearPt = invVP.map(QVector3D(x, y, -1.0f));
+    QVector3D farPt  = invVP.map(QVector3D(x, y,  1.0f));
+    QVector3D rayDir = (farPt - nearPt).normalized();
+    QVector3D rayOrig = nearPt;
+
+    int bestIdx = -1;
+    float bestT = std::numeric_limits<float>::max();
+
+    for (int i = 0; i < scene_->objectCount(); ++i) {
+        const auto &obj = scene_->object(i);
+        if (!obj.visible || obj.locked) continue;
+        const auto &mesh = obj.originalMesh;
+        if (!mesh.isValid()) continue;
+
+        // Compute AABB in world space
+        QMatrix4x4 model;
+        model.translate(obj.position);
+        model.rotate(obj.rotation.x(), 1, 0, 0);
+        model.rotate(obj.rotation.y(), 0, 1, 0);
+        model.rotate(obj.rotation.z(), 0, 0, 1);
+        model.scale(obj.scaleFactors);
+
+        QVector3D mn(1e9f, 1e9f, 1e9f), mx(-1e9f, -1e9f, -1e9f);
+        for (const auto &v : mesh.vertices) {
+            QVector3D w = model.map(v);
+            mn.setX(qMin(mn.x(), w.x()));
+            mn.setY(qMin(mn.y(), w.y()));
+            mn.setZ(qMin(mn.z(), w.z()));
+            mx.setX(qMax(mx.x(), w.x()));
+            mx.setY(qMax(mx.y(), w.y()));
+            mx.setZ(qMax(mx.z(), w.z()));
+        }
+
+        // Ray-AABB intersection (slab method)
+        float tmin = -1e30f, tmax = 1e30f;
+        for (int axis = 0; axis < 3; ++axis) {
+            float orig = (axis == 0) ? rayOrig.x() : (axis == 1) ? rayOrig.y() : rayOrig.z();
+            float dir  = (axis == 0) ? rayDir.x()  : (axis == 1) ? rayDir.y()  : rayDir.z();
+            float lo   = (axis == 0) ? mn.x() : (axis == 1) ? mn.y() : mn.z();
+            float hi   = (axis == 0) ? mx.x() : (axis == 1) ? mx.y() : mx.z();
+
+            if (qAbs(dir) < 1e-8f) {
+                if (orig < lo || orig > hi) { tmin = 1e30f; break; }
+            } else {
+                float t1 = (lo - orig) / dir;
+                float t2 = (hi - orig) / dir;
+                if (t1 > t2) std::swap(t1, t2);
+                tmin = qMax(tmin, t1);
+                tmax = qMin(tmax, t2);
+                if (tmin > tmax) { tmin = 1e30f; break; }
+            }
+        }
+
+        if (tmin < bestT && tmin > 0.0f) {
+            bestT = tmin;
+            bestIdx = i;
+        }
+    }
+
+    return bestIdx;
+}
+
+// Mouse navigation handlers are implemented in canvas_3d_navigation.cpp.
+
+// ============================================================================
+// Mesh Drawing (stub — handled in paintGL per-object loop)
+// ============================================================================
+
+void Canvas3dWidget::drawMesh(const QMatrix4x4 &mvp, const QMatrix4x4 &model,
+                               const QVector4D &color, bool wireframe) {
+    Q_UNUSED(mvp)
+    Q_UNUSED(model)
+    Q_UNUSED(color)
+    Q_UNUSED(wireframe)
+}
+
+// ============================================================================
+// Face Highlighting (overlay for face mode)
+// ============================================================================
+
+void Canvas3dWidget::drawFaceHighlights(const QMatrix4x4 &vp, const QVector3D &eyePos) {
+    if (!faceMode_ || !meshShader_ || faceEditObjectIndex_ < 0 || !scene_) return;
+
+    const auto &obj = scene_->object(faceEditObjectIndex_);
+    QMatrix4x4 model;
+    model.translate(obj.position);
+    model.rotate(obj.rotation.x(), 1, 0, 0);
+    model.rotate(obj.rotation.y(), 0, 1, 0);
+    model.rotate(obj.rotation.z(), 0, 0, 1);
+    model.scale(obj.scaleFactors);
+    QMatrix4x4 mvp = vp * model;
+
+    glDepthFunc(GL_LEQUAL);
+
+    meshShader_->bind();
+    meshShader_->setUniformValue("uMVP", mvp);
+    meshShader_->setUniformValue("uModel", model);
+    meshShader_->setUniformValue("uLightDir", QVector3D(0.5f, 0.3f, 0.8f).normalized());
+    meshShader_->setUniformValue("uViewPos", eyePos);
+
+    QVector<float> vData;
+    QVector<unsigned int> iData;
+
+    for (int fi = 0; fi < editMesh_.faceCount(); ++fi) {
+        bool sel = editMesh_.isFaceSelected(fi);
+        bool hov = (fi == hoveredFace_);
+        if (!sel && !hov) continue;
+
+        auto fv = editMesh_.faceVertices(fi);
+        if (fv.size() < 3) continue;
+
+        QVector3D n = editMesh_.faceNormal(fi);
+        for (int i = 1; i < fv.size() - 1; ++i) {
+            unsigned int base = static_cast<unsigned int>(vData.size() / 6);
+            auto emitVert = [&](const QVector3D &v) {
+                QVector3D offset = v + n * 0.05f;
+                vData << offset.x() << offset.y() << offset.z()
+                      << n.x() << n.y() << n.z();
+            };
+            emitVert(fv[0]);
+            emitVert(fv[i]);
+            emitVert(fv[i + 1]);
+            iData << base << base + 1 << base + 2;
+        }
+    }
+
+    if (!iData.isEmpty()) {
+        QColor c = (hoveredFace_ >= 0 && !editMesh_.isFaceSelected(hoveredFace_))
+                    ? faceModeHoverColor_ : faceModeSelectedColor_;
+        meshShader_->setUniformValue("uColor",
+            QVector4D(c.redF(), c.greenF(), c.blueF(), c.alphaF()));
+
+        QOpenGLBuffer tmpVbo(QOpenGLBuffer::VertexBuffer);
+        tmpVbo.create();
+        tmpVbo.bind();
+        tmpVbo.allocate(vData.constData(), vData.size() * int(sizeof(float)));
+        meshShader_->enableAttributeArray("aPos");
+        meshShader_->setAttributeBuffer("aPos", GL_FLOAT, 0, 3, 6 * sizeof(float));
+        meshShader_->enableAttributeArray("aNormal");
+        meshShader_->setAttributeBuffer("aNormal", GL_FLOAT, 3 * sizeof(float), 3, 6 * sizeof(float));
+
+        QOpenGLBuffer tmpIbo(QOpenGLBuffer::IndexBuffer);
+        tmpIbo.create();
+        tmpIbo.bind();
+        tmpIbo.allocate(iData.constData(), iData.size() * int(sizeof(unsigned int)));
+
+        glDrawElements(GL_TRIANGLES, iData.size(), GL_UNSIGNED_INT, nullptr);
+
+        tmpVbo.release(); tmpVbo.destroy();
+        tmpIbo.release(); tmpIbo.destroy();
+    }
+
+    meshShader_->release();
+    glDepthFunc(GL_LESS);
+}
+
+// ============================================================================
+// Face Buffer Rebuild
+// ============================================================================
+
+void Canvas3dWidget::rebuildFaceBuffers() {
+    faceIndexCount_ = 0;
+}
+
+// ============================================================================
+// Screen-to-Ray Conversion
+// ============================================================================
+
+QVector3D Canvas3dWidget::screenToRay(const QPoint &screenPos, QVector3D &outOrigin) const {
+    float x = (2.0f * screenPos.x() / width()) - 1.0f;
+    float y = 1.0f - (2.0f * screenPos.y() / height());
+
+    QMatrix4x4 invVP = (projectionMatrix() * viewMatrix()).inverted();
+    QVector3D nearPt = invVP.map(QVector3D(x, y, -1.0f));
+    QVector3D farPt  = invVP.map(QVector3D(x, y,  1.0f));
+    outOrigin = nearPt;
+    return (farPt - nearPt).normalized();
+}
+
+// ============================================================================
+// Face Picking
+// ============================================================================
+
+int Canvas3dWidget::pickFaceAtScreen(const QPoint &screenPos) const {
+    if (!faceMode_ || faceEditObjectIndex_ < 0 || !scene_) return -1;
+
+    const auto &obj = scene_->object(faceEditObjectIndex_);
+    QMatrix4x4 model;
+    model.translate(obj.position);
+    model.rotate(obj.rotation.x(), 1, 0, 0);
+    model.rotate(obj.rotation.y(), 0, 1, 0);
+    model.rotate(obj.rotation.z(), 0, 0, 1);
+    model.scale(obj.scaleFactors);
+    QMatrix4x4 invModel = model.inverted();
+
+    QVector3D rayOrig;
+    QVector3D rayDir = screenToRay(screenPos, rayOrig);
+
+    QVector3D localOrig = invModel.map(rayOrig);
+    QVector4D dirW = invModel * QVector4D(rayDir, 0.0f);
+    QVector3D localDir = QVector3D(dirW.x(), dirW.y(), dirW.z()).normalized();
+
+    return editMesh_.pickFace(localOrig, localDir);
+}
+
+// ============================================================================
+// Face Tool Mouse Handling
+// ============================================================================
+
+void Canvas3dWidget::handleFaceToolMouse(QMouseEvent *e, bool press, bool move, bool release) {
+    if (!faceMode_) return;
+
+    if (activeTool_ == Tool3d::FaceSelect || activeTool_ == Tool3d::Extrude ||
+        activeTool_ == Tool3d::Inset) {
+
+        if (move && !extruding_) {
+            int face = pickFaceAtScreen(e->pos());
+            if (face != hoveredFace_) {
+                hoveredFace_ = face;
+                update();
+            }
+        }
+
+        if (press && e->button() == Qt::LeftButton) {
+            int face = pickFaceAtScreen(e->pos());
+            if (face >= 0) {
+                bool ctrl = e->modifiers() & Qt::ControlModifier;
+                bool shift = e->modifiers() & Qt::ShiftModifier;
+                bool additive = ctrl || shift;
+                if (additive) {
+                    editMesh_.selectFace(face, !editMesh_.isFaceSelected(face));
+                } else {
+                    if (activeTool_ == Tool3d::Extrude &&
+                        editMesh_.isFaceSelected(face) &&
+                        editMesh_.selectedFaces().size() > 1) {
+                        // Keep current multi-selection when starting an extrude drag
+                        // from an already selected face.
+                    } else {
+                        editMesh_.clearFaceSelection();
+                        editMesh_.selectFace(face, true);
+                    }
+                }
+                emit faceSelectionChanged(editMesh_.selectedFaces());
+                update();
+
+                if (activeTool_ == Tool3d::Extrude) {
+                    if (!additive && editMesh_.selectedFaces().size() == 1) {
+                        const QList<int> coplanarFaces = editMesh_.connectedCoplanarFaces(face);
+                        if (coplanarFaces.size() > 1) {
+                            editMesh_.clearFaceSelection();
+                            for (int coplanarFace : coplanarFaces) {
+                                editMesh_.selectFace(coplanarFace, true);
+                            }
+                            emit faceSelectionChanged(editMesh_.selectedFaces());
+                            update();
+                        }
+                    }
+
+                    extrudeBaseSelection_ = editMesh_.selectedFaces();
+                    if (extrudeBaseSelection_.isEmpty()) {
+                        extrudeBaseSelection_.append(face);
+                        editMesh_.selectFace(face, true);
+                    }
+                    extrudeBaseMesh_ = editMesh_;
+                    extruding_ = true;
+                    extrudeStartPos_ = e->pos();
+                    extrudeAccum_ = 0.0f;
+                }
+            } else if (!e->modifiers().testFlag(Qt::ControlModifier)
+                    && !e->modifiers().testFlag(Qt::ShiftModifier)) {
+                editMesh_.clearFaceSelection();
+                emit faceSelectionChanged({});
+                update();
+            }
+        }
+
+        if (move && extruding_) {
+            float dy = (extrudeStartPos_.y() - e->pos().y()) * 0.1f;
+            float newAccum = dy;
+            if (std::fabs(newAccum - extrudeAccum_) > 0.01f) {
+                if (!extrudeBaseSelection_.isEmpty()) {
+                    editMesh_ = extrudeBaseMesh_;
+                    editMesh_.extrudeFaces(extrudeBaseSelection_, newAccum);
+                    extrudeAccum_ = newAccum;
+                    update();
+                }
+            }
+        }
+
+        if (release && e->button() == Qt::LeftButton && extruding_) {
+            extruding_ = false;
+            if (std::fabs(extrudeAccum_) > 0.01f) {
+                commitFaceEdits();
+            }
+            extrudeBaseSelection_.clear();
+        }
+
+        if (press && e->button() == Qt::LeftButton && activeTool_ == Tool3d::Inset) {
+            int face = pickFaceAtScreen(e->pos());
+            if (face >= 0 && editMesh_.isFaceSelected(face)) {
+                editMesh_.insetFace(face, 2.0f);
+                commitFaceEdits();
+            }
+        }
+    }
+
+    if (activeTool_ == Tool3d::LoopCut && press && e->button() == Qt::LeftButton) {
+        QVector3D rayOrig;
+        QVector3D rayDir = screenToRay(e->pos(), rayOrig);
+
+        const auto &obj = scene_->object(faceEditObjectIndex_);
+        QMatrix4x4 model;
+        model.translate(obj.position);
+        model.rotate(obj.rotation.x(), 1, 0, 0);
+        model.rotate(obj.rotation.y(), 0, 1, 0);
+        model.rotate(obj.rotation.z(), 0, 0, 1);
+        model.scale(obj.scaleFactors);
+        QMatrix4x4 invModel = model.inverted();
+
+        QVector3D localOrig = invModel.map(rayOrig);
+        QVector4D dirW = invModel * QVector4D(rayDir, 0.0f);
+        QVector3D localDir = QVector3D(dirW.x(), dirW.y(), dirW.z()).normalized();
+
+        int edge = editMesh_.pickEdge(localOrig, localDir);
+        if (edge >= 0) {
+            editMesh_.loopCut(edge, 0.5f);
+            commitFaceEdits();
+        }
+    }
+}
+
+// ============================================================================
+// Keyboard Shortcuts — Blender-standard key bindings
+// ============================================================================
+
+void Canvas3dWidget::keyPressEvent(QKeyEvent *e) {
+    const bool ctrl  = e->modifiers() & Qt::ControlModifier;
+    const bool shift = e->modifiers() & Qt::ShiftModifier;
+    const bool alt   = e->modifiers() & Qt::AltModifier;
+    Q_UNUSED(alt)
+
+    switch (e->key()) {
+    // ── Tool shortcuts ──
+    case Qt::Key_V:
+        setActiveTool(Tool3d::Select);
+        break;
+    case Qt::Key_G:
+        setActiveTool(Tool3d::Move);
+        break;
+    case Qt::Key_R:
+        if (ctrl) {
+            setActiveTool(Tool3d::LoopCut);   // Ctrl+R = Loop Cut
+        } else {
+            setActiveTool(Tool3d::Rotate);
+        }
+        break;
+    case Qt::Key_S:
+        setActiveTool(Tool3d::Scale);
+        break;
+    case Qt::Key_F:
+        setActiveTool(Tool3d::FaceSelect);
+        break;
+    case Qt::Key_E:
+        setActiveTool(Tool3d::Extrude);
+        break;
+    case Qt::Key_I:
+        setActiveTool(Tool3d::Inset);
+        break;
+    case Qt::Key_K:
+        setActiveTool(Tool3d::Knife);
+        break;
+
+    // ── Mode toggle ──
+    case Qt::Key_Tab:
+        if (faceMode_) {
+            exitFaceMode();
+            setActiveTool(Tool3d::Select);
+        } else if (scene_ && !scene_->selectedIndices().isEmpty()) {
+            enterFaceMode(scene_->selectedIndices().first());
+            setActiveTool(Tool3d::FaceSelect);
+        }
+        break;
+
+    // ── Selection ──
+    case Qt::Key_A:
+        if (shift || ctrl) {
+            deselectAll();
+        } else {
+            selectAll();
+        }
+        break;
+
+    case Qt::Key_X:
+    case Qt::Key_Delete:
+        deleteSelected();
+        break;
+
+    case Qt::Key_D:
+        if (shift) {
+            duplicateSelected();
+        }
+        break;
+
+    // ── Viewport shading (Z key menu in Blender) ──
+    case Qt::Key_Z:
+        if (shift) {
+            // Shift+Z = toggle wireframe overlay
+            showWireframe_ = !showWireframe_;
+            update();
+        } else if (ctrl) {
+            // Ctrl+Z = undo (pass to parent)
+            e->ignore();
+            return;
+        } else {
+            // Cycle through shading modes: Solid → Wireframe → Material → Solid
+            switch (viewportShading_) {
+            case ViewportShading::Solid:
+                setViewportShading(ViewportShading::Wireframe);
+                break;
+            case ViewportShading::Wireframe:
+                setViewportShading(ViewportShading::Material);
+                break;
+            case ViewportShading::Material:
+                setViewportShading(ViewportShading::Solid);
+                break;
+            }
+        }
+        break;
+
+    // ── Numpad camera presets ──
+    case Qt::Key_1:
+        if (!ctrl) viewFront();
+        break;
+    case Qt::Key_3:
+        if (!ctrl) viewRight();
+        break;
+    case Qt::Key_7:
+        if (!ctrl) viewTop();
+        break;
+    case Qt::Key_5:
+        toggleOrthoPersp();
+        break;
+    case Qt::Key_Period:
+        focusSelected();
+        break;
+    case Qt::Key_Home:
+        viewAll();
+        break;
+
+    // ── Misc ──
+    case Qt::Key_H:
+        if (scene_ && !scene_->selectedIndices().isEmpty()) {
+            // Toggle hide selected objects
+            for (int idx : scene_->selectedIndices()) {
+                auto &obj = scene_->object(idx);
+                obj.visible = !obj.visible;
+            }
+            rebuildFromScene();
+        }
+        break;
+
+    default:
+        QOpenGLWidget::keyPressEvent(e);
+        return;
+    }
+
+    e->accept();
+}
+
+// ============================================================================
+// Right-Click Context Menu
+// ============================================================================
+
+void Canvas3dWidget::contextMenuEvent(QContextMenuEvent *e) {
+    showContextMenu(e->pos());
+    e->accept();
+}
+
+void Canvas3dWidget::showContextMenu(const QPoint &pos) {
+    QMenu menu(this);
+    menu.setStyleSheet(QStringLiteral(
+        "QMenu {"
+        "  background: #1e2028;"
+        "  border: 1px solid rgba(64, 180, 255, 0.3);"
+        "  border-radius: 6px;"
+        "  padding: 4px 0px;"
+        "  color: #c8cdd8;"
+        "  font-family: 'Segoe UI';"
+        "  font-size: 12px;"
+        "}"
+        "QMenu::item {"
+        "  padding: 6px 24px 6px 12px;"
+        "  border-radius: 3px;"
+        "  margin: 1px 4px;"
+        "}"
+        "QMenu::item:selected {"
+        "  background: rgba(64, 180, 255, 0.18);"
+        "  color: #e0e8f0;"
+        "}"
+        "QMenu::separator {"
+        "  height: 1px;"
+        "  background: rgba(64, 180, 255, 0.15);"
+        "  margin: 3px 8px;"
+        "}"
+        "QMenu::item:disabled {"
+        "  color: #555;"
+        "}"
+    ));
+
+    bool hasSel = scene_ && !scene_->selectedIndices().isEmpty();
+
+    if (faceMode_) {
+        // Face mode context menu
+        auto *actSelectAll = menu.addAction(QStringLiteral("Select All Faces  (A)"));
+        connect(actSelectAll, &QAction::triggered, this, &Canvas3dWidget::selectAll);
+
+        menu.addSeparator();
+
+        auto *actExtrude = menu.addAction(QStringLiteral("Extrude Faces  (E)"));
+        connect(actExtrude, &QAction::triggered, this, [this]() { setActiveTool(Tool3d::Extrude); });
+        actExtrude->setEnabled(editMesh_.selectedFaces().size() > 0);
+
+        auto *actInset = menu.addAction(QStringLiteral("Inset Faces  (I)"));
+        connect(actInset, &QAction::triggered, this, [this]() { setActiveTool(Tool3d::Inset); });
+        actInset->setEnabled(editMesh_.selectedFaces().size() > 0);
+
+        auto *actLoopCut = menu.addAction(QStringLiteral("Loop Cut  (Ctrl+R)"));
+        connect(actLoopCut, &QAction::triggered, this, [this]() { setActiveTool(Tool3d::LoopCut); });
+
+        menu.addSeparator();
+
+        auto *actExit = menu.addAction(QStringLiteral("Exit Face Mode  (Tab)"));
+        connect(actExit, &QAction::triggered, this, [this]() {
+            exitFaceMode();
+            setActiveTool(Tool3d::Select);
+        });
+    } else {
+        // Object mode context menu
+        auto *actSelectAll = menu.addAction(QStringLiteral("Select All  (A)"));
+        connect(actSelectAll, &QAction::triggered, this, &Canvas3dWidget::selectAll);
+
+        auto *actDeselect = menu.addAction(QStringLiteral("Deselect All  (Shift+A)"));
+        connect(actDeselect, &QAction::triggered, this, &Canvas3dWidget::deselectAll);
+
+        menu.addSeparator();
+
+        auto *actDup = menu.addAction(QStringLiteral("Duplicate  (Shift+D)"));
+        actDup->setEnabled(hasSel);
+        connect(actDup, &QAction::triggered, this, &Canvas3dWidget::duplicateSelected);
+
+        auto *actDel = menu.addAction(QStringLiteral("Delete  (X)"));
+        actDel->setEnabled(hasSel);
+        connect(actDel, &QAction::triggered, this, &Canvas3dWidget::deleteSelected);
+
+        if (hasSel) {
+            menu.addSeparator();
+
+            auto *actEditMode = menu.addAction(QStringLiteral("Edit Mode  (Tab)"));
+            connect(actEditMode, &QAction::triggered, this, [this]() {
+                if (scene_ && !scene_->selectedIndices().isEmpty()) {
+                    enterFaceMode(scene_->selectedIndices().first());
+                    setActiveTool(Tool3d::FaceSelect);
+                }
+            });
+
+            auto *actHide = menu.addAction(QStringLiteral("Hide  (H)"));
+            connect(actHide, &QAction::triggered, this, [this]() {
+                if (!scene_) return;
+                for (int idx : scene_->selectedIndices())
+                    scene_->object(idx).visible = false;
+                rebuildFromScene();
+            });
+        }
+
+        menu.addSeparator();
+
+        auto *actFocus = menu.addAction(QStringLiteral("Focus Selected  (.)"));
+        actFocus->setEnabled(hasSel);
+        connect(actFocus, &QAction::triggered, this, &Canvas3dWidget::focusSelected);
+
+        auto *actViewAll = menu.addAction(QStringLiteral("View All  (Home)"));
+        connect(actViewAll, &QAction::triggered, this, &Canvas3dWidget::viewAll);
+
+        menu.addSeparator();
+
+        // Shading submenu
+        auto *shadingMenu = menu.addMenu(QStringLiteral("Viewport Shading  (Z)"));
+        shadingMenu->setStyleSheet(menu.styleSheet());
+        auto *actSolid = shadingMenu->addAction(QStringLiteral("Solid"));
+        actSolid->setCheckable(true);
+        actSolid->setChecked(viewportShading_ == ViewportShading::Solid);
+        connect(actSolid, &QAction::triggered, this, [this]() { setViewportShading(ViewportShading::Solid); });
+
+        auto *actWire = shadingMenu->addAction(QStringLiteral("Wireframe"));
+        actWire->setCheckable(true);
+        actWire->setChecked(viewportShading_ == ViewportShading::Wireframe);
+        connect(actWire, &QAction::triggered, this, [this]() { setViewportShading(ViewportShading::Wireframe); });
+
+        auto *actMat = shadingMenu->addAction(QStringLiteral("Material Preview"));
+        actMat->setCheckable(true);
+        actMat->setChecked(viewportShading_ == ViewportShading::Material);
+        connect(actMat, &QAction::triggered, this, [this]() { setViewportShading(ViewportShading::Material); });
+    }
+
+    menu.exec(mapToGlobal(pos));
+}
+
+// ============================================================================
+// Viewport Shading
+// ============================================================================
+
+void Canvas3dWidget::setViewportShading(ViewportShading mode) {
+    if (viewportShading_ == mode) return;
+    viewportShading_ = mode;
+    showWireframe_ = (mode == ViewportShading::Wireframe);
+    syncOverlayState();
+    update();
+}
+
+// ============================================================================
+// Camera Preset Views — smooth animated transitions
+// ============================================================================
+
+static void startCameraAnim(Canvas3dWidget *self) {
+    if (!self->property("_camAnimTimer").isValid()) {
+        auto *timer = new QTimer(self);
+        timer->setInterval(16); // ~60fps
+        QObject::connect(timer, &QTimer::timeout, self, [self, timer]() {
+            // Access private members via public API
+            float tYaw = self->property("_targetYaw").toFloat();
+            float tPitch = self->property("_targetPitch").toFloat();
+            float tDist = self->property("_targetDist").toFloat();
+            float lerpFactor = 0.18f;
+
+            float newYaw = self->cameraYaw() + (tYaw - self->cameraYaw()) * lerpFactor;
+            float newPitch = self->cameraPitch() + (tPitch - self->cameraPitch()) * lerpFactor;
+            float newDist = self->cameraDistance() + (tDist - self->cameraDistance()) * lerpFactor;
+
+            bool done = (qAbs(tYaw - newYaw) < 0.1f &&
+                         qAbs(tPitch - newPitch) < 0.1f &&
+                         qAbs(tDist - newDist) < 0.5f);
+
+            if (done) {
+                self->setCameraYaw(tYaw);
+                self->setCameraPitch(tPitch);
+                self->setCameraDistance(tDist);
+                timer->stop();
+                self->setProperty("_animating", false);
+            } else {
+                self->setCameraYaw(newYaw);
+                self->setCameraPitch(newPitch);
+                self->setCameraDistance(newDist);
+            }
+        });
+        self->setProperty("_camAnimTimer", QVariant::fromValue(timer));
+    }
+}
+
+void Canvas3dWidget::viewFront() {
+    targetYaw_ = 0.0f;
+    targetPitch_ = 0.0f;
+    targetDist_ = cameraDist_;
+    animatingCamera_ = true;
+    if (!cameraAnimTimer_) {
+        cameraAnimTimer_ = new QTimer(this);
+        cameraAnimTimer_->setInterval(16);
+        connect(cameraAnimTimer_, &QTimer::timeout, this, [this]() {
+            float lf = 0.18f;
+            cameraYaw_ += (targetYaw_ - cameraYaw_) * lf;
+            cameraPitch_ += (targetPitch_ - cameraPitch_) * lf;
+            cameraDist_ += (targetDist_ - cameraDist_) * lf;
+            cameraTarget_ += (targetCameraTarget_ - cameraTarget_) * lf;
+            bool done = qAbs(targetYaw_ - cameraYaw_) < 0.1f &&
+                        qAbs(targetPitch_ - cameraPitch_) < 0.1f &&
+                        qAbs(targetDist_ - cameraDist_) < 0.5f;
+            if (done) {
+                cameraYaw_ = targetYaw_;
+                cameraPitch_ = targetPitch_;
+                cameraDist_ = targetDist_;
+                cameraTarget_ = targetCameraTarget_;
+                cameraAnimTimer_->stop();
+                animatingCamera_ = false;
+            }
+            emit cameraChanged();
+            update();
+        });
+    }
+    cameraAnimTimer_->start();
+}
+
+void Canvas3dWidget::viewRight() {
+    targetYaw_ = 90.0f;
+    targetPitch_ = 0.0f;
+    targetDist_ = cameraDist_;
+    if (!cameraAnimTimer_) viewFront(); // creates the timer
+    else cameraAnimTimer_->start();
+    animatingCamera_ = true;
+}
+
+void Canvas3dWidget::viewTop() {
+    targetYaw_ = cameraYaw_; // keep current yaw for top view
+    targetPitch_ = 89.0f;
+    targetDist_ = cameraDist_;
+    if (!cameraAnimTimer_) viewFront();
+    else cameraAnimTimer_->start();
+    animatingCamera_ = true;
+}
+
+void Canvas3dWidget::viewBack() {
+    targetYaw_ = 180.0f;
+    targetPitch_ = 0.0f;
+    targetDist_ = cameraDist_;
+    if (!cameraAnimTimer_) viewFront();
+    else cameraAnimTimer_->start();
+    animatingCamera_ = true;
+}
+
+void Canvas3dWidget::viewLeft() {
+    targetYaw_ = -90.0f;
+    targetPitch_ = 0.0f;
+    targetDist_ = cameraDist_;
+    if (!cameraAnimTimer_) viewFront();
+    else cameraAnimTimer_->start();
+    animatingCamera_ = true;
+}
+
+void Canvas3dWidget::viewBottom() {
+    targetYaw_ = cameraYaw_;
+    targetPitch_ = -89.0f;
+    targetDist_ = cameraDist_;
+    if (!cameraAnimTimer_) viewFront();
+    else cameraAnimTimer_->start();
+    animatingCamera_ = true;
+}
+
+void Canvas3dWidget::toggleOrthoPersp() {
+    orthoProjection_ = !orthoProjection_;
+    syncOverlayState();
+    update();
+}
+
+void Canvas3dWidget::focusSelected() {
+    if (!scene_ || scene_->selectedIndices().isEmpty()) return;
+
+    // Compute centroid of selected objects
+    QVector3D center(0, 0, 0);
+    float maxExtent = 0;
+    int count = 0;
+    for (int idx : scene_->selectedIndices()) {
+        const auto &obj = scene_->object(idx);
+        center += obj.position;
+        // Rough bounding sphere
+        for (const auto &v : obj.originalMesh.vertices) {
+            float d = (v * obj.scaleFactors.x()).length(); // approx
+            maxExtent = qMax(maxExtent, d);
+        }
+        ++count;
+    }
+    if (count > 0) center /= float(count);
+
+    targetCameraTarget_ = center;
+    targetDist_ = qMax(maxExtent * 2.5f, 50.0f);
+    targetYaw_ = cameraYaw_;
+    targetPitch_ = cameraPitch_;
+
+    if (!cameraAnimTimer_) viewFront();
+    else cameraAnimTimer_->start();
+    animatingCamera_ = true;
+}
+
+void Canvas3dWidget::viewAll() {
+    if (!scene_ || scene_->objectCount() == 0) return;
+
+    QVector3D mn(1e9f, 1e9f, 1e9f), mx(-1e9f, -1e9f, -1e9f);
+    for (int i = 0; i < scene_->objectCount(); ++i) {
+        const auto &obj = scene_->object(i);
+        if (!obj.visible) continue;
+        for (const auto &v : obj.originalMesh.vertices) {
+            QVector3D w = obj.position + v * obj.scaleFactors.x();
+            mn.setX(qMin(mn.x(), w.x())); mn.setY(qMin(mn.y(), w.y())); mn.setZ(qMin(mn.z(), w.z()));
+            mx.setX(qMax(mx.x(), w.x())); mx.setY(qMax(mx.y(), w.y())); mx.setZ(qMax(mx.z(), w.z()));
+        }
+    }
+
+    QVector3D center = (mn + mx) * 0.5f;
+    float extent = (mx - mn).length();
+    targetCameraTarget_ = center;
+    targetDist_ = qMax(extent * 1.2f, 50.0f);
+    targetYaw_ = 45.0f;
+    targetPitch_ = 30.0f;
+
+    if (!cameraAnimTimer_) viewFront();
+    else cameraAnimTimer_->start();
+    animatingCamera_ = true;
+}
+
+} // namespace laserapp
+
+#endif // !defined(__ANDROID__)

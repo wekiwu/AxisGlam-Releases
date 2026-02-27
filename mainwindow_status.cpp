@@ -174,7 +174,7 @@ void MainWindow::updateMachineStatus() {
 		const QString shortName = activeMachine.left(14);
 		const QString statusIcon = connected ? QStringLiteral("●") : QStringLiteral("○");
 		machineStatusLabel_->setText(QString("%1 %2").arg(statusIcon, shortName));
-		setChipActive(machineStatusLabel_, true, connected ? QColor(34, 197, 94) : QColor(100, 116, 139));
+		setChipActive(machineStatusLabel_, connected, connected ? QColor(34, 197, 94) : QColor(100, 116, 139));
 		machineStatusLabel_->setToolTip(connected
 			? QString("Connected to %1%2\nClick to change machine").arg(activeMachine, wifiConn ? QStringLiteral(" (WiFi)") : QString())
 			: QString("%1 (Not connected)\nClick to change machine").arg(activeMachine));

@@ -62,7 +62,8 @@ public:
 		QAction *processJobAct, QAction *exportGcodeAct,
 		const QList<QAction*> &frameActions,
 		QAction *grblSettingsAct, QAction *ruidaAct,
-		QAction *print3dAct = nullptr);
+		QAction *print3dAct = nullptr,
+		QAction *design3dAct = nullptr);
 
 	void populateHelpSection(QAction *keyboardShortcutsAct);
 

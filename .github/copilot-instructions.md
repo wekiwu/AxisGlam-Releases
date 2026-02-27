@@ -38,3 +38,4 @@
 - After starting a background build, use `get_terminal_output` to check on it. Do not run foreground commands until the build is confirmed complete.
 - **Do not poll `get_terminal_output` repeatedly.** Check once or twice, then move on to other work (research, edits, planning) while waiting. Come back to check later. Never loop-poll — it wastes tokens and produces no value.
 - **Maximum 2 calls to `get_terminal_output` per build.** Call once after ~15 seconds, and if still empty, do other useful work (verify edits, plan next steps, review code) before checking a second time. If still empty after the second check, tell the user the build is still running and ask them to confirm when it finishes. Never make a third consecutive check.
+- **`await_terminal` counts the same as `get_terminal_output`.** The 2-call limit applies to both tools combined. Do not use `await_terminal` to circumvent the polling limit. Violating this rule wastes money.

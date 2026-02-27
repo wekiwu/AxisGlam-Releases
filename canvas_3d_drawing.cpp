@@ -1,0 +1,422 @@
+#include "pch.h"
+#include "canvas_3d_widget.h"
+
+#include <QPainter>
+#include <QFontMetrics>
+#include <QtMath>
+
+#if !defined(__ANDROID__)
+
+namespace laserapp {
+
+// ============================================================================
+// Gradient Background — vertical gradient from dark bottom to lighter top
+// ============================================================================
+
+void Canvas3dWidget::drawGradientBackground() {
+    if (!lineShader_) return;
+
+    // Top: cool steel blue-gray.  Bottom: near-black blue
+    const float tR = 0.17f, tG = 0.18f, tB = 0.22f;
+    const float bR = 0.055f, bG = 0.06f, bB = 0.075f;
+
+    float bg[] = {
+        -1, -1, 0,  bR, bG, bB, 1.0f,
+         1, -1, 0,  bR, bG, bB, 1.0f,
+         1,  1, 0,  tR, tG, tB, 1.0f,
+        -1, -1, 0,  bR, bG, bB, 1.0f,
+         1,  1, 0,  tR, tG, tB, 1.0f,
+        -1,  1, 0,  tR, tG, tB, 1.0f,
+    };
+
+    QMatrix4x4 identity;
+    lineShader_->bind();
+    lineShader_->setUniformValue("uMVP", identity);
+
+    QOpenGLBuffer tmpBuf(QOpenGLBuffer::VertexBuffer);
+    tmpBuf.create();
+    tmpBuf.bind();
+    tmpBuf.allocate(bg, sizeof(bg));
+
+    lineShader_->enableAttributeArray("aPos");
+    lineShader_->setAttributeBuffer("aPos", GL_FLOAT, 0, 3, 7 * sizeof(float));
+    lineShader_->enableAttributeArray("aColor");
+    lineShader_->setAttributeBuffer("aColor", GL_FLOAT, 3 * sizeof(float), 4, 7 * sizeof(float));
+
+    glDrawArrays(GL_TRIANGLES, 0, 6);
+
+    tmpBuf.release();
+    tmpBuf.destroy();
+    lineShader_->release();
+}
+
+// ============================================================================
+// Wireframe Overlay — subtle dark edge lines on all meshes
+// ============================================================================
+
+void Canvas3dWidget::drawWireframeOverlay(const QMatrix4x4 &vp) {
+    if (!lineShader_ || !scene_) return;
+
+    glDepthFunc(GL_LEQUAL);
+    lineShader_->bind();
+
+    for (int i = 0; i < scene_->objectCount(); ++i) {
+        if (i >= objectGpu_.size() || !objectGpu_[i].valid) continue;
+        if (objectGpu_[i].wireVertexCount <= 0) continue;
+        const auto &obj = scene_->object(i);
+        if (!obj.visible) continue;
+
+        QMatrix4x4 model;
+        model.translate(obj.position);
+        model.rotate(obj.rotation.x(), 1, 0, 0);
+        model.rotate(obj.rotation.y(), 0, 1, 0);
+        model.rotate(obj.rotation.z(), 0, 0, 1);
+        model.scale(obj.scaleFactors);
+
+        lineShader_->setUniformValue("uMVP", vp * model);
+
+        auto &gpu = objectGpu_[i];
+        gpu.wireVbo.bind();
+        lineShader_->enableAttributeArray("aPos");
+        lineShader_->setAttributeBuffer("aPos", GL_FLOAT, 0, 3, 7 * sizeof(float));
+        lineShader_->enableAttributeArray("aColor");
+        lineShader_->setAttributeBuffer("aColor", GL_FLOAT, 3 * sizeof(float), 4, 7 * sizeof(float));
+
+        glLineWidth(1.0f);
+        glDrawArrays(GL_LINES, 0, gpu.wireVertexCount);
+        gpu.wireVbo.release();
+    }
+
+    lineShader_->release();
+    glDepthFunc(GL_LESS);
+}
+
+// ============================================================================
+// Orientation Gizmo — small colored XYZ axes in top-right corner
+// ============================================================================
+
+void Canvas3dWidget::drawOrientationGizmo() {
+    if (!lineShader_) return;
+
+    int gSize = qMin(80, qMin(width(), height()) / 4);
+    if (gSize < 30) return;
+
+    // Save current viewport
+    GLint savedVP[4];
+    glGetIntegerv(GL_VIEWPORT, savedVP);
+
+    // Position gizmo at top-right (GL y=0 is bottom)
+    int margin = 14;
+    int gxPx = savedVP[2] - static_cast<int>(gSize * devicePixelRatioF()) - margin;
+    int gyPx = savedVP[3] - static_cast<int>(gSize * devicePixelRatioF()) - margin;
+    int gSizePx = static_cast<int>(gSize * devicePixelRatioF());
+
+    glViewport(gxPx, gyPx, gSizePx, gSizePx);
+    glClear(GL_DEPTH_BUFFER_BIT);
+
+    // Rotation-only view (no pan/zoom, just rotation)
+    float yawRad = qDegreesToRadians(cameraYaw_);
+    float pitchRad = qDegreesToRadians(cameraPitch_);
+    QVector3D eye(
+        qCos(pitchRad) * qCos(yawRad),
+        qCos(pitchRad) * qSin(yawRad),
+        qSin(pitchRad)
+    );
+    QMatrix4x4 gView;
+    gView.lookAt(eye * 3.5f, QVector3D(0, 0, 0), QVector3D(0, 0, 1));
+
+    QMatrix4x4 gProj;
+    gProj.ortho(-1.8f, 1.8f, -1.8f, 1.8f, 0.1f, 10.0f);
+    QMatrix4x4 gVP = gProj * gView;
+
+    // Draw thick colored axis lines
+    float L = 1.0f;
+    float axes[] = {
+        // X axis (red)
+        0, 0, 0,  0.92f, 0.22f, 0.22f, 1.0f,   L, 0, 0,  0.92f, 0.22f, 0.22f, 1.0f,
+        // Y axis (green)
+        0, 0, 0,  0.22f, 0.85f, 0.22f, 1.0f,   0, L, 0,  0.22f, 0.85f, 0.22f, 1.0f,
+        // Z axis (blue)
+        0, 0, 0,  0.30f, 0.45f, 0.95f, 1.0f,   0, 0, L,  0.30f, 0.45f, 0.95f, 1.0f,
+    };
+
+    lineShader_->bind();
+    lineShader_->setUniformValue("uMVP", gVP);
+
+    QOpenGLBuffer tmpBuf(QOpenGLBuffer::VertexBuffer);
+    tmpBuf.create();
+    tmpBuf.bind();
+    tmpBuf.allocate(axes, sizeof(axes));
+
+    lineShader_->enableAttributeArray("aPos");
+    lineShader_->setAttributeBuffer("aPos", GL_FLOAT, 0, 3, 7 * sizeof(float));
+    lineShader_->enableAttributeArray("aColor");
+    lineShader_->setAttributeBuffer("aColor", GL_FLOAT, 3 * sizeof(float), 4, 7 * sizeof(float));
+
+    glLineWidth(3.0f);
+    glDrawArrays(GL_LINES, 0, 6);
+
+    // Draw small axis tip dots (thicker short segments for bulge effect)
+    float tS = 0.06f; // tip size
+    float tips[] = {
+        L - tS, 0, 0,  0.92f, 0.22f, 0.22f, 1.0f,   L + tS, 0, 0,  0.92f, 0.22f, 0.22f, 1.0f,
+        0, L - tS, 0,  0.22f, 0.85f, 0.22f, 1.0f,   0, L + tS, 0,  0.22f, 0.85f, 0.22f, 1.0f,
+        0, 0, L - tS,  0.30f, 0.45f, 0.95f, 1.0f,   0, 0, L + tS,  0.30f, 0.45f, 0.95f, 1.0f,
+    };
+
+    tmpBuf.bind();
+    tmpBuf.allocate(tips, sizeof(tips));
+    lineShader_->setAttributeBuffer("aPos", GL_FLOAT, 0, 3, 7 * sizeof(float));
+    lineShader_->setAttributeBuffer("aColor", GL_FLOAT, 3 * sizeof(float), 4, 7 * sizeof(float));
+
+    glLineWidth(8.0f);
+    glDrawArrays(GL_LINES, 0, 6);
+
+    // Origin sphere (small bright dot)
+    float oS = 0.08f;
+    float origin[] = {
+        -oS, 0, 0,  0.75f, 0.80f, 0.88f, 1.0f,   oS, 0, 0,  0.75f, 0.80f, 0.88f, 1.0f,
+    };
+    tmpBuf.allocate(origin, sizeof(origin));
+    lineShader_->setAttributeBuffer("aPos", GL_FLOAT, 0, 3, 7 * sizeof(float));
+    lineShader_->setAttributeBuffer("aColor", GL_FLOAT, 3 * sizeof(float), 4, 7 * sizeof(float));
+    glLineWidth(10.0f);
+    glDrawArrays(GL_LINES, 0, 2);
+
+    tmpBuf.release();
+    tmpBuf.destroy();
+    lineShader_->release();
+
+    // Restore viewport
+    glViewport(savedVP[0], savedVP[1], savedVP[2], savedVP[3]);
+    glLineWidth(1.0f);
+}
+
+// ============================================================================
+// Viewport HUD — mode header, shading pills, stats, context hints, gizmo labels
+// ============================================================================
+
+void Canvas3dWidget::drawViewportHud() {
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setRenderHint(QPainter::TextAntialiasing);
+
+    const int W = width();
+    const int H = height();
+
+    // ── Header bar background (top, behind tools) ──
+    {
+        QLinearGradient headerGrad(0, 0, 0, 36);
+        headerGrad.setColorAt(0, QColor(10, 12, 18, 180));
+        headerGrad.setColorAt(1, QColor(10, 12, 18, 0));
+        p.setPen(Qt::NoPen);
+        p.setBrush(headerGrad);
+        p.drawRect(0, 0, W, 36);
+    }
+
+    // ── Mode pill (top-left, after tool compartment) ──
+    {
+        QString modeText = faceMode_
+            ? QStringLiteral("EDIT MODE")
+            : QStringLiteral("OBJECT MODE");
+        QColor modeColor = faceMode_ ? QColor(255, 140, 50) : QColor(100, 170, 255);
+        QColor modeBg = faceMode_ ? QColor(255, 140, 50, 22) : QColor(100, 170, 255, 22);
+
+        QFont modeFont(QStringLiteral("Segoe UI"), 9, QFont::DemiBold);
+        p.setFont(modeFont);
+        QFontMetrics fm(modeFont);
+
+        int pillX = 72, pillY = 7;
+        int pillW = fm.horizontalAdvance(modeText) + 20;
+        int pillH = fm.height() + 8;
+
+        // Pill background
+        p.setPen(Qt::NoPen);
+        p.setBrush(modeBg);
+        p.drawRoundedRect(pillX, pillY, pillW, pillH, pillH / 2, pillH / 2);
+
+        // Pill border
+        p.setPen(QPen(QColor(modeColor.red(), modeColor.green(), modeColor.blue(), 100), 1));
+        p.setBrush(Qt::NoBrush);
+        p.drawRoundedRect(pillX, pillY, pillW, pillH, pillH / 2, pillH / 2);
+
+        // Colored dot indicator
+        p.setPen(Qt::NoPen);
+        p.setBrush(modeColor);
+        p.drawEllipse(QPointF(pillX + 10, pillY + pillH / 2.0), 3, 3);
+
+        // Pill text
+        p.setPen(modeColor);
+        p.drawText(pillX + 18, pillY + fm.ascent() + 4, modeText);
+
+        if (viewportCompartment_) {
+            QString viewText = orthoProjection_ ? QStringLiteral("Ortho") : QStringLiteral("Persp");
+            QFont miniFont(QStringLiteral("Segoe UI"), 8);
+            p.setFont(miniFont);
+            QFontMetrics miniFm(miniFont);
+            const int x = pillX + pillW + 10;
+            const int w = miniFm.horizontalAdvance(viewText) + 14;
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor(0, 0, 0, 58));
+            p.drawRoundedRect(x, pillY, w, pillH, 4, 4);
+            p.setPen(QColor(135, 148, 172));
+            p.drawText(x + 7, pillY + miniFm.ascent() + 4, viewText);
+        }
+    }
+
+    // ── Stats bar (bottom-left) ──
+    if (scene_) {
+        int objCount = scene_->objectCount();
+        int triCount = 0;
+        int selCount = scene_->selectedIndices().size();
+        for (int i = 0; i < objCount; ++i)
+            triCount += scene_->object(i).originalMesh.triangleCount();
+
+        // Face mode stats
+        QString stats;
+        if (faceMode_) {
+            int faceCount = editMesh_.faceCount();
+            int selFaces = editMesh_.selectedFaces().size();
+            stats = QStringLiteral("  Faces: %1  |  Selected: %2  |  Tris: %3  ")
+                        .arg(faceCount).arg(selFaces).arg(triCount);
+        } else if (selCount > 0) {
+            stats = QStringLiteral("  Objects: %1  |  Triangles: %2  |  Selected: %3  ")
+                        .arg(objCount).arg(triCount).arg(selCount);
+        } else {
+            stats = QStringLiteral("  Objects: %1  |  Triangles: %2  ")
+                        .arg(objCount).arg(triCount);
+        }
+
+        QFont statFont(QStringLiteral("Segoe UI"), 8);
+        p.setFont(statFont);
+        QFontMetrics sfm(statFont);
+        int sW = sfm.horizontalAdvance(stats) + 4;
+        int sH = sfm.height() + 6;
+        int sX = 8, sY = H - sH - 24; // leave room for shortcut hints below
+
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(0, 0, 0, 110));
+        p.drawRoundedRect(sX, sY, sW, sH, 4, 4);
+
+        p.setPen(QColor(140, 150, 175));
+        p.drawText(sX + 2, sY + sfm.ascent() + 3, stats);
+    }
+
+    // ── Context shortcut hints (bottom bar, full width) ──
+    {
+        QString hints = contextHintText();
+        QFont hintFont(QStringLiteral("Segoe UI"), 8);
+        p.setFont(hintFont);
+        QFontMetrics hfm(hintFont);
+
+        int hH = hfm.height() + 8;
+        int hY = H - hH - 2;
+
+        // Full-width dark gradient bar
+        QLinearGradient barGrad(0, hY, 0, H);
+        barGrad.setColorAt(0, QColor(10, 12, 18, 0));
+        barGrad.setColorAt(0.3, QColor(10, 12, 18, 160));
+        barGrad.setColorAt(1, QColor(10, 12, 18, 200));
+        p.setPen(Qt::NoPen);
+        p.setBrush(barGrad);
+        p.drawRect(0, hY, W, hH + 2);
+
+        // Parse hint text and render with highlighted shortcuts
+        int hX = 12;
+        QStringList parts = hints.split(QStringLiteral("  |  "));
+        for (int pi = 0; pi < parts.size(); ++pi) {
+            if (pi > 0) {
+                // Separator dot
+                p.setPen(QColor(60, 70, 90));
+                p.drawText(hX, hY + hfm.ascent() + 4, QStringLiteral(" \u2022 "));
+                hX += hfm.horizontalAdvance(QStringLiteral(" \u2022 "));
+            }
+
+            // Split "Key: Description" into highlighted parts
+            int colonIdx = parts[pi].indexOf(QLatin1Char(':'));
+            if (colonIdx > 0) {
+                QString key = parts[pi].left(colonIdx);
+                QString desc = parts[pi].mid(colonIdx);
+
+                // Key in bright accent
+                p.setPen(QColor(100, 190, 255));
+                p.drawText(hX, hY + hfm.ascent() + 4, key);
+                hX += hfm.horizontalAdvance(key);
+
+                // Description in muted
+                p.setPen(QColor(120, 130, 150));
+                p.drawText(hX, hY + hfm.ascent() + 4, desc);
+                hX += hfm.horizontalAdvance(desc);
+            } else {
+                p.setPen(QColor(130, 140, 160));
+                p.drawText(hX, hY + hfm.ascent() + 4, parts[pi]);
+                hX += hfm.horizontalAdvance(parts[pi]);
+            }
+        }
+    }
+
+    // ── Orientation gizmo axis labels (X/Y/Z) ──
+    int gSize = qMin(80, qMin(W, H) / 4);
+    if (gSize >= 30) {
+        int margin = 14;
+        int gCenterX = W - gSize / 2 - margin;
+        int gCenterY = margin + gSize / 2;
+
+        // Project axis endpoints to screen coordinates
+        float yawRad = qDegreesToRadians(cameraYaw_);
+        float pitchRad = qDegreesToRadians(cameraPitch_);
+        QVector3D eye(
+            qCos(pitchRad) * qCos(yawRad),
+            qCos(pitchRad) * qSin(yawRad),
+            qSin(pitchRad)
+        );
+        QMatrix4x4 gView;
+        gView.lookAt(eye * 3.5f, QVector3D(0, 0, 0), QVector3D(0, 0, 1));
+        QMatrix4x4 gProj;
+        gProj.ortho(-1.8f, 1.8f, -1.8f, 1.8f, 0.1f, 10.0f);
+        QMatrix4x4 gVP = gProj * gView;
+
+        auto projectAxis = [&](const QVector3D &pt) -> QPointF {
+            QVector4D clip = gVP * QVector4D(pt, 1.0f);
+            float ndcX = clip.x() / clip.w();
+            float ndcY = clip.y() / clip.w();
+            return QPointF(gCenterX + ndcX * gSize * 0.5f,
+                           gCenterY - ndcY * gSize * 0.5f);
+        };
+
+        struct AxisLabel { QVector3D pos; QString label; QColor color; };
+        const AxisLabel labels[] = {
+            {QVector3D(1.35f, 0, 0), QStringLiteral("X"), QColor(235, 75, 75)},
+            {QVector3D(0, 1.35f, 0), QStringLiteral("Y"), QColor(75, 210, 75)},
+            {QVector3D(0, 0, 1.35f), QStringLiteral("Z"), QColor(85, 130, 245)},
+        };
+
+        QFont gFont(QStringLiteral("Segoe UI"), 8, QFont::Bold);
+        p.setFont(gFont);
+
+        for (const auto &lbl : labels) {
+            QPointF sp = projectAxis(lbl.pos);
+
+            // Dark circle background
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor(15, 18, 25, 210));
+            p.drawEllipse(sp, 9, 9);
+
+            // Colored border
+            p.setPen(QPen(lbl.color, 1.5));
+            p.setBrush(Qt::NoBrush);
+            p.drawEllipse(sp, 9, 9);
+
+            // Label text
+            p.setPen(lbl.color);
+            QRectF labelRect(sp.x() - 8, sp.y() - 8, 16, 16);
+            p.drawText(labelRect, Qt::AlignCenter, lbl.label);
+        }
+    }
+
+    p.end();
+}
+
+} // namespace laserapp
+
+#endif // !defined(__ANDROID__)

@@ -491,7 +491,7 @@ void MenuCompartment::populateLaserSection(
 	QAction *processJobAct, QAction *exportGcodeAct,
 	const QList<QAction*> &frameActions,
 	QAction *grblSettingsAct, QAction *ruidaAct,
-	QAction *print3dAct)
+	QAction *print3dAct, QAction *design3dAct)
 {
 	const QColor a(64, 180, 255), s(255, 255, 255);
 
@@ -548,6 +548,10 @@ void MenuCompartment::populateLaserSection(
 	if (print3dAct) {
 		machineMenu->addSeparator();
 		machineMenu->addAction(print3dAct);
+	}
+	if (design3dAct) {
+		if (!print3dAct) machineMenu->addSeparator();
+		machineMenu->addAction(design3dAct);
 	}
 
 	addCategoryRow(QStringLiteral("Machine"), makeComputerIcon(a, s), machineMenu);

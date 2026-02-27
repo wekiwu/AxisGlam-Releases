@@ -485,6 +485,111 @@ QIcon toolIconFor(const QString &tool, const QPalette &pal) {
         p.setBrush(arrowGrad);
         p.setPen(QPen(QColor(255, 255, 255, 220), 2.0));
         p.drawPath(arrow);
+    } else if (t == "faceselect") {
+        QColor c = neonCyan();
+        QPainterPath face;
+        face.moveTo(14, 44);
+        face.lineTo(24, 20);
+        face.lineTo(50, 20);
+        face.lineTo(40, 44);
+        face.closeSubpath();
+        addGlowEffect(p, face, c, 4);
+        p.setPen(QPen(c, 2.4));
+        p.setBrush(QColor(c.red(), c.green(), c.blue(), 55));
+        p.drawPath(face);
+    } else if (t == "move") {
+        QColor c = neonGreen();
+        QPainterPath cross;
+        cross.moveTo(32, 10); cross.lineTo(32, 54);
+        cross.moveTo(10, 32); cross.lineTo(54, 32);
+        addGlowEffect(p, cross, c, 4);
+        p.setPen(QPen(c, 3.0, Qt::SolidLine, Qt::RoundCap));
+        p.drawPath(cross);
+        p.setBrush(c);
+        p.setPen(Qt::NoPen);
+        p.drawPolygon(QPolygonF() << QPointF(32, 8) << QPointF(28, 14) << QPointF(36, 14));
+        p.drawPolygon(QPolygonF() << QPointF(32, 56) << QPointF(28, 50) << QPointF(36, 50));
+        p.drawPolygon(QPolygonF() << QPointF(8, 32) << QPointF(14, 28) << QPointF(14, 36));
+        p.drawPolygon(QPolygonF() << QPointF(56, 32) << QPointF(50, 28) << QPointF(50, 36));
+    } else if (t == "rotate") {
+        QColor c = neonPurple();
+        QPainterPath ring;
+        ring.arcMoveTo(QRectF(12, 12, 40, 40), 35);
+        ring.arcTo(QRectF(12, 12, 40, 40), 35, 290);
+        addGlowEffect(p, ring, c, 4);
+        p.setPen(QPen(c, 3.0, Qt::SolidLine, Qt::RoundCap));
+        p.setBrush(Qt::NoBrush);
+        p.drawPath(ring);
+        p.setBrush(c);
+        p.setPen(Qt::NoPen);
+        p.drawPolygon(QPolygonF() << QPointF(45, 12) << QPointF(52, 12) << QPointF(48, 18));
+    } else if (t == "scale") {
+        QColor c = neonOrange();
+        QPainterPath b;
+        b.addRect(QRectF(16, 16, 24, 24));
+        addGlowEffect(p, b, c, 4);
+        p.setPen(QPen(c, 2.6));
+        p.setBrush(Qt::NoBrush);
+        p.drawRect(QRectF(16, 16, 24, 24));
+        p.setBrush(c);
+        p.setPen(Qt::NoPen);
+        p.drawRect(QRectF(13, 13, 6, 6));
+        p.drawRect(QRectF(37, 13, 6, 6));
+        p.drawRect(QRectF(13, 37, 6, 6));
+        p.drawRect(QRectF(37, 37, 6, 6));
+    } else if (t == "extrude") {
+        QColor c = neonPink();
+        QPainterPath base;
+        base.moveTo(14, 46); base.lineTo(26, 38); base.lineTo(50, 38); base.lineTo(38, 46); base.closeSubpath();
+        addGlowEffect(p, base, c, 4);
+        p.setPen(QPen(c, 2.2));
+        p.setBrush(QColor(c.red(), c.green(), c.blue(), 40));
+        p.drawPath(base);
+        p.drawLine(QPointF(14, 46), QPointF(14, 24));
+        p.drawLine(QPointF(38, 46), QPointF(38, 24));
+        p.drawLine(QPointF(26, 38), QPointF(26, 16));
+        p.drawLine(QPointF(50, 38), QPointF(50, 16));
+        QPolygonF top; top << QPointF(14, 24) << QPointF(26, 16) << QPointF(50, 16) << QPointF(38, 24);
+        p.drawPolygon(top);
+        p.setPen(QPen(QColor(235, 245, 255), 2.4));
+        p.drawLine(QPointF(32, 14), QPointF(32, 4));
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(235, 245, 255));
+        p.drawPolygon(QPolygonF() << QPointF(32, 2) << QPointF(28, 8) << QPointF(36, 8));
+    } else if (t == "inset") {
+        QColor c = QColor(255, 215, 90);
+        QPainterPath outer; outer.addRect(QRectF(10, 14, 44, 36));
+        QPainterPath inner; inner.addRect(QRectF(20, 22, 24, 20));
+        addGlowEffect(p, outer, c, 4);
+        p.setPen(QPen(c, 2.0));
+        p.setBrush(QColor(c.red(), c.green(), c.blue(), 30));
+        p.drawPath(outer);
+        p.setBrush(QColor(c.red(), c.green(), c.blue(), 75));
+        p.drawPath(inner);
+    } else if (t == "loopcut") {
+        QColor c = electricBlue();
+        p.setPen(QPen(c, 2.0));
+        p.setBrush(Qt::NoBrush);
+        p.drawRect(QRectF(14, 18, 30, 30));
+        p.drawLine(QPointF(14, 18), QPointF(26, 10));
+        p.drawLine(QPointF(44, 18), QPointF(54, 10));
+        p.drawLine(QPointF(26, 10), QPointF(54, 10));
+        p.drawLine(QPointF(44, 48), QPointF(54, 40));
+        p.drawLine(QPointF(54, 10), QPointF(54, 40));
+        p.setPen(QPen(QColor(255, 230, 100), 3.0, Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(QPointF(14, 33), QPointF(44, 33));
+        p.drawLine(QPointF(44, 33), QPointF(54, 25));
+    } else if (t == "knife") {
+        QColor c = QColor(220, 230, 245);
+        QPainterPath blade;
+        blade.moveTo(18, 52); blade.lineTo(46, 14); blade.lineTo(52, 20); blade.lineTo(24, 56); blade.closeSubpath();
+        addGlowEffect(p, blade, electricBlue(), 3);
+        p.setPen(QPen(c, 1.8));
+        p.setBrush(QColor(190, 205, 230, 180));
+        p.drawPath(blade);
+        p.setPen(QPen(QColor(150, 90, 50), 1.6));
+        p.setBrush(QColor(160, 100, 60));
+        p.drawRoundedRect(QRectF(14, 48, 12, 7), 2, 2);
     } else {
         // Default: futuristic cursor arrow
         QColor defaultColor = neonBlue();

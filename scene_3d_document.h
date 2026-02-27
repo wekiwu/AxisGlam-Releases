@@ -1,0 +1,103 @@
+#pragma once
+
+#include "mesh_import.h"
+#include <QByteArray>
+#include <QColor>
+#include <QString>
+#include <QVector>
+#include <QVector3D>
+
+#if !defined(__ANDROID__)
+
+namespace laserapp {
+
+// ── Scene Object ────────────────────────────────────────────────
+
+/// Represents one object in the 3D design scene.
+struct SceneObject3d {
+    QString name;                  ///< Display name (e.g. "Box 1")
+    QString primitiveType;         ///< "box", "cylinder", "sphere", "cone", "torus", "imported"
+    TriangleMesh originalMesh;     ///< Mesh before transform (in local coords)
+    TriangleMesh transformedMesh;  ///< Mesh after position/rotation/scale
+    QColor color{180, 180, 220};   ///< Display color
+    bool visible = true;           ///< Visible in viewport
+    bool locked = false;           ///< Locked (cannot select/move)
+
+    // Transform
+    QVector3D position{0, 0, 0};
+    QVector3D rotation{0, 0, 0};   ///< Euler angles in degrees
+    QVector3D scaleFactors{1, 1, 1};
+
+    // Primitive parameters (for re-generation)
+    double paramA = 10.0;   ///< Box: width,   Cyl: height,   Sphere: radius, Cone: height,   Torus: majorR
+    double paramB = 10.0;   ///< Box: depth,   Cyl: radius,   —,              Cone: rBottom,  Torus: minorR
+    double paramC = 10.0;   ///< Box: height,  —,              —,              Cone: rTop
+    int    segments = 32;   ///< Circular segments
+};
+
+// ── Scene Document ──────────────────────────────────────────────
+
+/// A complete 3D design scene (equivalent of SvgDocument for 2D laser tabs).
+class Scene3dDocument {
+public:
+    Scene3dDocument();
+
+    // ── Object Management ──
+    int addObject(SceneObject3d obj);
+    void removeObject(int index);
+    void removeObjects(QList<int> indices);
+    SceneObject3d &object(int index);
+    const SceneObject3d &object(int index) const;
+    int objectCount() const;
+    const QVector<SceneObject3d> &objects() const;
+    void setObjects(const QVector<SceneObject3d> &objs);
+
+    // ── Selection ──
+    QList<int> selectedIndices() const;
+    void setSelectedIndices(const QList<int> &indices);
+    void clearSelection();
+    bool isSelected(int index) const;
+
+    // ── Build plate ──
+    QVector3D buildPlateSize() const;
+    void setBuildPlateSize(const QVector3D &size);
+
+    // ── Camera state (for tab restore) ──
+    float cameraDistance() const;
+    void setCameraDistance(float d);
+    float cameraYaw() const;
+    void setCameraYaw(float y);
+    float cameraPitch() const;
+    void setCameraPitch(float p);
+    QVector3D cameraTarget() const;
+    void setCameraTarget(const QVector3D &t);
+
+    // ── Serialization ──
+    QByteArray serialize() const;
+    static Scene3dDocument deserialize(const QByteArray &data);
+
+    // ── Helpers ──
+    /// Merge all visible objects into a single mesh for preview/export.
+    TriangleMesh mergeAllVisible() const;
+
+    /// Merge selected objects into a single mesh.
+    TriangleMesh mergeSelected() const;
+
+    /// Deep copy.
+    Scene3dDocument clone() const;
+
+private:
+    QVector<SceneObject3d> objects_;
+    QList<int> selectedIndices_;
+    QVector3D buildPlateSize_{220, 220, 250}; ///< Default build plate (mm)
+
+    // Camera state
+    float cameraDistance_ = 300.0f;
+    float cameraYaw_ = 45.0f;
+    float cameraPitch_ = 30.0f;
+    QVector3D cameraTarget_{0, 0, 0};
+};
+
+} // namespace laserapp
+
+#endif // !defined(__ANDROID__)

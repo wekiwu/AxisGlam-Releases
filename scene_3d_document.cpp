@@ -1,0 +1,328 @@
+#include "pch.h"
+#include "scene_3d_document.h"
+
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QMatrix4x4>
+#include <QtMath>
+
+#if !defined(__ANDROID__)
+
+namespace laserapp {
+
+// ============================================================================
+// Constructor
+// ============================================================================
+
+Scene3dDocument::Scene3dDocument() = default;
+
+// ============================================================================
+// Object Management
+// ============================================================================
+
+int Scene3dDocument::addObject(SceneObject3d obj) {
+    objects_.append(std::move(obj));
+    return objects_.size() - 1;
+}
+
+void Scene3dDocument::removeObject(int index) {
+    if (index < 0 || index >= objects_.size()) return;
+    objects_.removeAt(index);
+    // Fix selection indices
+    QList<int> newSel;
+    for (int si : selectedIndices_) {
+        if (si < index) newSel.append(si);
+        else if (si > index) newSel.append(si - 1);
+    }
+    selectedIndices_ = newSel;
+}
+
+void Scene3dDocument::removeObjects(QList<int> indices) {
+    std::sort(indices.begin(), indices.end(), std::greater<int>());
+    for (int idx : indices) {
+        removeObject(idx);
+    }
+}
+
+SceneObject3d &Scene3dDocument::object(int index) {
+    return objects_[index];
+}
+
+const SceneObject3d &Scene3dDocument::object(int index) const {
+    return objects_[index];
+}
+
+int Scene3dDocument::objectCount() const {
+    return objects_.size();
+}
+
+const QVector<SceneObject3d> &Scene3dDocument::objects() const {
+    return objects_;
+}
+
+void Scene3dDocument::setObjects(const QVector<SceneObject3d> &objs) {
+    objects_ = objs;
+    selectedIndices_.clear();
+}
+
+// ============================================================================
+// Selection
+// ============================================================================
+
+QList<int> Scene3dDocument::selectedIndices() const {
+    return selectedIndices_;
+}
+
+void Scene3dDocument::setSelectedIndices(const QList<int> &indices) {
+    selectedIndices_ = indices;
+}
+
+void Scene3dDocument::clearSelection() {
+    selectedIndices_.clear();
+}
+
+bool Scene3dDocument::isSelected(int index) const {
+    return selectedIndices_.contains(index);
+}
+
+// ============================================================================
+// Build Plate
+// ============================================================================
+
+QVector3D Scene3dDocument::buildPlateSize() const { return buildPlateSize_; }
+void Scene3dDocument::setBuildPlateSize(const QVector3D &size) { buildPlateSize_ = size; }
+
+// ============================================================================
+// Camera State
+// ============================================================================
+
+float Scene3dDocument::cameraDistance() const { return cameraDistance_; }
+void Scene3dDocument::setCameraDistance(float d) { cameraDistance_ = d; }
+float Scene3dDocument::cameraYaw() const { return cameraYaw_; }
+void Scene3dDocument::setCameraYaw(float y) { cameraYaw_ = y; }
+float Scene3dDocument::cameraPitch() const { return cameraPitch_; }
+void Scene3dDocument::setCameraPitch(float p) { cameraPitch_ = p; }
+QVector3D Scene3dDocument::cameraTarget() const { return cameraTarget_; }
+void Scene3dDocument::setCameraTarget(const QVector3D &t) { cameraTarget_ = t; }
+
+// ============================================================================
+// Merge Helpers
+// ============================================================================
+
+static TriangleMesh applyTransformToMesh(const TriangleMesh &mesh,
+                                          const QVector3D &pos,
+                                          const QVector3D &rot,
+                                          const QVector3D &scl) {
+    QMatrix4x4 mat;
+    mat.translate(pos);
+    mat.rotate(rot.x(), 1, 0, 0);
+    mat.rotate(rot.y(), 0, 1, 0);
+    mat.rotate(rot.z(), 0, 0, 1);
+    mat.scale(scl);
+
+    TriangleMesh result;
+    result.vertices.reserve(mesh.vertices.size());
+    for (const auto &v : mesh.vertices) {
+        result.vertices.append(mat.map(v));
+    }
+    result.indices = mesh.indices;
+    return result;
+}
+
+TriangleMesh Scene3dDocument::mergeAllVisible() const {
+    TriangleMesh combined;
+    for (const auto &obj : objects_) {
+        if (!obj.visible) continue;
+        const auto &m = obj.transformedMesh.isValid() ? obj.transformedMesh : obj.originalMesh;
+        if (!m.isValid()) continue;
+        const int offset = combined.vertices.size();
+        combined.vertices.append(m.vertices);
+        for (int idx : m.indices) {
+            combined.indices.append(idx + offset);
+        }
+    }
+    return combined;
+}
+
+TriangleMesh Scene3dDocument::mergeSelected() const {
+    TriangleMesh combined;
+    for (int si : selectedIndices_) {
+        if (si < 0 || si >= objects_.size()) continue;
+        const auto &obj = objects_[si];
+        const auto &m = obj.transformedMesh.isValid() ? obj.transformedMesh : obj.originalMesh;
+        if (!m.isValid()) continue;
+        const int offset = combined.vertices.size();
+        combined.vertices.append(m.vertices);
+        for (int idx : m.indices) {
+            combined.indices.append(idx + offset);
+        }
+    }
+    return combined;
+}
+
+// ============================================================================
+// Serialization
+// ============================================================================
+
+static QJsonObject vec3ToJson(const QVector3D &v) {
+    QJsonObject o;
+    o[QStringLiteral("x")] = v.x();
+    o[QStringLiteral("y")] = v.y();
+    o[QStringLiteral("z")] = v.z();
+    return o;
+}
+
+static QVector3D jsonToVec3(const QJsonObject &o) {
+    return QVector3D(
+        static_cast<float>(o[QStringLiteral("x")].toDouble()),
+        static_cast<float>(o[QStringLiteral("y")].toDouble()),
+        static_cast<float>(o[QStringLiteral("z")].toDouble())
+    );
+}
+
+static QJsonArray meshToJson(const TriangleMesh &mesh) {
+    QJsonArray verts;
+    for (const auto &v : mesh.vertices) {
+        QJsonArray va;
+        va.append(v.x());
+        va.append(v.y());
+        va.append(v.z());
+        verts.append(va);
+    }
+    QJsonArray idxs;
+    for (int i : mesh.indices) {
+        idxs.append(i);
+    }
+    QJsonArray arr;
+    arr.append(verts);
+    arr.append(idxs);
+    return arr;
+}
+
+static TriangleMesh jsonToMesh(const QJsonArray &arr) {
+    TriangleMesh mesh;
+    if (arr.size() < 2) return mesh;
+    const QJsonArray verts = arr[0].toArray();
+    const QJsonArray idxs = arr[1].toArray();
+    mesh.vertices.reserve(verts.size());
+    for (const auto &va : verts) {
+        const QJsonArray a = va.toArray();
+        if (a.size() >= 3) {
+            mesh.vertices.append(QVector3D(
+                static_cast<float>(a[0].toDouble()),
+                static_cast<float>(a[1].toDouble()),
+                static_cast<float>(a[2].toDouble())
+            ));
+        }
+    }
+    mesh.indices.reserve(idxs.size());
+    for (const auto &i : idxs) {
+        mesh.indices.append(i.toInt());
+    }
+    return mesh;
+}
+
+QByteArray Scene3dDocument::serialize() const {
+    QJsonObject root;
+    root[QStringLiteral("version")] = 1;
+    root[QStringLiteral("buildPlate")] = vec3ToJson(buildPlateSize_);
+    root[QStringLiteral("cameraDistance")] = cameraDistance_;
+    root[QStringLiteral("cameraYaw")] = cameraYaw_;
+    root[QStringLiteral("cameraPitch")] = cameraPitch_;
+    root[QStringLiteral("cameraTarget")] = vec3ToJson(cameraTarget_);
+
+    QJsonArray objArray;
+    for (const auto &obj : objects_) {
+        QJsonObject o;
+        o[QStringLiteral("name")] = obj.name;
+        o[QStringLiteral("type")] = obj.primitiveType;
+        o[QStringLiteral("color")] = obj.color.name();
+        o[QStringLiteral("visible")] = obj.visible;
+        o[QStringLiteral("locked")] = obj.locked;
+        o[QStringLiteral("position")] = vec3ToJson(obj.position);
+        o[QStringLiteral("rotation")] = vec3ToJson(obj.rotation);
+        o[QStringLiteral("scale")] = vec3ToJson(obj.scaleFactors);
+        o[QStringLiteral("paramA")] = obj.paramA;
+        o[QStringLiteral("paramB")] = obj.paramB;
+        o[QStringLiteral("paramC")] = obj.paramC;
+        o[QStringLiteral("segments")] = obj.segments;
+        o[QStringLiteral("mesh")] = meshToJson(obj.originalMesh);
+        objArray.append(o);
+    }
+    root[QStringLiteral("objects")] = objArray;
+
+    QJsonArray selArr;
+    for (int si : selectedIndices_) selArr.append(si);
+    root[QStringLiteral("selected")] = selArr;
+
+    return QJsonDocument(root).toJson(QJsonDocument::Compact);
+}
+
+Scene3dDocument Scene3dDocument::deserialize(const QByteArray &data) {
+    Scene3dDocument doc;
+    const QJsonDocument jdoc = QJsonDocument::fromJson(data);
+    if (!jdoc.isObject()) return doc;
+    const QJsonObject root = jdoc.object();
+
+    if (root.contains(QStringLiteral("buildPlate")))
+        doc.buildPlateSize_ = jsonToVec3(root[QStringLiteral("buildPlate")].toObject());
+    doc.cameraDistance_ = static_cast<float>(root[QStringLiteral("cameraDistance")].toDouble(300.0));
+    doc.cameraYaw_ = static_cast<float>(root[QStringLiteral("cameraYaw")].toDouble(45.0));
+    doc.cameraPitch_ = static_cast<float>(root[QStringLiteral("cameraPitch")].toDouble(30.0));
+    if (root.contains(QStringLiteral("cameraTarget")))
+        doc.cameraTarget_ = jsonToVec3(root[QStringLiteral("cameraTarget")].toObject());
+
+    const QJsonArray objArray = root[QStringLiteral("objects")].toArray();
+    for (const auto &val : objArray) {
+        const QJsonObject o = val.toObject();
+        SceneObject3d obj;
+        obj.name = o[QStringLiteral("name")].toString();
+        obj.primitiveType = o[QStringLiteral("type")].toString();
+        obj.color = QColor(o[QStringLiteral("color")].toString(QStringLiteral("#b4b4dc")));
+        obj.visible = o[QStringLiteral("visible")].toBool(true);
+        obj.locked = o[QStringLiteral("locked")].toBool(false);
+        obj.position = jsonToVec3(o[QStringLiteral("position")].toObject());
+        obj.rotation = jsonToVec3(o[QStringLiteral("rotation")].toObject());
+        obj.scaleFactors = jsonToVec3(o[QStringLiteral("scale")].toObject());
+        obj.paramA = o[QStringLiteral("paramA")].toDouble(10.0);
+        obj.paramB = o[QStringLiteral("paramB")].toDouble(10.0);
+        obj.paramC = o[QStringLiteral("paramC")].toDouble(10.0);
+        obj.segments = o[QStringLiteral("segments")].toInt(32);
+        if (o.contains(QStringLiteral("mesh")))
+            obj.originalMesh = jsonToMesh(o[QStringLiteral("mesh")].toArray());
+
+        // Rebuild transformed mesh from original + transform
+        obj.transformedMesh = applyTransformToMesh(
+            obj.originalMesh, obj.position, obj.rotation, obj.scaleFactors);
+
+        doc.objects_.append(std::move(obj));
+    }
+
+    const QJsonArray selArr = root[QStringLiteral("selected")].toArray();
+    for (const auto &v : selArr) {
+        doc.selectedIndices_.append(v.toInt());
+    }
+
+    return doc;
+}
+
+// ============================================================================
+// Clone
+// ============================================================================
+
+Scene3dDocument Scene3dDocument::clone() const {
+    Scene3dDocument copy;
+    copy.objects_ = objects_;
+    copy.selectedIndices_ = selectedIndices_;
+    copy.buildPlateSize_ = buildPlateSize_;
+    copy.cameraDistance_ = cameraDistance_;
+    copy.cameraYaw_ = cameraYaw_;
+    copy.cameraPitch_ = cameraPitch_;
+    copy.cameraTarget_ = cameraTarget_;
+    return copy;
+}
+
+} // namespace laserapp
+
+#endif // !defined(__ANDROID__)

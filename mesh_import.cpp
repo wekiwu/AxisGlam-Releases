@@ -213,4 +213,42 @@ MeshImportResult loadMeshFromFile(const QString &filePath) {
 	return out;
 }
 
+// ============================================================================
+// Binary STL Export
+// ============================================================================
+
+bool exportStlBinary(const QString &filePath, const TriangleMesh &mesh) {
+	QFile file(filePath);
+	if (!file.open(QIODevice::WriteOnly)) return false;
+
+	// 80-byte header
+	QByteArray header(80, '\0');
+	file.write(header);
+
+	const uint32_t triCount = static_cast<uint32_t>(mesh.triangleCount());
+	file.write(reinterpret_cast<const char *>(&triCount), 4);
+
+	for (int t = 0; t < mesh.triangleCount(); ++t) {
+		const auto &v0 = mesh.vertices[mesh.indices[t * 3 + 0]];
+		const auto &v1 = mesh.vertices[mesh.indices[t * 3 + 1]];
+		const auto &v2 = mesh.vertices[mesh.indices[t * 3 + 2]];
+
+		QVector3D n = QVector3D::crossProduct(v1 - v0, v2 - v0).normalized();
+
+		auto writeV = [&](const QVector3D &v) {
+			float xyz[3] = {v.x(), v.y(), v.z()};
+			file.write(reinterpret_cast<const char *>(xyz), 12);
+		};
+		writeV(n);
+		writeV(v0);
+		writeV(v1);
+		writeV(v2);
+
+		uint16_t attr = 0;
+		file.write(reinterpret_cast<const char *>(&attr), 2);
+	}
+
+	return true;
+}
+
 } // namespace laserapp

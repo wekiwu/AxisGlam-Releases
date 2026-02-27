@@ -281,6 +281,16 @@ void MainWindow::createActions() {
 		print3dAction_->setToolTip("Slice an STL/OBJ model and send to a 3D printer via serial");
 		connect(print3dAction_, &QAction::triggered, this, &MainWindow::show3dPrintDialog);
 
+		auto *design3dAct = new QAction("3D &Design (CSG)\u2026", this);
+		design3dAct->setObjectName(QStringLiteral("design3dAction"));
+		design3dAct->setToolTip("Create 3D models with primitives and boolean operations");
+		connect(design3dAct, &QAction::triggered, this, &MainWindow::show3dDesignDialog);
+
+		auto *extrudeTo3dAct = new QAction("&Extrude Selection to 3D\u2026", this);
+		extrudeTo3dAct->setObjectName(QStringLiteral("extrudeTo3dAction"));
+		extrudeTo3dAct->setToolTip("Extrude selected 2D shapes into 3D solids");
+		connect(extrudeTo3dAct, &QAction::triggered, this, &MainWindow::extrudeSelectedShapesTo3d);
+
 		printPreviewDesignAction_ = new QAction("Print Pre&view\u2026", this);
 		printPreviewDesignAction_->setIcon(neonIcon(QStyle::SP_FileDialogDetailedView));
 		printPreviewDesignAction_->setToolTip("Preview the design layout before printing");
@@ -3400,6 +3410,10 @@ void MainWindow::createMenus() {
 
 		laserMenu->addSeparator();
 		if (print3dAction_) laserMenu->addAction(print3dAction_);
+		if (auto *d3d = findChild<QAction*>(QStringLiteral("design3dAction")))
+			laserMenu->addAction(d3d);
+		if (auto *ext3d = findChild<QAction*>(QStringLiteral("extrudeTo3dAction")))
+			laserMenu->addAction(ext3d);
 
 		// ============================================================
 

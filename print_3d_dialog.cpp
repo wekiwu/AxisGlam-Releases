@@ -175,6 +175,15 @@ void Print3dDialog::browseModelFile()
 		lastModelPath_.isEmpty() ? QDir::homePath() : QFileInfo(lastModelPath_).absolutePath(),
 		QStringLiteral("3D Models (*.stl *.obj);;STL Files (*.stl);;OBJ Files (*.obj);;All Files (*)"));
 	if (path.isEmpty()) return;
+	loadModelPath(path);
+}
+
+bool Print3dDialog::loadModelPath(const QString &path)
+{
+	if (path.trimmed().isEmpty()) {
+		return false;
+	}
+
 	modelPathEdit_->setText(path);
 	lastModelPath_ = path;
 	lastGcode_.clear(); // clear any previous G-code
@@ -193,14 +202,17 @@ void Print3dDialog::browseModelFile()
 		appendLog(info);
 		if (!result.warning.isEmpty())
 			appendLog(QStringLiteral("Warning: %1").arg(result.warning));
-	} else {
-		loadedMesh_ = TriangleMesh{};
-		sliceStatusLabel_->setText(QStringLiteral("Failed to load: %1").arg(result.error));
-		if (meshInfoLabel_)
-			meshInfoLabel_->setText(QStringLiteral("Load failed"));
-		appendLog(QStringLiteral("\u2717 Model load error: %1").arg(result.error));
+		updateSliceUi();
+		return true;
 	}
+
+	loadedMesh_ = TriangleMesh{};
+	sliceStatusLabel_->setText(QStringLiteral("Failed to load: %1").arg(result.error));
+	if (meshInfoLabel_)
+		meshInfoLabel_->setText(QStringLiteral("Load failed"));
+	appendLog(QStringLiteral("\u2717 Model load error: %1").arg(result.error));
 	updateSliceUi();
+	return false;
 }
 
 void Print3dDialog::browseGcodeFile()

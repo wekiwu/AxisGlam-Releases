@@ -40,6 +40,7 @@
 #include "materials_library_compartment.h"
 #include "gear_animator_dialog.h"
 #include "generator_overlay_host.h"
+#include "scene_3d_document.h"
 
 class GeneratorOverlay;
 class CameraDockWidget;
@@ -77,6 +78,7 @@ class QFontComboBox;
 class QDockWidget;
 class QListWidget;
 class QTableWidget;
+class QTreeWidget;
 class ReorderableOperationsTable;
 class QAbstractButton;
 class QGroupBox;
@@ -162,7 +164,11 @@ namespace laserapp {
 	class IndustrialController;
 	class RuidaEmulator;
 	class Gl3DPreviewWindow;
+	class Gl3DPreviewWidget;
+	class Canvas3dWidget;
+	class Design3dDock;
 	class MaterialPreview3DWidget;
+	class Scene3dDocument;
 	class SleepGuard;
 	enum class MachineType;
 	enum class LayerOperationType;
@@ -268,11 +274,15 @@ public:
 		QString imagePath;
 	};
 
+	/// Distinguishes 2D laser tabs from 3D design tabs.
+	enum class TabType { Laser2D = 0, Design3D = 1 };
+
 	struct ProjectTabState {
 		QString title;
 		QString path;
 		bool dirty = false;
-		QByteArray payload;
+		TabType tabType = TabType::Laser2D;
+		QByteArray payload;           ///< 2D: serialized project; 3D: serialized Scene3dDocument
 		bool payloadIsProject = false;
 		laserapp::GcodeSettings gcodeSettings{};
 		laserapp::MachineType machineType;
@@ -411,6 +421,19 @@ private:
 
 	// 3D Printing
 	void show3dPrintDialog();
+
+	// 3D Design (CSG modelling)
+#if !defined(__ANDROID__)
+	void show3dDesignDialog();
+	int createNew3dTab(const QString &titleHint = QString());
+	void setup3dCanvasContainer();
+	void store3dTabState();
+	void apply3dTabState(const ProjectTabState &state);
+	void update3dCanvasFromScene();
+	void switchCanvasForTabType(TabType type);
+	void update3dDockVisibility(bool show3d);
+	void extrudeSelectedShapesTo3d();
+#endif
 
 	// Session management
 	GrblSession &createGrblSession(const QString &name = QString());
@@ -990,6 +1013,17 @@ private:
 	QWidget *canvasContainer_ = nullptr;
 	QWidget *glMainContainer_ = nullptr;
 	laserapp::Gl3DPreviewWindow *glMainWindow_ = nullptr;
+
+	// UI widgets - 3D design canvas
+#if !defined(__ANDROID__)
+	QWidget *designCanvas3dContainer_ = nullptr;      ///< Container for 3D design viewport
+	laserapp::Canvas3dWidget *designCanvas3d_ = nullptr; ///< 3D design viewport widget
+	QWidget *design3dToolsCompartment_ = nullptr;      ///< Floating compartment wrapper for 3D tools
+	laserapp::Design3dDock *design3dToolsDock_ = nullptr; ///< 3D tools panel content
+	QTreeWidget *design3dObjectTree_ = nullptr;        ///< Object tree in tools dock
+	std::optional<laserapp::Scene3dDocument> scene3dDoc_; ///< Current 3D scene (active 3D tab)
+	int design3dNameCounter_ = 0;                      ///< Counter for naming objects
+#endif
 
 	// UI widgets - 3D controls
 	QCheckBox *main3dShowMaterialCheck_ = nullptr;

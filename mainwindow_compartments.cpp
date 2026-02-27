@@ -1478,7 +1478,8 @@ void MainWindow::createMenuCompartment() {
 		processJobAction_, exportGcodeAction_,
 		{frameXtoolWifiAction_, frameSelectionAction_, frameAllAction_, frameOutlineAction_},
 		grblSettingsViewerAction_, toggleRuidaEmulatorAction_,
-		print3dAction_);
+		print3dAction_,
+		findChild<QAction*>(QStringLiteral("design3dAction")));
 
 	// Populate HELP section
 	menuCompartment_->populateHelpSection(keyboardShortcutsAction_);
