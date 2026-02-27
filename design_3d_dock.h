@@ -4,6 +4,7 @@
 
 #include <QWidget>
 #include <QVector3D>
+#include "tool_3d_compartment.h"
 
 class QTreeWidget;
 class QTreeWidgetItem;
@@ -39,6 +40,15 @@ public:
     /// Update transform spinboxes from current selection.
     void updateTransformUi();
 
+    /// Create a primitive from left-rail command.
+    void createPrimitive(Primitive3dKind primitive);
+
+    /// Apply a boolean operation from left-rail command.
+    void applyBooleanOperation(Boolean3dOp op);
+
+    /// Bring properties UI (Scene tab) to front.
+    void showPropertiesTab();
+
 signals:
     /// Scene was modified (caller should mark tab dirty and rebuild preview).
     void sceneModified();
@@ -65,10 +75,10 @@ private slots:
 
     void onTreeSelectionChanged();
     void onTransformChanged();
-    void onPrimitiveParamChanged();
 
 private:
     void buildUi();
+    void refreshFaceModeStatus();
     void addObject(SceneObject3d obj);
     void applyTransformToObject(SceneObject3d &obj);
     int selectedIndex() const;
@@ -83,15 +93,7 @@ private:
     QTabWidget *tabs_ = nullptr;
     QTreeWidget *objectTree_ = nullptr;
 
-    // Primitive creation
-    QComboBox *primTypeCombo_ = nullptr;
-    QDoubleSpinBox *primParamA_ = nullptr;
-    QDoubleSpinBox *primParamB_ = nullptr;
-    QDoubleSpinBox *primParamC_ = nullptr;
-    QSpinBox *primSegments_ = nullptr;
-    QLabel *primLabelA_ = nullptr;
-    QLabel *primLabelB_ = nullptr;
-    QLabel *primLabelC_ = nullptr;
+    // Primitive creation (removed obsolete members)
 
     // Transform
     QDoubleSpinBox *posX_ = nullptr, *posY_ = nullptr, *posZ_ = nullptr;
@@ -101,6 +103,7 @@ private:
 
     // Info
     QLabel *infoLabel_ = nullptr;
+    QLabel *faceModeStatusLabel_ = nullptr;
 
     bool blockTransformSignals_ = false;
 };

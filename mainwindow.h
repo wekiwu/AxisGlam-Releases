@@ -167,6 +167,7 @@ namespace laserapp {
 	class Gl3DPreviewWidget;
 	class Canvas3dWidget;
 	class Design3dDock;
+	class Design3dManufactureWidget;
 	class MaterialPreview3DWidget;
 	class Scene3dDocument;
 	class SleepGuard;
@@ -427,6 +428,9 @@ private:
 	void show3dDesignDialog();
 	int createNew3dTab(const QString &titleHint = QString());
 	void setup3dCanvasContainer();
+	void sync3dHudReservedMargins();
+	void toggle3dManufactureCompartment();
+	void position3dManufactureCompartment();
 	void store3dTabState();
 	void apply3dTabState(const ProjectTabState &state);
 	void update3dCanvasFromScene();
@@ -1020,6 +1024,8 @@ private:
 	laserapp::Canvas3dWidget *designCanvas3d_ = nullptr; ///< 3D design viewport widget
 	QWidget *design3dToolsCompartment_ = nullptr;      ///< Floating compartment wrapper for 3D tools
 	laserapp::Design3dDock *design3dToolsDock_ = nullptr; ///< 3D tools panel content
+	QWidget *design3dManufactureCompartment_ = nullptr; ///< Floating compartment for manufacturing actions
+	laserapp::Design3dManufactureWidget *design3dManufactureWidget_ = nullptr; ///< Manufacture panel content
 	QTreeWidget *design3dObjectTree_ = nullptr;        ///< Object tree in tools dock
 	std::optional<laserapp::Scene3dDocument> scene3dDoc_; ///< Current 3D scene (active 3D tab)
 	int design3dNameCounter_ = 0;                      ///< Counter for naming objects

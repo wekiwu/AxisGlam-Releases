@@ -9,6 +9,8 @@
 #include <QOpenGLBuffer>
 #include <QVBoxLayout>
 #include <QPainter>
+#include <QToolTip>
+#include <QCursor>
 
 #if !defined(__ANDROID__)
 
@@ -166,6 +168,14 @@ Canvas3dWidget::Canvas3dWidget(QWidget *parent)
     connect(toolCompartment_, &Tool3dCompartment::toolChanged, this, [this](Tool3d tool) {
         setActiveTool(tool);
     });
+
+    connect(toolCompartment_, &Tool3dCompartment::primitiveRequested, this, [this](Primitive3dKind primitive) {
+        emit primitiveRequested(primitive);
+    });
+
+    connect(toolCompartment_, &Tool3dCompartment::booleanRequested, this, [this](Boolean3dOp op) {
+        emit booleanRequested(op);
+    });
 }
 
 Canvas3dWidget::~Canvas3dWidget() {
@@ -218,27 +228,37 @@ void Canvas3dWidget::rebuildFromScene() {
 
 void Canvas3dWidget::setActiveTool(Tool3d tool) {
     if (activeTool_ == tool) return;
-    activeTool_ = tool;
-    if (toolCompartment_) toolCompartment_->setActiveTool(tool);
 
-    // Auto-enter face mode for face-editing tools
-    if (tool == Tool3d::FaceSelect || tool == Tool3d::Extrude ||
-        tool == Tool3d::Inset || tool == Tool3d::LoopCut || tool == Tool3d::Knife) {
-        if (!faceMode_ && scene_ && !scene_->selectedIndices().isEmpty()) {
-            enterFaceMode(scene_->selectedIndices().first());
+    const bool isFaceTool = (tool == Tool3d::FaceSelect || tool == Tool3d::Extrude ||
+                             tool == Tool3d::Inset || tool == Tool3d::LoopCut || tool == Tool3d::Knife);
+
+    if (isFaceTool && !faceMode_) {
+        if (!scene_ || scene_->selectedIndices().isEmpty()) {
+            QToolTip::showText(QCursor::pos(), QStringLiteral("Select an object first to enter Face Mode."), this);
+            if (toolCompartment_) toolCompartment_->setActiveTool(activeTool_);
+            return;
         }
-    } else if (faceMode_) {
+        enterFaceMode(scene_->selectedIndices().first());
+    } else if (!isFaceTool && faceMode_) {
         exitFaceMode();
     }
+
+    activeTool_ = tool;
+    if (toolCompartment_) toolCompartment_->setActiveTool(tool);
 
     setCursor(tool == Tool3d::Knife ? Qt::CrossCursor :
               tool == Tool3d::Extrude ? Qt::SizeVerCursor : Qt::ArrowCursor);
     emit toolChanged(tool);
+    syncOverlayState();
     update();
 }
 
 void Canvas3dWidget::enterFaceMode(int objectIndex) {
     if (!scene_ || objectIndex < 0 || objectIndex >= scene_->objectCount()) return;
+
+    if (faceMode_ && faceEditObjectIndex_ == objectIndex) {
+        return;
+    }
 
     faceMode_ = true;
     faceEditObjectIndex_ = objectIndex;
@@ -247,6 +267,8 @@ void Canvas3dWidget::enterFaceMode(int objectIndex) {
     makeCurrent();
     rebuildFaceBuffers();
     doneCurrent();
+    emit faceModeChanged(true);
+    syncOverlayState();
     update();
 }
 
@@ -262,6 +284,8 @@ void Canvas3dWidget::exitFaceMode() {
     if (faceIbo_.isCreated()) faceIbo_.destroy();
     faceIndexCount_ = 0;
     doneCurrent();
+    emit faceModeChanged(false);
+    syncOverlayState();
     update();
 }
 
@@ -291,6 +315,14 @@ void Canvas3dWidget::setCameraTarget(const QVector3D &t) { cameraTarget_ = t; up
 void Canvas3dWidget::setShowGrid(bool on) { showGrid_ = on; update(); }
 void Canvas3dWidget::setBuildPlateSize(const QVector3D &size) {
     buildPlateSize_ = size;
+    update();
+}
+
+void Canvas3dWidget::setHudReservedMargins(int left, int top, int right, int bottom) {
+    hudReservedLeft_ = qMax(0, left);
+    hudReservedTop_ = qMax(0, top);
+    hudReservedRight_ = qMax(0, right);
+    hudReservedBottom_ = qMax(0, bottom);
     update();
 }
 

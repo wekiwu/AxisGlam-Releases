@@ -6,6 +6,8 @@
 #include <QVBoxLayout>
 #include <QLabel>
 #include <QFrame>
+#include <QMenu>
+#include <QAction>
 #include <QGraphicsDropShadowEffect>
 #include <QApplication>
 
@@ -88,6 +90,47 @@ void Tool3dCompartment::buildUi() {
 
     // --- Object tools ---
     mainLayout->addWidget(makeGroupLabel(QStringLiteral("OBJECT"), this));
+    mainLayout->addSpacing(2);
+
+    primitiveButton_ = addCommandButton(mainLayout, QStringLiteral("rect"),
+        QStringLiteral("Add Primitive (Box default)"));
+
+    primitiveMenu_ = new QMenu(primitiveButton_);
+    auto addPrimitiveAction = [this](const QString &label, Primitive3dKind kind) {
+        QAction *action = primitiveMenu_->addAction(label);
+        connect(action, &QAction::triggered, this, [this, kind]() {
+            emitPrimitive(kind);
+        });
+    };
+    addPrimitiveAction(QStringLiteral("Box"), Primitive3dKind::Box);
+    addPrimitiveAction(QStringLiteral("Cylinder"), Primitive3dKind::Cylinder);
+    addPrimitiveAction(QStringLiteral("Sphere"), Primitive3dKind::Sphere);
+    addPrimitiveAction(QStringLiteral("Cone"), Primitive3dKind::Cone);
+    addPrimitiveAction(QStringLiteral("Torus"), Primitive3dKind::Torus);
+
+    primitiveButton_->setMenu(primitiveMenu_);
+    primitiveButton_->setPopupMode(QToolButton::MenuButtonPopup);
+    connect(primitiveButton_, &QToolButton::clicked, this, [this]() {
+        emitPrimitive(Primitive3dKind::Box);
+    });
+
+    booleanButton_ = addCommandButton(mainLayout, QStringLiteral("boolean_union"),
+        QStringLiteral("Boolean Operations"));
+
+    booleanMenu_ = new QMenu(booleanButton_);
+    auto addBooleanAction = [this](const QString &label, Boolean3dOp op) {
+        QAction *action = booleanMenu_->addAction(label);
+        connect(action, &QAction::triggered, this, [this, op]() {
+            emitBoolean(op);
+        });
+    };
+    addBooleanAction(QStringLiteral("Union"), Boolean3dOp::Union);
+    addBooleanAction(QStringLiteral("Difference"), Boolean3dOp::Difference);
+    addBooleanAction(QStringLiteral("Intersection"), Boolean3dOp::Intersection);
+
+    booleanButton_->setMenu(booleanMenu_);
+    booleanButton_->setPopupMode(QToolButton::InstantPopup);
+
     mainLayout->addSpacing(2);
 
     QVector<ToolDef> objectTools = {
@@ -191,6 +234,36 @@ QToolButton *Tool3dCompartment::addToolButton(QVBoxLayout *layout,
     return btn;
 }
 
+QToolButton *Tool3dCompartment::addCommandButton(QVBoxLayout *layout,
+    const QString &iconName, const QString &tooltip) {
+    auto *btn = new QToolButton(this);
+    btn->setIcon(toolIconFor(iconName, qApp->palette()));
+    btn->setToolTip(tooltip);
+    btn->setIconSize(QSize(26, 26));
+    btn->setFixedSize(44, 44);
+    btn->setCursor(Qt::PointingHandCursor);
+
+    btn->setStyleSheet(QStringLiteral(
+        "QToolButton {"
+        "  background: transparent;"
+        "  border: none;"
+        "  border-left: 2px solid transparent;"
+        "  border-radius: 6px;"
+        "  padding: 2px;"
+        "}"
+        "QToolButton:hover {"
+        "  background: rgba(64, 180, 255, 0.08);"
+        "  border-left: 2px solid rgba(64, 180, 255, 0.4);"
+        "}"
+        "QToolButton:pressed {"
+        "  background: rgba(64, 180, 255, 0.22);"
+        "}"
+    ));
+
+    layout->addWidget(btn, 0, Qt::AlignHCenter);
+    return btn;
+}
+
 // ============================================================================
 // Tool State
 // ============================================================================
@@ -209,6 +282,14 @@ void Tool3dCompartment::updateButtonStates() {
         entry.button->style()->unpolish(entry.button);
         entry.button->style()->polish(entry.button);
     }
+}
+
+void Tool3dCompartment::emitPrimitive(Primitive3dKind primitive) {
+    emit primitiveRequested(primitive);
+}
+
+void Tool3dCompartment::emitBoolean(Boolean3dOp op) {
+    emit booleanRequested(op);
 }
 
 } // namespace laserapp

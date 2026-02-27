@@ -6,7 +6,6 @@
 #include "mesh_import.h"
 #include "extrude_ops.h"
 
-#include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QGroupBox>
@@ -14,7 +13,6 @@
 #include <QLabel>
 #include <QMessageBox>
 #include <QPushButton>
-#include <QSpinBox>
 #include <QTabWidget>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
@@ -71,7 +69,25 @@ void Design3dDock::setScene(Scene3dDocument *scene) {
 }
 
 void Design3dDock::setCanvas(Canvas3dWidget *canvas) {
+    if (canvas_ == canvas) {
+        return;
+    }
+
+    if (canvas_) {
+        disconnect(canvas_, nullptr, this, nullptr);
+    }
+
     canvas_ = canvas;
+    if (canvas_) {
+        connect(canvas_, &Canvas3dWidget::faceModeChanged, this, [this](bool) {
+            refreshFaceModeStatus();
+        });
+        connect(canvas_, &Canvas3dWidget::toolChanged, this, [this](Tool3d) {
+            refreshFaceModeStatus();
+        });
+    }
+
+    refreshFaceModeStatus();
 }
 
 // ============================================================================
@@ -178,84 +194,7 @@ void Design3dDock::buildUi() {
         tabs_->addTab(sceneTab, QStringLiteral("Scene"));
     }
 
-    // ── Tab 2: Create ──
-    {
-        auto *createTab = new QWidget();
-        auto *createLayout = new QVBoxLayout(createTab);
-        createLayout->setContentsMargins(4, 4, 4, 4);
-
-        primTypeCombo_ = new QComboBox(createTab);
-        primTypeCombo_->addItems({
-            QStringLiteral("Box"),
-            QStringLiteral("Cylinder"),
-            QStringLiteral("Sphere"),
-            QStringLiteral("Cone"),
-            QStringLiteral("Torus")
-        });
-        createLayout->addWidget(primTypeCombo_);
-
-        auto *paramForm = new QFormLayout();
-        primParamA_ = new QDoubleSpinBox(); primParamA_->setRange(0.1, 9999); primParamA_->setValue(20);
-        primParamB_ = new QDoubleSpinBox(); primParamB_->setRange(0.1, 9999); primParamB_->setValue(20);
-        primParamC_ = new QDoubleSpinBox(); primParamC_->setRange(0.0, 9999); primParamC_->setValue(20);
-        primSegments_ = new QSpinBox(); primSegments_->setRange(3, 256); primSegments_->setValue(32);
-        primLabelA_ = new QLabel(QStringLiteral("Width"));
-        primLabelB_ = new QLabel(QStringLiteral("Depth"));
-        primLabelC_ = new QLabel(QStringLiteral("Height"));
-        paramForm->addRow(primLabelA_, primParamA_);
-        paramForm->addRow(primLabelB_, primParamB_);
-        paramForm->addRow(primLabelC_, primParamC_);
-        paramForm->addRow(QStringLiteral("Segments"), primSegments_);
-        createLayout->addLayout(paramForm);
-
-        connect(primTypeCombo_, &QComboBox::currentIndexChanged, this, &Design3dDock::onPrimitiveParamChanged);
-
-        auto *addBtn = new QPushButton(QStringLiteral("Add Primitive"));
-        connect(addBtn, &QPushButton::clicked, this, [this]() {
-            int type = primTypeCombo_ ? primTypeCombo_->currentIndex() : 0;
-            switch (type) {
-                case 0: addBox(); break;
-                case 1: addCylinder(); break;
-                case 2: addSphere(); break;
-                case 3: addCone(); break;
-                case 4: addTorus(); break;
-            }
-        });
-        createLayout->addWidget(addBtn);
-
-        auto *importBtn = new QPushButton(QStringLiteral("Import Mesh (STL/OBJ)..."));
-        connect(importBtn, &QPushButton::clicked, this, &Design3dDock::importMesh);
-        createLayout->addWidget(importBtn);
-
-        createLayout->addStretch();
-        tabs_->addTab(createTab, QStringLiteral("Create"));
-    }
-
-    // ── Tab 3: Boolean ──
-    {
-        auto *boolTab = new QWidget();
-        auto *boolLayout = new QVBoxLayout(boolTab);
-        boolLayout->setContentsMargins(4, 4, 4, 4);
-
-        auto *info = new QLabel(QStringLiteral("Select two or more objects, then apply a boolean operation."));
-        info->setWordWrap(true);
-        boolLayout->addWidget(info);
-
-        auto *unionBtn = new QPushButton(QStringLiteral("Union (A + B)"));
-        auto *diffBtn  = new QPushButton(QStringLiteral("Difference (A - B)"));
-        auto *interBtn = new QPushButton(QStringLiteral("Intersection (A ∩ B)"));
-        connect(unionBtn, &QPushButton::clicked, this, &Design3dDock::boolUnion);
-        connect(diffBtn, &QPushButton::clicked, this, &Design3dDock::boolDifference);
-        connect(interBtn, &QPushButton::clicked, this, &Design3dDock::boolIntersection);
-        boolLayout->addWidget(unionBtn);
-        boolLayout->addWidget(diffBtn);
-        boolLayout->addWidget(interBtn);
-
-        boolLayout->addStretch();
-        tabs_->addTab(boolTab, QStringLiteral("Boolean"));
-    }
-
-    // ── Tab 4: Face Edit ──
+    // ── Tab 2: Face Edit ──
     {
         auto *faceTab = new QWidget();
         auto *faceLayout = new QVBoxLayout(faceTab);
@@ -272,6 +211,12 @@ void Design3dDock::buildUi() {
         faceInfo->setWordWrap(true);
         faceLayout->addWidget(faceInfo);
 
+        faceModeStatusLabel_ = new QLabel(faceTab);
+        faceModeStatusLabel_->setWordWrap(true);
+        faceModeStatusLabel_->setStyleSheet(QStringLiteral(
+            "QLabel { color: #9db8dd; background: rgba(64, 120, 190, 0.12); border: 1px solid rgba(64, 120, 190, 0.35); border-radius: 4px; padding: 6px; }"));
+        faceLayout->addWidget(faceModeStatusLabel_);
+
         auto *enterFaceBtn = new QPushButton(QStringLiteral("Enter Face Mode"));
         connect(enterFaceBtn, &QPushButton::clicked, this, [this]() {
             if (!canvas_ || !scene_) return;
@@ -283,6 +228,7 @@ void Design3dDock::buildUi() {
             }
             canvas_->enterFaceMode(sel.first());
             canvas_->setActiveTool(Tool3d::FaceSelect);
+            refreshFaceModeStatus();
         });
         faceLayout->addWidget(enterFaceBtn);
 
@@ -293,6 +239,7 @@ void Design3dDock::buildUi() {
                 canvas_->exitFaceMode();
                 canvas_->setActiveTool(Tool3d::Select);
                 refreshObjectTree();
+                refreshFaceModeStatus();
                 emit sceneModified();
             }
         });
@@ -398,99 +345,15 @@ void Design3dDock::buildUi() {
 
         faceLayout->addStretch();
         tabs_->addTab(faceTab, QStringLiteral("Face Edit"));
-    }
 
-    // ── Tab 5: Export / Manufacturing ──
-    {
-        auto *exportTab = new QWidget();
-        auto *exportLayout = new QVBoxLayout(exportTab);
-        exportLayout->setContentsMargins(4, 4, 4, 4);
-
-        // 3D Printing section
-        auto *printGroup = new QGroupBox(QStringLiteral("3D Printing (Additive)"));
-        auto *printLayout = new QVBoxLayout(printGroup);
-
-        auto *stlBtn = new QPushButton(QStringLiteral("Export as STL..."));
-        connect(stlBtn, &QPushButton::clicked, this, [this]() { emit exportStlRequested(); });
-        printLayout->addWidget(stlBtn);
-
-        auto *printBtn = new QPushButton(QStringLiteral("Send to 3D Printer..."));
-        connect(printBtn, &QPushButton::clicked, this, [this]() { emit sendToPrinterRequested(); });
-        printLayout->addWidget(printBtn);
-        exportLayout->addWidget(printGroup);
-
-        // CNC Milling section
-        auto *cncGroup = new QGroupBox(QStringLiteral("CNC Milling (Subtractive)"));
-        auto *cncLayout = new QVBoxLayout(cncGroup);
-
-        auto *cncBtn = new QPushButton(QStringLiteral("Generate Mill G-code..."));
-        connect(cncBtn, &QPushButton::clicked, this, [this]() {
-            if (!scene_) return;
-            TriangleMesh mesh = scene_->mergeAllVisible();
-            if (!mesh.isValid()) {
-                QMessageBox::warning(this, QStringLiteral("CNC Export"),
-                    QStringLiteral("No valid mesh to mill."));
-                return;
-            }
-
-            MillParams params;
-            QString gcode = generateMillGcodeFromMesh(mesh, params);
-            if (gcode.isEmpty()) {
-                QMessageBox::warning(this, QStringLiteral("CNC Export"),
-                    QStringLiteral("Failed to generate G-code."));
-                return;
-            }
-
-            QString path = QFileDialog::getSaveFileName(this,
-                QStringLiteral("Save Mill G-code"), QString(),
-                QStringLiteral("G-code Files (*.gcode *.nc *.ngc);;All Files (*)"));
-            if (path.isEmpty()) return;
-
-            QFile file(path);
-            if (file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-                file.write(gcode.toUtf8());
-                file.close();
-                QMessageBox::information(this, QStringLiteral("CNC Export"),
-                    QStringLiteral("Mill G-code saved successfully."));
-            }
-        });
-        cncLayout->addWidget(cncBtn);
-
-        auto *cncPreviewBtn = new QPushButton(QStringLiteral("Preview Mill G-code..."));
-        connect(cncPreviewBtn, &QPushButton::clicked, this, [this]() {
-            if (!scene_) return;
-            TriangleMesh mesh = scene_->mergeAllVisible();
-            if (!mesh.isValid()) return;
-
-            MillParams params;
-            QString gcode = generateMillGcodeFromMesh(mesh, params);
-            if (gcode.isEmpty()) return;
-
-            // Show preview in a dialog
-            auto *dlg = new QDialog(this);
-            dlg->setWindowTitle(QStringLiteral("Mill G-code Preview"));
-            dlg->resize(600, 400);
-            auto *layout = new QVBoxLayout(dlg);
-            auto *edit = new QTextEdit(dlg);
-            edit->setReadOnly(true);
-            edit->setPlainText(gcode);
-            edit->setFontFamily(QStringLiteral("Consolas"));
-            layout->addWidget(edit);
-            dlg->show();
-        });
-        cncLayout->addWidget(cncPreviewBtn);
-
-        exportLayout->addWidget(cncGroup);
-
-        infoLabel_ = new QLabel(exportTab);
-        infoLabel_->setWordWrap(true);
-        exportLayout->addWidget(infoLabel_);
-
-        exportLayout->addStretch();
-        tabs_->addTab(exportTab, QStringLiteral("Manufacture"));
+        refreshFaceModeStatus();
     }
 
     mainLayout->addWidget(tabs_);
+
+    infoLabel_ = new QLabel(container);
+    infoLabel_->setWordWrap(true);
+    mainLayout->addWidget(infoLabel_);
 
     auto *rootLayout = new QVBoxLayout(this);
     rootLayout->setContentsMargins(0, 0, 0, 0);
@@ -654,6 +517,33 @@ void Design3dDock::buildUi() {
     )"));
 }
 
+void Design3dDock::refreshFaceModeStatus() {
+    if (!faceModeStatusLabel_) return;
+
+    if (!canvas_) {
+        faceModeStatusLabel_->setText(QStringLiteral("Mode: No 3D canvas connected"));
+        return;
+    }
+
+    const bool inFaceMode = canvas_->inFaceMode();
+    QString mode = inFaceMode ? QStringLiteral("FACE MODE") : QStringLiteral("OBJECT MODE");
+    QString tool;
+    switch (canvas_->activeTool()) {
+    case Tool3d::Select: tool = QStringLiteral("Select"); break;
+    case Tool3d::FaceSelect: tool = QStringLiteral("Face Select"); break;
+    case Tool3d::Move: tool = QStringLiteral("Move"); break;
+    case Tool3d::Rotate: tool = QStringLiteral("Rotate"); break;
+    case Tool3d::Scale: tool = QStringLiteral("Scale"); break;
+    case Tool3d::Extrude: tool = QStringLiteral("Extrude"); break;
+    case Tool3d::Inset: tool = QStringLiteral("Inset"); break;
+    case Tool3d::LoopCut: tool = QStringLiteral("Loop Cut"); break;
+    case Tool3d::Knife: tool = QStringLiteral("Knife"); break;
+    }
+
+    faceModeStatusLabel_->setText(QStringLiteral("Mode: %1\nActive Tool: %2")
+        .arg(mode, tool));
+}
+
 // ============================================================================
 // Object Tree
 // ============================================================================
@@ -690,6 +580,9 @@ void Design3dDock::onTreeSelectionChanged() {
         sel.append(item->data(0, Qt::UserRole).toInt());
     }
     scene_->setSelectedIndices(sel);
+    if (!sel.isEmpty()) {
+        showPropertiesTab();
+    }
     updateTransformUi();
     if (canvas_) canvas_->update();
 }
@@ -803,23 +696,39 @@ void Design3dDock::applyTransformToObject(SceneObject3d &obj) {
 }
 
 // ============================================================================
-// Primitive param UI
+// Primitive creation via left toolbar command
 // ============================================================================
 
-void Design3dDock::onPrimitiveParamChanged() {
-    if (!primTypeCombo_) return;
-    int type = primTypeCombo_->currentIndex();
-    static const char *labelsA[] = {"Width", "Height", "Radius", "Height", "Major R"};
-    static const char *labelsB[] = {"Depth", "Radius", "", "Bottom R", "Minor R"};
-    static const char *labelsC[] = {"Height", "", "", "Top R", ""};
+void Design3dDock::createPrimitive(Primitive3dKind primitive) {
+    switch (primitive) {
+    case Primitive3dKind::Box: addBox(); break;
+    case Primitive3dKind::Cylinder: addCylinder(); break;
+    case Primitive3dKind::Sphere: addSphere(); break;
+    case Primitive3dKind::Cone: addCone(); break;
+    case Primitive3dKind::Torus: addTorus(); break;
+    }
 
-    if (primLabelA_) primLabelA_->setText(QString::fromLatin1(labelsA[type]));
-    if (primLabelB_) primLabelB_->setText(QString::fromLatin1(labelsB[type]));
-    if (primLabelC_) primLabelC_->setText(QString::fromLatin1(labelsC[type]));
-    if (primParamB_) primParamB_->setVisible(type != 2);
-    if (primParamC_) primParamC_->setVisible(type == 0 || type == 3);
-    if (primLabelB_) primLabelB_->setVisible(type != 2);
-    if (primLabelC_) primLabelC_->setVisible(type == 0 || type == 3);
+    showPropertiesTab();
+}
+
+void Design3dDock::applyBooleanOperation(Boolean3dOp op) {
+    switch (op) {
+    case Boolean3dOp::Union:
+        boolUnion();
+        break;
+    case Boolean3dOp::Difference:
+        boolDifference();
+        break;
+    case Boolean3dOp::Intersection:
+        boolIntersection();
+        break;
+    }
+}
+
+void Design3dDock::showPropertiesTab() {
+    if (tabs_) {
+        tabs_->setCurrentIndex(0);
+    }
 }
 
 // ============================================================================
@@ -831,6 +740,7 @@ void Design3dDock::addObject(SceneObject3d obj) {
     applyTransformToObject(obj);
     int idx = scene_->addObject(std::move(obj));
     scene_->setSelectedIndices({idx});
+    showPropertiesTab();
     refreshObjectTree();
     if (canvas_) canvas_->rebuildFromScene();
     emit sceneModified();
@@ -840,9 +750,9 @@ void Design3dDock::addBox() {
     SceneObject3d obj;
     obj.name = QStringLiteral("Box %1").arg(++nameCounter_);
     obj.primitiveType = QStringLiteral("box");
-    obj.paramA = primParamA_ ? primParamA_->value() : 20;
-    obj.paramB = primParamB_ ? primParamB_->value() : 20;
-    obj.paramC = primParamC_ ? primParamC_->value() : 20;
+    obj.paramA = 20;
+    obj.paramB = 20;
+    obj.paramC = 20;
     obj.originalMesh = mesh_ops::createBox(QVector3D(obj.paramA, obj.paramB, obj.paramC));
     addObject(std::move(obj));
 }
@@ -851,9 +761,9 @@ void Design3dDock::addCylinder() {
     SceneObject3d obj;
     obj.name = QStringLiteral("Cylinder %1").arg(++nameCounter_);
     obj.primitiveType = QStringLiteral("cylinder");
-    obj.paramA = primParamA_ ? primParamA_->value() : 20;
-    obj.paramB = primParamB_ ? primParamB_->value() : 10;
-    obj.segments = primSegments_ ? primSegments_->value() : 32;
+    obj.paramA = 20;
+    obj.paramB = 10;
+    obj.segments = 32;
     obj.originalMesh = mesh_ops::createCylinder(obj.paramA, obj.paramB, obj.segments);
     addObject(std::move(obj));
 }
@@ -862,8 +772,8 @@ void Design3dDock::addSphere() {
     SceneObject3d obj;
     obj.name = QStringLiteral("Sphere %1").arg(++nameCounter_);
     obj.primitiveType = QStringLiteral("sphere");
-    obj.paramA = primParamA_ ? primParamA_->value() : 10;
-    obj.segments = primSegments_ ? primSegments_->value() : 32;
+    obj.paramA = 10;
+    obj.segments = 32;
     obj.originalMesh = mesh_ops::createSphere(obj.paramA, obj.segments);
     addObject(std::move(obj));
 }
@@ -872,10 +782,10 @@ void Design3dDock::addCone() {
     SceneObject3d obj;
     obj.name = QStringLiteral("Cone %1").arg(++nameCounter_);
     obj.primitiveType = QStringLiteral("cone");
-    obj.paramA = primParamA_ ? primParamA_->value() : 20;
-    obj.paramB = primParamB_ ? primParamB_->value() : 10;
-    obj.paramC = primParamC_ ? primParamC_->value() : 0;
-    obj.segments = primSegments_ ? primSegments_->value() : 32;
+    obj.paramA = 20;
+    obj.paramB = 10;
+    obj.paramC = 0;
+    obj.segments = 32;
     obj.originalMesh = mesh_ops::createCone(obj.paramA, obj.paramB, obj.paramC, obj.segments);
     addObject(std::move(obj));
 }
@@ -884,9 +794,9 @@ void Design3dDock::addTorus() {
     SceneObject3d obj;
     obj.name = QStringLiteral("Torus %1").arg(++nameCounter_);
     obj.primitiveType = QStringLiteral("torus");
-    obj.paramA = primParamA_ ? primParamA_->value() : 15;
-    obj.paramB = primParamB_ ? primParamB_->value() : 5;
-    obj.segments = primSegments_ ? primSegments_->value() : 32;
+    obj.paramA = 15;
+    obj.paramB = 5;
+    obj.segments = 32;
     obj.originalMesh = mesh_ops::createTorus(obj.paramA, obj.paramB, obj.segments, obj.segments / 2);
     addObject(std::move(obj));
 }
@@ -983,6 +893,7 @@ static void performBoolean(Scene3dDocument *scene, Canvas3dWidget *canvas,
     obj.transformedMesh = result;
     int idx = scene->addObject(std::move(obj));
     scene->setSelectedIndices({idx});
+    dock->showPropertiesTab();
 
     dock->refreshObjectTree();
     if (canvas) canvas->rebuildFromScene();

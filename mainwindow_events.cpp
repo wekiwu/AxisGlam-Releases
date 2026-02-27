@@ -48,6 +48,13 @@
 
 bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
 
+	if ((obj == design3dToolsCompartment_ || obj == design3dManufactureCompartment_ || obj == designCanvas3dContainer_) && event) {
+		const QEvent::Type t = event->type();
+		if (t == QEvent::Move || t == QEvent::Resize || t == QEvent::Show || t == QEvent::Hide) {
+			sync3dHudReservedMargins();
+		}
+	}
+
 	// Resize the project-tabs overlay whenever the tab bar layout changes
 	if (obj == projectTabsBar_ && event->type() == QEvent::LayoutRequest) {
 		QTimer::singleShot(0, this, [this]() {

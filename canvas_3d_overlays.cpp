@@ -52,6 +52,40 @@ static QIcon makeTargetIcon(const QColor &c) {
     });
 }
 
+static QIcon makeManufactureIcon(const QColor &c) {
+    return makeIconFrame([c](QPainter &p) {
+        p.setPen(QPen(c, 1.6));
+        p.setBrush(Qt::NoBrush);
+
+        p.drawRect(QRectF(7, 15, 18, 10));
+        p.drawRect(QRectF(9, 17, 3, 6));
+        p.drawRect(QRectF(14, 17, 3, 6));
+        p.drawRect(QRectF(19, 17, 3, 6));
+
+        p.drawRect(QRectF(10, 9, 4, 4));
+        p.drawLine(QPointF(12, 9), QPointF(12, 6));
+        p.drawLine(QPointF(16, 9), QPointF(16, 6));
+        p.drawLine(QPointF(20, 9), QPointF(20, 6));
+    });
+}
+
+static QIcon makeModeIcon(bool faceMode, const QColor &c) {
+    return makeIconFrame([faceMode, c](QPainter &p) {
+        p.setPen(QPen(c, 1.7));
+        p.setBrush(Qt::NoBrush);
+        p.drawRoundedRect(QRectF(7, 7, 18, 18), 3, 3);
+        if (faceMode) {
+            p.drawLine(QPointF(9, 23), QPointF(23, 9));
+            p.drawLine(QPointF(11, 9), QPointF(23, 9));
+            p.drawLine(QPointF(23, 9), QPointF(23, 21));
+        } else {
+            p.drawRect(QRectF(10, 10, 12, 12));
+            p.drawLine(QPointF(10, 16), QPointF(22, 16));
+            p.drawLine(QPointF(16, 10), QPointF(16, 22));
+        }
+    });
+}
+
 static QIcon makeViewAxisIcon(const QPointF &dir, const QColor &c) {
     return makeIconFrame([dir, c](QPainter &p) {
         p.setPen(QPen(c, 1.8));
@@ -169,6 +203,26 @@ void Canvas3dWidget::createOverlayCompartments() {
     focusOverlayAction_ = viewportToolbar_->addAction(makeTargetIcon(accent), QStringLiteral("Focus Selection"));
     connect(focusOverlayAction_, &QAction::triggered, this, &Canvas3dWidget::focusSelected);
 
+    manufactureOverlayAction_ = viewportToolbar_->addAction(makeManufactureIcon(accent), QStringLiteral("Manufacture"));
+    connect(manufactureOverlayAction_, &QAction::triggered, this, [this]() {
+        emit manufactureOverlayRequested();
+    });
+
+    modeOverlayAction_ = viewportToolbar_->addAction(makeModeIcon(false, accent), QStringLiteral("Toggle Edit Mode"));
+    modeOverlayAction_->setCheckable(true);
+    connect(modeOverlayAction_, &QAction::triggered, this, [this]() {
+        if (faceMode_) {
+            exitFaceMode();
+            setActiveTool(Tool3d::Select);
+            return;
+        }
+
+        if (scene_ && !scene_->selectedIndices().isEmpty()) {
+            enterFaceMode(scene_->selectedIndices().first());
+            setActiveTool(Tool3d::FaceSelect);
+        }
+    });
+
     viewportToolbar_->addSeparator();
 
     viewFrontOverlayAction_ = viewportToolbar_->addAction(makeViewAxisIcon(QPointF(0.0, -1.0), accent), QStringLiteral("Front View"));
@@ -227,6 +281,14 @@ void Canvas3dWidget::layoutOverlayCompartments() {
 }
 
 void Canvas3dWidget::syncOverlayState() {
+    if (modeOverlayAction_) {
+        modeOverlayAction_->setChecked(faceMode_);
+        modeOverlayAction_->setIcon(makeModeIcon(faceMode_, QColor(150, 165, 188)));
+        modeOverlayAction_->setToolTip(faceMode_
+            ? QStringLiteral("Exit Face Mode (Tab)")
+            : QStringLiteral("Enter Face Mode (Tab)"));
+    }
+
     if (projectionOverlayAction_) {
         const bool ortho = orthoProjection_;
         projectionOverlayAction_->setChecked(ortho);

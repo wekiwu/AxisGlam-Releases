@@ -90,6 +90,9 @@ public:
     /// Build plate dimensions (mm).
     void setBuildPlateSize(const QVector3D &size);
 
+    /// Reserve screen-space margins (in widget pixels) for overlayed UI panels.
+    void setHudReservedMargins(int left, int top, int right, int bottom);
+
     // ── Viewport shading ──
     void setViewportShading(ViewportShading mode);
     ViewportShading viewportShading() const { return viewportShading_; }
@@ -124,6 +127,9 @@ signals:
     /// Emitted when a face is selected/deselected in face mode.
     void faceSelectionChanged(QList<int> faceIndices);
 
+    /// Emitted when edit mode changes (object mode=false, face mode=true).
+    void faceModeChanged(bool inFaceMode);
+
     /// Emitted when a face edit operation completes.
     void faceEditCompleted();
 
@@ -132,6 +138,15 @@ signals:
 
     /// Emitted when objects are deleted/duplicated from the canvas.
     void sceneModified();
+
+    /// Emitted when a primitive should be created from the left tool rail.
+    void primitiveRequested(Primitive3dKind primitive);
+
+    /// Emitted when a boolean operation is requested from the left tool rail.
+    void booleanRequested(Boolean3dOp op);
+
+    /// Emitted when user requests opening the manufacture overlay compartment.
+    void manufactureOverlayRequested();
 
 protected:
     void initializeGL() override;
@@ -204,6 +219,8 @@ private:
     QToolBar *viewportToolbar_ = nullptr;
     QAction *viewAllOverlayAction_ = nullptr;
     QAction *focusOverlayAction_ = nullptr;
+    QAction *manufactureOverlayAction_ = nullptr;
+    QAction *modeOverlayAction_ = nullptr;
     QAction *viewFrontOverlayAction_ = nullptr;
     QAction *viewRightOverlayAction_ = nullptr;
     QAction *viewTopOverlayAction_ = nullptr;
@@ -275,6 +292,10 @@ private:
     QColor bgColor_{45, 45, 48};
     QColor faceModeSelectedColor_{255, 120, 50, 180};
     QColor faceModeHoverColor_{100, 200, 255, 100};
+    int hudReservedLeft_ = 0;
+    int hudReservedTop_ = 0;
+    int hudReservedRight_ = 0;
+    int hudReservedBottom_ = 0;
 
     // Animation for smooth camera transitions
     float targetYaw_ = 45.0f;

@@ -82,27 +82,27 @@ QString Canvas3dWidget::contextHintText() const {
     if (faceMode_) {
         switch (activeTool_) {
         case Tool3d::Extrude:
-            return QStringLiteral("LMB: Select + Drag to extrude  |  Tab: Exit edit mode  |  A: Select all");
+            return QStringLiteral("Face Mode  |  LMB Drag: Extrude  |  Tab: Object Mode  |  A: Select All");
         case Tool3d::Inset:
-            return QStringLiteral("LMB: Click face to inset  |  Tab: Exit edit mode  |  A: Select all");
+            return QStringLiteral("Face Mode  |  LMB: Inset Face  |  Tab: Object Mode  |  A: Select All");
         case Tool3d::LoopCut:
-            return QStringLiteral("LMB: Click edge for loop cut  |  Tab: Exit edit mode");
+            return QStringLiteral("Face Mode  |  LMB: Loop Cut  |  Tab: Object Mode");
         case Tool3d::FaceSelect:
-            return QStringLiteral("LMB: Select face  |  Ctrl+LMB: Multi-select  |  E: Extrude  |  I: Inset");
+            return QStringLiteral("Face Mode  |  LMB: Select Face  |  Ctrl+LMB: Multi  |  E: Extrude  |  I: Inset");
         default:
-            return QStringLiteral("Tab: Exit edit mode  |  E: Extrude  |  I: Inset  |  Ctrl+R: Loop cut");
+            return QStringLiteral("Face Mode  |  Tab: Object Mode  |  E: Extrude  |  I: Inset  |  Ctrl+R: Loop Cut");
         }
     }
 
     switch (activeTool_) {
     case Tool3d::Select:
-        return QStringLiteral("LMB: Select  |  Shift+LMB: Multi-select  |  Tab: Edit mode  |  G: Move  |  R: Rotate  |  S: Scale");
+        return QStringLiteral("Object Mode  |  LMB: Select  |  Shift+LMB: Multi  |  Tab: Face Mode  |  G/R/S: Transform");
     case Tool3d::Move:
-        return QStringLiteral("Gizmo: Drag X/Y/Z handle  |  G: Move  |  R: Rotate  |  S: Scale  |  V: Select");
+        return QStringLiteral("Object Mode  |  Gizmo: Drag X/Y/Z  |  G: Move  |  R: Rotate  |  S: Scale  |  V: Select");
     case Tool3d::Rotate:
-        return QStringLiteral("Gizmo: Drag X/Y/Z ring axis  |  R: Rotate  |  G: Move  |  S: Scale  |  V: Select");
+        return QStringLiteral("Object Mode  |  Gizmo: Drag Ring Axis  |  R: Rotate  |  G: Move  |  S: Scale  |  V: Select");
     case Tool3d::Scale:
-        return QStringLiteral("Gizmo: Drag X/Y/Z axis  |  S: Scale  |  G: Move  |  R: Rotate  |  V: Select");
+        return QStringLiteral("Object Mode  |  Gizmo: Drag Axis  |  S: Scale  |  G: Move  |  R: Rotate  |  V: Select");
     default:
         return QStringLiteral("MMB: Orbit  |  Shift+MMB: Pan  |  Scroll: Zoom  |  1/3/7: Views  |  5: Ortho/Persp");
     }

@@ -105,11 +105,31 @@ void Canvas3dWidget::drawOrientationGizmo() {
     GLint savedVP[4];
     glGetIntegerv(GL_VIEWPORT, savedVP);
 
-    // Position gizmo at top-right (GL y=0 is bottom)
-    int margin = 14;
-    int gxPx = savedVP[2] - static_cast<int>(gSize * devicePixelRatioF()) - margin;
-    int gyPx = savedVP[3] - static_cast<int>(gSize * devicePixelRatioF()) - margin;
-    int gSizePx = static_cast<int>(gSize * devicePixelRatioF());
+    // Position gizmo at top-right while respecting reserved HUD margins
+    // and the top-center viewport compartment.
+    const int margin = 14;
+    const int gSizePx = static_cast<int>(gSize * devicePixelRatioF());
+    const int reservedRightPx = static_cast<int>(hudReservedRight_ * devicePixelRatioF());
+    int topClearance = qMax(36, hudReservedTop_);
+    if (viewportCompartment_ && viewportCompartment_->isVisible()) {
+        topClearance = qMax(topClearance, viewportCompartment_->geometry().bottom() + 16);
+    }
+
+    // Axis labels are drawn outside the gizmo body in the HUD pass.
+    // Keep additional headroom so both labels and gizmo remain unobstructed.
+    const int labelHeadroom = 18;
+    const int reservedTopPx = static_cast<int>(topClearance * devicePixelRatioF());
+    const int labelHeadroomPx = static_cast<int>(labelHeadroom * devicePixelRatioF());
+    const int availableRight = savedVP[2] - reservedRightPx;
+
+    int gxPx = availableRight - gSizePx - margin;
+    int gyPx = savedVP[3] - gSizePx - margin - reservedTopPx - labelHeadroomPx;
+    gxPx = qMax(margin, gxPx);
+    gyPx = qMax(margin, gyPx);
+
+    if (availableRight - margin < gSizePx || savedVP[3] - reservedTopPx - labelHeadroomPx - margin < gSizePx) {
+        return;
+    }
 
     glViewport(gxPx, gyPx, gSizePx, gSizePx);
     glClear(GL_DEPTH_BUFFER_BIT);
@@ -219,8 +239,21 @@ void Canvas3dWidget::drawViewportHud() {
         QString modeText = faceMode_
             ? QStringLiteral("EDIT MODE")
             : QStringLiteral("OBJECT MODE");
-        QColor modeColor = faceMode_ ? QColor(255, 140, 50) : QColor(100, 170, 255);
-        QColor modeBg = faceMode_ ? QColor(255, 140, 50, 22) : QColor(100, 170, 255, 22);
+        QColor modeColor = faceMode_ ? QColor(255, 150, 58) : QColor(112, 186, 255);
+        QColor modeBg = faceMode_ ? QColor(255, 150, 58, 34) : QColor(112, 186, 255, 30);
+
+        QString toolText;
+        switch (activeTool_) {
+        case Tool3d::Select: toolText = QStringLiteral("Select"); break;
+        case Tool3d::FaceSelect: toolText = QStringLiteral("Face Select"); break;
+        case Tool3d::Move: toolText = QStringLiteral("Move"); break;
+        case Tool3d::Rotate: toolText = QStringLiteral("Rotate"); break;
+        case Tool3d::Scale: toolText = QStringLiteral("Scale"); break;
+        case Tool3d::Extrude: toolText = QStringLiteral("Extrude"); break;
+        case Tool3d::Inset: toolText = QStringLiteral("Inset"); break;
+        case Tool3d::LoopCut: toolText = QStringLiteral("Loop Cut"); break;
+        case Tool3d::Knife: toolText = QStringLiteral("Knife"); break;
+        }
 
         QFont modeFont(QStringLiteral("Segoe UI"), 9, QFont::DemiBold);
         p.setFont(modeFont);
@@ -236,7 +269,7 @@ void Canvas3dWidget::drawViewportHud() {
         p.drawRoundedRect(pillX, pillY, pillW, pillH, pillH / 2, pillH / 2);
 
         // Pill border
-        p.setPen(QPen(QColor(modeColor.red(), modeColor.green(), modeColor.blue(), 100), 1));
+        p.setPen(QPen(QColor(modeColor.red(), modeColor.green(), modeColor.blue(), 145), 1));
         p.setBrush(Qt::NoBrush);
         p.drawRoundedRect(pillX, pillY, pillW, pillH, pillH / 2, pillH / 2);
 
@@ -249,12 +282,26 @@ void Canvas3dWidget::drawViewportHud() {
         p.setPen(modeColor);
         p.drawText(pillX + 18, pillY + fm.ascent() + 4, modeText);
 
+        // Active tool mini-pill
+        {
+            QFont miniFont(QStringLiteral("Segoe UI"), 8);
+            p.setFont(miniFont);
+            QFontMetrics miniFm(miniFont);
+            const int x = pillX + pillW + 8;
+            const int w = miniFm.horizontalAdvance(toolText) + 14;
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor(0, 0, 0, 72));
+            p.drawRoundedRect(x, pillY, w, pillH, 4, 4);
+            p.setPen(QColor(188, 197, 216));
+            p.drawText(x + 7, pillY + miniFm.ascent() + 4, toolText);
+        }
+
         if (viewportCompartment_) {
             QString viewText = orthoProjection_ ? QStringLiteral("Ortho") : QStringLiteral("Persp");
             QFont miniFont(QStringLiteral("Segoe UI"), 8);
             p.setFont(miniFont);
             QFontMetrics miniFm(miniFont);
-            const int x = pillX + pillW + 10;
+            const int x = pillX + pillW + 8 + miniFm.horizontalAdvance(toolText) + 14 + 8;
             const int w = miniFm.horizontalAdvance(viewText) + 14;
             p.setPen(Qt::NoPen);
             p.setBrush(QColor(0, 0, 0, 58));
@@ -358,9 +405,15 @@ void Canvas3dWidget::drawViewportHud() {
     // ── Orientation gizmo axis labels (X/Y/Z) ──
     int gSize = qMin(80, qMin(W, H) / 4);
     if (gSize >= 30) {
-        int margin = 14;
-        int gCenterX = W - gSize / 2 - margin;
-        int gCenterY = margin + gSize / 2;
+        int topClearance = qMax(36, hudReservedTop_);
+        if (viewportCompartment_ && viewportCompartment_->isVisible()) {
+            topClearance = qMax(topClearance, viewportCompartment_->geometry().bottom() + 16);
+        }
+
+        const int margin = 14;
+        const int labelHeadroom = 18;
+        const int gCenterX = W - hudReservedRight_ - gSize / 2 - margin;
+        const int gCenterY = topClearance + labelHeadroom + margin + gSize / 2;
 
         // Project axis endpoints to screen coordinates
         float yawRad = qDegreesToRadians(cameraYaw_);
