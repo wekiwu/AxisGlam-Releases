@@ -3,6 +3,8 @@
 #include "mesh_import.h"
 #include <QByteArray>
 #include <QColor>
+#include <QList>
+#include <QHash>
 #include <QString>
 #include <QVector>
 #include <QVector3D>
@@ -40,10 +42,12 @@ struct SceneObject3d {
 };
 
 struct SceneFeature3d {
+    int featureId = -1;     ///< Persistent feature id for dependency graph
     QString kind;           ///< create, transform, boolean, delete, duplicate
     QString label;          ///< user-visible timeline label
     int objectIndex = -1;   ///< derived/legacy linked object index (runtime convenience)
     int objectId = -1;      ///< optional linked object id (preferred over objectIndex)
+    QVector<int> dependsOnFeatureIds; ///< Features that must execute before this one
     bool suppressed = false;
     QString detailJson;     ///< serialized parameters for replay/edit
 };
@@ -104,7 +108,8 @@ public:
     // ── Feature Timeline ──
     int addFeature(const SceneFeature3d &feature);
     int addFeature(const QString &kind, const QString &label, int objectIndex = -1,
-                   const QString &detailJson = QString(), int objectId = -1);
+                   const QString &detailJson = QString(), int objectId = -1,
+                   const QVector<int> &dependsOnFeatureIds = {});
     const QVector<SceneFeature3d> &features() const;
     SceneFeature3d *feature(int featureIndex);
     const SceneFeature3d *feature(int featureIndex) const;
@@ -114,12 +119,15 @@ public:
     bool setFeatureSuppressed(int featureIndex, bool suppressed);
     bool setFeatureLabel(int featureIndex, const QString &label);
     bool setFeatureDetailJson(int featureIndex, const QString &detailJson);
+    bool repairFeatureDependencies();
+    QHash<int, QString> featureReplayStatuses() const;
 
 private:
     QVector<SceneObject3d> objects_;
     QVector<SceneFeature3d> features_;
     QList<int> selectedIndices_;
     int nextObjectId_ = 1;
+    int nextFeatureId_ = 1;
     QVector3D buildPlateSize_{220, 220, 250}; ///< Default build plate (mm)
 
     // Camera state

@@ -4,7 +4,10 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QHash>
 #include <QMatrix4x4>
+#include <QSet>
+#include <QtGlobal>
 #include <QtMath>
 
 #if !defined(__ANDROID__)
@@ -21,6 +24,100 @@ bool isVisibilityTimelineFeature(const QString &kind) {
 
 bool isReplayableTimelineFeature(const QString &kind) {
     return kind == QStringLiteral("create") || kind == QStringLiteral("transform");
+}
+
+int findLastReplayableFeatureIdForObject(const QVector<SceneFeature3d> &features, int objectId) {
+    if (objectId < 0) return -1;
+    for (int i = features.size() - 1; i >= 0; --i) {
+        const auto &f = features[i];
+        if (f.objectId != objectId) continue;
+        if (!isReplayableTimelineFeature(f.kind)) continue;
+        if (f.featureId < 0) continue;
+        return f.featureId;
+    }
+    return -1;
+}
+
+int findLastReplayableFeatureIdForObjectBefore(const QVector<SceneFeature3d> &features, int objectId, int beforeIndex) {
+    if (objectId < 0) return -1;
+    const int start = qMin(beforeIndex - 1, features.size() - 1);
+    for (int i = start; i >= 0; --i) {
+        const auto &f = features[i];
+        if (f.objectId != objectId) continue;
+        if (!isReplayableTimelineFeature(f.kind)) continue;
+        if (f.featureId < 0) continue;
+        return f.featureId;
+    }
+    return -1;
+}
+
+QHash<int, int> buildFeatureIndexById(const QVector<SceneFeature3d> &features) {
+    QHash<int, int> out;
+    for (int i = 0; i < features.size(); ++i) {
+        if (features[i].featureId >= 0) out.insert(features[i].featureId, i);
+    }
+    return out;
+}
+
+bool orderingHasDependencyViolations(const QVector<SceneFeature3d> &features) {
+    const auto indexById = buildFeatureIndexById(features);
+    for (int i = 0; i < features.size(); ++i) {
+        const auto &f = features[i];
+        for (int depId : f.dependsOnFeatureIds) {
+            if (depId < 0) continue;
+            if (!indexById.contains(depId)) continue;
+            if (indexById.value(depId) >= i) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+QString featureDisplayName(const SceneFeature3d &feature, int index) {
+    const QString trimmed = feature.label.trimmed();
+    if (!trimmed.isEmpty()) return trimmed;
+    return QStringLiteral("Feature %1").arg(index + 1);
+}
+
+QString firstDependencyViolationReason(const QVector<SceneFeature3d> &features) {
+    const auto indexById = buildFeatureIndexById(features);
+    for (int i = 0; i < features.size(); ++i) {
+        const auto &feature = features[i];
+        for (int depId : feature.dependsOnFeatureIds) {
+            if (depId < 0) continue;
+            if (!indexById.contains(depId)) continue;
+            const int depIndex = indexById.value(depId);
+            if (depIndex < i) continue;
+            return QStringLiteral("%1 depends on %2, which would come later.")
+                .arg(featureDisplayName(feature, i), featureDisplayName(features[depIndex], depIndex));
+        }
+    }
+    return QString();
+}
+
+QVector<int> sanitizeDependencyIds(const QVector<int> &rawDeps,
+                                   int selfFeatureId,
+                                   const QHash<int, int> &featureIndexById,
+                                   int maxDependencyIndexExclusive) {
+    QVector<int> out;
+    out.reserve(rawDeps.size());
+    QSet<int> seen;
+
+    for (int depId : rawDeps) {
+        if (depId < 0) continue;
+        if (depId == selfFeatureId) continue;
+        if (seen.contains(depId)) continue;
+
+        const int depIndex = featureIndexById.value(depId, -1);
+        if (depIndex < 0) continue;
+        if (maxDependencyIndexExclusive >= 0 && depIndex >= maxDependencyIndexExclusive) continue;
+
+        seen.insert(depId);
+        out.append(depId);
+    }
+
+    return out;
 }
 
 } // namespace
@@ -122,23 +219,43 @@ int Scene3dDocument::indexForObjectId(int objectId) const {
 
 int Scene3dDocument::addFeature(const SceneFeature3d &feature) {
     SceneFeature3d normalized = feature;
+    if (normalized.featureId < 0) {
+        normalized.featureId = nextFeatureId_++;
+    } else {
+        nextFeatureId_ = qMax(nextFeatureId_, normalized.featureId + 1);
+    }
     if (normalized.objectId < 0) {
         normalized.objectId = objectIdForIndex(normalized.objectIndex);
     }
     if (normalized.objectId >= 0) {
         normalized.objectIndex = indexForObjectId(normalized.objectId);
     }
+
+    const auto featureIndexById = buildFeatureIndexById(features_);
+    normalized.dependsOnFeatureIds = sanitizeDependencyIds(
+        normalized.dependsOnFeatureIds,
+        normalized.featureId,
+        featureIndexById,
+        features_.size());
+
+    if (normalized.dependsOnFeatureIds.isEmpty() && isReplayableTimelineFeature(normalized.kind)) {
+        const int previousReplayable = findLastReplayableFeatureIdForObject(features_, normalized.objectId);
+        if (previousReplayable >= 0) normalized.dependsOnFeatureIds.append(previousReplayable);
+    }
+
     features_.append(std::move(normalized));
     return features_.size() - 1;
 }
 
 int Scene3dDocument::addFeature(const QString &kind, const QString &label, int objectIndex,
-                                const QString &detailJson, int objectId) {
+                                const QString &detailJson, int objectId,
+                                const QVector<int> &dependsOnFeatureIds) {
     SceneFeature3d feature;
     feature.kind = kind;
     feature.label = label;
     feature.objectIndex = objectIndex;
     feature.objectId = objectId >= 0 ? objectId : objectIdForIndex(objectIndex);
+    feature.dependsOnFeatureIds = dependsOnFeatureIds;
     if (feature.objectId >= 0) {
         feature.objectIndex = indexForObjectId(feature.objectId);
     }
@@ -170,13 +287,13 @@ QString Scene3dDocument::featureMoveBlockReason(int fromIndex, int toIndex) cons
     if (!isReplayableTimelineFeature(source.kind)) return QStringLiteral("Only Create/Transform features can be reordered.");
     if (source.objectId < 0) return QStringLiteral("Feature is not linked to a valid object.");
 
-    const int step = (toIndex > fromIndex) ? 1 : -1;
-    for (int i = fromIndex + step;; i += step) {
-        const auto &candidate = features_[i];
-        if (!isReplayableTimelineFeature(candidate.kind) || candidate.objectId != source.objectId) {
-            return QStringLiteral("Blocked by dependency boundary. Only contiguous operations on the same object can be reordered.");
-        }
-        if (i == toIndex) break;
+    QVector<SceneFeature3d> reordered = features_;
+    auto moved = reordered.takeAt(fromIndex);
+    reordered.insert(toIndex, std::move(moved));
+    if (orderingHasDependencyViolations(reordered)) {
+        const QString detail = firstDependencyViolationReason(reordered);
+        if (!detail.isEmpty()) return detail;
+        return QStringLiteral("Move would violate feature dependency order.");
     }
 
     return QString();
@@ -228,6 +345,93 @@ bool Scene3dDocument::setFeatureDetailJson(int featureIndex, const QString &deta
     if (features_[featureIndex].detailJson == detailJson) return false;
     features_[featureIndex].detailJson = detailJson;
     return true;
+}
+
+bool Scene3dDocument::repairFeatureDependencies() {
+    bool changed = false;
+
+    QSet<int> seenFeatureIds;
+    int maxFeatureId = 0;
+    for (auto &feature : features_) {
+        int repairedId = feature.featureId;
+        if (repairedId < 0 || seenFeatureIds.contains(repairedId)) {
+            repairedId = maxFeatureId + 1;
+        }
+        if (feature.featureId != repairedId) {
+            feature.featureId = repairedId;
+            changed = true;
+        }
+        maxFeatureId = qMax(maxFeatureId, feature.featureId);
+        seenFeatureIds.insert(feature.featureId);
+    }
+
+    const auto indexByFeatureId = buildFeatureIndexById(features_);
+    for (int i = 0; i < features_.size(); ++i) {
+        auto &feature = features_[i];
+        const QVector<int> previous = feature.dependsOnFeatureIds;
+        feature.dependsOnFeatureIds = sanitizeDependencyIds(
+            feature.dependsOnFeatureIds,
+            feature.featureId,
+            indexByFeatureId,
+            i);
+
+        if (feature.dependsOnFeatureIds.isEmpty() && isReplayableTimelineFeature(feature.kind)) {
+            const int prevId = findLastReplayableFeatureIdForObjectBefore(features_, feature.objectId, i);
+            if (prevId >= 0) feature.dependsOnFeatureIds.append(prevId);
+        }
+
+        if (feature.dependsOnFeatureIds != previous) changed = true;
+
+        const int resolvedIndex = indexForObjectId(feature.objectId);
+        if (feature.objectIndex != resolvedIndex) {
+            feature.objectIndex = resolvedIndex;
+            changed = true;
+        }
+    }
+
+    const int nextId = maxFeatureId + 1;
+    if (nextFeatureId_ != nextId) {
+        nextFeatureId_ = nextId;
+        changed = true;
+    }
+
+    return changed;
+}
+
+QHash<int, QString> Scene3dDocument::featureReplayStatuses() const {
+    QHash<int, QString> statuses;
+    QSet<int> blockedObjectIds;
+
+    for (int i = 0; i < features_.size(); ++i) {
+        const auto &feature = features_[i];
+        const int objectIndex = indexForObjectId(feature.objectId);
+        const bool linked = feature.objectId >= 0 && objectIndex >= 0 && objectIndex < objects_.size();
+
+        if (feature.suppressed) {
+            statuses.insert(i, QStringLiteral("Suppressed"));
+            continue;
+        }
+
+        if (!linked) {
+            statuses.insert(i, QStringLiteral("Unlinked"));
+            continue;
+        }
+
+        if (!isReplayableTimelineFeature(feature.kind)) {
+            statuses.insert(i, QStringLiteral("Boundary"));
+            blockedObjectIds.insert(feature.objectId);
+            continue;
+        }
+
+        if (blockedObjectIds.contains(feature.objectId)) {
+            statuses.insert(i, QStringLiteral("Blocked"));
+            continue;
+        }
+
+        statuses.insert(i, QStringLiteral("Active"));
+    }
+
+    return statuses;
 }
 
 // ============================================================================
@@ -389,7 +593,7 @@ static TriangleMesh jsonToMesh(const QJsonArray &arr) {
 
 QByteArray Scene3dDocument::serialize() const {
     QJsonObject root;
-    root[QStringLiteral("version")] = 2;
+    root[QStringLiteral("version")] = 3;
     root[QStringLiteral("buildPlate")] = vec3ToJson(buildPlateSize_);
     root[QStringLiteral("cameraDistance")] = cameraDistance_;
     root[QStringLiteral("cameraYaw")] = cameraYaw_;
@@ -423,9 +627,13 @@ QByteArray Scene3dDocument::serialize() const {
     QJsonArray featureArray;
     for (const auto &feature : features_) {
         QJsonObject fo;
+        fo[QStringLiteral("featureId")] = feature.featureId;
         fo[QStringLiteral("kind")] = feature.kind;
         fo[QStringLiteral("label")] = feature.label;
         fo[QStringLiteral("objectId")] = feature.objectId;
+        QJsonArray deps;
+        for (int depId : feature.dependsOnFeatureIds) deps.append(depId);
+        fo[QStringLiteral("dependsOnFeatureIds")] = deps;
         fo[QStringLiteral("suppressed")] = feature.suppressed;
         fo[QStringLiteral("detailJson")] = feature.detailJson;
         featureArray.append(fo);
@@ -496,9 +704,17 @@ Scene3dDocument Scene3dDocument::deserialize(const QByteArray &data) {
     }
 
     const QJsonArray featureArray = root[QStringLiteral("features")].toArray();
+    int maxFeatureId = 0;
+    QSet<int> seenFeatureIds;
     for (const auto &v : featureArray) {
         const QJsonObject fo = v.toObject();
         SceneFeature3d feature;
+        feature.featureId = fo[QStringLiteral("featureId")].toInt(-1);
+        if (feature.featureId < 0 || seenFeatureIds.contains(feature.featureId)) {
+            feature.featureId = maxFeatureId + 1;
+        }
+        maxFeatureId = qMax(maxFeatureId, feature.featureId);
+        seenFeatureIds.insert(feature.featureId);
         feature.kind = fo[QStringLiteral("kind")].toString();
         feature.label = fo[QStringLiteral("label")].toString();
         feature.objectId = fo[QStringLiteral("objectId")].toInt(-1);
@@ -509,6 +725,9 @@ Scene3dDocument Scene3dDocument::deserialize(const QByteArray &data) {
             }
         }
         feature.objectIndex = doc.indexForObjectId(feature.objectId);
+        const QJsonArray deps = fo[QStringLiteral("dependsOnFeatureIds")].toArray();
+        feature.dependsOnFeatureIds.clear();
+        for (const auto &depVal : deps) feature.dependsOnFeatureIds.append(depVal.toInt(-1));
         feature.suppressed = fo[QStringLiteral("suppressed")].toBool(false);
         feature.detailJson = fo[QStringLiteral("detailJson")].toString();
         doc.features_.append(feature);
@@ -517,6 +736,9 @@ Scene3dDocument Scene3dDocument::deserialize(const QByteArray &data) {
             doc.objects_[feature.objectIndex].visible = false;
         }
     }
+
+    doc.nextFeatureId_ = maxFeatureId + 1;
+    doc.repairFeatureDependencies();
 
     return doc;
 }
@@ -531,6 +753,7 @@ Scene3dDocument Scene3dDocument::clone() const {
     copy.features_ = features_;
     copy.selectedIndices_ = selectedIndices_;
     copy.nextObjectId_ = nextObjectId_;
+    copy.nextFeatureId_ = nextFeatureId_;
     copy.buildPlateSize_ = buildPlateSize_;
     copy.cameraDistance_ = cameraDistance_;
     copy.cameraYaw_ = cameraYaw_;

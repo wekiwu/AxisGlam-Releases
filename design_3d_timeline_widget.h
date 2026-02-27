@@ -11,6 +11,7 @@
 
 class QTreeWidget;
 class QTreeWidgetItem;
+class QLabel;
 
 namespace laserapp {
 
@@ -22,6 +23,7 @@ public:
     void setFeatures(const QVector<SceneFeature3d> &features);
     void setMoveBlockReasons(const QHash<int, QString> &moveUpReasons,
                              const QHash<int, QString> &moveDownReasons);
+    void setReplayStatuses(const QHash<int, QString> &replayStatuses);
     int selectedFeatureIndex() const;
 
 signals:
@@ -33,14 +35,19 @@ signals:
     void featureIsolateRequested(int featureIndex);
     void featureMoveUpRequested(int featureIndex);
     void featureMoveDownRequested(int featureIndex);
+    void repairTimelineRequested();
 
 private:
     void buildUi();
+    void updateDependencyInspector();
 
     QTreeWidget *tree_ = nullptr;
+    QLabel *dependencyInspectorLabel_ = nullptr;
     bool blockSignals_ = false;
+    QVector<SceneFeature3d> features_;
     QHash<int, QString> moveUpBlockedReasons_;
     QHash<int, QString> moveDownBlockedReasons_;
+    QHash<int, QString> replayStatuses_;
 };
 
 } // namespace laserapp

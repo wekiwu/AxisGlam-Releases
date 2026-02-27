@@ -55,15 +55,26 @@ static bool isReplayableTimelineFeature(const QString &kind) {
         || kind == QStringLiteral("transform");
 }
 
+static QVector<int> explicitReplayableDependenciesForObject(const Scene3dDocument *scene, int objectId) {
+    QVector<int> deps;
+    if (!scene || objectId < 0) return deps;
+    const auto &features = scene->features();
+    for (int i = features.size() - 1; i >= 0; --i) {
+        const auto &feature = features[i];
+        if (feature.objectId != objectId) continue;
+        if (!isReplayableTimelineFeature(feature.kind)) continue;
+        if (feature.featureId < 0) continue;
+        deps.append(feature.featureId);
+        break;
+    }
+    return deps;
+}
+
 static int featureObjectIndex(const Scene3dDocument *scene, const SceneFeature3d &feature) {
     if (!scene) return -1;
     if (feature.objectId < 0) return -1;
     return scene->indexForObjectId(feature.objectId);
 }
-
-// ============================================================================
-// Constructor / Destructor
-// ============================================================================
 
 Design3dDock::Design3dDock(QWidget *parent)
     : QWidget(parent) {
@@ -72,10 +83,6 @@ Design3dDock::Design3dDock(QWidget *parent)
 }
 
 Design3dDock::~Design3dDock() = default;
-
-// ============================================================================
-// Scene / Canvas
-// ============================================================================
 
 void Design3dDock::setScene(Scene3dDocument *scene) {
     scene_ = scene;
@@ -90,10 +97,6 @@ void Design3dDock::setCanvas(Canvas3dWidget *canvas) {
     if (canvas_) disconnect(canvas_, nullptr, this, nullptr);
     canvas_ = canvas;
 }
-
-// ============================================================================
-// Build UI
-// ============================================================================
 
 void Design3dDock::buildUi() {
     auto *container = new QWidget(this);
@@ -255,6 +258,11 @@ void Design3dDock::buildUi() {
             });
         connect(timelineWidget_, &Design3dTimelineWidget::featureMoveDownRequested, this, [this](int featureIndex) {
                 if (!scene_ || !scene_->moveFeature(featureIndex, featureIndex + 1)) return;
+                applyTimelineToScene(); refreshObjectTree(); updateTransformUi(); refreshTimelineUi();
+                if (canvas_) canvas_->rebuildFromScene(); emit sceneModified();
+            });
+        connect(timelineWidget_, &Design3dTimelineWidget::repairTimelineRequested, this, [this]() {
+                if (!scene_ || !scene_->repairFeatureDependencies()) return;
                 applyTimelineToScene(); refreshObjectTree(); updateTransformUi(); refreshTimelineUi();
                 if (canvas_) canvas_->rebuildFromScene(); emit sceneModified();
             });
@@ -438,10 +446,6 @@ void Design3dDock::buildUi() {
     )"));
 }
 
-// ============================================================================
-// Object Tree
-// ============================================================================
-
 void Design3dDock::refreshObjectTree() {
     if (!objectTree_) return;
     objectTree_->blockSignals(true);
@@ -463,10 +467,6 @@ void Design3dDock::refreshObjectTree() {
     updateTransformUi();
     refreshTimelineUi();
 }
-
-// ============================================================================
-// Selection sync
-// ============================================================================
 
 void Design3dDock::onTreeSelectionChanged() {
     if (!scene_) return;
@@ -493,7 +493,8 @@ QList<int> Design3dDock::selectedIndices() const {
 
 void Design3dDock::refreshTimelineUi() {
     if (!timelineWidget_) return;
-    if (!scene_) { timelineWidget_->setFeatures({}); timelineWidget_->setMoveBlockReasons({}, {}); return; }
+    if (!scene_) { timelineWidget_->setFeatures({}); timelineWidget_->setMoveBlockReasons({}, {}); timelineWidget_->setReplayStatuses({}); return; }
+    timelineWidget_->setReplayStatuses(scene_->featureReplayStatuses());
     timelineWidget_->setFeatures(scene_->features());
     QHash<int, QString> moveUpReasons;
     QHash<int, QString> moveDownReasons;
@@ -510,14 +511,16 @@ void Design3dDock::refreshTimelineUi() {
 void Design3dDock::logFeature(const QString &kind, const QString &label, int objectIndex) {
     if (!scene_) return;
     QString detailJson; int objectId = -1;
+    QVector<int> dependencyIds;
     if (objectIndex >= 0 && objectIndex < scene_->objectCount()) {
         const auto &obj = scene_->object(objectIndex);
         objectId = obj.objectId;
         if (kind == QStringLiteral("create")) detailJson = design_3d_timeline_helpers::createFeatureDetailJson(obj);
         else if (kind == QStringLiteral("transform")) detailJson = design_3d_timeline_helpers::transformFeatureDetailJson(obj);
+        if (isReplayableTimelineFeature(kind)) dependencyIds = explicitReplayableDependenciesForObject(scene_, objectId);
     }
 
-    scene_->addFeature(kind, label, objectIndex, detailJson, objectId);
+    scene_->addFeature(kind, label, objectIndex, detailJson, objectId, dependencyIds);
     refreshTimelineUi();
 }
 
@@ -590,10 +593,6 @@ void Design3dDock::onTimelineEditRequested() {
     if (featureIndex < 0) return;
     onTimelineFeatureActivated(featureIndex);
 }
-
-// ============================================================================
-// Transform
-// ============================================================================
 
 void Design3dDock::updateTransformUi() {
     blockTransformSignals_ = true;
@@ -769,10 +768,6 @@ void Design3dDock::applyTransformToObject(SceneObject3d &obj) {
     obj.transformedMesh.indices = obj.originalMesh.indices;
 }
 
-// ============================================================================
-// Primitive creation via left toolbar command
-// ============================================================================
-
 void Design3dDock::createPrimitive(Primitive3dKind primitive) {
     switch (primitive) {
     case Primitive3dKind::Box: addBox(); break;
@@ -804,10 +799,6 @@ void Design3dDock::showPropertiesTab() {
         tabs_->setCurrentIndex(0);
     }
 }
-
-// ============================================================================
-// Add Primitives
-// ============================================================================
 
 void Design3dDock::addObject(SceneObject3d obj) {
     if (!scene_) return;
@@ -898,10 +889,6 @@ void Design3dDock::importMesh() {
     addObject(std::move(obj));
 }
 
-// ============================================================================
-// Delete / Duplicate
-// ============================================================================
-
 void Design3dDock::deleteSelected() {
     if (!scene_) return;
     auto sel = selectedIndices();
@@ -936,10 +923,6 @@ void Design3dDock::duplicateSelected() {
     emit sceneModified();
 }
 
-// ============================================================================
-// Boolean Operations
-// ============================================================================
-
 static void performBoolean(Scene3dDocument *scene, Canvas3dWidget *canvas,
                             Design3dDock *dock,
                             TriangleMesh (*op)(const TriangleMesh&, const TriangleMesh&),
@@ -973,7 +956,8 @@ static void performBoolean(Scene3dDocument *scene, Canvas3dWidget *canvas,
     obj.originalMesh = result;
     obj.transformedMesh = result;
     int idx = scene->addObject(std::move(obj));
-    scene->addFeature(QStringLiteral("boolean"), QStringLiteral("Boolean %1").arg(resultName), idx);
+    scene->addFeature(QStringLiteral("boolean"), QStringLiteral("Boolean %1").arg(resultName), idx,
+                      QString(), scene->objectIdForIndex(idx), {});
     scene->setSelectedIndices({idx});
     dock->showPropertiesTab();
 
