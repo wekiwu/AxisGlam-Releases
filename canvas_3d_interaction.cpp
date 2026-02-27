@@ -647,6 +647,50 @@ void Canvas3dWidget::setViewportShading(ViewportShading mode) {
     update();
 }
 
+void Canvas3dWidget::setStressOverlayEnabled(bool enabled) {
+    if (stressOverlayEnabled_ == enabled) return;
+    stressOverlayEnabled_ = enabled;
+    syncOverlayState();
+    update();
+}
+
+void Canvas3dWidget::setStressAnimationEnabled(bool enabled) {
+    if (stressAnimationEnabled_ == enabled) return;
+    stressAnimationEnabled_ = enabled;
+    if (stressAnimationEnabled_) {
+        stressElapsedTimer_.start();
+        if (stressAnimTimer_) stressAnimTimer_->start();
+    } else {
+        if (stressAnimTimer_) stressAnimTimer_->stop();
+    }
+    syncOverlayState();
+    update();
+}
+
+void Canvas3dWidget::setStressMaterialPreset(StressMaterialPreset preset) {
+    const int presetIndex = static_cast<int>(preset);
+    bool changed = false;
+
+    if (scene_ && !scene_->selectedIndices().isEmpty()) {
+        for (int idx : scene_->selectedIndices()) {
+            if (idx < 0 || idx >= scene_->objectCount()) continue;
+            auto &obj = scene_->object(idx);
+            if (obj.stressMaterialPreset != presetIndex) {
+                obj.stressMaterialPreset = presetIndex;
+                changed = true;
+            }
+        }
+        if (changed) {
+            emit sceneModified();
+        }
+    }
+
+    if (stressMaterialPreset_ == preset && !changed) return;
+    stressMaterialPreset_ = preset;
+    syncOverlayState();
+    update();
+}
+
 // ============================================================================
 // Camera Preset Views — smooth animated transitions
 // ============================================================================

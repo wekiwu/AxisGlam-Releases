@@ -70,6 +70,7 @@ private:
     Tool3d activeTool_ = Tool3d::Select;
     int selectedCount_ = 0;
     bool inFaceMode_ = false;
+    qreal uiScale_ = 1.0;
 
     struct ToolEntry {
         QToolButton *button = nullptr;

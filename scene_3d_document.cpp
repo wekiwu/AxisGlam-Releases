@@ -247,6 +247,7 @@ QByteArray Scene3dDocument::serialize() const {
         o[QStringLiteral("paramB")] = obj.paramB;
         o[QStringLiteral("paramC")] = obj.paramC;
         o[QStringLiteral("segments")] = obj.segments;
+        o[QStringLiteral("stressPreset")] = obj.stressMaterialPreset;
         o[QStringLiteral("mesh")] = meshToJson(obj.originalMesh);
         objArray.append(o);
     }
@@ -289,6 +290,7 @@ Scene3dDocument Scene3dDocument::deserialize(const QByteArray &data) {
         obj.paramB = o[QStringLiteral("paramB")].toDouble(10.0);
         obj.paramC = o[QStringLiteral("paramC")].toDouble(10.0);
         obj.segments = o[QStringLiteral("segments")].toInt(32);
+        obj.stressMaterialPreset = o[QStringLiteral("stressPreset")].toInt(1);
         if (o.contains(QStringLiteral("mesh")))
             obj.originalMesh = jsonToMesh(o[QStringLiteral("mesh")].toArray());
 

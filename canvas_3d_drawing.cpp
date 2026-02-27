@@ -347,6 +347,59 @@ void Canvas3dWidget::drawViewportHud() {
 
         p.setPen(QColor(140, 150, 175));
         p.drawText(sX + 2, sY + sfm.ascent() + 3, stats);
+
+        if (stressOverlayEnabled_) {
+            float stressMin = 1.0f;
+            float stressMax = 0.0f;
+            bool hasVisible = false;
+            for (int i = 0; i < scene_->objectCount(); ++i) {
+                const auto &obj = scene_->object(i);
+                if (!obj.visible) continue;
+                hasVisible = true;
+                const float s = computeObjectStressNormalized(i);
+                stressMin = qMin(stressMin, s);
+                stressMax = qMax(stressMax, s);
+            }
+            if (!hasVisible) {
+                stressMin = 0.0f;
+                stressMax = 0.0f;
+            }
+
+            QString presetLabel = QStringLiteral("Aluminum");
+            switch (stressMaterialPreset_) {
+            case StressMaterialPreset::Acrylic: presetLabel = QStringLiteral("Acrylic"); break;
+            case StressMaterialPreset::Aluminum: presetLabel = QStringLiteral("Aluminum"); break;
+            case StressMaterialPreset::Steel: presetLabel = QStringLiteral("Steel"); break;
+            }
+
+            const int legendX = sX;
+            const int legendY = qMax(40, sY - 24);
+            const int legendW = 200;
+            const int legendH = 12;
+
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor(0, 0, 0, 110));
+            p.drawRoundedRect(legendX - 2, legendY - 16, legendW + 4, legendH + 28, 4, 4);
+
+            QLinearGradient lg(legendX, legendY, legendX + legendW, legendY);
+            lg.setColorAt(0.0, QColor(20, 90, 250));
+            lg.setColorAt(0.33, QColor(20, 205, 230));
+            lg.setColorAt(0.66, QColor(236, 220, 64));
+            lg.setColorAt(1.0, QColor(222, 58, 40));
+            p.setBrush(lg);
+            p.drawRoundedRect(legendX, legendY, legendW, legendH, 3, 3);
+
+            QFont legendFont(QStringLiteral("Segoe UI"), 8);
+            p.setFont(legendFont);
+            p.setPen(QColor(170, 182, 205));
+            p.drawText(legendX, legendY - 3,
+                QStringLiteral("Stress (per object)  min:%1  max:%2  default:%3")
+                    .arg(stressMin, 0, 'f', 2)
+                    .arg(stressMax, 0, 'f', 2)
+                    .arg(presetLabel));
+            p.drawText(legendX, legendY + legendH + 12, QStringLiteral("Low"));
+            p.drawText(legendX + legendW - 24, legendY + legendH + 12, QStringLiteral("High"));
+        }
     }
 
     // ── Context shortcut hints (bottom bar, full width) ──

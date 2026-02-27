@@ -75,6 +75,7 @@ private slots:
 
     void onTreeSelectionChanged();
     void onTransformChanged();
+    void onStressPresetChanged(int index);
 
 private:
     void buildUi();
@@ -99,6 +100,7 @@ private:
     QDoubleSpinBox *rotX_ = nullptr, *rotY_ = nullptr, *rotZ_ = nullptr;
     QDoubleSpinBox *sclX_ = nullptr, *sclY_ = nullptr, *sclZ_ = nullptr;
     QDoubleSpinBox *sizeX_ = nullptr, *sizeY_ = nullptr, *sizeZ_ = nullptr;
+    QComboBox *stressPreset_ = nullptr;
 
     // Info
     QLabel *infoLabel_ = nullptr;

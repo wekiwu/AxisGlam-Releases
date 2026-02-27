@@ -147,8 +147,24 @@ static QIcon makeShadingIcon(ViewportShading mode, const QColor &c) {
     });
 }
 
+static QIcon makeStressIcon(const QColor &c) {
+    return makeIconFrame([c](QPainter &p) {
+        p.setRenderHint(QPainter::Antialiasing, true);
+        QLinearGradient grad(8, 8, 24, 24);
+        grad.setColorAt(0.0, QColor(36, 102, 245));
+        grad.setColorAt(0.5, QColor(240, 216, 72));
+        grad.setColorAt(1.0, QColor(224, 68, 54));
+        p.setBrush(grad);
+        p.setPen(QPen(c, 1.2));
+        p.drawRoundedRect(QRectF(8, 8, 16, 16), 3, 3);
+    });
+}
+
 void Canvas3dWidget::createOverlayCompartments() {
     if (viewportCompartment_) return;
+
+    const qreal uiScale = qBound<qreal>(1.15, devicePixelRatioF(), 1.9);
+    const auto S = [uiScale](int px) { return qMax(1, int(qRound(px * uiScale))); };
 
     viewportCompartment_ = new QWidget(this);
     viewportCompartment_->setObjectName(QStringLiteral("Canvas3dViewportCompartment"));
@@ -172,18 +188,19 @@ void Canvas3dWidget::createOverlayCompartments() {
     viewportCompartment_->setGraphicsEffect(shadow);
 
     auto *layout = new QHBoxLayout(viewportCompartment_);
-    layout->setContentsMargins(4, 4, 4, 4);
+    layout->setContentsMargins(S(6), S(5), S(6), S(5));
     layout->setSpacing(0);
 
     viewportToolbar_ = new QToolBar(viewportCompartment_);
     viewportToolbar_->setMovable(false);
     viewportToolbar_->setFloatable(false);
-    viewportToolbar_->setIconSize(QSize(16, 16));
+    viewportToolbar_->setIconSize(QSize(S(18), S(18)));
     viewportToolbar_->setToolButtonStyle(Qt::ToolButtonIconOnly);
     viewportToolbar_->setStyleSheet(QStringLiteral(
-        "QToolBar { spacing: 2px; padding: 2px; background: transparent; border: none; }"
+        "QToolBar { spacing: %1px; padding: %2px; background: transparent; border: none; }"
+        "QToolBar::separator { width: %3px; background: rgba(64,180,255,0.20); margin: %4px %5px; }"
         "QToolButton {"
-        "  padding: 3px; border-radius: 6px; min-width: 24px; min-height: 24px;"
+        "  padding: %6px; border-radius: %7px; min-width: %8px; min-height: %9px;"
         "  border: 1px solid transparent;"
         "}"
         "QToolButton:hover {"
@@ -192,7 +209,7 @@ void Canvas3dWidget::createOverlayCompartments() {
         "QToolButton:checked {"
         "  background: rgba(64,180,255,0.18); border: 1px solid rgba(64,180,255,0.56);"
         "}"
-    ));
+    ).arg(S(3)).arg(S(3)).arg(S(8)).arg(S(4)).arg(S(3)).arg(S(4)).arg(S(8)).arg(S(30)).arg(S(30)));
     layout->addWidget(viewportToolbar_);
 
     const QColor accent(130, 205, 255);
@@ -259,6 +276,37 @@ void Canvas3dWidget::createOverlayCompartments() {
     shadeGroup->addAction(materialOverlayAction_);
     connect(materialOverlayAction_, &QAction::triggered, this, [this]() { setViewportShading(ViewportShading::Material); });
 
+    viewportToolbar_->addSeparator();
+
+    stressOverlayAction_ = viewportToolbar_->addAction(makeStressIcon(soft), QStringLiteral("Stress Overlay"));
+    stressOverlayAction_->setCheckable(true);
+    connect(stressOverlayAction_, &QAction::toggled, this, [this](bool checked) {
+        setStressOverlayEnabled(checked);
+    });
+
+    stressAnimateAction_ = viewportToolbar_->addAction(makeTargetIcon(soft), QStringLiteral("Animate Stress"));
+    stressAnimateAction_->setCheckable(true);
+    connect(stressAnimateAction_, &QAction::toggled, this, [this](bool checked) {
+        setStressAnimationEnabled(checked);
+    });
+
+    stressPresetAction_ = viewportToolbar_->addAction(makeCubeIcon(soft), QStringLiteral("Stress Preset"));
+    connect(stressPresetAction_, &QAction::triggered, this, [this]() {
+        StressMaterialPreset next = StressMaterialPreset::Acrylic;
+        switch (stressMaterialPreset_) {
+        case StressMaterialPreset::Acrylic:
+            next = StressMaterialPreset::Aluminum;
+            break;
+        case StressMaterialPreset::Aluminum:
+            next = StressMaterialPreset::Steel;
+            break;
+        case StressMaterialPreset::Steel:
+            next = StressMaterialPreset::Acrylic;
+            break;
+        }
+        setStressMaterialPreset(next);
+    });
+
     syncOverlayState();
 
     if (!sceneOverlayButton_) {
@@ -269,14 +317,14 @@ void Canvas3dWidget::createOverlayCompartments() {
         sceneOverlayButton_->setToolTip(QStringLiteral("Toggle Scene Compartment"));
         sceneOverlayButton_->setCursor(Qt::PointingHandCursor);
         sceneOverlayButton_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-        sceneOverlayButton_->setIconSize(QSize(14, 14));
+        sceneOverlayButton_->setIconSize(QSize(S(14), S(14)));
         sceneOverlayButton_->setStyleSheet(QStringLiteral(
             "QToolButton#Canvas3dSceneOverlayButton {"
             "  color: rgba(188, 210, 236, 0.95);"
             "  background: rgba(10, 14, 22, 0.84);"
             "  border: 1px solid rgba(64, 180, 255, 0.34);"
-            "  border-radius: 8px;"
-            "  padding: 4px 8px;"
+            "  border-radius: %1px;"
+            "  padding: %2px %3px;"
             "}"
             "QToolButton#Canvas3dSceneOverlayButton:hover {"
             "  background: rgba(18, 26, 40, 0.92);"
@@ -285,7 +333,7 @@ void Canvas3dWidget::createOverlayCompartments() {
             "QToolButton#Canvas3dSceneOverlayButton:pressed {"
             "  background: rgba(24, 34, 52, 0.95);"
             "}"
-        ));
+        ).arg(S(8)).arg(S(4)).arg(S(8)));
         connect(sceneOverlayButton_, &QToolButton::clicked, this, [this]() {
             emit sceneOverlayRequested();
         });
@@ -352,6 +400,23 @@ void Canvas3dWidget::syncOverlayState() {
     if (wireOverlayAction_) wireOverlayAction_->setChecked(viewportShading_ == ViewportShading::Wireframe);
     if (solidOverlayAction_) solidOverlayAction_->setChecked(viewportShading_ == ViewportShading::Solid);
     if (materialOverlayAction_) materialOverlayAction_->setChecked(viewportShading_ == ViewportShading::Material);
+    if (stressOverlayAction_) stressOverlayAction_->setChecked(stressOverlayEnabled_);
+    if (stressAnimateAction_) stressAnimateAction_->setChecked(stressAnimationEnabled_);
+    if (stressPresetAction_) {
+        QString presetLabel = QStringLiteral("Aluminum");
+        switch (stressMaterialPreset_) {
+        case StressMaterialPreset::Acrylic:
+            presetLabel = QStringLiteral("Acrylic");
+            break;
+        case StressMaterialPreset::Aluminum:
+            presetLabel = QStringLiteral("Aluminum");
+            break;
+        case StressMaterialPreset::Steel:
+            presetLabel = QStringLiteral("Steel");
+            break;
+        }
+        stressPresetAction_->setToolTip(QStringLiteral("Stress Preset (default / apply to selection): %1 (click to cycle)").arg(presetLabel));
+    }
 }
 
 } // namespace laserapp

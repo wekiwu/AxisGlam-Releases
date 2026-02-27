@@ -28,33 +28,36 @@ Tool3dCompartment::Tool3dCompartment(QWidget *parent)
 // Build UI — matches 2D compartment look with group labels
 // ============================================================================
 
-static QLabel *makeGroupLabel(const QString &text, QWidget *parent) {
+static QLabel *makeGroupLabel(const QString &text, QWidget *parent, int fontPx, int padPx) {
     auto *lbl = new QLabel(text, parent);
     lbl->setAlignment(Qt::AlignCenter);
     lbl->setStyleSheet(QStringLiteral(
         "QLabel {"
         "  color: rgba(140, 180, 220, 0.55);"
-        "  font-size: 8px;"
+        "  font-size: %1px;"
         "  font-weight: 600;"
         "  letter-spacing: 1px;"
-        "  padding: 0px 2px;"
+        "  padding: 0px %2px;"
         "  background: transparent;"
         "  border: none;"
-        "}"));
+        "}").arg(fontPx).arg(padPx));
     return lbl;
 }
 
-static QFrame *makeDivider(QWidget *parent) {
+static QFrame *makeDivider(QWidget *parent, int marginV, int marginH) {
     auto *div = new QFrame(parent);
     div->setFixedHeight(1);
     div->setStyleSheet(QStringLiteral(
         "background: rgba(64, 180, 255, 0.18);"
-        "border: none; margin: 3px 6px;"));
+        "border: none; margin: %1px %2px;").arg(marginV).arg(marginH));
     return div;
 }
 
 void Tool3dCompartment::buildUi() {
-    setFixedWidth(48);
+    uiScale_ = qBound<qreal>(1.15, devicePixelRatioF(), 1.9);
+    const auto S = [this](int px) { return qMax(1, int(qRound(px * uiScale_))); };
+
+    setFixedWidth(S(56));
     setAttribute(Qt::WA_TranslucentBackground);
     setAttribute(Qt::WA_StyledBackground, true);
 
@@ -72,8 +75,8 @@ void Tool3dCompartment::buildUi() {
     setGraphicsEffect(shadow);
 
     auto *mainLayout = new QVBoxLayout(this);
-    mainLayout->setContentsMargins(4, 4, 4, 4);
-    mainLayout->setSpacing(2);
+    mainLayout->setContentsMargins(S(6), S(6), S(6), S(6));
+    mainLayout->setSpacing(S(3));
 
     struct ToolDef {
         Tool3d tool;
@@ -86,9 +89,9 @@ void Tool3dCompartment::buildUi() {
     createGroup_ = new QWidget(this);
     auto *createLayout = new QVBoxLayout(createGroup_);
     createLayout->setContentsMargins(0, 0, 0, 0);
-    createLayout->setSpacing(2);
-    createLayout->addWidget(makeGroupLabel(QStringLiteral("CREATE"), this));
-    createLayout->addSpacing(2);
+    createLayout->setSpacing(S(3));
+    createLayout->addWidget(makeGroupLabel(QStringLiteral("CREATE"), this, S(9), S(3)));
+    createLayout->addSpacing(S(2));
 
     primitiveButton_ = addCommandButton(createLayout, QStringLiteral("rect"),
         QStringLiteral("Add Primitive (Box default)"));
@@ -118,21 +121,21 @@ void Tool3dCompartment::buildUi() {
 
     mainLayout->addWidget(createGroup_);
 
-    createEditDivider_ = makeDivider(this);
+    createEditDivider_ = makeDivider(this, S(4), S(7));
     mainLayout->addWidget(createEditDivider_);
 
     // --- Edit group ---
     editGroup_ = new QWidget(this);
     auto *editLayout = new QVBoxLayout(editGroup_);
     editLayout->setContentsMargins(0, 0, 0, 0);
-    editLayout->setSpacing(2);
-    editLayout->addWidget(makeGroupLabel(QStringLiteral("EDIT"), this));
-    editLayout->addSpacing(2);
+    editLayout->setSpacing(S(3));
+    editLayout->addWidget(makeGroupLabel(QStringLiteral("EDIT"), this, S(9), S(3)));
+    editLayout->addSpacing(S(2));
 
     editObjectGroup_ = new QWidget(editGroup_);
     auto *editObjectLayout = new QVBoxLayout(editObjectGroup_);
     editObjectLayout->setContentsMargins(0, 0, 0, 0);
-    editObjectLayout->setSpacing(2);
+    editObjectLayout->setSpacing(S(3));
 
     QVector<ToolDef> objectTools = {
         {Tool3d::Move,       QStringLiteral("move"),         QStringLiteral("Move"),                QStringLiteral("G")},
@@ -151,10 +154,10 @@ void Tool3dCompartment::buildUi() {
     editFaceGroup_ = new QWidget(editGroup_);
     auto *editFaceLayout = new QVBoxLayout(editFaceGroup_);
     editFaceLayout->setContentsMargins(0, 0, 0, 0);
-    editFaceLayout->setSpacing(2);
+    editFaceLayout->setSpacing(S(3));
 
-    editFaceLayout->addWidget(makeGroupLabel(QStringLiteral("FACE"), this));
-    editFaceLayout->addSpacing(2);
+    editFaceLayout->addWidget(makeGroupLabel(QStringLiteral("FACE"), this, S(9), S(3)));
+    editFaceLayout->addSpacing(S(2));
 
     QVector<ToolDef> faceTools = {
         {Tool3d::FaceSelect, QStringLiteral("faceselect"),   QStringLiteral("Select Face"),         QStringLiteral("F")},
@@ -168,11 +171,11 @@ void Tool3dCompartment::buildUi() {
         toolButtons_.append({btn, td.tool});
     }
 
-    editFaceLayout->addSpacing(3);
-    editFaceLayout->addWidget(makeDivider(this));
-    editFaceLayout->addSpacing(1);
-    editFaceLayout->addWidget(makeGroupLabel(QStringLiteral("TOPO"), this));
-    editFaceLayout->addSpacing(2);
+    editFaceLayout->addSpacing(S(3));
+    editFaceLayout->addWidget(makeDivider(this, S(4), S(7)));
+    editFaceLayout->addSpacing(S(1));
+    editFaceLayout->addWidget(makeGroupLabel(QStringLiteral("TOPO"), this, S(9), S(3)));
+    editFaceLayout->addSpacing(S(2));
 
     QVector<ToolDef> topoTools = {
         {Tool3d::LoopCut,    QStringLiteral("loopcut"),      QStringLiteral("Loop Cut"),            QStringLiteral("Ctrl+R")},
@@ -189,16 +192,16 @@ void Tool3dCompartment::buildUi() {
 
     mainLayout->addWidget(editGroup_);
 
-    editBooleanDivider_ = makeDivider(this);
+    editBooleanDivider_ = makeDivider(this, S(4), S(7));
     mainLayout->addWidget(editBooleanDivider_);
 
     // --- Boolean group ---
     booleanGroup_ = new QWidget(this);
     auto *booleanLayout = new QVBoxLayout(booleanGroup_);
     booleanLayout->setContentsMargins(0, 0, 0, 0);
-    booleanLayout->setSpacing(2);
-    booleanLayout->addWidget(makeGroupLabel(QStringLiteral("BOOLEAN"), this));
-    booleanLayout->addSpacing(2);
+    booleanLayout->setSpacing(S(3));
+    booleanLayout->addWidget(makeGroupLabel(QStringLiteral("BOOLEAN"), this, S(9), S(3)));
+    booleanLayout->addSpacing(S(2));
 
     booleanButton_ = addCommandButton(booleanLayout, QStringLiteral("boolean_union"),
         QStringLiteral("Boolean Operations"));
@@ -230,8 +233,9 @@ QToolButton *Tool3dCompartment::addToolButton(QVBoxLayout *layout,
     auto *btn = new QToolButton(this);
     btn->setIcon(toolIconFor(iconName, qApp->palette()));
     btn->setToolTip(tooltip);
-    btn->setIconSize(QSize(20, 20));
-    btn->setFixedSize(40, 40);
+    const auto S = [this](int px) { return qMax(1, int(qRound(px * uiScale_))); };
+    btn->setIconSize(QSize(S(22), S(22)));
+    btn->setFixedSize(S(44), S(44));
     btn->setCheckable(false);
     btn->setCursor(Qt::PointingHandCursor);
 
@@ -240,8 +244,8 @@ QToolButton *Tool3dCompartment::addToolButton(QVBoxLayout *layout,
         "  background: transparent;"
         "  border: none;"
         "  border-left: 2px solid transparent;"
-        "  border-radius: 6px;"
-        "  padding: 2px;"
+        "  border-radius: %1px;"
+        "  padding: %2px;"
         "}"
         "QToolButton:hover {"
         "  background: rgba(64, 180, 255, 0.08);"
@@ -254,7 +258,7 @@ QToolButton *Tool3dCompartment::addToolButton(QVBoxLayout *layout,
         "QToolButton:pressed {"
         "  background: rgba(64, 180, 255, 0.22);"
         "}"
-    ));
+    ).arg(S(8)).arg(S(3)));
 
     layout->addWidget(btn, 0, Qt::AlignHCenter);
 
@@ -275,8 +279,9 @@ QToolButton *Tool3dCompartment::addCommandButton(QVBoxLayout *layout,
     auto *btn = new QToolButton(this);
     btn->setIcon(toolIconFor(iconName, qApp->palette()));
     btn->setToolTip(tooltip);
-    btn->setIconSize(QSize(20, 20));
-    btn->setFixedSize(40, 40);
+    const auto S = [this](int px) { return qMax(1, int(qRound(px * uiScale_))); };
+    btn->setIconSize(QSize(S(22), S(22)));
+    btn->setFixedSize(S(44), S(44));
     btn->setCursor(Qt::PointingHandCursor);
 
     btn->setStyleSheet(QStringLiteral(
@@ -284,8 +289,8 @@ QToolButton *Tool3dCompartment::addCommandButton(QVBoxLayout *layout,
         "  background: transparent;"
         "  border: none;"
         "  border-left: 2px solid transparent;"
-        "  border-radius: 6px;"
-        "  padding: 2px;"
+        "  border-radius: %1px;"
+        "  padding: %2px;"
         "}"
         "QToolButton:hover {"
         "  background: rgba(64, 180, 255, 0.08);"
@@ -294,7 +299,7 @@ QToolButton *Tool3dCompartment::addCommandButton(QVBoxLayout *layout,
         "QToolButton:pressed {"
         "  background: rgba(64, 180, 255, 0.22);"
         "}"
-    ));
+    ).arg(S(8)).arg(S(3)));
 
     layout->addWidget(btn, 0, Qt::AlignHCenter);
     return btn;

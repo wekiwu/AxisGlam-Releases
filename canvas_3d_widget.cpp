@@ -1,6 +1,7 @@
 ﻿#include "pch.h"
 #include "canvas_3d_widget.h"
 #include "tool_3d_compartment.h"
+#include "stress_overlay_simulator.h"
 
 #include <QMouseEvent>
 #include <QWheelEvent>
@@ -43,6 +44,23 @@ static const char *kMeshFragSrc = R"(
     uniform vec3 uLightDir2;
     uniform vec3 uViewPos;
     uniform float uSelected;
+    uniform float uStress;
+    uniform float uStressOverlay;
+
+    vec3 stressColor(float t) {
+        float x = clamp(t, 0.0, 1.0);
+        vec3 c0 = vec3(0.08, 0.35, 0.98);
+        vec3 c1 = vec3(0.06, 0.85, 0.92);
+        vec3 c2 = vec3(0.95, 0.92, 0.18);
+        vec3 c3 = vec3(0.92, 0.20, 0.12);
+        if (x < 0.33) {
+            return mix(c0, c1, x / 0.33);
+        } else if (x < 0.66) {
+            return mix(c1, c2, (x - 0.33) / 0.33);
+        }
+        return mix(c2, c3, (x - 0.66) / 0.34);
+    }
+
     void main() {
         vec3 N = normalize(vNormal);
         vec3 V = normalize(uViewPos - vWorldPos);
@@ -66,6 +84,8 @@ static const char *kMeshFragSrc = R"(
         vec3 light2 = vec3(0.45, 0.55, 0.70) * diff2 * 0.25;
 
         vec3 baseColor = uColor.rgb;
+        vec3 stress = stressColor(uStress);
+        baseColor = mix(baseColor, stress, clamp(uStressOverlay, 0.0, 1.0) * 0.88);
 
         // Selection rim/fresnel effect
         if (uSelected > 0.5) {
@@ -184,10 +204,24 @@ Canvas3dWidget::Canvas3dWidget(QWidget *parent)
         refreshToolCompartmentContext();
     });
 
+    stressAnimTimer_ = new QTimer(this);
+    stressAnimTimer_->setInterval(16);
+    connect(stressAnimTimer_, &QTimer::timeout, this, [this]() {
+        if (!stressAnimationEnabled_) return;
+        if (!stressElapsedTimer_.isValid()) {
+            stressElapsedTimer_.start();
+            return;
+        }
+        const qint64 elapsedMs = stressElapsedTimer_.restart();
+        stressTimeSec_ += float(elapsedMs) * 0.001f;
+        update();
+    });
+
     refreshToolCompartmentContext();
 }
 
 Canvas3dWidget::~Canvas3dWidget() {
+    if (stressAnimTimer_) stressAnimTimer_->stop();
     makeCurrent();
     for (auto &gpu : objectGpu_) {
         if (gpu.vbo.isCreated()) gpu.vbo.destroy();
@@ -346,6 +380,34 @@ void Canvas3dWidget::setHudReservedMargins(int left, int top, int right, int bot
     update();
 }
 
+float Canvas3dWidget::computeObjectStressNormalized(int objectIndex) const {
+    if (!scene_ || objectIndex < 0 || objectIndex >= scene_->objectCount()) {
+        return 0.0f;
+    }
+    const auto &obj = scene_->object(objectIndex);
+    float stress = stress_overlay_simulator::computeNormalizedStress(obj, stressTimeSec_);
+
+    float presetScale = 1.0f;
+    int presetIndex = obj.stressMaterialPreset;
+    if (presetIndex < 0 || presetIndex > 2) {
+        presetIndex = static_cast<int>(stressMaterialPreset_);
+    }
+
+    switch (static_cast<StressMaterialPreset>(presetIndex)) {
+    case StressMaterialPreset::Acrylic:
+        presetScale = 1.15f;
+        break;
+    case StressMaterialPreset::Aluminum:
+        presetScale = 1.0f;
+        break;
+    case StressMaterialPreset::Steel:
+        presetScale = 0.78f;
+        break;
+    }
+
+    return qBound(0.0f, stress * presetScale, 1.0f);
+}
+
 QMatrix4x4 Canvas3dWidget::viewMatrix() const {
     QMatrix4x4 view;
     float yawRad = qDegreesToRadians(cameraYaw_);
@@ -465,6 +527,7 @@ void Canvas3dWidget::paintGL() {
         meshShader_->setUniformValue("uLightDir", lightDir1);
         meshShader_->setUniformValue("uLightDir2", lightDir2);
         meshShader_->setUniformValue("uViewPos", eyePos);
+        meshShader_->setUniformValue("uStressOverlay", stressOverlayEnabled_ ? 1.0f : 0.0f);
 
         for (int i = 0; i < scene_->objectCount(); ++i) {
             if (i >= objectGpu_.size() || !objectGpu_[i].valid) continue;
@@ -484,6 +547,7 @@ void Canvas3dWidget::paintGL() {
 
             bool selected = scene_->isSelected(i);
             meshShader_->setUniformValue("uSelected", selected ? 1.0f : 0.0f);
+            meshShader_->setUniformValue("uStress", computeObjectStressNormalized(i));
 
             QVector4D color(obj.color.redF(), obj.color.greenF(), obj.color.blueF(), 1.0f);
             meshShader_->setUniformValue("uColor", color);

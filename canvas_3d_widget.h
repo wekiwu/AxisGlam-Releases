@@ -12,6 +12,7 @@
 #include <QColor>
 #include <QPoint>
 #include <QTimer>
+#include <QElapsedTimer>
 #include <QKeyEvent>
 #include <QContextMenuEvent>
 
@@ -33,6 +34,12 @@ enum class ViewportShading {
     Wireframe,
     Solid,
     Material,
+};
+
+enum class StressMaterialPreset {
+    Acrylic,
+    Aluminum,
+    Steel,
 };
 
 enum class GizmoAxis {
@@ -97,6 +104,12 @@ public:
     // ── Viewport shading ──
     void setViewportShading(ViewportShading mode);
     ViewportShading viewportShading() const { return viewportShading_; }
+    void setStressOverlayEnabled(bool enabled);
+    bool stressOverlayEnabled() const { return stressOverlayEnabled_; }
+    void setStressAnimationEnabled(bool enabled);
+    bool stressAnimationEnabled() const { return stressAnimationEnabled_; }
+    void setStressMaterialPreset(StressMaterialPreset preset);
+    StressMaterialPreset stressMaterialPreset() const { return stressMaterialPreset_; }
 
     // ── Camera presets (like Blender numpad) ──
     void viewFront();
@@ -187,6 +200,7 @@ private:
     void layoutOverlayCompartments();
     void syncOverlayState();
     void refreshToolCompartmentContext();
+    float computeObjectStressNormalized(int objectIndex) const;
 
     void rebuildObjectBuffers();
     void rebuildFaceBuffers();
@@ -234,6 +248,9 @@ private:
     QAction *wireOverlayAction_ = nullptr;
     QAction *solidOverlayAction_ = nullptr;
     QAction *materialOverlayAction_ = nullptr;
+    QAction *stressOverlayAction_ = nullptr;
+    QAction *stressAnimateAction_ = nullptr;
+    QAction *stressPresetAction_ = nullptr;
 
     // Per-object GPU data
     struct ObjectGpuData {
@@ -272,6 +289,12 @@ private:
     ViewportShading viewportShading_ = ViewportShading::Solid;
     bool showWireframe_ = true;
     bool orthoProjection_ = false;
+    bool stressOverlayEnabled_ = false;
+    bool stressAnimationEnabled_ = false;
+    StressMaterialPreset stressMaterialPreset_ = StressMaterialPreset::Aluminum;
+    float stressTimeSec_ = 0.0f;
+    QElapsedTimer stressElapsedTimer_;
+    QTimer *stressAnimTimer_ = nullptr;
 
     // Camera
     float cameraDist_ = 300.0f;

@@ -33,6 +33,7 @@ struct SceneObject3d {
     double paramB = 10.0;   ///< Box: depth,   Cyl: radius,   —,              Cone: rBottom,  Torus: minorR
     double paramC = 10.0;   ///< Box: height,  —,              —,              Cone: rTop
     int    segments = 32;   ///< Circular segments
+    int stressMaterialPreset = 1; ///< 0=Acrylic, 1=Aluminum, 2=Steel
 };
 
 // ── Scene Document ──────────────────────────────────────────────

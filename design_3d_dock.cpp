@@ -13,6 +13,7 @@
 #include <QLabel>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QComboBox>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QTreeWidget>
@@ -176,6 +177,14 @@ void Design3dDock::buildUi() {
         sizeRow->addWidget(new QLabel(QStringLiteral("Z")));
         sizeRow->addWidget(sizeZ_);
         txForm->addRow(QStringLiteral("Size (mm)"), sizeRow);
+
+        stressPreset_ = new QComboBox(txGroup);
+        stressPreset_->addItem(QStringLiteral("Acrylic"));
+        stressPreset_->addItem(QStringLiteral("Aluminum"));
+        stressPreset_->addItem(QStringLiteral("Steel"));
+        connect(stressPreset_, qOverload<int>(&QComboBox::currentIndexChanged),
+            this, &Design3dDock::onStressPresetChanged);
+        txForm->addRow(QStringLiteral("Stress Material"), stressPreset_);
 
         for (auto *s : {posX_, posY_, posZ_, rotX_, rotY_, rotZ_, sclX_, sclY_, sclZ_, sizeX_, sizeY_, sizeZ_}) {
             connect(s, &QDoubleSpinBox::valueChanged, this, &Design3dDock::onTransformChanged);
@@ -421,6 +430,9 @@ void Design3dDock::updateTransformUi() {
     for (auto *s : {posX_, posY_, posZ_, rotX_, rotY_, rotZ_, sclX_, sclY_, sclZ_, sizeX_, sizeY_, sizeZ_}) {
         if (s) s->setEnabled(hasSelection);
     }
+    if (stressPreset_) {
+        stressPreset_->setEnabled(hasSelection);
+    }
 
     if (hasSelection) {
         const auto &obj = scene_->object(idx);
@@ -438,6 +450,10 @@ void Design3dDock::updateTransformUi() {
         sizeX_->setValue(baseExt.x() * qAbs(obj.scaleFactors.x()));
         sizeY_->setValue(baseExt.y() * qAbs(obj.scaleFactors.y()));
         sizeZ_->setValue(baseExt.z() * qAbs(obj.scaleFactors.z()));
+        if (stressPreset_) {
+            const int preset = qBound(0, obj.stressMaterialPreset, 2);
+            stressPreset_->setCurrentIndex(preset);
+        }
     }
     blockTransformSignals_ = false;
 
@@ -487,6 +503,23 @@ void Design3dDock::onTransformChanged() {
 
     if (canvas_) {
         canvas_->rebuildFromScene();
+    }
+    emit sceneModified();
+}
+
+void Design3dDock::onStressPresetChanged(int index) {
+    if (blockTransformSignals_ || !scene_) return;
+    const int preset = qBound(0, index, 2);
+    const auto sel = selectedIndices();
+    if (sel.isEmpty()) return;
+
+    for (int idx : sel) {
+        if (idx < 0 || idx >= scene_->objectCount()) continue;
+        scene_->object(idx).stressMaterialPreset = preset;
+    }
+
+    if (canvas_) {
+        canvas_->update();
     }
     emit sceneModified();
 }
@@ -549,6 +582,9 @@ void Design3dDock::showPropertiesTab() {
 
 void Design3dDock::addObject(SceneObject3d obj) {
     if (!scene_) return;
+    if (canvas_) {
+        obj.stressMaterialPreset = static_cast<int>(canvas_->stressMaterialPreset());
+    }
     applyTransformToObject(obj);
     int idx = scene_->addObject(std::move(obj));
     scene_->setSelectedIndices({idx});
