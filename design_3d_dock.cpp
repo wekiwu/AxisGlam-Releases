@@ -1,12 +1,12 @@
 #include "pch.h"
 #include "design_3d_dock.h"
+#include "design_3d_timeline_helpers.h"
 #include "design_3d_timeline_widget.h"
 #include "scene_3d_document.h"
 #include "canvas_3d_widget.h"
 #include "mesh_ops.h"
 #include "mesh_import.h"
 #include "extrude_ops.h"
-
 #include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QGroupBox>
@@ -22,9 +22,9 @@
 #include <QVBoxLayout>
 #include <QFormLayout>
 #include <QMatrix4x4>
+#include <QSet>
 #include <QTextEdit>
 #include <QSpinBox>
-
 #if !defined(__ANDROID__)
 
 namespace laserapp {
@@ -50,6 +50,17 @@ static QVector3D meshLocalExtents(const TriangleMesh &mesh) {
     return ext;
 }
 
+static bool isReplayableTimelineFeature(const QString &kind) {
+    return kind == QStringLiteral("create")
+        || kind == QStringLiteral("transform");
+}
+
+static int featureObjectIndex(const Scene3dDocument *scene, const SceneFeature3d &feature) {
+    if (!scene) return -1;
+    if (feature.objectId < 0) return -1;
+    return scene->indexForObjectId(feature.objectId);
+}
+
 // ============================================================================
 // Constructor / Destructor
 // ============================================================================
@@ -68,20 +79,15 @@ Design3dDock::~Design3dDock() = default;
 
 void Design3dDock::setScene(Scene3dDocument *scene) {
     scene_ = scene;
+    applyTimelineToScene();
     refreshObjectTree();
     updateTransformUi();
     refreshTimelineUi();
 }
 
 void Design3dDock::setCanvas(Canvas3dWidget *canvas) {
-    if (canvas_ == canvas) {
-        return;
-    }
-
-    if (canvas_) {
-        disconnect(canvas_, nullptr, this, nullptr);
-    }
-
+    if (canvas_ == canvas) return;
+    if (canvas_) disconnect(canvas_, nullptr, this, nullptr);
     canvas_ = canvas;
 }
 
@@ -218,20 +224,53 @@ void Design3dDock::buildUi() {
         timelineLayout->setSpacing(4);
 
         timelineWidget_ = new Design3dTimelineWidget(timelineGroup);
-        connect(timelineWidget_, &Design3dTimelineWidget::featureSuppressionChanged,
-            this, &Design3dDock::onTimelineSuppressionChanged);
-        connect(timelineWidget_, &Design3dTimelineWidget::featureLabelChanged,
-            this, &Design3dDock::onTimelineLabelChanged);
+        connect(timelineWidget_, &Design3dTimelineWidget::featureSuppressionChanged, this, &Design3dDock::onTimelineSuppressionChanged);
+        connect(timelineWidget_, &Design3dTimelineWidget::featureLabelChanged, this, &Design3dDock::onTimelineLabelChanged);
+        connect(timelineWidget_, &Design3dTimelineWidget::featureActivated, this, &Design3dDock::onTimelineFeatureActivated);
+        connect(timelineWidget_, &Design3dTimelineWidget::featureToggleSuppressionRequested, this, [this](int featureIndex) {
+                if (!scene_) return; const auto *feature = scene_->feature(featureIndex); if (!feature) return;
+                onTimelineSuppressionChanged(featureIndex, !feature->suppressed);
+            });
+        connect(timelineWidget_, &Design3dTimelineWidget::featureJumpToObjectRequested, this, [this](int featureIndex) {
+                if (!scene_) return; const auto *feature = scene_->feature(featureIndex); if (!feature) return;
+                const int objectIndex = featureObjectIndex(scene_, *feature);
+                if (objectIndex < 0 || objectIndex >= scene_->objectCount()) return;
+                scene_->setSelectedIndices({objectIndex}); refreshObjectTree(); showPropertiesTab(); if (canvas_) canvas_->update();
+            });
+        connect(timelineWidget_, &Design3dTimelineWidget::featureIsolateRequested, this, [this](int featureIndex) {
+                if (!scene_) return; const auto *feature = scene_->feature(featureIndex); if (!feature) return;
+                const int objectIndex = featureObjectIndex(scene_, *feature);
+                if (objectIndex < 0 || objectIndex >= scene_->objectCount()) return;
+                int visibleCount = 0; int visibleIndex = -1;
+                for (int i = 0; i < scene_->objectCount(); ++i) if (scene_->object(i).visible) { ++visibleCount; visibleIndex = i; }
+                const bool clearIsolation = (visibleCount == 1 && visibleIndex == objectIndex);
+                for (int i = 0; i < scene_->objectCount(); ++i) scene_->object(i).visible = clearIsolation ? true : (i == objectIndex);
+                scene_->setSelectedIndices({objectIndex}); refreshObjectTree(); showPropertiesTab();
+                if (canvas_) canvas_->rebuildFromScene(); emit sceneModified();
+            });
+        connect(timelineWidget_, &Design3dTimelineWidget::featureMoveUpRequested, this, [this](int featureIndex) {
+                if (!scene_ || !scene_->moveFeature(featureIndex, featureIndex - 1)) return;
+                applyTimelineToScene(); refreshObjectTree(); updateTransformUi(); refreshTimelineUi();
+                if (canvas_) canvas_->rebuildFromScene(); emit sceneModified();
+            });
+        connect(timelineWidget_, &Design3dTimelineWidget::featureMoveDownRequested, this, [this](int featureIndex) {
+                if (!scene_ || !scene_->moveFeature(featureIndex, featureIndex + 1)) return;
+                applyTimelineToScene(); refreshObjectTree(); updateTransformUi(); refreshTimelineUi();
+                if (canvas_) canvas_->rebuildFromScene(); emit sceneModified();
+            });
         timelineLayout->addWidget(timelineWidget_);
+
+        auto *timelineActions = new QHBoxLayout(); auto *editFeatureBtn = new QPushButton(QStringLiteral("Edit Feature"), timelineGroup);
+        connect(editFeatureBtn, &QPushButton::clicked, this, &Design3dDock::onTimelineEditRequested);
+        timelineActions->addWidget(editFeatureBtn); timelineActions->addStretch();
+        timelineLayout->addLayout(timelineActions);
 
         sceneLayout->addWidget(timelineGroup, 1);
         tabs_->addTab(sceneTab, QStringLiteral("Scene"));
     }
 
     mainLayout->addWidget(tabs_);
-    if (tabs_->tabBar()) {
-        tabs_->tabBar()->hide();
-    }
+    if (tabs_->tabBar()) tabs_->tabBar()->hide();
 
     infoLabel_ = new QLabel(container);
     infoLabel_->setWordWrap(true);
@@ -449,32 +488,72 @@ int Design3dDock::selectedIndex() const {
 }
 
 QList<int> Design3dDock::selectedIndices() const {
-    if (!scene_) return {};
-    return scene_->selectedIndices();
+    return scene_ ? scene_->selectedIndices() : QList<int>{};
 }
 
 void Design3dDock::refreshTimelineUi() {
     if (!timelineWidget_) return;
-    if (!scene_) {
-        timelineWidget_->setFeatures({});
-        return;
-    }
+    if (!scene_) { timelineWidget_->setFeatures({}); timelineWidget_->setMoveBlockReasons({}, {}); return; }
     timelineWidget_->setFeatures(scene_->features());
+    QHash<int, QString> moveUpReasons;
+    QHash<int, QString> moveDownReasons;
+    const int featureCount = scene_->features().size();
+    for (int i = 0; i < featureCount; ++i) {
+        const QString upReason = scene_->featureMoveBlockReason(i, i - 1);
+        const QString downReason = scene_->featureMoveBlockReason(i, i + 1);
+        if (!upReason.isEmpty()) moveUpReasons.insert(i, upReason);
+        if (!downReason.isEmpty()) moveDownReasons.insert(i, downReason);
+    }
+    timelineWidget_->setMoveBlockReasons(moveUpReasons, moveDownReasons);
 }
 
 void Design3dDock::logFeature(const QString &kind, const QString &label, int objectIndex) {
     if (!scene_) return;
-    scene_->addFeature(kind, label, objectIndex);
+    QString detailJson; int objectId = -1;
+    if (objectIndex >= 0 && objectIndex < scene_->objectCount()) {
+        const auto &obj = scene_->object(objectIndex);
+        objectId = obj.objectId;
+        if (kind == QStringLiteral("create")) detailJson = design_3d_timeline_helpers::createFeatureDetailJson(obj);
+        else if (kind == QStringLiteral("transform")) detailJson = design_3d_timeline_helpers::transformFeatureDetailJson(obj);
+    }
+
+    scene_->addFeature(kind, label, objectIndex, detailJson, objectId);
     refreshTimelineUi();
+}
+
+void Design3dDock::applyTimelineToScene() {
+    if (!scene_) return;
+
+    QSet<int> blockedObjectIds;
+
+    const auto &features = scene_->features();
+    for (const auto &feature : features) {
+        if (feature.suppressed) continue;
+        const int objectIndex = featureObjectIndex(scene_, feature);
+        if (objectIndex < 0 || objectIndex >= scene_->objectCount()) continue;
+        const int objectId = scene_->objectIdForIndex(objectIndex);
+        if (objectId < 0) continue;
+        if (!isReplayableTimelineFeature(feature.kind)) {
+            blockedObjectIds.insert(objectId);
+            continue;
+        }
+        if (blockedObjectIds.contains(objectId)) continue;
+
+        auto &obj = scene_->object(objectIndex);
+        if (!design_3d_timeline_helpers::applyFeatureToObject(feature, obj)) {
+            blockedObjectIds.insert(objectId);
+        }
+    }
 }
 
 void Design3dDock::onTimelineSuppressionChanged(int featureIndex, bool suppressed) {
     if (!scene_) return;
     if (!scene_->setFeatureSuppressed(featureIndex, suppressed)) return;
+    applyTimelineToScene();
     refreshObjectTree();
-    if (canvas_) {
-        canvas_->rebuildFromScene();
-    }
+    updateTransformUi();
+    refreshTimelineUi();
+    if (canvas_) canvas_->rebuildFromScene();
     emit sceneModified();
 }
 
@@ -483,6 +562,33 @@ void Design3dDock::onTimelineLabelChanged(int featureIndex, const QString &label
     if (!scene_->setFeatureLabel(featureIndex, label)) return;
     refreshTimelineUi();
     emit sceneModified();
+}
+
+void Design3dDock::onTimelineFeatureActivated(int featureIndex) {
+    if (!scene_) return;
+
+    auto *feature = scene_->feature(featureIndex);
+    if (!feature) return;
+    const int objectIndex = featureObjectIndex(scene_, *feature);
+    if (objectIndex < 0 || objectIndex >= scene_->objectCount()) return;
+
+    auto &obj = scene_->object(objectIndex);
+    if (!design_3d_timeline_helpers::editFeatureParameters(this, *feature, obj)) return;
+
+    scene_->setFeatureDetailJson(featureIndex, feature->detailJson);
+    applyTimelineToScene();
+    refreshObjectTree();
+    updateTransformUi();
+    refreshTimelineUi();
+    if (canvas_) canvas_->rebuildFromScene();
+    emit sceneModified();
+}
+
+void Design3dDock::onTimelineEditRequested() {
+    if (!timelineWidget_) return;
+    const int featureIndex = timelineWidget_->selectedFeatureIndex();
+    if (featureIndex < 0) return;
+    onTimelineFeatureActivated(featureIndex);
 }
 
 // ============================================================================

@@ -84,12 +84,15 @@ private slots:
     void onInfillPatternChanged(int index);
     void onTimelineSuppressionChanged(int featureIndex, bool suppressed);
     void onTimelineLabelChanged(int featureIndex, const QString &label);
+    void onTimelineFeatureActivated(int featureIndex);
+    void onTimelineEditRequested();
 
 private:
     void buildUi();
     void addObject(SceneObject3d obj);
     void applyTransformToObject(SceneObject3d &obj);
     void refreshTimelineUi();
+    void applyTimelineToScene();
     void logFeature(const QString &kind, const QString &label, int objectIndex = -1);
     int selectedIndex() const;
     QList<int> selectedIndices() const;

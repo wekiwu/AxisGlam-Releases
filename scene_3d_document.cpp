@@ -11,6 +11,20 @@
 
 namespace laserapp {
 
+namespace {
+
+bool isVisibilityTimelineFeature(const QString &kind) {
+    return kind == QStringLiteral("create")
+        || kind == QStringLiteral("duplicate")
+        || kind == QStringLiteral("boolean");
+}
+
+bool isReplayableTimelineFeature(const QString &kind) {
+    return kind == QStringLiteral("create") || kind == QStringLiteral("transform");
+}
+
+} // namespace
+
 // ============================================================================
 // Constructor
 // ============================================================================
@@ -22,12 +36,18 @@ Scene3dDocument::Scene3dDocument() = default;
 // ============================================================================
 
 int Scene3dDocument::addObject(SceneObject3d obj) {
+    if (obj.objectId < 0) {
+        obj.objectId = nextObjectId_++;
+    } else {
+        nextObjectId_ = qMax(nextObjectId_, obj.objectId + 1);
+    }
     objects_.append(std::move(obj));
     return objects_.size() - 1;
 }
 
 void Scene3dDocument::removeObject(int index) {
     if (index < 0 || index >= objects_.size()) return;
+    const int removedObjectId = objects_[index].objectId;
     objects_.removeAt(index);
     // Fix selection indices
     QList<int> newSel;
@@ -38,11 +58,12 @@ void Scene3dDocument::removeObject(int index) {
     selectedIndices_ = newSel;
 
     for (auto &feature : features_) {
-        if (feature.objectIndex == index) {
+        if (feature.objectId == removedObjectId) {
+            feature.objectId = -1;
             feature.objectIndex = -1;
-        } else if (feature.objectIndex > index) {
-            --feature.objectIndex;
+            continue;
         }
+        feature.objectIndex = indexForObjectId(feature.objectId);
     }
 }
 
@@ -71,25 +92,109 @@ const QVector<SceneObject3d> &Scene3dDocument::objects() const {
 
 void Scene3dDocument::setObjects(const QVector<SceneObject3d> &objs) {
     objects_ = objs;
+    int maxObjectId = 0;
+    for (auto &obj : objects_) {
+        if (obj.objectId < 0) {
+            obj.objectId = ++maxObjectId;
+        } else {
+            maxObjectId = qMax(maxObjectId, obj.objectId);
+        }
+    }
+    nextObjectId_ = maxObjectId + 1;
+    for (auto &feature : features_) {
+        feature.objectIndex = indexForObjectId(feature.objectId);
+    }
     selectedIndices_.clear();
 }
 
+int Scene3dDocument::objectIdForIndex(int index) const {
+    if (index < 0 || index >= objects_.size()) return -1;
+    return objects_[index].objectId;
+}
+
+int Scene3dDocument::indexForObjectId(int objectId) const {
+    if (objectId < 0) return -1;
+    for (int i = 0; i < objects_.size(); ++i) {
+        if (objects_[i].objectId == objectId) return i;
+    }
+    return -1;
+}
+
 int Scene3dDocument::addFeature(const SceneFeature3d &feature) {
-    features_.append(feature);
+    SceneFeature3d normalized = feature;
+    if (normalized.objectId < 0) {
+        normalized.objectId = objectIdForIndex(normalized.objectIndex);
+    }
+    if (normalized.objectId >= 0) {
+        normalized.objectIndex = indexForObjectId(normalized.objectId);
+    }
+    features_.append(std::move(normalized));
     return features_.size() - 1;
 }
 
-int Scene3dDocument::addFeature(const QString &kind, const QString &label, int objectIndex) {
+int Scene3dDocument::addFeature(const QString &kind, const QString &label, int objectIndex,
+                                const QString &detailJson, int objectId) {
     SceneFeature3d feature;
     feature.kind = kind;
     feature.label = label;
     feature.objectIndex = objectIndex;
+    feature.objectId = objectId >= 0 ? objectId : objectIdForIndex(objectIndex);
+    if (feature.objectId >= 0) {
+        feature.objectIndex = indexForObjectId(feature.objectId);
+    }
     feature.suppressed = false;
+    feature.detailJson = detailJson;
     return addFeature(feature);
 }
 
 const QVector<SceneFeature3d> &Scene3dDocument::features() const {
     return features_;
+}
+
+SceneFeature3d *Scene3dDocument::feature(int featureIndex) {
+    if (featureIndex < 0 || featureIndex >= features_.size()) return nullptr;
+    return &features_[featureIndex];
+}
+
+const SceneFeature3d *Scene3dDocument::feature(int featureIndex) const {
+    if (featureIndex < 0 || featureIndex >= features_.size()) return nullptr;
+    return &features_[featureIndex];
+}
+
+QString Scene3dDocument::featureMoveBlockReason(int fromIndex, int toIndex) const {
+    if (fromIndex < 0 || fromIndex >= features_.size()) return QStringLiteral("Feature index is out of range.");
+    if (toIndex < 0 || toIndex >= features_.size()) return QStringLiteral("Target position is out of range.");
+    if (fromIndex == toIndex) return QStringLiteral("Feature is already at this position.");
+
+    const auto &source = features_[fromIndex];
+    if (!isReplayableTimelineFeature(source.kind)) return QStringLiteral("Only Create/Transform features can be reordered.");
+    if (source.objectId < 0) return QStringLiteral("Feature is not linked to a valid object.");
+
+    const int step = (toIndex > fromIndex) ? 1 : -1;
+    for (int i = fromIndex + step;; i += step) {
+        const auto &candidate = features_[i];
+        if (!isReplayableTimelineFeature(candidate.kind) || candidate.objectId != source.objectId) {
+            return QStringLiteral("Blocked by dependency boundary. Only contiguous operations on the same object can be reordered.");
+        }
+        if (i == toIndex) break;
+    }
+
+    return QString();
+}
+
+bool Scene3dDocument::canMoveFeature(int fromIndex, int toIndex) const {
+    return featureMoveBlockReason(fromIndex, toIndex).isEmpty();
+}
+
+bool Scene3dDocument::moveFeature(int fromIndex, int toIndex) {
+    if (!canMoveFeature(fromIndex, toIndex)) return false;
+
+    auto moved = features_.takeAt(fromIndex);
+    features_.insert(toIndex, std::move(moved));
+    for (auto &f : features_) {
+        f.objectIndex = indexForObjectId(f.objectId);
+    }
+    return true;
 }
 
 bool Scene3dDocument::setFeatureSuppressed(int featureIndex, bool suppressed) {
@@ -98,8 +203,12 @@ bool Scene3dDocument::setFeatureSuppressed(int featureIndex, bool suppressed) {
     if (feature.suppressed == suppressed) return false;
     feature.suppressed = suppressed;
 
-    if (feature.objectIndex >= 0 && feature.objectIndex < objects_.size()) {
-        objects_[feature.objectIndex].visible = !suppressed;
+    const int linkedIndex = indexForObjectId(feature.objectId);
+    feature.objectIndex = linkedIndex;
+
+    if (isVisibilityTimelineFeature(feature.kind)
+        && linkedIndex >= 0 && linkedIndex < objects_.size()) {
+        objects_[linkedIndex].visible = !suppressed;
     }
 
     return true;
@@ -111,6 +220,13 @@ bool Scene3dDocument::setFeatureLabel(int featureIndex, const QString &label) {
     if (trimmed.isEmpty()) return false;
     if (features_[featureIndex].label == trimmed) return false;
     features_[featureIndex].label = trimmed;
+    return true;
+}
+
+bool Scene3dDocument::setFeatureDetailJson(int featureIndex, const QString &detailJson) {
+    if (featureIndex < 0 || featureIndex >= features_.size()) return false;
+    if (features_[featureIndex].detailJson == detailJson) return false;
+    features_[featureIndex].detailJson = detailJson;
     return true;
 }
 
@@ -273,7 +389,7 @@ static TriangleMesh jsonToMesh(const QJsonArray &arr) {
 
 QByteArray Scene3dDocument::serialize() const {
     QJsonObject root;
-    root[QStringLiteral("version")] = 1;
+    root[QStringLiteral("version")] = 2;
     root[QStringLiteral("buildPlate")] = vec3ToJson(buildPlateSize_);
     root[QStringLiteral("cameraDistance")] = cameraDistance_;
     root[QStringLiteral("cameraYaw")] = cameraYaw_;
@@ -283,6 +399,7 @@ QByteArray Scene3dDocument::serialize() const {
     QJsonArray objArray;
     for (const auto &obj : objects_) {
         QJsonObject o;
+        o[QStringLiteral("objectId")] = obj.objectId;
         o[QStringLiteral("name")] = obj.name;
         o[QStringLiteral("type")] = obj.primitiveType;
         o[QStringLiteral("color")] = obj.color.name();
@@ -308,8 +425,9 @@ QByteArray Scene3dDocument::serialize() const {
         QJsonObject fo;
         fo[QStringLiteral("kind")] = feature.kind;
         fo[QStringLiteral("label")] = feature.label;
-        fo[QStringLiteral("objectIndex")] = feature.objectIndex;
+        fo[QStringLiteral("objectId")] = feature.objectId;
         fo[QStringLiteral("suppressed")] = feature.suppressed;
+        fo[QStringLiteral("detailJson")] = feature.detailJson;
         featureArray.append(fo);
     }
     root[QStringLiteral("features")] = featureArray;
@@ -326,6 +444,7 @@ Scene3dDocument Scene3dDocument::deserialize(const QByteArray &data) {
     const QJsonDocument jdoc = QJsonDocument::fromJson(data);
     if (!jdoc.isObject()) return doc;
     const QJsonObject root = jdoc.object();
+    const int version = root[QStringLiteral("version")].toInt(1);
 
     if (root.contains(QStringLiteral("buildPlate")))
         doc.buildPlateSize_ = jsonToVec3(root[QStringLiteral("buildPlate")].toObject());
@@ -336,9 +455,15 @@ Scene3dDocument Scene3dDocument::deserialize(const QByteArray &data) {
         doc.cameraTarget_ = jsonToVec3(root[QStringLiteral("cameraTarget")].toObject());
 
     const QJsonArray objArray = root[QStringLiteral("objects")].toArray();
+    int maxObjectId = 0;
     for (const auto &val : objArray) {
         const QJsonObject o = val.toObject();
         SceneObject3d obj;
+        obj.objectId = o[QStringLiteral("objectId")].toInt(-1);
+        if (obj.objectId < 0) {
+            obj.objectId = maxObjectId + 1;
+        }
+        maxObjectId = qMax(maxObjectId, obj.objectId);
         obj.name = o[QStringLiteral("name")].toString();
         obj.primitiveType = o[QStringLiteral("type")].toString();
         obj.color = QColor(o[QStringLiteral("color")].toString(QStringLiteral("#b4b4dc")));
@@ -363,6 +488,7 @@ Scene3dDocument Scene3dDocument::deserialize(const QByteArray &data) {
 
         doc.objects_.append(std::move(obj));
     }
+    doc.nextObjectId_ = maxObjectId + 1;
 
     const QJsonArray selArr = root[QStringLiteral("selected")].toArray();
     for (const auto &v : selArr) {
@@ -375,8 +501,16 @@ Scene3dDocument Scene3dDocument::deserialize(const QByteArray &data) {
         SceneFeature3d feature;
         feature.kind = fo[QStringLiteral("kind")].toString();
         feature.label = fo[QStringLiteral("label")].toString();
-        feature.objectIndex = fo[QStringLiteral("objectIndex")].toInt(-1);
+        feature.objectId = fo[QStringLiteral("objectId")].toInt(-1);
+        if (feature.objectId < 0 && version < 2) {
+            const int legacyObjectIndex = fo[QStringLiteral("objectIndex")].toInt(-1);
+            if (legacyObjectIndex >= 0 && legacyObjectIndex < doc.objects_.size()) {
+                feature.objectId = doc.objects_[legacyObjectIndex].objectId;
+            }
+        }
+        feature.objectIndex = doc.indexForObjectId(feature.objectId);
         feature.suppressed = fo[QStringLiteral("suppressed")].toBool(false);
+        feature.detailJson = fo[QStringLiteral("detailJson")].toString();
         doc.features_.append(feature);
 
         if (feature.suppressed && feature.objectIndex >= 0 && feature.objectIndex < doc.objects_.size()) {
@@ -396,6 +530,7 @@ Scene3dDocument Scene3dDocument::clone() const {
     copy.objects_ = objects_;
     copy.features_ = features_;
     copy.selectedIndices_ = selectedIndices_;
+    copy.nextObjectId_ = nextObjectId_;
     copy.buildPlateSize_ = buildPlateSize_;
     copy.cameraDistance_ = cameraDistance_;
     copy.cameraYaw_ = cameraYaw_;

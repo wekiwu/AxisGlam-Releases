@@ -15,6 +15,7 @@ namespace laserapp {
 
 /// Represents one object in the 3D design scene.
 struct SceneObject3d {
+    int objectId = -1;             ///< Persistent object id used by timeline links
     QString name;                  ///< Display name (e.g. "Box 1")
     QString primitiveType;         ///< "box", "cylinder", "sphere", "cone", "torus", "imported"
     TriangleMesh originalMesh;     ///< Mesh before transform (in local coords)
@@ -41,8 +42,10 @@ struct SceneObject3d {
 struct SceneFeature3d {
     QString kind;           ///< create, transform, boolean, delete, duplicate
     QString label;          ///< user-visible timeline label
-    int objectIndex = -1;   ///< optional linked object index
+    int objectIndex = -1;   ///< derived/legacy linked object index (runtime convenience)
+    int objectId = -1;      ///< optional linked object id (preferred over objectIndex)
     bool suppressed = false;
+    QString detailJson;     ///< serialized parameters for replay/edit
 };
 
 // ── Scene Document ──────────────────────────────────────────────
@@ -61,6 +64,8 @@ public:
     int objectCount() const;
     const QVector<SceneObject3d> &objects() const;
     void setObjects(const QVector<SceneObject3d> &objs);
+    int objectIdForIndex(int index) const;
+    int indexForObjectId(int objectId) const;
 
     // ── Selection ──
     QList<int> selectedIndices() const;
@@ -98,15 +103,23 @@ public:
 
     // ── Feature Timeline ──
     int addFeature(const SceneFeature3d &feature);
-    int addFeature(const QString &kind, const QString &label, int objectIndex = -1);
+    int addFeature(const QString &kind, const QString &label, int objectIndex = -1,
+                   const QString &detailJson = QString(), int objectId = -1);
     const QVector<SceneFeature3d> &features() const;
+    SceneFeature3d *feature(int featureIndex);
+    const SceneFeature3d *feature(int featureIndex) const;
+    QString featureMoveBlockReason(int fromIndex, int toIndex) const;
+    bool canMoveFeature(int fromIndex, int toIndex) const;
+    bool moveFeature(int fromIndex, int toIndex);
     bool setFeatureSuppressed(int featureIndex, bool suppressed);
     bool setFeatureLabel(int featureIndex, const QString &label);
+    bool setFeatureDetailJson(int featureIndex, const QString &detailJson);
 
 private:
     QVector<SceneObject3d> objects_;
     QVector<SceneFeature3d> features_;
     QList<int> selectedIndices_;
+    int nextObjectId_ = 1;
     QVector3D buildPlateSize_{220, 220, 250}; ///< Default build plate (mm)
 
     // Camera state
