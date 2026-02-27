@@ -176,6 +176,15 @@ Canvas3dWidget::Canvas3dWidget(QWidget *parent)
     connect(toolCompartment_, &Tool3dCompartment::booleanRequested, this, [this](Boolean3dOp op) {
         emit booleanRequested(op);
     });
+
+    connect(this, &Canvas3dWidget::selectionChanged, this, [this](const QList<int> &) {
+        refreshToolCompartmentContext();
+    });
+    connect(this, &Canvas3dWidget::faceModeChanged, this, [this](bool) {
+        refreshToolCompartmentContext();
+    });
+
+    refreshToolCompartmentContext();
 }
 
 Canvas3dWidget::~Canvas3dWidget() {
@@ -211,6 +220,7 @@ void Canvas3dWidget::setScene(Scene3dDocument *scene) {
         cameraTarget_ = scene_->cameraTarget();
     }
     rebuildFromScene();
+    refreshToolCompartmentContext();
 }
 
 void Canvas3dWidget::rebuildFromScene() {
@@ -250,6 +260,7 @@ void Canvas3dWidget::setActiveTool(Tool3d tool) {
               tool == Tool3d::Extrude ? Qt::SizeVerCursor : Qt::ArrowCursor);
     emit toolChanged(tool);
     syncOverlayState();
+    refreshToolCompartmentContext();
     update();
 }
 
@@ -269,6 +280,7 @@ void Canvas3dWidget::enterFaceMode(int objectIndex) {
     doneCurrent();
     emit faceModeChanged(true);
     syncOverlayState();
+    refreshToolCompartmentContext();
     update();
 }
 
@@ -286,7 +298,14 @@ void Canvas3dWidget::exitFaceMode() {
     doneCurrent();
     emit faceModeChanged(false);
     syncOverlayState();
+    refreshToolCompartmentContext();
     update();
+}
+
+void Canvas3dWidget::refreshToolCompartmentContext() {
+    if (!toolCompartment_) return;
+    const int selectedCount = scene_ ? scene_->selectedIndices().size() : 0;
+    toolCompartment_->setContext(selectedCount, faceMode_);
 }
 
 void Canvas3dWidget::commitFaceEdits() {
@@ -323,6 +342,7 @@ void Canvas3dWidget::setHudReservedMargins(int left, int top, int right, int bot
     hudReservedTop_ = qMax(0, top);
     hudReservedRight_ = qMax(0, right);
     hudReservedBottom_ = qMax(0, bottom);
+    layoutOverlayCompartments();
     update();
 }
 

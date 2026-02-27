@@ -49,6 +49,7 @@ public:
 
     void setActiveTool(Tool3d tool);
     Tool3d activeTool() const { return activeTool_; }
+    void setContext(int selectedCount, bool inFaceMode);
 
 signals:
     void toolChanged(Tool3d tool);
@@ -64,14 +65,24 @@ private:
     void updateButtonStates();
     void emitPrimitive(Primitive3dKind primitive);
     void emitBoolean(Boolean3dOp op);
+    void updateContextStates();
 
     Tool3d activeTool_ = Tool3d::Select;
+    int selectedCount_ = 0;
+    bool inFaceMode_ = false;
 
     struct ToolEntry {
         QToolButton *button = nullptr;
         Tool3d tool;
     };
     QVector<ToolEntry> toolButtons_;
+    QWidget *createGroup_ = nullptr;
+    QWidget *editGroup_ = nullptr;
+    QWidget *editObjectGroup_ = nullptr;
+    QWidget *editFaceGroup_ = nullptr;
+    QWidget *booleanGroup_ = nullptr;
+    QWidget *createEditDivider_ = nullptr;
+    QWidget *editBooleanDivider_ = nullptr;
     QToolButton *primitiveButton_ = nullptr;
     QMenu *primitiveMenu_ = nullptr;
     QToolButton *booleanButton_ = nullptr;

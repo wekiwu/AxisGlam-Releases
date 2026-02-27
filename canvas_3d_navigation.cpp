@@ -3,6 +3,8 @@
 
 #include <QMouseEvent>
 #include <QWheelEvent>
+#include <QFont>
+#include <QFontMetrics>
 #include <QtMath>
 #include <QQuaternion>
 #include <cmath>
@@ -17,6 +19,31 @@ namespace laserapp {
 
 void Canvas3dWidget::mousePressEvent(QMouseEvent *e) {
     lastMousePos_ = e->pos();
+
+    if (e->button() == Qt::LeftButton) {
+        const QString modeText = faceMode_
+            ? QStringLiteral("EDIT MODE")
+            : QStringLiteral("OBJECT MODE");
+        QFont modeFont(QStringLiteral("Segoe UI"), 9, QFont::DemiBold);
+        QFontMetrics fm(modeFont);
+        const int pillX = 72;
+        const int pillY = 7;
+        const int pillW = fm.horizontalAdvance(modeText) + 20;
+        const int pillH = fm.height() + 8;
+        const QRect pillRect(pillX, pillY, pillW, pillH);
+
+        if (pillRect.contains(e->pos())) {
+            if (faceMode_) {
+                exitFaceMode();
+                setActiveTool(Tool3d::Select);
+            } else if (scene_ && !scene_->selectedIndices().isEmpty()) {
+                enterFaceMode(scene_->selectedIndices().first());
+                setActiveTool(Tool3d::FaceSelect);
+            }
+            e->accept();
+            return;
+        }
+    }
 
     const bool alt = e->modifiers() & Qt::AltModifier;
     const bool shift = e->modifiers() & Qt::ShiftModifier;

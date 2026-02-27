@@ -78,7 +78,6 @@ private slots:
 
 private:
     void buildUi();
-    void refreshFaceModeStatus();
     void addObject(SceneObject3d obj);
     void applyTransformToObject(SceneObject3d &obj);
     int selectedIndex() const;
@@ -103,7 +102,6 @@ private:
 
     // Info
     QLabel *infoLabel_ = nullptr;
-    QLabel *faceModeStatusLabel_ = nullptr;
 
     bool blockTransformSignals_ = false;
 };

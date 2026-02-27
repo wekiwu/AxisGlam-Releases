@@ -24,6 +24,7 @@ class QMenu;
 class QWidget;
 class QToolBar;
 class QAction;
+class QToolButton;
 
 namespace laserapp {
 
@@ -148,6 +149,9 @@ signals:
     /// Emitted when user requests opening the manufacture overlay compartment.
     void manufactureOverlayRequested();
 
+    /// Emitted when user toggles the Scene compartment from viewport overlay button.
+    void sceneOverlayRequested();
+
 protected:
     void initializeGL() override;
     void resizeGL(int w, int h) override;
@@ -182,6 +186,7 @@ private:
     void createOverlayCompartments();
     void layoutOverlayCompartments();
     void syncOverlayState();
+    void refreshToolCompartmentContext();
 
     void rebuildObjectBuffers();
     void rebuildFaceBuffers();
@@ -221,6 +226,7 @@ private:
     QAction *focusOverlayAction_ = nullptr;
     QAction *manufactureOverlayAction_ = nullptr;
     QAction *modeOverlayAction_ = nullptr;
+    QToolButton *sceneOverlayButton_ = nullptr;
     QAction *viewFrontOverlayAction_ = nullptr;
     QAction *viewRightOverlayAction_ = nullptr;
     QAction *viewTopOverlayAction_ = nullptr;

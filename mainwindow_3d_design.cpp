@@ -62,6 +62,25 @@ void MainWindow::sync3dHudReservedMargins() {
     designCanvas3d_->setHudReservedMargins(0, 0, reserveRight, 0);
 }
 
+void MainWindow::toggle3dSceneCompartment() {
+    if (!design3dToolsCompartment_) return;
+
+    design3dSceneCompartmentOpen_ = !design3dSceneCompartmentOpen_;
+    design3dToolsCompartment_->setVisible(design3dSceneCompartmentOpen_);
+    if (design3dSceneCompartmentOpen_ && designCanvas3dContainer_) {
+        design3dToolsCompartment_->adjustSize();
+        const int margin = 12;
+        const int x = qMax(margin, designCanvas3dContainer_->width() - design3dToolsCompartment_->width() - margin);
+        design3dToolsCompartment_->move(x, 52);
+        design3dToolsCompartment_->raise();
+        if (design3dManufactureCompartment_ && design3dManufactureCompartment_->isVisible()) {
+            position3dManufactureCompartment();
+            design3dManufactureCompartment_->raise();
+        }
+    }
+    sync3dHudReservedMargins();
+}
+
 void MainWindow::position3dManufactureCompartment() {
     if (!designCanvas3dContainer_ || !design3dManufactureCompartment_) return;
 
@@ -112,17 +131,9 @@ void MainWindow::setup3dCanvasContainer() {
     connect(designCanvas3d_, &laserapp::Canvas3dWidget::selectionChanged, this, [this](QList<int> sel) {
         if (design3dToolsDock_) {
             design3dToolsDock_->refreshObjectTree();
-            if (!sel.isEmpty()) {
+            if (!sel.isEmpty() && design3dSceneCompartmentOpen_) {
                 design3dToolsDock_->showPropertiesTab();
             }
-        }
-
-        if (!sel.isEmpty() && design3dToolsCompartment_) {
-            if (!design3dToolsCompartment_->isVisible()) {
-                design3dToolsCompartment_->setVisible(true);
-            }
-            design3dToolsCompartment_->raise();
-            sync3dHudReservedMargins();
         }
     });
 
@@ -139,34 +150,28 @@ void MainWindow::setup3dCanvasContainer() {
         toggle3dManufactureCompartment();
     });
 
+    connect(designCanvas3d_, &laserapp::Canvas3dWidget::sceneOverlayRequested, this, [this]() {
+        toggle3dSceneCompartment();
+    });
+
     connect(designCanvas3d_, &laserapp::Canvas3dWidget::primitiveRequested, this, [this](laserapp::Primitive3dKind primitive) {
-        if (!design3dToolsCompartment_) return;
+        if (!design3dToolsDock_) return;
 
-        if (!design3dToolsCompartment_->isVisible()) {
-            design3dToolsCompartment_->setVisible(true);
+        design3dToolsDock_->createPrimitive(primitive);
+
+        if (design3dSceneCompartmentOpen_ && design3dToolsCompartment_) {
+            design3dToolsCompartment_->raise();
         }
-        design3dToolsCompartment_->raise();
-
-        if (design3dToolsDock_) {
-            design3dToolsDock_->createPrimitive(primitive);
-        }
-
-        sync3dHudReservedMargins();
     });
 
     connect(designCanvas3d_, &laserapp::Canvas3dWidget::booleanRequested, this, [this](laserapp::Boolean3dOp op) {
-        if (!design3dToolsCompartment_) return;
+        if (!design3dToolsDock_) return;
 
-        if (!design3dToolsCompartment_->isVisible()) {
-            design3dToolsCompartment_->setVisible(true);
+        design3dToolsDock_->applyBooleanOperation(op);
+
+        if (design3dSceneCompartmentOpen_ && design3dToolsCompartment_) {
+            design3dToolsCompartment_->raise();
         }
-        design3dToolsCompartment_->raise();
-
-        if (design3dToolsDock_) {
-            design3dToolsDock_->applyBooleanOperation(op);
-        }
-
-        sync3dHudReservedMargins();
     });
 
     // Create floating 3D tools compartment (overlay, same visual family as 2D compartments)
@@ -204,6 +209,7 @@ void MainWindow::setup3dCanvasContainer() {
     design3dToolsCompartment_->setMinimumWidth(290);
     design3dToolsCompartment_->setMaximumWidth(360);
     design3dToolsCompartment_->setVisible(false);
+    design3dSceneCompartmentOpen_ = false;
     design3dToolsCompartment_->installEventFilter(this);
     designCanvas3dContainer_->installEventFilter(this);
 
@@ -453,8 +459,8 @@ void MainWindow::switchCanvasForTabType(TabType type) {
 
 void MainWindow::update3dDockVisibility(bool show3d) {
     if (design3dToolsCompartment_) {
-        design3dToolsCompartment_->setVisible(show3d);
-        if (show3d && designCanvas3dContainer_) {
+        design3dToolsCompartment_->setVisible(show3d && design3dSceneCompartmentOpen_);
+        if (show3d && design3dSceneCompartmentOpen_ && designCanvas3dContainer_) {
             design3dToolsCompartment_->adjustSize();
             const int margin = 12;
             const int x = qMax(margin, designCanvas3dContainer_->width() - design3dToolsCompartment_->width() - margin);

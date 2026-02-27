@@ -429,6 +429,7 @@ private:
 	int createNew3dTab(const QString &titleHint = QString());
 	void setup3dCanvasContainer();
 	void sync3dHudReservedMargins();
+	void toggle3dSceneCompartment();
 	void toggle3dManufactureCompartment();
 	void position3dManufactureCompartment();
 	void store3dTabState();
@@ -1024,6 +1025,7 @@ private:
 	laserapp::Canvas3dWidget *designCanvas3d_ = nullptr; ///< 3D design viewport widget
 	QWidget *design3dToolsCompartment_ = nullptr;      ///< Floating compartment wrapper for 3D tools
 	laserapp::Design3dDock *design3dToolsDock_ = nullptr; ///< 3D tools panel content
+	bool design3dSceneCompartmentOpen_ = false;        ///< Whether scene compartment is currently toggled open
 	QWidget *design3dManufactureCompartment_ = nullptr; ///< Floating compartment for manufacturing actions
 	laserapp::Design3dManufactureWidget *design3dManufactureWidget_ = nullptr; ///< Manufacture panel content
 	QTreeWidget *design3dObjectTree_ = nullptr;        ///< Object tree in tools dock

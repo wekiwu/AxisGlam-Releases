@@ -13,6 +13,7 @@
 #include <QLabel>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QTabBar>
 #include <QTabWidget>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
@@ -78,16 +79,6 @@ void Design3dDock::setCanvas(Canvas3dWidget *canvas) {
     }
 
     canvas_ = canvas;
-    if (canvas_) {
-        connect(canvas_, &Canvas3dWidget::faceModeChanged, this, [this](bool) {
-            refreshFaceModeStatus();
-        });
-        connect(canvas_, &Canvas3dWidget::toolChanged, this, [this](Tool3d) {
-            refreshFaceModeStatus();
-        });
-    }
-
-    refreshFaceModeStatus();
 }
 
 // ============================================================================
@@ -194,162 +185,10 @@ void Design3dDock::buildUi() {
         tabs_->addTab(sceneTab, QStringLiteral("Scene"));
     }
 
-    // ── Tab 2: Face Edit ──
-    {
-        auto *faceTab = new QWidget();
-        auto *faceLayout = new QVBoxLayout(faceTab);
-        faceLayout->setContentsMargins(4, 4, 4, 4);
-
-        auto *faceInfo = new QLabel(QStringLiteral(
-            "Select an object and use the left toolbar to enter face editing mode.\n\n"
-            "Tools:\n"
-            "• Face Select (F) — click faces to select\n"
-            "• Extrude (E) — select face, drag to extrude\n"
-            "• Inset (I) — shrink face inward\n"
-            "• Loop Cut (Ctrl+R) — cut edge loops\n"
-            "• Knife (K) — cut through mesh"));
-        faceInfo->setWordWrap(true);
-        faceLayout->addWidget(faceInfo);
-
-        faceModeStatusLabel_ = new QLabel(faceTab);
-        faceModeStatusLabel_->setWordWrap(true);
-        faceModeStatusLabel_->setStyleSheet(QStringLiteral(
-            "QLabel { color: #9db8dd; background: rgba(64, 120, 190, 0.12); border: 1px solid rgba(64, 120, 190, 0.35); border-radius: 4px; padding: 6px; }"));
-        faceLayout->addWidget(faceModeStatusLabel_);
-
-        auto *enterFaceBtn = new QPushButton(QStringLiteral("Enter Face Mode"));
-        connect(enterFaceBtn, &QPushButton::clicked, this, [this]() {
-            if (!canvas_ || !scene_) return;
-            auto sel = scene_->selectedIndices();
-            if (sel.isEmpty()) {
-                QMessageBox::information(this, QStringLiteral("Face Mode"),
-                    QStringLiteral("Select an object first."));
-                return;
-            }
-            canvas_->enterFaceMode(sel.first());
-            canvas_->setActiveTool(Tool3d::FaceSelect);
-            refreshFaceModeStatus();
-        });
-        faceLayout->addWidget(enterFaceBtn);
-
-        auto *exitFaceBtn = new QPushButton(QStringLiteral("Exit Face Mode"));
-        connect(exitFaceBtn, &QPushButton::clicked, this, [this]() {
-            if (canvas_) {
-                canvas_->commitFaceEdits();
-                canvas_->exitFaceMode();
-                canvas_->setActiveTool(Tool3d::Select);
-                refreshObjectTree();
-                refreshFaceModeStatus();
-                emit sceneModified();
-            }
-        });
-        faceLayout->addWidget(exitFaceBtn);
-
-        auto *subdivBtn = new QPushButton(QStringLiteral("Subdivide Selected Faces"));
-        connect(subdivBtn, &QPushButton::clicked, this, [this]() {
-            if (!canvas_ || !canvas_->inFaceMode()) return;
-            auto *hm = canvas_->editMesh();
-            if (!hm) return;
-            auto selFaces = hm->selectedFaces();
-            for (int fi : selFaces) {
-                hm->subdivideFace(fi);
-            }
-            canvas_->commitFaceEdits();
-            emit sceneModified();
-        });
-        faceLayout->addWidget(subdivBtn);
-
-        auto *numericGroup = new QGroupBox(QStringLiteral("Exact Face Operations"));
-        auto *numericForm = new QFormLayout(numericGroup);
-
-        auto *extrudeAmountSpin = new QDoubleSpinBox(numericGroup);
-        extrudeAmountSpin->setRange(-10000.0, 10000.0);
-        extrudeAmountSpin->setDecimals(3);
-        extrudeAmountSpin->setSingleStep(0.1);
-        extrudeAmountSpin->setValue(2.0);
-        extrudeAmountSpin->setSuffix(QStringLiteral(" mm"));
-        numericForm->addRow(QStringLiteral("Extrude"), extrudeAmountSpin);
-
-        auto *insetAmountSpin = new QDoubleSpinBox(numericGroup);
-        insetAmountSpin->setRange(0.001, 10000.0);
-        insetAmountSpin->setDecimals(3);
-        insetAmountSpin->setSingleStep(0.1);
-        insetAmountSpin->setValue(2.0);
-        insetAmountSpin->setSuffix(QStringLiteral(" mm"));
-        numericForm->addRow(QStringLiteral("Inset"), insetAmountSpin);
-
-        auto *applyExtrudeBtn = new QPushButton(QStringLiteral("Apply Exact Extrude"), numericGroup);
-        connect(applyExtrudeBtn, &QPushButton::clicked, this, [this, extrudeAmountSpin]() {
-            if (!canvas_ || !scene_) return;
-
-            if (!canvas_->inFaceMode()) {
-                auto sel = scene_->selectedIndices();
-                if (sel.isEmpty()) {
-                    QMessageBox::information(this, QStringLiteral("Exact Extrude"),
-                        QStringLiteral("Select an object first, then select faces."));
-                    return;
-                }
-                canvas_->enterFaceMode(sel.first());
-            }
-
-            auto *hm = canvas_->editMesh();
-            if (!hm) return;
-            const QList<int> selFaces = hm->selectedFaces();
-            if (selFaces.isEmpty()) {
-                QMessageBox::information(this, QStringLiteral("Exact Extrude"),
-                    QStringLiteral("Select one or more faces first."));
-                return;
-            }
-
-            hm->extrudeFaces(selFaces, float(extrudeAmountSpin->value()));
-            canvas_->commitFaceEdits();
-            emit sceneModified();
-        });
-        numericForm->addRow(applyExtrudeBtn);
-
-        auto *applyInsetBtn = new QPushButton(QStringLiteral("Apply Exact Inset"), numericGroup);
-        connect(applyInsetBtn, &QPushButton::clicked, this, [this, insetAmountSpin]() {
-            if (!canvas_ || !scene_) return;
-
-            if (!canvas_->inFaceMode()) {
-                auto sel = scene_->selectedIndices();
-                if (sel.isEmpty()) {
-                    QMessageBox::information(this, QStringLiteral("Exact Inset"),
-                        QStringLiteral("Select an object first, then select faces."));
-                    return;
-                }
-                canvas_->enterFaceMode(sel.first());
-            }
-
-            auto *hm = canvas_->editMesh();
-            if (!hm) return;
-            QList<int> selFaces = hm->selectedFaces();
-            if (selFaces.isEmpty()) {
-                QMessageBox::information(this, QStringLiteral("Exact Inset"),
-                    QStringLiteral("Select one or more faces first."));
-                return;
-            }
-
-            std::sort(selFaces.begin(), selFaces.end(), std::greater<int>());
-            const float amount = float(insetAmountSpin->value());
-            for (int fi : selFaces) {
-                hm->insetFace(fi, amount);
-            }
-
-            canvas_->commitFaceEdits();
-            emit sceneModified();
-        });
-        numericForm->addRow(applyInsetBtn);
-
-        faceLayout->addWidget(numericGroup);
-
-        faceLayout->addStretch();
-        tabs_->addTab(faceTab, QStringLiteral("Face Edit"));
-
-        refreshFaceModeStatus();
-    }
-
     mainLayout->addWidget(tabs_);
+    if (tabs_->tabBar()) {
+        tabs_->tabBar()->hide();
+    }
 
     infoLabel_ = new QLabel(container);
     infoLabel_->setWordWrap(true);
@@ -515,33 +354,6 @@ void Design3dDock::buildUi() {
             height: 0px;
         }
     )"));
-}
-
-void Design3dDock::refreshFaceModeStatus() {
-    if (!faceModeStatusLabel_) return;
-
-    if (!canvas_) {
-        faceModeStatusLabel_->setText(QStringLiteral("Mode: No 3D canvas connected"));
-        return;
-    }
-
-    const bool inFaceMode = canvas_->inFaceMode();
-    QString mode = inFaceMode ? QStringLiteral("FACE MODE") : QStringLiteral("OBJECT MODE");
-    QString tool;
-    switch (canvas_->activeTool()) {
-    case Tool3d::Select: tool = QStringLiteral("Select"); break;
-    case Tool3d::FaceSelect: tool = QStringLiteral("Face Select"); break;
-    case Tool3d::Move: tool = QStringLiteral("Move"); break;
-    case Tool3d::Rotate: tool = QStringLiteral("Rotate"); break;
-    case Tool3d::Scale: tool = QStringLiteral("Scale"); break;
-    case Tool3d::Extrude: tool = QStringLiteral("Extrude"); break;
-    case Tool3d::Inset: tool = QStringLiteral("Inset"); break;
-    case Tool3d::LoopCut: tool = QStringLiteral("Loop Cut"); break;
-    case Tool3d::Knife: tool = QStringLiteral("Knife"); break;
-    }
-
-    faceModeStatusLabel_->setText(QStringLiteral("Mode: %1\nActive Tool: %2")
-        .arg(mode, tool));
 }
 
 // ============================================================================

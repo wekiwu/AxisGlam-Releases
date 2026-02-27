@@ -48,38 +48,32 @@ static QFrame *makeDivider(QWidget *parent) {
     auto *div = new QFrame(parent);
     div->setFixedHeight(1);
     div->setStyleSheet(QStringLiteral(
-        "background: qlineargradient(x1:0,y1:0,x2:1,y2:0,"
-        " stop:0 transparent, stop:0.2 rgba(64,180,255,0.3),"
-        " stop:0.8 rgba(64,180,255,0.3), stop:1 transparent);"
-        "border: none; margin: 2px 4px;"));
+        "background: rgba(64, 180, 255, 0.18);"
+        "border: none; margin: 3px 6px;"));
     return div;
 }
 
 void Tool3dCompartment::buildUi() {
-    setFixedWidth(56);
+    setFixedWidth(48);
     setAttribute(Qt::WA_TranslucentBackground);
     setAttribute(Qt::WA_StyledBackground, true);
 
     setStyleSheet(QStringLiteral(
         "Tool3dCompartment {"
-        "  background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
-        "    stop:0 rgba(18, 22, 32, 0.95), stop:0.5 rgba(12, 16, 24, 0.93),"
-        "    stop:1 rgba(8, 10, 18, 0.90));"
-        "  border: 1px solid rgba(64, 180, 255, 0.18);"
-        "  border-top: 1px solid rgba(100, 200, 255, 0.25);"
-        "  border-radius: 12px;"
+        "  background: transparent;"
+        "  border: none;"
         "}"
     ));
 
     auto *shadow = new QGraphicsDropShadowEffect(this);
-    shadow->setBlurRadius(24);
-    shadow->setOffset(2, 3);
-    shadow->setColor(QColor(0, 0, 0, 90));
+    shadow->setBlurRadius(0);
+    shadow->setOffset(0, 0);
+    shadow->setColor(Qt::transparent);
     setGraphicsEffect(shadow);
 
     auto *mainLayout = new QVBoxLayout(this);
-    mainLayout->setContentsMargins(4, 10, 4, 10);
-    mainLayout->setSpacing(1);
+    mainLayout->setContentsMargins(4, 4, 4, 4);
+    mainLayout->setSpacing(2);
 
     struct ToolDef {
         Tool3d tool;
@@ -88,11 +82,15 @@ void Tool3dCompartment::buildUi() {
         QString shortcut;
     };
 
-    // --- Object tools ---
-    mainLayout->addWidget(makeGroupLabel(QStringLiteral("OBJECT"), this));
-    mainLayout->addSpacing(2);
+    // --- Create group ---
+    createGroup_ = new QWidget(this);
+    auto *createLayout = new QVBoxLayout(createGroup_);
+    createLayout->setContentsMargins(0, 0, 0, 0);
+    createLayout->setSpacing(2);
+    createLayout->addWidget(makeGroupLabel(QStringLiteral("CREATE"), this));
+    createLayout->addSpacing(2);
 
-    primitiveButton_ = addCommandButton(mainLayout, QStringLiteral("rect"),
+    primitiveButton_ = addCommandButton(createLayout, QStringLiteral("rect"),
         QStringLiteral("Add Primitive (Box default)"));
 
     primitiveMenu_ = new QMenu(primitiveButton_);
@@ -114,7 +112,95 @@ void Tool3dCompartment::buildUi() {
         emitPrimitive(Primitive3dKind::Box);
     });
 
-    booleanButton_ = addCommandButton(mainLayout, QStringLiteral("boolean_union"),
+    auto *selectBtn = addToolButton(createLayout, QStringLiteral("select"),
+        QStringLiteral("Select Object (V)"), QStringLiteral("V"));
+    toolButtons_.append({selectBtn, Tool3d::Select});
+
+    mainLayout->addWidget(createGroup_);
+
+    createEditDivider_ = makeDivider(this);
+    mainLayout->addWidget(createEditDivider_);
+
+    // --- Edit group ---
+    editGroup_ = new QWidget(this);
+    auto *editLayout = new QVBoxLayout(editGroup_);
+    editLayout->setContentsMargins(0, 0, 0, 0);
+    editLayout->setSpacing(2);
+    editLayout->addWidget(makeGroupLabel(QStringLiteral("EDIT"), this));
+    editLayout->addSpacing(2);
+
+    editObjectGroup_ = new QWidget(editGroup_);
+    auto *editObjectLayout = new QVBoxLayout(editObjectGroup_);
+    editObjectLayout->setContentsMargins(0, 0, 0, 0);
+    editObjectLayout->setSpacing(2);
+
+    QVector<ToolDef> objectTools = {
+        {Tool3d::Move,       QStringLiteral("move"),         QStringLiteral("Move"),                QStringLiteral("G")},
+        {Tool3d::Rotate,     QStringLiteral("rotate"),       QStringLiteral("Rotate"),              QStringLiteral("R")},
+        {Tool3d::Scale,      QStringLiteral("scale"),        QStringLiteral("Scale"),               QStringLiteral("S")},
+    };
+
+    for (const auto &td : objectTools) {
+        auto *btn = addToolButton(editObjectLayout, td.icon,
+            QStringLiteral("%1 (%2)").arg(td.tooltip, td.shortcut), td.shortcut);
+        toolButtons_.append({btn, td.tool});
+    }
+
+    editLayout->addWidget(editObjectGroup_);
+
+    editFaceGroup_ = new QWidget(editGroup_);
+    auto *editFaceLayout = new QVBoxLayout(editFaceGroup_);
+    editFaceLayout->setContentsMargins(0, 0, 0, 0);
+    editFaceLayout->setSpacing(2);
+
+    editFaceLayout->addWidget(makeGroupLabel(QStringLiteral("FACE"), this));
+    editFaceLayout->addSpacing(2);
+
+    QVector<ToolDef> faceTools = {
+        {Tool3d::FaceSelect, QStringLiteral("faceselect"),   QStringLiteral("Select Face"),         QStringLiteral("F")},
+        {Tool3d::Extrude,    QStringLiteral("extrude"),      QStringLiteral("Extrude Face"),        QStringLiteral("E")},
+        {Tool3d::Inset,      QStringLiteral("inset"),        QStringLiteral("Inset Face"),          QStringLiteral("I")},
+    };
+
+    for (const auto &td : faceTools) {
+        auto *btn = addToolButton(editFaceLayout, td.icon,
+            QStringLiteral("%1 (%2)").arg(td.tooltip, td.shortcut), td.shortcut);
+        toolButtons_.append({btn, td.tool});
+    }
+
+    editFaceLayout->addSpacing(3);
+    editFaceLayout->addWidget(makeDivider(this));
+    editFaceLayout->addSpacing(1);
+    editFaceLayout->addWidget(makeGroupLabel(QStringLiteral("TOPO"), this));
+    editFaceLayout->addSpacing(2);
+
+    QVector<ToolDef> topoTools = {
+        {Tool3d::LoopCut,    QStringLiteral("loopcut"),      QStringLiteral("Loop Cut"),            QStringLiteral("Ctrl+R")},
+        {Tool3d::Knife,      QStringLiteral("knife"),        QStringLiteral("Knife"),               QStringLiteral("K")},
+    };
+
+    for (const auto &td : topoTools) {
+        auto *btn = addToolButton(editFaceLayout, td.icon,
+            QStringLiteral("%1 (%2)").arg(td.tooltip, td.shortcut), td.shortcut);
+        toolButtons_.append({btn, td.tool});
+    }
+
+    editLayout->addWidget(editFaceGroup_);
+
+    mainLayout->addWidget(editGroup_);
+
+    editBooleanDivider_ = makeDivider(this);
+    mainLayout->addWidget(editBooleanDivider_);
+
+    // --- Boolean group ---
+    booleanGroup_ = new QWidget(this);
+    auto *booleanLayout = new QVBoxLayout(booleanGroup_);
+    booleanLayout->setContentsMargins(0, 0, 0, 0);
+    booleanLayout->setSpacing(2);
+    booleanLayout->addWidget(makeGroupLabel(QStringLiteral("BOOLEAN"), this));
+    booleanLayout->addSpacing(2);
+
+    booleanButton_ = addCommandButton(booleanLayout, QStringLiteral("boolean_union"),
         QStringLiteral("Boolean Operations"));
 
     booleanMenu_ = new QMenu(booleanButton_);
@@ -130,61 +216,11 @@ void Tool3dCompartment::buildUi() {
 
     booleanButton_->setMenu(booleanMenu_);
     booleanButton_->setPopupMode(QToolButton::InstantPopup);
-
-    mainLayout->addSpacing(2);
-
-    QVector<ToolDef> objectTools = {
-        {Tool3d::Select,     QStringLiteral("select"),      QStringLiteral("Select Object"),      QStringLiteral("V")},
-        {Tool3d::Move,       QStringLiteral("move"),         QStringLiteral("Move"),                QStringLiteral("G")},
-        {Tool3d::Rotate,     QStringLiteral("rotate"),       QStringLiteral("Rotate"),              QStringLiteral("R")},
-        {Tool3d::Scale,      QStringLiteral("scale"),        QStringLiteral("Scale"),               QStringLiteral("S")},
-    };
-
-    for (const auto &td : objectTools) {
-        auto *btn = addToolButton(mainLayout, td.icon,
-            QStringLiteral("%1 (%2)").arg(td.tooltip, td.shortcut), td.shortcut);
-        toolButtons_.append({btn, td.tool});
-    }
-
-    // Divider + Face tools
-    mainLayout->addSpacing(3);
-    mainLayout->addWidget(makeDivider(this));
-    mainLayout->addSpacing(1);
-    mainLayout->addWidget(makeGroupLabel(QStringLiteral("FACE"), this));
-    mainLayout->addSpacing(2);
-
-    QVector<ToolDef> faceTools = {
-        {Tool3d::FaceSelect, QStringLiteral("faceselect"),   QStringLiteral("Select Face"),         QStringLiteral("F")},
-        {Tool3d::Extrude,    QStringLiteral("extrude"),      QStringLiteral("Extrude Face"),        QStringLiteral("E")},
-        {Tool3d::Inset,      QStringLiteral("inset"),        QStringLiteral("Inset Face"),          QStringLiteral("I")},
-    };
-
-    for (const auto &td : faceTools) {
-        auto *btn = addToolButton(mainLayout, td.icon,
-            QStringLiteral("%1 (%2)").arg(td.tooltip, td.shortcut), td.shortcut);
-        toolButtons_.append({btn, td.tool});
-    }
-
-    // Divider + Topology tools
-    mainLayout->addSpacing(3);
-    mainLayout->addWidget(makeDivider(this));
-    mainLayout->addSpacing(1);
-    mainLayout->addWidget(makeGroupLabel(QStringLiteral("TOPO"), this));
-    mainLayout->addSpacing(2);
-
-    QVector<ToolDef> topoTools = {
-        {Tool3d::LoopCut,    QStringLiteral("loopcut"),      QStringLiteral("Loop Cut"),            QStringLiteral("Ctrl+R")},
-        {Tool3d::Knife,      QStringLiteral("knife"),        QStringLiteral("Knife"),               QStringLiteral("K")},
-    };
-
-    for (const auto &td : topoTools) {
-        auto *btn = addToolButton(mainLayout, td.icon,
-            QStringLiteral("%1 (%2)").arg(td.tooltip, td.shortcut), td.shortcut);
-        toolButtons_.append({btn, td.tool});
-    }
+    mainLayout->addWidget(booleanGroup_);
 
     mainLayout->addStretch(1);
     updateButtonStates();
+    updateContextStates();
 }
 
 QToolButton *Tool3dCompartment::addToolButton(QVBoxLayout *layout,
@@ -194,8 +230,8 @@ QToolButton *Tool3dCompartment::addToolButton(QVBoxLayout *layout,
     auto *btn = new QToolButton(this);
     btn->setIcon(toolIconFor(iconName, qApp->palette()));
     btn->setToolTip(tooltip);
-    btn->setIconSize(QSize(26, 26));
-    btn->setFixedSize(44, 44);
+    btn->setIconSize(QSize(20, 20));
+    btn->setFixedSize(40, 40);
     btn->setCheckable(false);
     btn->setCursor(Qt::PointingHandCursor);
 
@@ -239,8 +275,8 @@ QToolButton *Tool3dCompartment::addCommandButton(QVBoxLayout *layout,
     auto *btn = new QToolButton(this);
     btn->setIcon(toolIconFor(iconName, qApp->palette()));
     btn->setToolTip(tooltip);
-    btn->setIconSize(QSize(26, 26));
-    btn->setFixedSize(44, 44);
+    btn->setIconSize(QSize(20, 20));
+    btn->setFixedSize(40, 40);
     btn->setCursor(Qt::PointingHandCursor);
 
     btn->setStyleSheet(QStringLiteral(
@@ -275,6 +311,12 @@ void Tool3dCompartment::setActiveTool(Tool3d tool) {
     emit toolChanged(tool);
 }
 
+void Tool3dCompartment::setContext(int selectedCount, bool inFaceMode) {
+    selectedCount_ = qMax(0, selectedCount);
+    inFaceMode_ = inFaceMode;
+    updateContextStates();
+}
+
 void Tool3dCompartment::updateButtonStates() {
     for (const auto &entry : toolButtons_) {
         bool active = (entry.tool == activeTool_);
@@ -290,6 +332,55 @@ void Tool3dCompartment::emitPrimitive(Primitive3dKind primitive) {
 
 void Tool3dCompartment::emitBoolean(Boolean3dOp op) {
     emit booleanRequested(op);
+}
+
+void Tool3dCompartment::updateContextStates() {
+    const bool hasSelection = selectedCount_ >= 1;
+    const bool multiSelection = selectedCount_ >= 2;
+
+    const bool showCreate = !inFaceMode_;
+    const bool showEdit = inFaceMode_ || hasSelection;
+    const bool showBoolean = !inFaceMode_ && multiSelection;
+
+    if (createGroup_) createGroup_->setVisible(showCreate);
+    if (editGroup_) editGroup_->setVisible(showEdit);
+    if (editObjectGroup_) editObjectGroup_->setVisible(!inFaceMode_);
+    if (editFaceGroup_) editFaceGroup_->setVisible(inFaceMode_);
+    if (booleanGroup_) booleanGroup_->setVisible(showBoolean);
+    if (createEditDivider_) createEditDivider_->setVisible(showCreate && showEdit);
+    if (editBooleanDivider_) editBooleanDivider_->setVisible(showEdit && showBoolean);
+
+    if (primitiveButton_) {
+        primitiveButton_->setEnabled(!inFaceMode_);
+    }
+    if (booleanButton_) {
+        booleanButton_->setEnabled(!inFaceMode_ && multiSelection);
+        booleanButton_->setToolTip(multiSelection
+            ? QStringLiteral("Boolean Operations")
+            : QStringLiteral("Boolean Operations (requires 2+ selected objects)"));
+    }
+
+    for (const auto &entry : toolButtons_) {
+        bool enabled = true;
+        switch (entry.tool) {
+        case Tool3d::Select:
+            enabled = !inFaceMode_;
+            break;
+        case Tool3d::Move:
+        case Tool3d::Rotate:
+        case Tool3d::Scale:
+            enabled = !inFaceMode_ && hasSelection;
+            break;
+        case Tool3d::FaceSelect:
+        case Tool3d::Extrude:
+        case Tool3d::Inset:
+        case Tool3d::LoopCut:
+        case Tool3d::Knife:
+            enabled = inFaceMode_ || (!inFaceMode_ && selectedCount_ == 1);
+            break;
+        }
+        entry.button->setEnabled(enabled);
+    }
 }
 
 } // namespace laserapp

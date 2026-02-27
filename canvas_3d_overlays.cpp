@@ -7,6 +7,7 @@
 #include <QHBoxLayout>
 #include <QPainter>
 #include <QToolBar>
+#include <QToolButton>
 #include <functional>
 #include <cmath>
 
@@ -259,6 +260,37 @@ void Canvas3dWidget::createOverlayCompartments() {
     connect(materialOverlayAction_, &QAction::triggered, this, [this]() { setViewportShading(ViewportShading::Material); });
 
     syncOverlayState();
+
+    if (!sceneOverlayButton_) {
+        sceneOverlayButton_ = new QToolButton(this);
+        sceneOverlayButton_->setObjectName(QStringLiteral("Canvas3dSceneOverlayButton"));
+        sceneOverlayButton_->setText(QStringLiteral("Scene"));
+        sceneOverlayButton_->setIcon(makeCubeIcon(accent));
+        sceneOverlayButton_->setToolTip(QStringLiteral("Toggle Scene Compartment"));
+        sceneOverlayButton_->setCursor(Qt::PointingHandCursor);
+        sceneOverlayButton_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        sceneOverlayButton_->setIconSize(QSize(14, 14));
+        sceneOverlayButton_->setStyleSheet(QStringLiteral(
+            "QToolButton#Canvas3dSceneOverlayButton {"
+            "  color: rgba(188, 210, 236, 0.95);"
+            "  background: rgba(10, 14, 22, 0.84);"
+            "  border: 1px solid rgba(64, 180, 255, 0.34);"
+            "  border-radius: 8px;"
+            "  padding: 4px 8px;"
+            "}"
+            "QToolButton#Canvas3dSceneOverlayButton:hover {"
+            "  background: rgba(18, 26, 40, 0.92);"
+            "  border: 1px solid rgba(96, 198, 255, 0.54);"
+            "}"
+            "QToolButton#Canvas3dSceneOverlayButton:pressed {"
+            "  background: rgba(24, 34, 52, 0.95);"
+            "}"
+        ));
+        connect(sceneOverlayButton_, &QToolButton::clicked, this, [this]() {
+            emit sceneOverlayRequested();
+        });
+    }
+
     viewportCompartment_->show();
     viewportCompartment_->raise();
 }
@@ -277,6 +309,28 @@ void Canvas3dWidget::layoutOverlayCompartments() {
         x = qMin(width() - compartmentW - 10, x);
         viewportCompartment_->move(x, 8);
         viewportCompartment_->raise();
+    }
+
+    if (sceneOverlayButton_) {
+        sceneOverlayButton_->adjustSize();
+
+        const int gSize = qMin(80, qMin(width(), height()) / 4);
+        const int margin = 14;
+        const int labelHeadroom = 18;
+        int topClearance = qMax(36, hudReservedTop_);
+        if (viewportCompartment_ && viewportCompartment_->isVisible()) {
+            topClearance = qMax(topClearance, viewportCompartment_->geometry().bottom() + 16);
+        }
+
+        int x = width() - hudReservedRight_ - sceneOverlayButton_->width() - margin;
+        int y = topClearance + labelHeadroom + margin + gSize + 8;
+
+        x = qBound(margin, x, qMax(margin, width() - sceneOverlayButton_->width() - margin));
+        y = qBound(margin, y, qMax(margin, height() - sceneOverlayButton_->height() - margin));
+
+        sceneOverlayButton_->move(x, y);
+        sceneOverlayButton_->raise();
+        sceneOverlayButton_->show();
     }
 }
 
