@@ -64,9 +64,7 @@ void MainWindow::syncUnifiedWorkspaceModeButtons() {
 
     if (preview_) {
         preview_->setWorkspaceModeIndex(static_cast<int>(unifiedWorkspaceMode_));
-        const bool topModeRowVisible = (projectTabsOverlay_ && projectTabsOverlay_->isVisible() && showOverlayModeButtons);
-        const bool showInlineModeBar = !topModeRowVisible;
-        preview_->setWorkspaceModeButtonsVisible(showInlineModeBar);
+        preview_->setWorkspaceModeButtonsVisible(false);
     }
 
     if (workspaceMode2dButton_) {
@@ -96,6 +94,33 @@ void MainWindow::syncUnifiedWorkspaceModeButtons() {
     if (workspaceOverlayManufactureButton_) {
         workspaceOverlayManufactureButton_->setChecked(manufactureActive);
         workspaceOverlayManufactureButton_->setEnabled(!manufactureActive);
+    }
+
+    // Keep bottom status strip focused: only show high-signal chips per workspace.
+    if (snapStatusLabel_) {
+        snapStatusLabel_->setVisible(cut2dActive);
+    }
+    if (gridStatusLabel_) {
+        gridStatusLabel_->setVisible(cut2dActive || design3dActive);
+    }
+    if (cameraStatusChip_) {
+        cameraStatusChip_->setVisible(manufactureActive);
+    }
+
+    if (zoomStatusLabel_) {
+        setChipActive(zoomStatusLabel_, true, QColor(59, 130, 246));
+    }
+    if (docStatusLabel_) {
+        setChipActive(docStatusLabel_, true, QColor(59, 130, 246));
+    }
+    if (gridStatusLabel_) {
+        setChipActive(gridStatusLabel_, design3dActive || cut2dActive, QColor(34, 197, 94));
+    }
+    if (snapStatusLabel_) {
+        setChipActive(snapStatusLabel_, cut2dActive, QColor(168, 85, 247));
+    }
+    if (cameraStatusChip_) {
+        setChipActive(cameraStatusChip_, manufactureActive, QColor(245, 158, 11));
     }
 
     updateWorkspaceModeActionGating();

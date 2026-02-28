@@ -2674,6 +2674,15 @@ MainWindow::MainWindow() {
 
 	editor_->setPlainText(defaultSvgTemplate());
 
+	// Preload 3D workspace infrastructure at startup so first 3D switch/tab creation
+	// is instant and does not pay lazy-initialization cost on first use.
+	setup3dCanvasContainer();
+	if (!scene3dDoc_.has_value()) {
+		scene3dDoc_.emplace();
+		lastScene3dSnapshot_ = scene3dDoc_->serialize();
+		update3dCanvasFromScene();
+	}
+
 	// Don't call refreshPreview() here; it will be called via delayed timer
 
 	// if a file is being loaded, or can be called explicitly when needed.

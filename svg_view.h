@@ -582,7 +582,7 @@ public:
 	class QToolButton *workspaceMode3dButton_ = nullptr;
 	class QToolButton *workspaceModeManufactureButton_ = nullptr;
 	int workspaceModeIndex_ = 0;
-	bool workspaceModeButtonsVisible_ = true;
+	bool workspaceModeButtonsVisible_ = false;
 };
 // Utility: attempt to auto-clear uniform backgrounds from raster images (used during import
 // and available to image items via context menu).

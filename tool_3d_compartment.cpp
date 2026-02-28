@@ -33,11 +33,11 @@ static QLabel *makeGroupLabel(const QString &text, QWidget *parent, int fontPx, 
     lbl->setAlignment(Qt::AlignCenter);
     lbl->setStyleSheet(QStringLiteral(
         "QLabel {"
-        "  color: rgba(140, 180, 220, 0.55);"
+        "  color: rgba(130, 175, 220, 0.60);"
         "  font-size: %1px;"
-        "  font-weight: 600;"
-        "  letter-spacing: 1px;"
-        "  padding: 0px %2px;"
+        "  font-weight: 700;"
+        "  letter-spacing: 1.5px;"
+        "  padding: 2px %2px;"
         "  background: transparent;"
         "  border: none;"
         "}").arg(fontPx).arg(padPx));
@@ -57,7 +57,7 @@ void Tool3dCompartment::buildUi() {
     uiScale_ = qBound<qreal>(1.0, devicePixelRatioF(), 1.35);
     const auto S = [this](int px) { return qMax(1, int(qRound(px * uiScale_))); };
 
-    setFixedWidth(S(62));
+    setFixedWidth(S(68));
     setAttribute(Qt::WA_TranslucentBackground);
     setAttribute(Qt::WA_StyledBackground, true);
 
@@ -234,8 +234,8 @@ QToolButton *Tool3dCompartment::addToolButton(QVBoxLayout *layout,
     btn->setIcon(toolIconFor(iconName, qApp->palette()));
     btn->setToolTip(tooltip);
     const auto S = [this](int px) { return qMax(1, int(qRound(px * uiScale_))); };
-    btn->setIconSize(QSize(S(20), S(20)));
-    btn->setFixedSize(S(38), S(38));
+    btn->setIconSize(QSize(S(22), S(22)));
+    btn->setFixedSize(S(42), S(42));
     btn->setCheckable(false);
     btn->setCursor(Qt::PointingHandCursor);
 
@@ -257,7 +257,7 @@ QToolButton *Tool3dCompartment::addToolButton(QVBoxLayout *layout,
         "QToolButton:pressed {"
         "  background: rgba(64, 180, 255, 0.26);"
         "}"
-    ).arg(S(8)).arg(S(3)));
+    ).arg(S(9)).arg(S(4)));
 
     layout->addWidget(btn, 0, Qt::AlignHCenter);
 
@@ -279,8 +279,8 @@ QToolButton *Tool3dCompartment::addCommandButton(QVBoxLayout *layout,
     btn->setIcon(toolIconFor(iconName, qApp->palette()));
     btn->setToolTip(tooltip);
     const auto S = [this](int px) { return qMax(1, int(qRound(px * uiScale_))); };
-    btn->setIconSize(QSize(S(20), S(20)));
-    btn->setFixedSize(S(38), S(38));
+    btn->setIconSize(QSize(S(22), S(22)));
+    btn->setFixedSize(S(42), S(42));
     btn->setCursor(Qt::PointingHandCursor);
 
     btn->setStyleSheet(QStringLiteral(
@@ -297,7 +297,7 @@ QToolButton *Tool3dCompartment::addCommandButton(QVBoxLayout *layout,
         "QToolButton:pressed {"
         "  background: rgba(64, 180, 255, 0.26);"
         "}"
-    ).arg(S(8)).arg(S(3)));
+    ).arg(S(9)).arg(S(4)));
 
     layout->addWidget(btn, 0, Qt::AlignHCenter);
     return btn;
@@ -342,13 +342,13 @@ void Tool3dCompartment::updateContextStates() {
     const bool multiSelection = selectedCount_ >= 2;
 
     const bool showCreate = !inFaceMode_;
-    const bool showEdit = inFaceMode_ || hasSelection;
-    const bool showBoolean = !inFaceMode_ && multiSelection;
+    const bool showEdit = true;
+    const bool showBoolean = true;
 
     if (createGroup_) createGroup_->setVisible(showCreate);
     if (editGroup_) editGroup_->setVisible(showEdit);
-    if (editObjectGroup_) editObjectGroup_->setVisible(!inFaceMode_);
-    if (editFaceGroup_) editFaceGroup_->setVisible(inFaceMode_);
+    if (editObjectGroup_) editObjectGroup_->setVisible(true);
+    if (editFaceGroup_) editFaceGroup_->setVisible(true);
     if (booleanGroup_) booleanGroup_->setVisible(showBoolean);
     if (createEditDivider_) createEditDivider_->setVisible(showCreate && showEdit);
     if (editBooleanDivider_) editBooleanDivider_->setVisible(showEdit && showBoolean);
@@ -365,24 +365,81 @@ void Tool3dCompartment::updateContextStates() {
 
     for (const auto &entry : toolButtons_) {
         bool enabled = true;
+        QString baseTooltip;
+        QString lockReason;
         switch (entry.tool) {
         case Tool3d::Select:
+            baseTooltip = QStringLiteral("Select Object (V)");
             enabled = !inFaceMode_;
+            if (!enabled) {
+                lockReason = QStringLiteral("Exit Face Mode to use object selection");
+            }
             break;
         case Tool3d::Move:
-        case Tool3d::Rotate:
-        case Tool3d::Scale:
+            baseTooltip = QStringLiteral("Move (G)");
             enabled = !inFaceMode_ && hasSelection;
+            if (!enabled) {
+                lockReason = inFaceMode_
+                    ? QStringLiteral("Exit Face Mode to transform objects")
+                    : QStringLiteral("Select an object to enable transform tools");
+            }
+            break;
+        case Tool3d::Rotate:
+            baseTooltip = QStringLiteral("Rotate (R)");
+            enabled = !inFaceMode_ && hasSelection;
+            if (!enabled) {
+                lockReason = inFaceMode_
+                    ? QStringLiteral("Exit Face Mode to transform objects")
+                    : QStringLiteral("Select an object to enable transform tools");
+            }
+            break;
+        case Tool3d::Scale:
+            baseTooltip = QStringLiteral("Scale (S)");
+            enabled = !inFaceMode_ && hasSelection;
+            if (!enabled) {
+                lockReason = inFaceMode_
+                    ? QStringLiteral("Exit Face Mode to transform objects")
+                    : QStringLiteral("Select an object to enable transform tools");
+            }
             break;
         case Tool3d::FaceSelect:
-        case Tool3d::Extrude:
-        case Tool3d::Inset:
-        case Tool3d::LoopCut:
-        case Tool3d::Knife:
+            baseTooltip = QStringLiteral("Select Face (F)");
             enabled = inFaceMode_ || (!inFaceMode_ && selectedCount_ == 1);
+            if (!enabled) {
+                lockReason = QStringLiteral("Select exactly 1 object to unlock face tools");
+            }
+            break;
+        case Tool3d::Extrude:
+            baseTooltip = QStringLiteral("Extrude Face (E)");
+            enabled = inFaceMode_ || (!inFaceMode_ && selectedCount_ == 1);
+            if (!enabled) {
+                lockReason = QStringLiteral("Select exactly 1 object to unlock face tools");
+            }
+            break;
+        case Tool3d::Inset:
+            baseTooltip = QStringLiteral("Inset Face (I)");
+            enabled = inFaceMode_ || (!inFaceMode_ && selectedCount_ == 1);
+            if (!enabled) {
+                lockReason = QStringLiteral("Select exactly 1 object to unlock face tools");
+            }
+            break;
+        case Tool3d::LoopCut:
+            baseTooltip = QStringLiteral("Loop Cut (Ctrl+R)");
+            enabled = inFaceMode_ || (!inFaceMode_ && selectedCount_ == 1);
+            if (!enabled) {
+                lockReason = QStringLiteral("Select exactly 1 object to unlock face tools");
+            }
+            break;
+        case Tool3d::Knife:
+            baseTooltip = QStringLiteral("Knife (K)");
+            enabled = inFaceMode_ || (!inFaceMode_ && selectedCount_ == 1);
+            if (!enabled) {
+                lockReason = QStringLiteral("Select exactly 1 object to unlock face tools");
+            }
             break;
         }
         entry.button->setEnabled(enabled);
+        entry.button->setToolTip(!enabled && !lockReason.isEmpty() ? lockReason : baseTooltip);
     }
 }
 

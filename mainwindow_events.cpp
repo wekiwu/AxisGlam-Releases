@@ -59,8 +59,18 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
 	if (obj == projectTabsBar_ && event->type() == QEvent::LayoutRequest) {
 		QTimer::singleShot(0, this, [this]() {
 			if (!projectTabsOverlay_ || !projectTabsBar_) return;
-			const QSize bar = projectTabsBar_->sizeHint();
-			projectTabsOverlay_->setFixedSize(bar.width() + 14, bar.height() + 12);
+			projectTabsOverlay_->adjustSize();
+			const QSize overlaySize = projectTabsOverlay_->sizeHint();
+			const int minOverlayWidth = 430;
+			const int sideMargin = 14;
+			int targetWidth = overlaySize.width();
+			if (canvasContainer_) {
+				const int available = qMax(240, canvasContainer_->width() - sideMargin * 2);
+				targetWidth = (available >= minOverlayWidth)
+					? qMax(minOverlayWidth, qMin(overlaySize.width(), available))
+					: available;
+			}
+			projectTabsOverlay_->setFixedSize(targetWidth, overlaySize.height());
 		});
 	}
 

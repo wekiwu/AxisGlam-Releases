@@ -173,11 +173,11 @@ void Canvas3dWidget::createOverlayCompartments() {
     viewportCompartment_->setStyleSheet(QStringLiteral(
         "QWidget#Canvas3dViewportCompartment {"
         " background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
-        "   stop:0 rgba(18, 22, 32, 0.92), stop:0.5 rgba(12, 16, 24, 0.90),"
-        "   stop:1 rgba(8, 10, 18, 0.87));"
-        " border: 1px solid rgba(64, 180, 255, 0.14);"
-        " border-top: 1px solid rgba(100, 200, 255, 0.20);"
-        " border-radius: 9px;"
+        "   stop:0 rgba(20, 26, 38, 0.92), stop:0.5 rgba(14, 18, 28, 0.90),"
+        "   stop:1 rgba(10, 14, 22, 0.88));"
+        " border: 1px solid rgba(64, 180, 255, 0.16);"
+        " border-top: 1px solid rgba(100, 200, 255, 0.22);"
+        " border-radius: 10px;"
         "}"
     ));
 
@@ -188,28 +188,28 @@ void Canvas3dWidget::createOverlayCompartments() {
     viewportCompartment_->setGraphicsEffect(shadow);
 
     auto *layout = new QHBoxLayout(viewportCompartment_);
-    layout->setContentsMargins(S(4), S(3), S(4), S(3));
+    layout->setContentsMargins(S(6), S(4), S(6), S(4));
     layout->setSpacing(0);
 
     viewportToolbar_ = new QToolBar(viewportCompartment_);
     viewportToolbar_->setMovable(false);
     viewportToolbar_->setFloatable(false);
-    viewportToolbar_->setIconSize(QSize(S(16), S(16)));
+    viewportToolbar_->setIconSize(QSize(S(20), S(20)));
     viewportToolbar_->setToolButtonStyle(Qt::ToolButtonIconOnly);
     viewportToolbar_->setStyleSheet(QStringLiteral(
         "QToolBar { spacing: %1px; padding: %2px; background: transparent; border: none; }"
         "QToolBar::separator { width: %3px; background: rgba(64,180,255,0.20); margin: %4px %5px; }"
         "QToolButton {"
         "  padding: %6px; border-radius: %7px; min-width: %8px; min-height: %9px;"
-        "  border: 1px solid transparent;"
+        "  border: 1px solid transparent; color: rgba(160, 186, 220, 0.9);"
         "}"
         "QToolButton:hover {"
-        "  background: rgba(64,180,255,0.10); border: 1px solid rgba(64,180,255,0.28);"
+        "  background: rgba(64,180,255,0.12); border: 1px solid rgba(64,180,255,0.32);"
         "}"
         "QToolButton:checked {"
-        "  background: rgba(64,180,255,0.18); border: 1px solid rgba(64,180,255,0.56);"
+        "  background: rgba(64,180,255,0.20); border: 1px solid rgba(64,180,255,0.60);"
         "}"
-    ).arg(S(2)).arg(S(2)).arg(S(8)).arg(S(3)).arg(S(2)).arg(S(3)).arg(S(7)).arg(S(26)).arg(S(26)));
+    ).arg(S(3)).arg(S(3)).arg(S(10)).arg(S(4)).arg(S(3)).arg(S(4)).arg(S(8)).arg(S(30)).arg(S(30)));
     layout->addWidget(viewportToolbar_);
 
     const QColor accent(130, 205, 255);

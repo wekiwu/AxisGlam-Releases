@@ -81,21 +81,42 @@ void MainWindow::createToolBar() {
 		projectTabsOverlay_->setProperty("compartmentIgnoreDismiss", true);
 		projectTabsOverlay_->setStyleSheet(QStringLiteral(
 			"#ProjectTabsOverlay {"
-			" background: rgba(20, 28, 40, 0.65);"
-			" border: 1px solid rgba(80, 160, 255, 0.2);"
-			" border-radius: 8px;"
+			" background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
+			"   stop:0 rgba(22, 30, 44, 0.88), stop:1 rgba(16, 22, 34, 0.85));"
+			" border: 1px solid rgba(80, 160, 255, 0.16);"
+			" border-top: 1px solid rgba(100, 190, 255, 0.22);"
+			" border-radius: 10px;"
 			"}"));
 		{
 			auto *shadow = new QGraphicsDropShadowEffect(projectTabsOverlay_);
-			shadow->setBlurRadius(12);
-			shadow->setOffset(0, 2);
-			shadow->setColor(QColor(0, 0, 0, 100));
+			shadow->setBlurRadius(16);
+			shadow->setOffset(0, 3);
+			shadow->setColor(QColor(0, 0, 0, 120));
 			projectTabsOverlay_->setGraphicsEffect(shadow);
 		}
 
 		auto *tabsLayout = new QHBoxLayout(projectTabsOverlay_);
 		tabsLayout->setContentsMargins(6, 5, 6, 5);
 		tabsLayout->setSpacing(0);
+
+		// Generate tab close button icon (× glyph) as temp PNG for stylesheet use
+		static QString s_closeIconUrl;
+		if (s_closeIconUrl.isEmpty()) {
+			QPixmap px(14, 14);
+			px.fill(Qt::transparent);
+			{
+				QPainter p(&px);
+				p.setRenderHint(QPainter::Antialiasing);
+				QPen pen(QColor(160, 174, 192, 180), 1.6);
+				pen.setCapStyle(Qt::RoundCap);
+				p.setPen(pen);
+				p.drawLine(4, 4, 10, 10);
+				p.drawLine(10, 4, 4, 10);
+			}
+			const QString path = QDir::temp().filePath(QStringLiteral("axisglam_tab_close.png"));
+			px.save(path, "PNG");
+			s_closeIconUrl = QString(path).replace(QLatin1Char('\\'), QLatin1Char('/'));
+		}
 
 		projectTabsBar_ = new QTabBar(projectTabsOverlay_);
 		projectTabsBar_->setDocumentMode(true);
@@ -107,56 +128,83 @@ void MainWindow::createToolBar() {
 		projectTabsBar_->setStyleSheet(QStringLiteral(
 			"QTabBar { background: transparent; border: none; }"
 			"QTabBar::tab {"
-			" background: rgba(30, 40, 55, 0.75);"
-			" color: #a0aec0;"
-			" border: 1px solid rgba(80, 160, 255, 0.15);"
-			" border-radius: 6px;"
-			" padding: 7px 14px;"
-			" margin-right: 3px;"
-			" min-width: 80px;"
-			" font-size: 11px;"
+			" background: rgba(22, 30, 44, 0.82);"
+			" color: #9caabe;"
+			" border: 1px solid rgba(80, 160, 255, 0.12);"
+			" border-bottom: 2px solid transparent;"
+			" border-radius: 7px;"
+			" padding: 6px 16px 6px 10px;"
+			" margin-right: 4px;"
+			" min-width: 110px;"
+			" font-size: 12px;"
+			" font-weight: 500;"
 			"}"
 			"QTabBar::tab:selected {"
 			" background: qlineargradient(x1:0,y1:0,x2:0,y2:1,"
-			"   stop:0 rgba(50,120,220,0.95), stop:1 rgba(35,80,170,0.95));"
+			"   stop:0 rgba(40,100,200,0.92), stop:1 rgba(30,72,160,0.92));"
 			" color: #ffffff;"
-			" border: 1px solid rgba(80, 160, 255, 0.5);"
+			" border: 1px solid rgba(80, 160, 255, 0.45);"
+			" border-bottom: 2px solid rgba(100, 190, 255, 0.8);"
 			"}"
 			"QTabBar::tab:hover:!selected {"
-			" background: rgba(40, 60, 90, 0.9);"
-			" color: #d0d8e8;"
+			" background: rgba(35, 52, 78, 0.88);"
+			" color: #c8d4e6;"
+			" border: 1px solid rgba(80, 160, 255, 0.22);"
 			"}"
 			"QTabBar::tab:last {"
 			" min-width: 0px;"
-			" padding: 5px 8px;"
+			" padding: 5px 9px;"
 			" font-size: 14px;"
 			" font-weight: bold;"
-			" color: rgba(160, 174, 192, 0.7);"
-			" background: rgba(255, 255, 255, 0.06);"
-			" border: 1px solid rgba(255, 255, 255, 0.08);"
+			" color: rgba(160, 174, 192, 0.65);"
+			" background: rgba(255, 255, 255, 0.05);"
+			" border: 1px solid rgba(255, 255, 255, 0.07);"
+			" border-bottom: 2px solid transparent;"
 			"}"
 			"QTabBar::tab:last:hover {"
 			" color: #d0d8e8;"
-			" background: rgba(40, 60, 90, 0.9);"
-			" border: 1px solid rgba(80, 160, 255, 0.3);"
+			" background: rgba(40, 60, 90, 0.85);"
+			" border: 1px solid rgba(80, 160, 255, 0.28);"
 			"}"
 			"QTabBar::close-button {"
-			" image: url(none);"
+			" image: url(%1);"
 			" subcontrol-position: right;"
-			" padding: 2px;"
+			" padding: 0px;"
+			" margin: 0px 2px 0px 4px;"
+			" min-width: 14px;"
+			" min-height: 14px;"
+			" max-width: 14px;"
+			" max-height: 14px;"
+			" border-radius: 7px;"
+			" background: transparent;"
+			" border: none;"
+			"}"
+			"QTabBar::close-button:hover {"
+			" background: rgba(220, 60, 60, 0.55);"
 			"}"
 			"QTabBar::close-button:last {"
 			" width: 0px; max-width: 0px; padding: 0px; margin: 0px;"
+			" image: none;"
 			"}"
-		));
+		).arg(s_closeIconUrl));
 
 		tabsLayout->addWidget(projectTabsBar_);
 
 #if !defined(__ANDROID__)
+		// Vertical separator between tabs and workspace mode buttons
+		auto *modeSeparator = new QFrame(projectTabsOverlay_);
+		modeSeparator->setFixedWidth(1);
+		modeSeparator->setFixedHeight(24);
+		modeSeparator->setStyleSheet(QStringLiteral(
+			"background: rgba(80, 160, 255, 0.18); border: none;"));
+		tabsLayout->addSpacing(6);
+		tabsLayout->addWidget(modeSeparator, 0, Qt::AlignVCenter);
+		tabsLayout->addSpacing(2);
+
 		auto *workspaceSwitchRow = new QWidget(projectTabsOverlay_);
 		auto *workspaceSwitchLayout = new QHBoxLayout(workspaceSwitchRow);
-		workspaceSwitchLayout->setContentsMargins(8, 0, 0, 0);
-		workspaceSwitchLayout->setSpacing(5);
+		workspaceSwitchLayout->setContentsMargins(4, 0, 0, 0);
+		workspaceSwitchLayout->setSpacing(2);
 
 		auto makeWorkspaceButton = [this](const QString &text, const QString &toolTip) {
 			auto *btn = new QToolButton(projectTabsOverlay_);
@@ -168,40 +216,44 @@ void MainWindow::createToolBar() {
 			btn->setToolButtonStyle(Qt::ToolButtonTextOnly);
 			btn->setStyleSheet(QStringLiteral(
 				"QToolButton {"
-				"  color: rgba(166, 188, 220, 0.95);"
-				"  background: rgba(24, 34, 52, 0.72);"
-				"  border: 1px solid rgba(80, 160, 255, 0.26);"
-				"  border-radius: 6px;"
-				"  padding: 4px 9px;"
-				"  font-size: 10px;"
+				"  color: rgba(156, 174, 200, 0.90);"
+				"  background: rgba(20, 28, 42, 0.65);"
+				"  border: 1px solid rgba(80, 160, 255, 0.15);"
+				"  border-radius: 5px;"
+				"  padding: 4px 10px;"
+				"  min-width: 32px;"
+				"  font-size: 11px;"
 				"  font-weight: 600;"
+				"  letter-spacing: 0.3px;"
 				"}"
 				"QToolButton:hover {"
-				"  background: rgba(34, 52, 82, 0.84);"
-				"  border: 1px solid rgba(110, 196, 255, 0.44);"
+				"  color: rgba(200, 218, 240, 0.95);"
+				"  background: rgba(30, 48, 74, 0.82);"
+				"  border: 1px solid rgba(100, 180, 255, 0.36);"
 				"}"
 				"QToolButton:checked {"
-				"  color: rgba(214, 236, 255, 0.98);"
-				"  background: rgba(40, 86, 132, 0.78);"
-				"  border: 1px solid rgba(112, 210, 255, 0.66);"
+				"  color: rgba(220, 240, 255, 0.98);"
+				"  background: qlineargradient(x1:0,y1:0,x2:0,y2:1,"
+				"    stop:0 rgba(40,90,160,0.82), stop:1 rgba(30,70,130,0.82));"
+				"  border: 1px solid rgba(100, 190, 255, 0.55);"
 				"}"
 				"QToolButton:disabled {"
-				"  color: rgba(126, 142, 166, 0.75);"
-				"  background: rgba(18, 24, 36, 0.48);"
-				"  border: 1px solid rgba(68, 92, 122, 0.20);"
+				"  color: rgba(120, 138, 160, 0.65);"
+				"  background: rgba(16, 22, 34, 0.45);"
+				"  border: 1px solid rgba(60, 80, 110, 0.18);"
 				"}"
 			));
 			return btn;
 		};
 
 		workspaceOverlay2dButton_ = makeWorkspaceButton(
-			QStringLiteral("Cut 2D"),
-			QStringLiteral("2D editing workspace (laser/cutter)"));
+			QStringLiteral("2D"),
+			QStringLiteral("2D laser/cutter workspace"));
 		workspaceOverlay3dButton_ = makeWorkspaceButton(
-			QStringLiteral("Design 3D"),
+			QStringLiteral("3D"),
 			QStringLiteral("3D modeling workspace"));
 		workspaceOverlayManufactureButton_ = makeWorkspaceButton(
-			QStringLiteral("Manufacture"),
+			QStringLiteral("Make"),
 			QStringLiteral("Manufacturing workspace (print/CNC/laser output)"));
 
 		workspaceSwitchLayout->addWidget(workspaceOverlay2dButton_);
@@ -229,7 +281,16 @@ void MainWindow::createToolBar() {
 			if (!projectTabsOverlay_ || !projectTabsBar_) return;
 			projectTabsOverlay_->adjustSize();
 			const QSize overlaySize = projectTabsOverlay_->sizeHint();
-			projectTabsOverlay_->setFixedSize(overlaySize);
+			const int minOverlayWidth = 430;
+			const int sideMargin = 14;
+			int targetWidth = overlaySize.width();
+			if (canvasContainer_) {
+				const int available = qMax(240, canvasContainer_->width() - sideMargin * 2);
+				targetWidth = (available >= minOverlayWidth)
+					? qMax(minOverlayWidth, qMin(overlaySize.width(), available))
+					: available;
+			}
+			projectTabsOverlay_->setFixedSize(targetWidth, overlaySize.height());
 		};
 
 		// Catch LayoutRequest on the tab bar â€” fires on tab insert/remove/resize
