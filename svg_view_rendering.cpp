@@ -45,7 +45,7 @@ void SvgView::resizeEvent(QResizeEvent *event) {
 	}
 
 	if (workspaceMode2dButton_ && workspaceMode3dButton_ && workspaceModeManufactureButton_) {
-		const bool showButtons = workspaceModeButtonsVisible_ && width() >= 1120;
+		const bool showButtons = workspaceModeButtonsVisible_;
 		workspaceMode2dButton_->setVisible(showButtons);
 		workspaceMode3dButton_->setVisible(showButtons);
 		workspaceModeManufactureButton_->setVisible(showButtons);

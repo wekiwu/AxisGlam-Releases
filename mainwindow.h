@@ -200,9 +200,6 @@ enum class DocumentUnits {
 	Inches = 1,
 };
 
-// QR Code error correction level
-enum class QrEccLevel { L = 0, M = 1, Q = 2, H = 3 };
-
 class MainWindow final : public QMainWindow, public GeneratorOverlayHost {
 
 	// Friend declarations for commands that need access to private members
@@ -284,6 +281,7 @@ public:
 		QString path;
 		bool dirty = false;
 		TabType tabType = TabType::Laser2D;
+		int pairedTabIndex = -1;
 		int unifiedWorkspaceMode = 0; ///< 0=Laser2D, 1=Design3D, 2=Manufacture
 		QByteArray payload;           ///< 2D: serialized project; 3D: serialized Scene3dDocument
 		bool payloadIsProject = false;
@@ -386,6 +384,7 @@ private:
 	ProjectTabState buildCurrentTabState() const;
 	void storeCurrentTabState();
 	QString tabTitleForState(const ProjectTabState &state) const;
+	void setTabIconForType(int index, TabType type);
 	void ensurePlusTab();
 	int plusTabIndex() const;
 	bool isPlusTabIndex(int idx) const;
@@ -430,10 +429,12 @@ private:
 	// 3D Design (CSG modelling)
 #if !defined(__ANDROID__)
 	void show3dDesignDialog();
-	int createNew3dTab(const QString &titleHint = QString());
+	int createNew3dTab(const QString &titleHint = QString(),
+		UnifiedWorkspaceMode initialMode = UnifiedWorkspaceMode::Design3D);
 	void setup3dCanvasContainer();
 	void setUnifiedWorkspaceMode(UnifiedWorkspaceMode mode);
 	void syncUnifiedWorkspaceModeButtons();
+	void updateWorkspaceModeActionGating();
 	void sync3dHudReservedMargins();
 	void toggle3dSceneCompartment();
 	void toggle3dManufactureCompartment();
@@ -1045,6 +1046,7 @@ private:
 	QToolButton *workspaceMode3dButton_ = nullptr;      ///< Unified workspace mode button: 3D Design
 	QToolButton *workspaceModeManufactureButton_ = nullptr; ///< Unified workspace mode button: Manufacture
 	UnifiedWorkspaceMode unifiedWorkspaceMode_ = UnifiedWorkspaceMode::Laser2D;
+	UnifiedWorkspaceMode lastGatedWorkspaceMode_ = UnifiedWorkspaceMode::Laser2D;
 	QTreeWidget *design3dObjectTree_ = nullptr;        ///< Object tree in tools dock
 	std::optional<laserapp::Scene3dDocument> scene3dDoc_; ///< Current 3D scene (active 3D tab)
 	QByteArray lastScene3dSnapshot_;                   ///< Baseline snapshot for 3D undo command creation
@@ -1083,6 +1085,9 @@ private:
 	QVector<ProjectTabState> projectTabs_;
 	int currentTabIndex_ = -1;
 	int lastLaser2dTabIndex_ = -1;
+	int lastDesign3dTabIndex_ = -1;
+	int liveLaser2dTabIndex_ = -1;
+	int liveDesign3dTabIndex_ = -1;
 	int untitledCounter_ = 0;
 	bool switchingTabs_ = false;
 

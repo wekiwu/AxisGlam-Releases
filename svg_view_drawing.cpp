@@ -624,10 +624,7 @@ int SvgView::workspaceModeIndex() const {
 
 void SvgView::setWorkspaceModeButtonsVisible(bool visible) {
 	workspaceModeButtonsVisible_ = visible;
-
-	if (workspaceMode2dButton_) workspaceMode2dButton_->setVisible(visible);
-	if (workspaceMode3dButton_) workspaceMode3dButton_->setVisible(visible);
-	if (workspaceModeManufactureButton_) workspaceModeManufactureButton_->setVisible(visible);
+	viewport()->update();
 }
 
 bool SvgView::workspaceModeButtonsVisible() const {

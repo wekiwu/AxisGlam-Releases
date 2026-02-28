@@ -26,6 +26,7 @@
 #include <QFrame>
 #include <QTimer>
 #include <QSettings>
+#include <QInputDialog>
 
 void MainWindow::createToolBar() {
 
@@ -256,7 +257,37 @@ void MainWindow::createToolBar() {
 			QTimer::singleShot(0, this, resizeTabsOverlay);
 			if (switchingTabs_) return;
 			if (isPlusTabIndex(idx)) {
-				createNewTab();
+				// Show a popup menu letting the user pick 2D or 3D tab
+				QMenu menu;
+				menu.setStyleSheet(QStringLiteral(
+					"QMenu { background: rgba(18,22,32,0.96); border: 1px solid rgba(64,180,255,0.25); border-radius: 6px; padding: 4px; }"
+					"QMenu::item { color: #c0d0e8; padding: 6px 22px; border-radius: 4px; font-size: 11px; }"
+					"QMenu::item:selected { background: rgba(40,86,132,0.7); color: #fff; }"
+					"QMenu::separator { height: 1px; background: rgba(64,180,255,0.15); margin: 3px 8px; }"
+				));
+				auto *act2d = menu.addAction(QStringLiteral("\u25A1  New 2D Tab"));
+				act2d->setToolTip(QStringLiteral("Create a new 2D laser/vector editing tab"));
+#if !defined(__ANDROID__)
+				auto *act3d = menu.addAction(QStringLiteral("\u25A6  New 3D Tab"));
+				act3d->setToolTip(QStringLiteral("Create a new 3D design/modeling tab"));
+#endif
+				// Position the menu below the "+" tab
+				const QRect tabRect = projectTabsBar_->tabRect(idx);
+				const QPoint pos = projectTabsBar_->mapToGlobal(tabRect.bottomLeft());
+				auto *chosen = menu.exec(pos);
+				if (chosen == act2d) {
+					createNewTab();
+#if !defined(__ANDROID__)
+				} else if (chosen == act3d) {
+					createNew3dTab();
+#endif
+				} else {
+					// User cancelled — go back to the previous tab
+					if (currentTabIndex_ >= 0 && currentTabIndex_ < projectTabsBar_->count()) {
+						const QSignalBlocker blocker(projectTabsBar_);
+						projectTabsBar_->setCurrentIndex(currentTabIndex_);
+					}
+				}
 				return;
 			}
 			switchToTab(idx);
@@ -265,6 +296,103 @@ void MainWindow::createToolBar() {
 		connect(projectTabsBar_, &QTabBar::tabCloseRequested, this, [this](int idx) {
 			if (isPlusTabIndex(idx)) return;
 			closeTab(idx);
+		});
+
+		// Right-click context menu on tabs
+		projectTabsBar_->setContextMenuPolicy(Qt::CustomContextMenu);
+		connect(projectTabsBar_, &QWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
+			const int idx = projectTabsBar_->tabAt(pos);
+			if (idx < 0 || isPlusTabIndex(idx)) return;
+
+			QMenu menu;
+			menu.setStyleSheet(QStringLiteral(
+				"QMenu { background: rgba(18,22,32,0.96); border: 1px solid rgba(64,180,255,0.25); border-radius: 6px; padding: 4px; }"
+				"QMenu::item { color: #c0d0e8; padding: 6px 18px; border-radius: 4px; font-size: 11px; }"
+				"QMenu::item:selected { background: rgba(40,86,132,0.7); color: #fff; }"
+				"QMenu::item:disabled { color: rgba(140,155,180,0.5); }"
+				"QMenu::separator { height: 1px; background: rgba(64,180,255,0.15); margin: 3px 8px; }"
+			));
+
+			const bool is3d = (idx >= 0 && idx < projectTabs_.size()
+				&& projectTabs_[idx].tabType == TabType::Design3D);
+
+			// Type indicator (informational, disabled)
+			auto *typeLabel = menu.addAction(is3d ? QStringLiteral("\u25A6  3D Design Tab")
+												  : QStringLiteral("\u25A1  2D Laser Tab"));
+			typeLabel->setEnabled(false);
+			menu.addSeparator();
+
+			// Duplicate: clone the current tab state into a new tab
+			auto *duplicateAct = menu.addAction(QStringLiteral("Duplicate Tab"));
+
+			// Rename
+			auto *renameAct = menu.addAction(QStringLiteral("Rename Tab..."));
+
+			menu.addSeparator();
+
+			auto *closeAct = menu.addAction(QStringLiteral("Close Tab"));
+			auto *closeOthers = menu.addAction(QStringLiteral("Close Other Tabs"));
+			closeOthers->setEnabled(projectTabs_.size() > 1);
+
+			auto *closeRight = menu.addAction(QStringLiteral("Close Tabs to the Right"));
+			{
+				int countRight = 0;
+				for (int i = idx + 1; i < projectTabs_.size(); ++i) ++countRight;
+				closeRight->setEnabled(countRight > 0);
+			}
+
+			auto *chosen = menu.exec(projectTabsBar_->mapToGlobal(pos));
+			if (!chosen) return;
+
+			if (chosen == closeAct) {
+				closeTab(idx);
+			} else if (chosen == closeOthers) {
+				for (int i = projectTabs_.size() - 1; i >= 0; --i) {
+					if (i != idx) closeTab(i, true);
+				}
+			} else if (chosen == closeRight) {
+				for (int i = projectTabs_.size() - 1; i > idx; --i) {
+					closeTab(i, true);
+				}
+			} else if (chosen == duplicateAct) {
+				// Save current state, deep-copy the clicked tab's state
+				storeCurrentTabState();
+				const auto srcState = projectTabs_[idx]; // take a copy
+				if (srcState.tabType == TabType::Design3D) {
+					const int newIdx = createNew3dTab(
+						srcState.title + QStringLiteral(" (copy)"));
+					if (newIdx >= 0 && newIdx < projectTabs_.size()) {
+						projectTabs_[newIdx].payload = srcState.payload;
+						projectTabs_[newIdx].dirty = false;
+						// Re-apply so the canvas shows the cloned scene
+						apply3dTabState(projectTabs_[newIdx]);
+						syncCurrentTabInfo();
+					}
+				} else {
+					const int newIdx = createNewTab(
+						srcState.title + QStringLiteral(" (copy)"));
+					if (newIdx >= 0 && newIdx < projectTabs_.size()) {
+						projectTabs_[newIdx].payload = srcState.payload;
+						projectTabs_[newIdx].payloadIsProject = srcState.payloadIsProject;
+						projectTabs_[newIdx].dirty = false;
+						applyTabState(projectTabs_[newIdx]);
+						syncCurrentTabInfo();
+					}
+				}
+			} else if (chosen == renameAct) {
+				// Inline rename via QInputDialog-style approach
+				bool ok = false;
+				const QString current = (idx < projectTabs_.size())
+					? projectTabs_[idx].title : QString();
+				const QString newName = QInputDialog::getText(
+					this, QStringLiteral("Rename Tab"),
+					QStringLiteral("New name:"), QLineEdit::Normal, current, &ok);
+				if (ok && !newName.trimmed().isEmpty() && idx < projectTabs_.size()) {
+					projectTabs_[idx].title = newName.trimmed();
+					projectTabsBar_->setTabText(idx, tabTitleForState(projectTabs_[idx]));
+					if (idx == currentTabIndex_) updateWindowTitleFromTab();
+				}
+			}
 		});
 
 

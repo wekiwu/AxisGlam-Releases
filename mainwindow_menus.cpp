@@ -2422,6 +2422,7 @@ void MainWindow::createActions() {
 		connect(toggle3dViewAction_, &QAction::toggled, this, [this](bool on) {
 
 			if (!centralStack_ || !preview_ || !glMainContainer_ || !canvasContainer_) return;
+			QWidget *targetHost = on ? glMainContainer_ : canvasContainer_;
 
 			if (on) {
 
@@ -2429,11 +2430,25 @@ void MainWindow::createActions() {
 
 			}
 
-			centralStack_->setCurrentWidget(on ? glMainContainer_ : canvasContainer_);
+			centralStack_->setCurrentWidget(targetHost);
+
+			auto migrateOverlay = [targetHost](QWidget *overlay) {
+				if (!overlay || !targetHost) return;
+				const QPoint lastPos = overlay->pos();
+				if (overlay->parentWidget() != targetHost) {
+					overlay->setParent(targetHost);
+					overlay->move(lastPos);
+				}
+				overlay->show();
+				overlay->raise();
+			};
+
+			migrateOverlay(projectTabsOverlay_);
+			migrateOverlay(layerPaletteOverlay_);
 
 			if (main3dControlsDock_) {
 
-				main3dControlsDock_->setVisible(on);
+				main3dControlsDock_->setVisible(false);
 
 			}
 
@@ -2441,7 +2456,7 @@ void MainWindow::createActions() {
 
 				QSignalBlocker b(toggle3dControlsDockAction_);
 
-				toggle3dControlsDockAction_->setChecked(on);
+				toggle3dControlsDockAction_->setChecked(false);
 
 			}
 

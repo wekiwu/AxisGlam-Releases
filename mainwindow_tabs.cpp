@@ -7,7 +7,51 @@
 #include "canvas_3d_widget.h"
 #include "design_3d_dock.h"
 #include <QFileInfo>
+#include <QIcon>
+#include <QPainter>
+#include <QPixmap>
 #include <QTimer>
+
+// ---------------------------------------------------------------------------
+// Tab-type icon helpers (small 14×14 painted indicators)
+// ---------------------------------------------------------------------------
+
+static QIcon make2dTabIcon() {
+	QPixmap pm(14, 14);
+	pm.fill(Qt::transparent);
+	QPainter p(&pm);
+	p.setRenderHint(QPainter::Antialiasing);
+	// Cyan square outline — represents 2D vector workspace
+	p.setPen(QPen(QColor(0, 200, 220), 1.6));
+	p.setBrush(QColor(0, 200, 220, 40));
+	p.drawRoundedRect(QRectF(2, 2, 10, 10), 2, 2);
+	p.end();
+	return QIcon(pm);
+}
+
+static QIcon make3dTabIcon() {
+	QPixmap pm(14, 14);
+	pm.fill(Qt::transparent);
+	QPainter p(&pm);
+	p.setRenderHint(QPainter::Antialiasing);
+	// Orange cube outline — represents 3D modeling workspace
+	p.setPen(QPen(QColor(255, 160, 40), 1.6));
+	p.setBrush(QColor(255, 160, 40, 50));
+	// Front face
+	p.drawRoundedRect(QRectF(2, 4, 8, 8), 1.5, 1.5);
+	// Top face (parallelogram hint)
+	const QPointF top[] = {
+		{2, 4}, {5, 1.5}, {13, 1.5}, {10, 4}
+	};
+	p.drawPolygon(top, 4);
+	// Right face
+	const QPointF right[] = {
+		{10, 4}, {13, 1.5}, {13, 9.5}, {10, 12}
+	};
+	p.drawPolygon(right, 4);
+	p.end();
+	return QIcon(pm);
+}
 
 // ============================================================================
 // Tab Title and Window Title Management
@@ -56,6 +100,17 @@ QString MainWindow::tabTitleForState(const ProjectTabState &state) const {
 	}
 
 	return state.dirty ? QStringLiteral("%1*").arg(base) : base;
+}
+
+// Set the correct colour-coded icon on a tab so 2D and 3D are instantly
+// distinguishable without needing Unicode prefixes in the title text.
+void MainWindow::setTabIconForType(int index, TabType type) {
+	if (!projectTabsBar_ || index < 0 || index >= projectTabsBar_->count()) return;
+
+	static const QIcon icon2d = make2dTabIcon();
+	static const QIcon icon3d = make3dTabIcon();
+
+	projectTabsBar_->setTabIcon(index, type == TabType::Design3D ? icon3d : icon2d);
 }
 
 // ============================================================================
@@ -173,6 +228,7 @@ MainWindow::ProjectTabState MainWindow::buildCurrentTabState() const {
 	if (currentTabIndex_ >= 0 && currentTabIndex_ < projectTabs_.size()) {
 		state.title = projectTabs_[currentTabIndex_].title;
 		state.tabType = projectTabs_[currentTabIndex_].tabType;
+		state.pairedTabIndex = projectTabs_[currentTabIndex_].pairedTabIndex;
 		state.unifiedWorkspaceMode = projectTabs_[currentTabIndex_].unifiedWorkspaceMode;
 	}
 
@@ -264,6 +320,21 @@ bool MainWindow::applyTabState(const ProjectTabState &state) {
 
 	// Switching to a 2D tab — ensure 2D canvas is visible
 	switchCanvasForTabType(TabType::Laser2D);
+
+	const bool canReuseLive2d = (currentTabIndex_ >= 0
+		&& currentTabIndex_ == liveLaser2dTabIndex_
+		&& structuredDoc_.has_value()
+		&& state.payloadIsProject);
+	if (canReuseLive2d) {
+		currentPath_ = state.path;
+		setDirty(state.dirty);
+		promptFitOnNextPreview_ = false;
+		undoStack_.clear();
+		updateMachineStatus();
+		updateClipboardActionEnabled();
+		switchingTabs_ = false;
+		return true;
+	}
 #endif
 
 	if (preview_) {
@@ -297,6 +368,7 @@ bool MainWindow::applyTabState(const ProjectTabState &state) {
 		// geometry which can cause shape size drift on every tab switch.
 		showStructuredDoc(doc);
 		applyProjectMetadataToCurrent(result.metadata);
+		liveLaser2dTabIndex_ = currentTabIndex_;
 	} else {
 		if (editor_) {
 			editor_->blockSignals(true);
@@ -306,6 +378,7 @@ bool MainWindow::applyTabState(const ProjectTabState &state) {
 
 		setDirty(state.dirty);
 		refreshPreview();
+		liveLaser2dTabIndex_ = currentTabIndex_;
 	}
 
 	if (!state.activeMaterial.trimmed().isEmpty()) {
@@ -348,6 +421,7 @@ int MainWindow::createNewTab(const QString &titleHint) {
 
 		const int insertAt = plusTabIndex() >= 0 ? plusTabIndex() : projectTabsBar_->count();
 		projectTabsBar_->insertTab(insertAt, tabTitleForState(state));
+		setTabIconForType(insertAt, TabType::Laser2D);
 		projectTabsBar_->setCurrentIndex(insertAt);
 	}
 
@@ -363,6 +437,7 @@ int MainWindow::createNewTab(const QString &titleHint) {
 	promptFitOnNextPreview_ = false;
 	setDirty(false);
 	refreshPreview();
+	liveLaser2dTabIndex_ = currentTabIndex_;
 	storeCurrentTabState();
 
 	return currentTabIndex_;
@@ -383,6 +458,8 @@ void MainWindow::switchToTab(int index) {
 
 	if (projectTabs_[index].tabType == TabType::Laser2D) {
 		lastLaser2dTabIndex_ = index;
+	} else if (projectTabs_[index].tabType == TabType::Design3D) {
+		lastDesign3dTabIndex_ = index;
 	}
 
 	applyTabState(projectTabs_[index]);
@@ -416,6 +493,38 @@ void MainWindow::closeTab(int index, bool forceDiscard) {
 		}
 	} else if (lastLaser2dTabIndex_ > index) {
 		lastLaser2dTabIndex_ -= 1;
+	}
+
+	if (liveLaser2dTabIndex_ == index) {
+		liveLaser2dTabIndex_ = -1;
+	} else if (liveLaser2dTabIndex_ > index) {
+		liveLaser2dTabIndex_ -= 1;
+	}
+
+	if (lastDesign3dTabIndex_ == index) {
+		lastDesign3dTabIndex_ = -1;
+		for (int i = 0; i < projectTabs_.size(); ++i) {
+			if (projectTabs_[i].tabType == TabType::Design3D) {
+				lastDesign3dTabIndex_ = i;
+				break;
+			}
+		}
+	} else if (lastDesign3dTabIndex_ > index) {
+		lastDesign3dTabIndex_ -= 1;
+	}
+
+	if (liveDesign3dTabIndex_ == index) {
+		liveDesign3dTabIndex_ = -1;
+	} else if (liveDesign3dTabIndex_ > index) {
+		liveDesign3dTabIndex_ -= 1;
+	}
+
+	for (auto &state : projectTabs_) {
+		if (state.pairedTabIndex == index) {
+			state.pairedTabIndex = -1;
+		} else if (state.pairedTabIndex > index) {
+			state.pairedTabIndex -= 1;
+		}
 	}
 
 	if (projectTabs_.isEmpty()) {
@@ -476,8 +585,13 @@ void MainWindow::initProjectTabs() {
 	currentTabIndex_ = 0;
 	if (state.tabType == TabType::Laser2D) {
 		lastLaser2dTabIndex_ = 0;
+		liveLaser2dTabIndex_ = 0;
+	} else if (state.tabType == TabType::Design3D) {
+		lastDesign3dTabIndex_ = 0;
+		liveDesign3dTabIndex_ = 0;
 	}
 	projectTabsBar_->addTab(tabTitleForState(state));
+	setTabIconForType(0, state.tabType);
 	ensurePlusTab();
 	projectTabsBar_->setCurrentIndex(0);
 	updateWindowTitleFromTab();

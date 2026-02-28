@@ -1550,10 +1550,13 @@ void MainWindow::setToolActionsEnabled(bool enabled) {
 	}
 
 	if (!enabled) {
+		if (toolSelectAction_) {
+			toolSelectAction_->setChecked(true);
+		}
 
-		toolSelectAction_->setChecked(true);
-
-		preview_->setTool(SvgView::Tool::Select);
+		if (preview_) {
+			preview_->setTool(SvgView::Tool::Select);
+		}
 
 		if (measureStatusLabel_) measureStatusLabel_->setVisible(false);
 
