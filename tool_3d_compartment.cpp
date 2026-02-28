@@ -54,10 +54,10 @@ static QFrame *makeDivider(QWidget *parent, int marginV, int marginH) {
 }
 
 void Tool3dCompartment::buildUi() {
-    uiScale_ = qBound<qreal>(1.15, devicePixelRatioF(), 1.9);
+    uiScale_ = qBound<qreal>(1.0, devicePixelRatioF(), 1.35);
     const auto S = [this](int px) { return qMax(1, int(qRound(px * uiScale_))); };
 
-    setFixedWidth(S(56));
+    setFixedWidth(S(62));
     setAttribute(Qt::WA_TranslucentBackground);
     setAttribute(Qt::WA_StyledBackground, true);
 
@@ -75,8 +75,8 @@ void Tool3dCompartment::buildUi() {
     setGraphicsEffect(shadow);
 
     auto *mainLayout = new QVBoxLayout(this);
-    mainLayout->setContentsMargins(S(6), S(6), S(6), S(6));
-    mainLayout->setSpacing(S(3));
+    mainLayout->setContentsMargins(S(4), S(6), S(4), S(6));
+    mainLayout->setSpacing(S(2));
 
     struct ToolDef {
         Tool3d tool;
@@ -110,7 +110,7 @@ void Tool3dCompartment::buildUi() {
     addPrimitiveAction(QStringLiteral("Torus"), Primitive3dKind::Torus);
 
     primitiveButton_->setMenu(primitiveMenu_);
-    primitiveButton_->setPopupMode(QToolButton::MenuButtonPopup);
+    primitiveButton_->setPopupMode(QToolButton::DelayedPopup);
     connect(primitiveButton_, &QToolButton::clicked, this, [this]() {
         emitPrimitive(Primitive3dKind::Box);
     });
@@ -234,29 +234,28 @@ QToolButton *Tool3dCompartment::addToolButton(QVBoxLayout *layout,
     btn->setIcon(toolIconFor(iconName, qApp->palette()));
     btn->setToolTip(tooltip);
     const auto S = [this](int px) { return qMax(1, int(qRound(px * uiScale_))); };
-    btn->setIconSize(QSize(S(22), S(22)));
-    btn->setFixedSize(S(44), S(44));
+    btn->setIconSize(QSize(S(20), S(20)));
+    btn->setFixedSize(S(38), S(38));
     btn->setCheckable(false);
     btn->setCursor(Qt::PointingHandCursor);
 
     btn->setStyleSheet(QStringLiteral(
         "QToolButton {"
-        "  background: transparent;"
-        "  border: none;"
-        "  border-left: 2px solid transparent;"
+        "  background: rgba(12, 18, 28, 0.58);"
+        "  border: 1px solid rgba(64, 180, 255, 0.18);"
         "  border-radius: %1px;"
         "  padding: %2px;"
         "}"
         "QToolButton:hover {"
-        "  background: rgba(64, 180, 255, 0.08);"
-        "  border-left: 2px solid rgba(64, 180, 255, 0.4);"
+        "  background: rgba(64, 180, 255, 0.14);"
+        "  border: 1px solid rgba(64, 180, 255, 0.40);"
         "}"
         "QToolButton[active=\"true\"] {"
-        "  background: rgba(64, 180, 255, 0.15);"
-        "  border-left: 2px solid rgba(64, 180, 255, 0.9);"
+        "  background: rgba(64, 180, 255, 0.22);"
+        "  border: 1px solid rgba(64, 180, 255, 0.72);"
         "}"
         "QToolButton:pressed {"
-        "  background: rgba(64, 180, 255, 0.22);"
+        "  background: rgba(64, 180, 255, 0.26);"
         "}"
     ).arg(S(8)).arg(S(3)));
 
@@ -280,24 +279,23 @@ QToolButton *Tool3dCompartment::addCommandButton(QVBoxLayout *layout,
     btn->setIcon(toolIconFor(iconName, qApp->palette()));
     btn->setToolTip(tooltip);
     const auto S = [this](int px) { return qMax(1, int(qRound(px * uiScale_))); };
-    btn->setIconSize(QSize(S(22), S(22)));
-    btn->setFixedSize(S(44), S(44));
+    btn->setIconSize(QSize(S(20), S(20)));
+    btn->setFixedSize(S(38), S(38));
     btn->setCursor(Qt::PointingHandCursor);
 
     btn->setStyleSheet(QStringLiteral(
         "QToolButton {"
-        "  background: transparent;"
-        "  border: none;"
-        "  border-left: 2px solid transparent;"
+        "  background: rgba(12, 18, 28, 0.58);"
+        "  border: 1px solid rgba(64, 180, 255, 0.18);"
         "  border-radius: %1px;"
         "  padding: %2px;"
         "}"
         "QToolButton:hover {"
-        "  background: rgba(64, 180, 255, 0.08);"
-        "  border-left: 2px solid rgba(64, 180, 255, 0.4);"
+        "  background: rgba(64, 180, 255, 0.14);"
+        "  border: 1px solid rgba(64, 180, 255, 0.40);"
         "}"
         "QToolButton:pressed {"
-        "  background: rgba(64, 180, 255, 0.22);"
+        "  background: rgba(64, 180, 255, 0.26);"
         "}"
     ).arg(S(8)).arg(S(3)));
 

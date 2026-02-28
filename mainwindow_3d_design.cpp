@@ -158,7 +158,15 @@ void MainWindow::setup3dCanvasContainer() {
     });
 
     connect(designCanvas3d_, &laserapp::Canvas3dWidget::sceneOverlayRequested, this, [this]() {
-        toggle3dSceneCompartment();
+        if (!design3dSceneCompartmentOpen_) {
+            toggle3dSceneCompartment();
+        }
+        if (design3dToolsDock_) {
+            design3dToolsDock_->showPropertiesTab();
+        }
+        if (design3dToolsCompartment_ && design3dSceneCompartmentOpen_) {
+            design3dToolsCompartment_->raise();
+        }
     });
 
     connect(designCanvas3d_, &laserapp::Canvas3dWidget::sketchOverlayRequested, this, [this]() {
@@ -202,19 +210,19 @@ void MainWindow::setup3dCanvasContainer() {
     design3dToolsCompartment_->setStyleSheet(QStringLiteral(
         "QWidget#Design3dToolsCompartment {"
         " background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
-        "   stop:0 rgba(18, 22, 32, 0.95), stop:0.5 rgba(12, 16, 24, 0.93),"
-        "   stop:1 rgba(8, 10, 18, 0.90));"
-        " border: 1px solid rgba(64, 180, 255, 0.18);"
-        " border-top: 1px solid rgba(100, 200, 255, 0.25);"
-        " border-radius: 12px;"
+        "   stop:0 rgba(18, 22, 32, 0.92), stop:0.5 rgba(12, 16, 24, 0.90),"
+        "   stop:1 rgba(8, 10, 18, 0.87));"
+        " border: 1px solid rgba(64, 180, 255, 0.14);"
+        " border-top: 1px solid rgba(100, 200, 255, 0.20);"
+        " border-radius: 10px;"
         "}"
     ));
 
     {
         auto *shadow = new QGraphicsDropShadowEffect(design3dToolsCompartment_);
-        shadow->setBlurRadius(20);
+        shadow->setBlurRadius(16);
         shadow->setOffset(0, 3);
-        shadow->setColor(QColor(0, 0, 0, 95));
+        shadow->setColor(QColor(0, 0, 0, 78));
         design3dToolsCompartment_->setGraphicsEffect(shadow);
     }
 
@@ -240,9 +248,9 @@ void MainWindow::setup3dCanvasContainer() {
     design3dManufactureCompartment_->setStyleSheet(design3dToolsCompartment_->styleSheet());
 
     auto *manufactureShadow = new QGraphicsDropShadowEffect(design3dManufactureCompartment_);
-    manufactureShadow->setBlurRadius(20);
+    manufactureShadow->setBlurRadius(16);
     manufactureShadow->setOffset(0, 3);
-    manufactureShadow->setColor(QColor(0, 0, 0, 95));
+    manufactureShadow->setColor(QColor(0, 0, 0, 78));
     design3dManufactureCompartment_->setGraphicsEffect(manufactureShadow);
 
     auto *manLayout = new QVBoxLayout(design3dManufactureCompartment_);

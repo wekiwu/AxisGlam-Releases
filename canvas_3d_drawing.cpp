@@ -263,7 +263,11 @@ void Canvas3dWidget::drawViewportHud() {
         p.setFont(modeFont);
         QFontMetrics fm(modeFont);
 
-        int pillX = 72, pillY = 7;
+        int pillX = 72;
+        int pillY = 7;
+        if (viewportCompartment_ && viewportCompartment_->isVisible()) {
+            pillY = qMax(pillY, viewportCompartment_->geometry().bottom() + 6);
+        }
         int pillW = fm.horizontalAdvance(modeText) + 20;
         int pillH = fm.height() + 8;
 
@@ -377,18 +381,20 @@ void Canvas3dWidget::drawViewportHud() {
         }
 
         QFont statFont(QStringLiteral("Segoe UI"), 8);
+        statFont.setWeight(QFont::Medium);
         p.setFont(statFont);
         QFontMetrics sfm(statFont);
-        int sW = sfm.horizontalAdvance(stats) + 4;
-        int sH = sfm.height() + 6;
+        int sW = sfm.horizontalAdvance(stats) + 10;
+        int sH = sfm.height() + 7;
         int sX = 8, sY = H - sH - 24; // leave room for shortcut hints below
 
         p.setPen(Qt::NoPen);
-        p.setBrush(QColor(0, 0, 0, 110));
-        p.drawRoundedRect(sX, sY, sW, sH, 4, 4);
+        p.setBrush(QColor(0, 0, 0, 102));
+        p.drawRoundedRect(sX, sY, sW, sH, 5, 5);
 
-        p.setPen(QColor(140, 150, 175));
-        p.drawText(sX + 2, sY + sfm.ascent() + 3, stats);
+        p.setPen(QColor(156, 170, 198));
+        const int statsTextY = sY + ((sH - sfm.height()) / 2) + sfm.ascent();
+        p.drawText(sX + 5, statsTextY, stats);
 
         if (stressOverlayEnabled_) {
             float stressMin = 1.0f;
@@ -415,13 +421,13 @@ void Canvas3dWidget::drawViewportHud() {
             }
 
             const int legendX = sX;
-            const int legendY = qMax(40, sY - 24);
-            const int legendW = 200;
-            const int legendH = 12;
+            const int legendY = qMax(40, sY - 19);
+            const int legendW = 160;
+            const int legendH = 9;
 
             p.setPen(Qt::NoPen);
-            p.setBrush(QColor(0, 0, 0, 110));
-            p.drawRoundedRect(legendX - 2, legendY - 16, legendW + 4, legendH + 28, 4, 4);
+            p.setBrush(QColor(0, 0, 0, 116));
+            p.drawRoundedRect(legendX - 2, legendY - 13, legendW + 4, legendH + 18, 4, 4);
 
             QLinearGradient lg(legendX, legendY, legendX + legendW, legendY);
             lg.setColorAt(0.0, QColor(20, 90, 250));
@@ -433,103 +439,49 @@ void Canvas3dWidget::drawViewportHud() {
 
             QFont legendFont(QStringLiteral("Segoe UI"), 8);
             p.setFont(legendFont);
-            p.setPen(QColor(170, 182, 205));
-            p.drawText(legendX, legendY - 3,
-                QStringLiteral("Stress (per object)  min:%1  max:%2  default:%3")
+            p.setPen(QColor(176, 188, 210));
+            p.drawText(legendX, legendY - 4,
+                QStringLiteral("Stress  %1→%2  %3")
                     .arg(stressMin, 0, 'f', 2)
                     .arg(stressMax, 0, 'f', 2)
                     .arg(presetLabel));
-
-            QString selectedLine = QStringLiteral("Selected: none");
-            if (scene_ && !scene_->selectedIndices().isEmpty()) {
-                const auto selected = scene_->selectedIndices();
-                const int firstIdx = selected.first();
-                if (firstIdx >= 0 && firstIdx < scene_->objectCount()) {
-                    const auto &selObj = scene_->object(firstIdx);
-                    QString selPattern = QStringLiteral("Grid");
-                    switch (selObj.infillPattern) {
-                    case 1: selPattern = QStringLiteral("Triangles"); break;
-                    case 2: selPattern = QStringLiteral("Gyroid-like"); break;
-                    default: break;
-                    }
-
-                    QString selMaterial = QStringLiteral("Aluminum");
-                    switch (selObj.stressMaterialPreset) {
-                    case 0: selMaterial = QStringLiteral("Acrylic"); break;
-                    case 2: selMaterial = QStringLiteral("Steel"); break;
-                    default: break;
-                    }
-
-                    selectedLine = QStringLiteral("Selected: %1  |  Infill: %2%  |  Pattern: %3  |  Material: %4")
-                        .arg(selObj.name)
-                        .arg(qBound(0, selObj.infillPercent, 100))
-                        .arg(selPattern)
-                        .arg(selMaterial);
-
-                    if (selected.size() > 1) {
-                        selectedLine += QStringLiteral("  (+%1 more)").arg(selected.size() - 1);
-                    }
-                }
-            }
-
-            p.drawText(legendX, legendY + legendH + 12, QStringLiteral("Low"));
-            p.drawText(legendX + legendW - 24, legendY + legendH + 12, QStringLiteral("High"));
-
-            p.setPen(QColor(142, 158, 186));
-            p.drawText(legendX, legendY + legendH + 26, selectedLine);
         }
     }
 
-    // ── Context shortcut hints (bottom bar, full width) ──
+    // ── Context shortcut hints (bottom, compact) ──
     {
         QString hints = contextHintText();
+        const QStringList parts = hints.split(QStringLiteral("  |  "));
+        const QString primaryHint = parts.isEmpty() ? hints : parts.first();
         QFont hintFont(QStringLiteral("Segoe UI"), 8);
+        hintFont.setWeight(QFont::Medium);
         p.setFont(hintFont);
         QFontMetrics hfm(hintFont);
 
-        int hH = hfm.height() + 8;
-        int hY = H - hH - 2;
+        const int hH = hfm.height() + 8;
+        const int hW = qMin(W - 20, hfm.horizontalAdvance(primaryHint) + 20);
+        const int hX = 10;
+        const int hY = H - hH - 3;
 
-        // Full-width dark gradient bar
-        QLinearGradient barGrad(0, hY, 0, H);
-        barGrad.setColorAt(0, QColor(10, 12, 18, 0));
-        barGrad.setColorAt(0.3, QColor(10, 12, 18, 160));
-        barGrad.setColorAt(1, QColor(10, 12, 18, 200));
         p.setPen(Qt::NoPen);
-        p.setBrush(barGrad);
-        p.drawRect(0, hY, W, hH + 2);
+        p.setBrush(QColor(10, 12, 18, 184));
+        p.drawRoundedRect(hX, hY, hW, hH, 5, 5);
 
-        // Parse hint text and render with highlighted shortcuts
-        int hX = 12;
-        QStringList parts = hints.split(QStringLiteral("  |  "));
-        for (int pi = 0; pi < parts.size(); ++pi) {
-            if (pi > 0) {
-                // Separator dot
-                p.setPen(QColor(60, 70, 90));
-                p.drawText(hX, hY + hfm.ascent() + 4, QStringLiteral(" \u2022 "));
-                hX += hfm.horizontalAdvance(QStringLiteral(" \u2022 "));
-            }
+        int textX = hX + 10;
+        const int hintTextY = hY + ((hH - hfm.height()) / 2) + hfm.ascent();
+        const int colonIdx = primaryHint.indexOf(QLatin1Char(':'));
+        if (colonIdx > 0) {
+            const QString key = primaryHint.left(colonIdx);
+            const QString desc = primaryHint.mid(colonIdx);
+            p.setPen(QColor(124, 194, 240));
+            p.drawText(textX, hintTextY, key);
+            textX += hfm.horizontalAdvance(key);
 
-            // Split "Key: Description" into highlighted parts
-            int colonIdx = parts[pi].indexOf(QLatin1Char(':'));
-            if (colonIdx > 0) {
-                QString key = parts[pi].left(colonIdx);
-                QString desc = parts[pi].mid(colonIdx);
-
-                // Key in bright accent
-                p.setPen(QColor(100, 190, 255));
-                p.drawText(hX, hY + hfm.ascent() + 4, key);
-                hX += hfm.horizontalAdvance(key);
-
-                // Description in muted
-                p.setPen(QColor(120, 130, 150));
-                p.drawText(hX, hY + hfm.ascent() + 4, desc);
-                hX += hfm.horizontalAdvance(desc);
-            } else {
-                p.setPen(QColor(130, 140, 160));
-                p.drawText(hX, hY + hfm.ascent() + 4, parts[pi]);
-                hX += hfm.horizontalAdvance(parts[pi]);
-            }
+            p.setPen(QColor(142, 152, 172));
+            p.drawText(textX, hintTextY, desc);
+        } else {
+            p.setPen(QColor(146, 156, 176));
+            p.drawText(textX, hintTextY, primaryHint);
         }
     }
 
@@ -694,7 +646,15 @@ void Canvas3dWidget::drawViewportHud() {
 
         const int margin = 14;
         const int labelHeadroom = 18;
-        const int gCenterX = W - hudReservedRight_ - gSize / 2 - margin;
+        int gizmoRightReserve = hudReservedRight_;
+        if (sceneOverlayButton_ && sceneOverlayButton_->isVisible()) {
+            gizmoRightReserve = qMax(gizmoRightReserve, sceneOverlayButton_->width() + margin + 8);
+        }
+        if (sketchOverlayButton_ && sketchOverlayButton_->isVisible()) {
+            gizmoRightReserve = qMax(gizmoRightReserve, sketchOverlayButton_->width() + margin + 8);
+        }
+
+        const int gCenterX = W - gizmoRightReserve - gSize / 2 - margin;
         const int gCenterY = topClearance + labelHeadroom + margin + gSize / 2;
 
         // Project axis endpoints to screen coordinates

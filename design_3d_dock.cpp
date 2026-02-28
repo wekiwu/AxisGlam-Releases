@@ -329,6 +329,7 @@ void Design3dDock::buildUi() {
     if (tabs_->tabBar()) tabs_->tabBar()->hide();
 
     infoLabel_ = new QLabel(container);
+    infoLabel_->setObjectName(QStringLiteral("Design3dInfoLabel"));
     infoLabel_->setWordWrap(true);
     mainLayout->addWidget(infoLabel_);
 
@@ -342,7 +343,7 @@ void Design3dDock::buildUi() {
         QWidget {
             background-color: #1e2028;
             color: #c8ccd4;
-            font-size: 12px;
+            font-size: 11px;
         }
         QTabWidget::pane {
             border: 1px solid #2a2d38;
@@ -352,13 +353,13 @@ void Design3dDock::buildUi() {
         QTabBar::tab {
             background: #252830;
             color: #8890a0;
-            padding: 6px 12px;
+            padding: 5px 10px;
             border: 1px solid #2a2d38;
             border-bottom: none;
-            border-top-left-radius: 4px;
-            border-top-right-radius: 4px;
-            margin-right: 2px;
-            min-width: 50px;
+            border-top-left-radius: 6px;
+            border-top-right-radius: 6px;
+            margin-right: 3px;
+            min-width: 56px;
         }
         QTabBar::tab:selected {
             background: #1e2028;
@@ -372,7 +373,7 @@ void Design3dDock::buildUi() {
         QTreeWidget {
             background: #1a1c24;
             border: 1px solid #2a2d38;
-            border-radius: 4px;
+            border-radius: 6px;
             alternate-background-color: #1e2028;
             selection-background-color: rgba(70, 130, 210, 0.35);
             selection-color: #e0e8f0;
@@ -386,7 +387,7 @@ void Design3dDock::buildUi() {
         }
         QHeaderView::section {
             background: #252830;
-            color: #8890a0;
+            color: #9aa8c2;
             padding: 4px 8px;
             border: none;
             border-bottom: 1px solid #2a2d38;
@@ -399,8 +400,8 @@ void Design3dDock::buildUi() {
                 stop:0 #3a3f50, stop:1 #2e3240);
             color: #c8ccd4;
             border: 1px solid #3a3f50;
-            border-radius: 4px;
-            padding: 5px 12px;
+            border-radius: 6px;
+            padding: 5px 10px;
             font-weight: 500;
         }
         QPushButton:hover {
@@ -416,9 +417,9 @@ void Design3dDock::buildUi() {
         QGroupBox {
             font-weight: 600;
             font-size: 11px;
-            color: #8890a0;
+            color: #9eabbe;
             border: 1px solid #2a2d38;
-            border-radius: 6px;
+            border-radius: 8px;
             margin-top: 12px;
             padding-top: 16px;
         }
@@ -427,14 +428,16 @@ void Design3dDock::buildUi() {
             subcontrol-position: top left;
             padding: 2px 8px;
             background: #252830;
-            border-radius: 3px;
+            border-radius: 4px;
+            color: #b8c5db;
+            font-weight: 700;
         }
         QDoubleSpinBox, QSpinBox {
             background: #1a1c24;
             color: #c8ccd4;
             border: 1px solid #2a2d38;
-            border-radius: 3px;
-            padding: 2px 4px;
+            border-radius: 4px;
+            padding: 2px 5px;
             selection-background-color: rgba(70, 130, 210, 0.4);
         }
         QDoubleSpinBox:focus, QSpinBox:focus {
@@ -454,8 +457,8 @@ void Design3dDock::buildUi() {
             background: #1a1c24;
             color: #c8ccd4;
             border: 1px solid #2a2d38;
-            border-radius: 3px;
-            padding: 3px 8px;
+            border-radius: 4px;
+            padding: 3px 7px;
         }
         QComboBox:hover {
             border-color: #3a5080;
@@ -473,16 +476,22 @@ void Design3dDock::buildUi() {
         }
         QLabel {
             background: transparent;
-            color: #8890a0;
+            color: #95a3bb;
+        }
+        QLabel#Design3dInfoLabel {
+            color: #a9b6cb;
+            font-size: 10px;
+            line-height: 1.25em;
+            padding: 2px 2px 0px 2px;
         }
         QScrollBar:vertical {
             background: #1a1c24;
-            width: 8px;
+            width: 9px;
             border: none;
         }
         QScrollBar::handle:vertical {
             background: #3a3f50;
-            border-radius: 4px;
+            border-radius: 5px;
             min-height: 24px;
         }
         QScrollBar::handle:vertical:hover {
@@ -737,8 +746,17 @@ void Design3dDock::updateTransformUi() {
                 selectedSketchInfo = QStringLiteral("#%1 %2").arg(selectedSketchEntityId).arg(typeLabel);
             }
         }
-        infoLabel_->setText(QStringLiteral("Objects: %1  |  Triangles: %2  |  Sketch Planes: %3  |  Active Sketch: #%4  |  Entities: %5  |  Selected Sketch: %6")
-            .arg(scene_->objectCount()).arg(total).arg(sketchPlanes).arg(activeSketchPlaneId).arg(activeSketchEntityCount).arg(selectedSketchInfo));
+        const int selectedObjectCount = scene_->selectedIndices().size();
+        infoLabel_->setText(QStringLiteral(
+            "Objects: %1  •  Triangles: %2  •  Selected: %3\n"
+            "Sketch Planes: %4  •  Active Sketch: #%5  •  Entities: %6  •  Selected Sketch: %7")
+            .arg(scene_->objectCount())
+            .arg(total)
+            .arg(selectedObjectCount)
+            .arg(sketchPlanes)
+            .arg(activeSketchPlaneId)
+            .arg(activeSketchEntityCount)
+            .arg(selectedSketchInfo));
         infoLabel_->setToolTip(QStringLiteral(
             "3D sketch undo tip:\n"
             "After a committed sketch edit, the status bar shows 'Next Undo: <label>'.\n"
