@@ -178,8 +178,15 @@ public:
 
 	// Process button overlay callback
 	std::function<void()> onProcessButtonClicked;
+	std::function<void()> onWorkspaceCut2dRequested;
+	std::function<void()> onWorkspaceDesign3dRequested;
+	std::function<void()> onWorkspaceManufactureRequested;
 	void setProcessButtonVisible(bool visible);
 	bool isProcessButtonVisible() const;
+	void setWorkspaceModeIndex(int modeIndex);
+	int workspaceModeIndex() const;
+	void setWorkspaceModeButtonsVisible(bool visible);
+	bool workspaceModeButtonsVisible() const;
 
 	void setShapeTranslate(int shapeIndex, const QPointF &t);
 	void setShapePositionAndTransform(int shapeIndex, const QPointF &translate, const QTransform &transform);
@@ -571,6 +578,11 @@ public:
 
 	// Process button overlay
 	class QPushButton *processButton_ = nullptr;
+	class QToolButton *workspaceMode2dButton_ = nullptr;
+	class QToolButton *workspaceMode3dButton_ = nullptr;
+	class QToolButton *workspaceModeManufactureButton_ = nullptr;
+	int workspaceModeIndex_ = 0;
+	bool workspaceModeButtonsVisible_ = true;
 };
 // Utility: attempt to auto-clear uniform backgrounds from raster images (used during import
 // and available to image items via context menu).

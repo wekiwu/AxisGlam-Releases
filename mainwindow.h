@@ -284,6 +284,7 @@ public:
 		QString path;
 		bool dirty = false;
 		TabType tabType = TabType::Laser2D;
+		int unifiedWorkspaceMode = 0; ///< 0=Laser2D, 1=Design3D, 2=Manufacture
 		QByteArray payload;           ///< 2D: serialized project; 3D: serialized Scene3dDocument
 		bool payloadIsProject = false;
 		laserapp::GcodeSettings gcodeSettings{};
@@ -370,6 +371,8 @@ protected:
 	void keyPressEvent(QKeyEvent *event) override;
 
 private:
+	enum class UnifiedWorkspaceMode : int;
+
 	// Document management
 	void applyDocument(const laserapp::SvgDocument &doc, bool markDirty);
 	void setDirty(bool dirty);
@@ -429,6 +432,8 @@ private:
 	void show3dDesignDialog();
 	int createNew3dTab(const QString &titleHint = QString());
 	void setup3dCanvasContainer();
+	void setUnifiedWorkspaceMode(UnifiedWorkspaceMode mode);
+	void syncUnifiedWorkspaceModeButtons();
 	void sync3dHudReservedMargins();
 	void toggle3dSceneCompartment();
 	void toggle3dManufactureCompartment();
@@ -542,6 +547,12 @@ private:
 	void toggleRuidaEmulator(bool on);
 
 	// Nested enums
+	enum class UnifiedWorkspaceMode {
+		Laser2D,
+		Design3D,
+		Manufacture,
+	};
+
 	enum class Main3DContentMode {
 		None,
 		Flat2D,
@@ -1030,6 +1041,10 @@ private:
 	bool design3dSceneCompartmentOpen_ = false;        ///< Whether scene compartment is currently toggled open
 	QWidget *design3dManufactureCompartment_ = nullptr; ///< Floating compartment for manufacturing actions
 	laserapp::Design3dManufactureWidget *design3dManufactureWidget_ = nullptr; ///< Manufacture panel content
+	QToolButton *workspaceMode2dButton_ = nullptr;      ///< Unified workspace mode button: Cutter/2D
+	QToolButton *workspaceMode3dButton_ = nullptr;      ///< Unified workspace mode button: 3D Design
+	QToolButton *workspaceModeManufactureButton_ = nullptr; ///< Unified workspace mode button: Manufacture
+	UnifiedWorkspaceMode unifiedWorkspaceMode_ = UnifiedWorkspaceMode::Laser2D;
 	QTreeWidget *design3dObjectTree_ = nullptr;        ///< Object tree in tools dock
 	std::optional<laserapp::Scene3dDocument> scene3dDoc_; ///< Current 3D scene (active 3D tab)
 	QByteArray lastScene3dSnapshot_;                   ///< Baseline snapshot for 3D undo command creation
@@ -1067,6 +1082,7 @@ private:
 	QTabBar *projectTabsBar_ = nullptr;
 	QVector<ProjectTabState> projectTabs_;
 	int currentTabIndex_ = -1;
+	int lastLaser2dTabIndex_ = -1;
 	int untitledCounter_ = 0;
 	bool switchingTabs_ = false;
 
@@ -1357,6 +1373,9 @@ private:
 	QToolBar *mainToolbar_ = nullptr;
 	QToolBar *machineToolbar_ = nullptr;
 	QWidget *projectTabsOverlay_ = nullptr;
+	QToolButton *workspaceOverlay2dButton_ = nullptr;
+	QToolButton *workspaceOverlay3dButton_ = nullptr;
+	QToolButton *workspaceOverlayManufactureButton_ = nullptr;
 	QToolBar *editToolbar_ = nullptr;
 	QToolBar *viewToolbar_ = nullptr;
 	QToolButton *materialProfileButton_ = nullptr;

@@ -151,12 +151,84 @@ void MainWindow::createToolBar() {
 
 		tabsLayout->addWidget(projectTabsBar_);
 
+#if !defined(__ANDROID__)
+		auto *workspaceSwitchRow = new QWidget(projectTabsOverlay_);
+		auto *workspaceSwitchLayout = new QHBoxLayout(workspaceSwitchRow);
+		workspaceSwitchLayout->setContentsMargins(8, 0, 0, 0);
+		workspaceSwitchLayout->setSpacing(5);
+
+		auto makeWorkspaceButton = [this](const QString &text, const QString &toolTip) {
+			auto *btn = new QToolButton(projectTabsOverlay_);
+			btn->setText(text);
+			btn->setToolTip(toolTip);
+			btn->setCheckable(true);
+			btn->setAutoExclusive(true);
+			btn->setCursor(Qt::PointingHandCursor);
+			btn->setToolButtonStyle(Qt::ToolButtonTextOnly);
+			btn->setStyleSheet(QStringLiteral(
+				"QToolButton {"
+				"  color: rgba(166, 188, 220, 0.95);"
+				"  background: rgba(24, 34, 52, 0.72);"
+				"  border: 1px solid rgba(80, 160, 255, 0.26);"
+				"  border-radius: 6px;"
+				"  padding: 4px 9px;"
+				"  font-size: 10px;"
+				"  font-weight: 600;"
+				"}"
+				"QToolButton:hover {"
+				"  background: rgba(34, 52, 82, 0.84);"
+				"  border: 1px solid rgba(110, 196, 255, 0.44);"
+				"}"
+				"QToolButton:checked {"
+				"  color: rgba(214, 236, 255, 0.98);"
+				"  background: rgba(40, 86, 132, 0.78);"
+				"  border: 1px solid rgba(112, 210, 255, 0.66);"
+				"}"
+				"QToolButton:disabled {"
+				"  color: rgba(126, 142, 166, 0.75);"
+				"  background: rgba(18, 24, 36, 0.48);"
+				"  border: 1px solid rgba(68, 92, 122, 0.20);"
+				"}"
+			));
+			return btn;
+		};
+
+		workspaceOverlay2dButton_ = makeWorkspaceButton(
+			QStringLiteral("Cut 2D"),
+			QStringLiteral("2D editing workspace (laser/cutter)"));
+		workspaceOverlay3dButton_ = makeWorkspaceButton(
+			QStringLiteral("Design 3D"),
+			QStringLiteral("3D modeling workspace"));
+		workspaceOverlayManufactureButton_ = makeWorkspaceButton(
+			QStringLiteral("Manufacture"),
+			QStringLiteral("Manufacturing workspace (print/CNC/laser output)"));
+
+		workspaceSwitchLayout->addWidget(workspaceOverlay2dButton_);
+		workspaceSwitchLayout->addWidget(workspaceOverlay3dButton_);
+		workspaceSwitchLayout->addWidget(workspaceOverlayManufactureButton_);
+		tabsLayout->addWidget(workspaceSwitchRow, 0, Qt::AlignVCenter);
+
+		connect(workspaceOverlay2dButton_, &QToolButton::clicked, this, [this]() {
+			setUnifiedWorkspaceMode(UnifiedWorkspaceMode::Laser2D);
+		});
+
+		connect(workspaceOverlay3dButton_, &QToolButton::clicked, this, [this]() {
+			setUnifiedWorkspaceMode(UnifiedWorkspaceMode::Design3D);
+		});
+
+		connect(workspaceOverlayManufactureButton_, &QToolButton::clicked, this, [this]() {
+			setUnifiedWorkspaceMode(UnifiedWorkspaceMode::Manufacture);
+		});
+
+		syncUnifiedWorkspaceModeButtons();
+#endif
+
 		// Helper: resize overlay to exactly fit tab bar contents.
 		auto resizeTabsOverlay = [this]() {
 			if (!projectTabsOverlay_ || !projectTabsBar_) return;
-			const QSize bar = projectTabsBar_->sizeHint();
-			// margins: 6+6 horizontal, 5+5 vertical, +2 for border
-			projectTabsOverlay_->setFixedSize(bar.width() + 14, bar.height() + 12);
+			projectTabsOverlay_->adjustSize();
+			const QSize overlaySize = projectTabsOverlay_->sizeHint();
+			projectTabsOverlay_->setFixedSize(overlaySize);
 		};
 
 		// Catch LayoutRequest on the tab bar â€” fires on tab insert/remove/resize

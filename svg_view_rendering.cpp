@@ -43,6 +43,49 @@ void SvgView::resizeEvent(QResizeEvent *event) {
 		const int y = height() - buttonHeight - margin;
 		processButton_->move(x, y);
 	}
+
+	if (workspaceMode2dButton_ && workspaceMode3dButton_ && workspaceModeManufactureButton_) {
+		const bool showButtons = workspaceModeButtonsVisible_ && width() >= 1120;
+		workspaceMode2dButton_->setVisible(showButtons);
+		workspaceMode3dButton_->setVisible(showButtons);
+		workspaceModeManufactureButton_->setVisible(showButtons);
+		if (!showButtons) {
+			return;
+		}
+
+		const int topMargin = 18;
+		const int leftMargin = 14;
+		const int gap = 6;
+		const int buttonHeight = 24;
+
+		workspaceMode2dButton_->setFixedHeight(buttonHeight);
+		workspaceMode3dButton_->setFixedHeight(buttonHeight);
+		workspaceModeManufactureButton_->setFixedHeight(buttonHeight);
+
+		workspaceMode2dButton_->adjustSize();
+		workspaceMode3dButton_->adjustSize();
+		workspaceModeManufactureButton_->adjustSize();
+
+		const int w2d = qMax(74, workspaceMode2dButton_->sizeHint().width());
+		const int w3d = qMax(84, workspaceMode3dButton_->sizeHint().width());
+		const int wMan = qMax(98, workspaceModeManufactureButton_->sizeHint().width());
+
+		workspaceMode2dButton_->setFixedWidth(w2d);
+		workspaceMode3dButton_->setFixedWidth(w3d);
+		workspaceModeManufactureButton_->setFixedWidth(wMan);
+
+		const int y = topMargin;
+		int x = leftMargin;
+		workspaceMode2dButton_->move(x, y);
+		x += w2d + gap;
+		workspaceMode3dButton_->move(x, y);
+		x += w3d + gap;
+		workspaceModeManufactureButton_->move(x, y);
+
+		workspaceMode2dButton_->raise();
+		workspaceMode3dButton_->raise();
+		workspaceModeManufactureButton_->raise();
+	}
 }
 
 // ---------- viewportEvent: pass through to base (touch handled by eventFilter) ----------

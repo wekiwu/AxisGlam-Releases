@@ -17,10 +17,12 @@
 #include <QFileDialog>
 #include <QFormLayout>
 #include <QGraphicsDropShadowEffect>
+#include <QHBoxLayout>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMessageBox>
 #include <QTimer>
+#include <QToolButton>
 #include <QVBoxLayout>
 
 // ============================================================================
@@ -35,6 +37,113 @@
 
 void MainWindow::show3dDesignDialog() {
     createNew3dTab();
+}
+
+void MainWindow::syncUnifiedWorkspaceModeButtons() {
+    const bool currentIs3dTab = (currentTabIndex_ >= 0 && currentTabIndex_ < projectTabs_.size()
+        && projectTabs_[currentTabIndex_].tabType == TabType::Design3D);
+
+    const bool showOverlayModeButtons = !currentIs3dTab;
+    if (workspaceOverlay2dButton_) {
+        workspaceOverlay2dButton_->setVisible(showOverlayModeButtons);
+    }
+    if (workspaceOverlay3dButton_) {
+        workspaceOverlay3dButton_->setVisible(showOverlayModeButtons);
+    }
+    if (workspaceOverlayManufactureButton_) {
+        workspaceOverlayManufactureButton_->setVisible(showOverlayModeButtons);
+    }
+
+    if (projectTabsOverlay_) {
+        projectTabsOverlay_->adjustSize();
+        projectTabsOverlay_->setFixedSize(projectTabsOverlay_->sizeHint());
+    }
+
+    const bool cut2dActive = (unifiedWorkspaceMode_ == UnifiedWorkspaceMode::Laser2D);
+    const bool design3dActive = (unifiedWorkspaceMode_ == UnifiedWorkspaceMode::Design3D);
+    const bool manufactureActive = (unifiedWorkspaceMode_ == UnifiedWorkspaceMode::Manufacture);
+
+    if (preview_) {
+        preview_->setWorkspaceModeIndex(static_cast<int>(unifiedWorkspaceMode_));
+        const bool topModeRowVisible = (projectTabsOverlay_ && projectTabsOverlay_->isVisible() && showOverlayModeButtons);
+        const bool showInlineModeBar = !topModeRowVisible;
+        preview_->setWorkspaceModeButtonsVisible(showInlineModeBar);
+    }
+
+    if (workspaceMode2dButton_) {
+        workspaceMode2dButton_->setChecked(cut2dActive);
+        workspaceMode2dButton_->setEnabled(!cut2dActive);
+    }
+    if (workspaceMode3dButton_) {
+        workspaceMode3dButton_->setChecked(design3dActive);
+        workspaceMode3dButton_->setEnabled(!design3dActive);
+    }
+    if (workspaceModeManufactureButton_) {
+        workspaceModeManufactureButton_->setChecked(manufactureActive);
+        workspaceModeManufactureButton_->setEnabled(!manufactureActive);
+    }
+
+    if (workspaceOverlay2dButton_) {
+        workspaceOverlay2dButton_->setChecked(cut2dActive);
+        workspaceOverlay2dButton_->setEnabled(!cut2dActive);
+    }
+    if (workspaceOverlay3dButton_) {
+        workspaceOverlay3dButton_->setChecked(design3dActive);
+        workspaceOverlay3dButton_->setEnabled(!design3dActive);
+    }
+    if (workspaceOverlayManufactureButton_) {
+        workspaceOverlayManufactureButton_->setChecked(manufactureActive);
+        workspaceOverlayManufactureButton_->setEnabled(!manufactureActive);
+    }
+}
+
+void MainWindow::setUnifiedWorkspaceMode(UnifiedWorkspaceMode mode) {
+    unifiedWorkspaceMode_ = mode;
+
+    const bool currentIs3dTab = (currentTabIndex_ >= 0 && currentTabIndex_ < projectTabs_.size()
+        && projectTabs_[currentTabIndex_].tabType == TabType::Design3D);
+
+    switch (mode) {
+    case UnifiedWorkspaceMode::Laser2D:
+        if (lastLaser2dTabIndex_ >= 0 && lastLaser2dTabIndex_ < projectTabs_.size()
+            && projectTabs_[lastLaser2dTabIndex_].tabType == TabType::Laser2D
+            && currentTabIndex_ != lastLaser2dTabIndex_) {
+            switchToTab(lastLaser2dTabIndex_);
+        } else if (currentTabIndex_ < 0 || currentTabIndex_ >= projectTabs_.size()
+                   || projectTabs_[currentTabIndex_].tabType != TabType::Laser2D) {
+            createNewTab();
+        }
+        if (design3dManufactureCompartment_) {
+            design3dManufactureCompartment_->setVisible(false);
+        }
+        switchCanvasForTabType(TabType::Laser2D);
+        break;
+    case UnifiedWorkspaceMode::Design3D:
+        if (!currentIs3dTab) {
+            createNew3dTab();
+        }
+        switchCanvasForTabType(TabType::Design3D);
+        if (design3dManufactureCompartment_) {
+            design3dManufactureCompartment_->setVisible(false);
+        }
+        break;
+    case UnifiedWorkspaceMode::Manufacture:
+        if (!currentIs3dTab) {
+            createNew3dTab(QStringLiteral("Manufacture"));
+        }
+        switchCanvasForTabType(TabType::Design3D);
+        if (design3dManufactureCompartment_) {
+            if (!design3dManufactureCompartment_->isVisible()) {
+                design3dManufactureCompartment_->setVisible(true);
+            }
+            position3dManufactureCompartment();
+            design3dManufactureCompartment_->raise();
+        }
+        break;
+    }
+
+    sync3dHudReservedMargins();
+    syncUnifiedWorkspaceModeButtons();
 }
 
 void MainWindow::sync3dHudReservedMargins() {
@@ -109,6 +218,8 @@ void MainWindow::toggle3dManufactureCompartment() {
         position3dManufactureCompartment();
         design3dManufactureCompartment_->raise();
     }
+    unifiedWorkspaceMode_ = show ? UnifiedWorkspaceMode::Manufacture : UnifiedWorkspaceMode::Design3D;
+    syncUnifiedWorkspaceModeButtons();
     sync3dHudReservedMargins();
 }
 
@@ -228,7 +339,74 @@ void MainWindow::setup3dCanvasContainer() {
 
     auto *compLayout = new QVBoxLayout(design3dToolsCompartment_);
     compLayout->setContentsMargins(2, 2, 2, 2);
-    compLayout->setSpacing(0);
+    compLayout->setSpacing(6);
+
+    auto *workspaceModeRow = new QWidget(design3dToolsCompartment_);
+    auto *workspaceModeLayout = new QHBoxLayout(workspaceModeRow);
+    workspaceModeLayout->setContentsMargins(8, 6, 8, 1);
+    workspaceModeLayout->setSpacing(5);
+
+    auto makeModeButton = [this]() {
+        auto *btn = new QToolButton(design3dToolsCompartment_);
+        btn->setCheckable(true);
+        btn->setAutoExclusive(true);
+        btn->setCursor(Qt::PointingHandCursor);
+        btn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        btn->setMinimumHeight(24);
+        btn->setStyleSheet(QStringLiteral(
+            "QToolButton {"
+            "  color: rgba(155, 172, 200, 0.95);"
+            "  background: rgba(14, 20, 30, 0.70);"
+            "  border: 1px solid rgba(64, 180, 255, 0.22);"
+            "  border-radius: 6px;"
+            "  padding: 3px 8px;"
+            "  font-size: 10px;"
+            "  font-weight: 600;"
+            "}"
+            "QToolButton:hover {"
+            "  background: rgba(24, 34, 52, 0.78);"
+            "  border: 1px solid rgba(96, 198, 255, 0.40);"
+            "}"
+            "QToolButton:checked {"
+            "  color: rgba(214, 236, 255, 0.98);"
+            "  background: rgba(40, 86, 132, 0.68);"
+            "  border: 1px solid rgba(112, 210, 255, 0.66);"
+            "}"
+            "QToolButton:disabled {"
+            "  color: rgba(126, 138, 156, 0.78);"
+            "  background: rgba(12, 16, 24, 0.48);"
+            "  border: 1px solid rgba(72, 96, 126, 0.22);"
+            "}"
+        ));
+        return btn;
+    };
+
+    workspaceMode2dButton_ = makeModeButton();
+    workspaceMode2dButton_->setText(QStringLiteral("Cut 2D"));
+    workspaceMode2dButton_->setToolTip(QStringLiteral("2D editing workspace (laser/cutter)"));
+
+    workspaceMode3dButton_ = makeModeButton();
+    workspaceMode3dButton_->setText(QStringLiteral("Design 3D"));
+    workspaceMode3dButton_->setToolTip(QStringLiteral("3D modeling workspace"));
+
+    workspaceModeManufactureButton_ = makeModeButton();
+    workspaceModeManufactureButton_->setText(QStringLiteral("Manufacture"));
+    workspaceModeManufactureButton_->setToolTip(QStringLiteral("Manufacturing workspace (print/CNC/laser output)"));
+
+    workspaceModeLayout->addWidget(workspaceMode2dButton_);
+    workspaceModeLayout->addWidget(workspaceMode3dButton_);
+    workspaceModeLayout->addWidget(workspaceModeManufactureButton_);
+    compLayout->addWidget(workspaceModeRow);
+
+    connect(workspaceMode2dButton_, &QToolButton::clicked, this, [this]() {
+        setUnifiedWorkspaceMode(UnifiedWorkspaceMode::Laser2D);
+    });
+    connect(workspaceMode3dButton_, &QToolButton::clicked, this, [this]() {
+        setUnifiedWorkspaceMode(UnifiedWorkspaceMode::Design3D);
+    });
+    connect(workspaceModeManufactureButton_, &QToolButton::clicked, this, [this]() {
+        setUnifiedWorkspaceMode(UnifiedWorkspaceMode::Manufacture);
+    });
 
     auto *dock = new laserapp::Design3dDock(design3dToolsCompartment_);
     design3dToolsDock_ = dock;
@@ -271,6 +449,7 @@ void MainWindow::setup3dCanvasContainer() {
         design3dToolsCompartment_->move(x, 52);
         position3dManufactureCompartment();
         sync3dHudReservedMargins();
+        syncUnifiedWorkspaceModeButtons();
     });
 
     connect(design3dManufactureWidget_, &laserapp::Design3dManufactureWidget::exportStlRequested,
@@ -368,6 +547,7 @@ int MainWindow::createNew3dTab(const QString &titleHint) {
         ? QStringLiteral("3D Design %1").arg(++design3dNameCounter_)
         : titleHint;
     state.tabType = TabType::Design3D;
+    state.unifiedWorkspaceMode = static_cast<int>(UnifiedWorkspaceMode::Design3D);
     state.gcodeSettings = lastGcodeSettings_;
     state.machineType = machineType_;
     state.activeMachine = ProfilesManager::instance().activeMachineName();
@@ -411,6 +591,8 @@ void MainWindow::store3dTabState() {
     auto &state = projectTabs_[currentTabIndex_];
     if (state.tabType != TabType::Design3D) return;
 
+    state.unifiedWorkspaceMode = static_cast<int>(unifiedWorkspaceMode_);
+
     if (scene3dDoc_.has_value()) {
         // Save camera state from canvas
         if (designCanvas3d_) {
@@ -447,6 +629,27 @@ void MainWindow::apply3dTabState(const ProjectTabState &state) {
 
     switchCanvasForTabType(TabType::Design3D);
     update3dCanvasFromScene();
+
+    UnifiedWorkspaceMode targetMode = UnifiedWorkspaceMode::Design3D;
+    if (state.unifiedWorkspaceMode == static_cast<int>(UnifiedWorkspaceMode::Manufacture)) {
+        targetMode = UnifiedWorkspaceMode::Manufacture;
+    }
+
+    if (targetMode == UnifiedWorkspaceMode::Manufacture) {
+        if (design3dManufactureCompartment_) {
+            design3dManufactureCompartment_->setVisible(true);
+            position3dManufactureCompartment();
+            design3dManufactureCompartment_->raise();
+        }
+    } else {
+        if (design3dManufactureCompartment_) {
+            design3dManufactureCompartment_->setVisible(false);
+        }
+    }
+
+    unifiedWorkspaceMode_ = targetMode;
+    sync3dHudReservedMargins();
+    syncUnifiedWorkspaceModeButtons();
 }
 
 // ---------------------------------------------------------------------------
@@ -605,10 +808,20 @@ void MainWindow::switchCanvasForTabType(TabType type) {
         setup3dCanvasContainer();
         centralStack_->setCurrentWidget(designCanvas3dContainer_);
         update3dDockVisibility(true);
+        unifiedWorkspaceMode_ = (design3dManufactureCompartment_ && design3dManufactureCompartment_->isVisible())
+            ? UnifiedWorkspaceMode::Manufacture
+            : UnifiedWorkspaceMode::Design3D;
     } else {
         centralStack_->setCurrentWidget(canvasContainer_);
         update3dDockVisibility(false);
+        unifiedWorkspaceMode_ = UnifiedWorkspaceMode::Laser2D;
+        if (currentTabIndex_ >= 0 && currentTabIndex_ < projectTabs_.size()
+            && projectTabs_[currentTabIndex_].tabType == TabType::Laser2D) {
+            lastLaser2dTabIndex_ = currentTabIndex_;
+        }
     }
+
+    syncUnifiedWorkspaceModeButtons();
 }
 
 // ---------------------------------------------------------------------------

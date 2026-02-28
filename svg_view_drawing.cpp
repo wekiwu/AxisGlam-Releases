@@ -7,6 +7,7 @@
 #include <QMimeData>
 #include <QDragEnterEvent>
 #include <QDropEvent>
+#include <QToolButton>
 #include <cmath>
 
 void SvgView::ensureDrawPreview() {
@@ -598,6 +599,39 @@ void SvgView::setProcessButtonVisible(bool visible) {
 
 bool SvgView::isProcessButtonVisible() const {
 	return processButton_ ? processButton_->isVisible() : false;
+}
+
+void SvgView::setWorkspaceModeIndex(int modeIndex) {
+	workspaceModeIndex_ = qBound(0, modeIndex, 2);
+
+	if (workspaceMode2dButton_) {
+		workspaceMode2dButton_->setChecked(workspaceModeIndex_ == 0);
+		workspaceMode2dButton_->setEnabled(workspaceModeIndex_ != 0);
+	}
+	if (workspaceMode3dButton_) {
+		workspaceMode3dButton_->setChecked(workspaceModeIndex_ == 1);
+		workspaceMode3dButton_->setEnabled(workspaceModeIndex_ != 1);
+	}
+	if (workspaceModeManufactureButton_) {
+		workspaceModeManufactureButton_->setChecked(workspaceModeIndex_ == 2);
+		workspaceModeManufactureButton_->setEnabled(workspaceModeIndex_ != 2);
+	}
+}
+
+int SvgView::workspaceModeIndex() const {
+	return workspaceModeIndex_;
+}
+
+void SvgView::setWorkspaceModeButtonsVisible(bool visible) {
+	workspaceModeButtonsVisible_ = visible;
+
+	if (workspaceMode2dButton_) workspaceMode2dButton_->setVisible(visible);
+	if (workspaceMode3dButton_) workspaceMode3dButton_->setVisible(visible);
+	if (workspaceModeManufactureButton_) workspaceModeManufactureButton_->setVisible(visible);
+}
+
+bool SvgView::workspaceModeButtonsVisible() const {
+	return workspaceModeButtonsVisible_;
 }
 
 void SvgView::setTextPreviewPath(const QPainterPath &path, const QPointF &scenePos) {

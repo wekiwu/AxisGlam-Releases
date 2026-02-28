@@ -5,6 +5,7 @@
 #include "misc_helpers.h"
 #include <QGraphicsItem>
 #include <QPainterPath>
+#include <QToolButton>
 #include <QTransform>
 #include <QRubberBand>
 #include <cmath>
@@ -712,5 +713,67 @@ SvgView::SvgView(QWidget *parent)
 			onProcessButtonClicked();
 		}
 	});
+
+	auto makeWorkspaceModeButton = [this](const QString &text, const QString &toolTip) {
+		auto *btn = new QToolButton(this);
+		btn->setText(text);
+		btn->setToolTip(toolTip);
+		btn->setCheckable(true);
+		btn->setAutoExclusive(true);
+		btn->setCursor(Qt::PointingHandCursor);
+		btn->setToolButtonStyle(Qt::ToolButtonTextOnly);
+		btn->setStyleSheet(
+			"QToolButton {"
+			"  color: rgba(176, 196, 228, 0.95);"
+			"  background: rgba(18, 24, 36, 0.70);"
+			"  border: 1px solid rgba(88, 170, 255, 0.30);"
+			"  border-radius: 6px;"
+			"  padding: 4px 10px;"
+			"  font-size: 10px;"
+			"  font-weight: 600;"
+			"}"
+			"QToolButton:hover {"
+			"  background: rgba(34, 52, 82, 0.84);"
+			"  border: 1px solid rgba(112, 202, 255, 0.48);"
+			"}"
+			"QToolButton:checked {"
+			"  color: rgba(220, 240, 255, 0.98);"
+			"  background: rgba(40, 86, 132, 0.80);"
+			"  border: 1px solid rgba(124, 214, 255, 0.72);"
+			"}"
+			"QToolButton:disabled {"
+			"  color: rgba(132, 148, 172, 0.76);"
+			"  background: rgba(14, 18, 28, 0.50);"
+			"  border: 1px solid rgba(72, 94, 120, 0.22);"
+			"}");
+		btn->show();
+		btn->raise();
+		return btn;
+	};
+
+	workspaceMode2dButton_ = makeWorkspaceModeButton(QStringLiteral("Cut 2D"), QStringLiteral("2D editing workspace (laser/cutter)"));
+	workspaceMode3dButton_ = makeWorkspaceModeButton(QStringLiteral("Design 3D"), QStringLiteral("3D modeling workspace"));
+	workspaceModeManufactureButton_ = makeWorkspaceModeButton(QStringLiteral("Manufacture"), QStringLiteral("Manufacturing workspace (print/CNC/laser output)"));
+
+	connect(workspaceMode2dButton_, &QToolButton::clicked, this, [this]() {
+		setWorkspaceModeIndex(0);
+		if (onWorkspaceCut2dRequested) {
+			onWorkspaceCut2dRequested();
+		}
+	});
+	connect(workspaceMode3dButton_, &QToolButton::clicked, this, [this]() {
+		setWorkspaceModeIndex(1);
+		if (onWorkspaceDesign3dRequested) {
+			onWorkspaceDesign3dRequested();
+		}
+	});
+	connect(workspaceModeManufactureButton_, &QToolButton::clicked, this, [this]() {
+		setWorkspaceModeIndex(2);
+		if (onWorkspaceManufactureRequested) {
+			onWorkspaceManufactureRequested();
+		}
+	});
+
+	setWorkspaceModeIndex(0);
 }
 

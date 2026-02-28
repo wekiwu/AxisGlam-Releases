@@ -2543,6 +2543,20 @@ MainWindow::MainWindow() {
 		processJob();
 	};
 
+#if !defined(__ANDROID__)
+	preview_->onWorkspaceCut2dRequested = [this]() {
+		setUnifiedWorkspaceMode(UnifiedWorkspaceMode::Laser2D);
+	};
+
+	preview_->onWorkspaceDesign3dRequested = [this]() {
+		setUnifiedWorkspaceMode(UnifiedWorkspaceMode::Design3D);
+	};
+
+	preview_->onWorkspaceManufactureRequested = [this]() {
+		setUnifiedWorkspaceMode(UnifiedWorkspaceMode::Manufacture);
+	};
+#endif
+
 
 #if defined(LASERAPP_USE_QT_MULTIMEDIA)
 

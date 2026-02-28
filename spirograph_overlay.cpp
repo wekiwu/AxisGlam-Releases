@@ -1,6 +1,5 @@
 #include "pch.h"
 #include "spirograph_overlay.h"
-#include "mainwindow.h"
 
 #include <QComboBox>
 #include <QDoubleSpinBox>

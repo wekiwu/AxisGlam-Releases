@@ -173,6 +173,7 @@ MainWindow::ProjectTabState MainWindow::buildCurrentTabState() const {
 	if (currentTabIndex_ >= 0 && currentTabIndex_ < projectTabs_.size()) {
 		state.title = projectTabs_[currentTabIndex_].title;
 		state.tabType = projectTabs_[currentTabIndex_].tabType;
+		state.unifiedWorkspaceMode = projectTabs_[currentTabIndex_].unifiedWorkspaceMode;
 	}
 
 	state.path = currentPath_;
@@ -183,8 +184,13 @@ MainWindow::ProjectTabState MainWindow::buildCurrentTabState() const {
 	state.activeMaterial = ProfilesManager::instance().activeMaterialName();
 
 #if !defined(__ANDROID__)
+	if (state.tabType == TabType::Laser2D) {
+		state.unifiedWorkspaceMode = 0;
+	}
+
 	// 3D design tabs serialize differently
 	if (state.tabType == TabType::Design3D) {
+		state.unifiedWorkspaceMode = static_cast<int>(unifiedWorkspaceMode_);
 		if (scene3dDoc_.has_value()) {
 			laserapp::Scene3dDocument docCopy = scene3dDoc_->clone();
 			if (designCanvas3d_) {
@@ -326,6 +332,7 @@ int MainWindow::createNewTab(const QString &titleHint) {
 
 	ProjectTabState state;
 	state.title = titleHint.isEmpty() ? QStringLiteral("Untitled %1").arg(++untitledCounter_) : titleHint;
+	state.unifiedWorkspaceMode = 0;
 	state.gcodeSettings = lastGcodeSettings_;
 	state.machineType = machineType_;
 	state.activeMachine = ProfilesManager::instance().activeMachineName();
@@ -333,6 +340,7 @@ int MainWindow::createNewTab(const QString &titleHint) {
 
 	projectTabs_.push_back(state);
 	currentTabIndex_ = projectTabs_.size() - 1;
+	lastLaser2dTabIndex_ = currentTabIndex_;
 
 	if (projectTabsBar_) {
 		const QSignalBlocker blocker(projectTabsBar_);
@@ -373,6 +381,10 @@ void MainWindow::switchToTab(int index) {
 		projectTabsBar_->setCurrentIndex(index);
 	}
 
+	if (projectTabs_[index].tabType == TabType::Laser2D) {
+		lastLaser2dTabIndex_ = index;
+	}
+
 	applyTabState(projectTabs_[index]);
 	syncCurrentTabInfo();
 	updateWindowTitleFromTab();
@@ -393,6 +405,18 @@ void MainWindow::closeTab(int index, bool forceDiscard) {
 	}
 
 	projectTabs_.removeAt(index);
+
+	if (lastLaser2dTabIndex_ == index) {
+		lastLaser2dTabIndex_ = -1;
+		for (int i = 0; i < projectTabs_.size(); ++i) {
+			if (projectTabs_[i].tabType == TabType::Laser2D) {
+				lastLaser2dTabIndex_ = i;
+				break;
+			}
+		}
+	} else if (lastLaser2dTabIndex_ > index) {
+		lastLaser2dTabIndex_ -= 1;
+	}
 
 	if (projectTabs_.isEmpty()) {
 		currentTabIndex_ = -1;
@@ -450,6 +474,9 @@ void MainWindow::initProjectTabs() {
 
 	projectTabs_.push_back(state);
 	currentTabIndex_ = 0;
+	if (state.tabType == TabType::Laser2D) {
+		lastLaser2dTabIndex_ = 0;
+	}
 	projectTabsBar_->addTab(tabTitleForState(state));
 	ensurePlusTab();
 	projectTabsBar_->setCurrentIndex(0);
