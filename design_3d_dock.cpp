@@ -894,6 +894,15 @@ void Design3dDock::showPropertiesTab() {
     }
 }
 
+void Design3dDock::showSketchTab() {
+    if (tabs_) {
+        tabs_->setCurrentIndex(0);
+    }
+    if (sceneSectionsTabs_ && sceneSectionsTabs_->count() > 1) {
+        sceneSectionsTabs_->setCurrentIndex(1);
+    }
+}
+
 void Design3dDock::addObject(SceneObject3d obj) {
     if (!scene_) return;
     if (canvas_) {

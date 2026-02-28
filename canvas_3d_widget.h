@@ -183,6 +183,9 @@ signals:
     /// Emitted when user toggles the Scene compartment from viewport overlay button.
     void sceneOverlayRequested();
 
+    /// Emitted when user requests opening the Sketch section from viewport overlay button.
+    void sketchOverlayRequested();
+
 protected:
     void initializeGL() override;
     void resizeGL(int w, int h) override;
@@ -259,6 +262,7 @@ private:
     QAction *manufactureOverlayAction_ = nullptr;
     QAction *modeOverlayAction_ = nullptr;
     QToolButton *sceneOverlayButton_ = nullptr;
+    QToolButton *sketchOverlayButton_ = nullptr;
     QAction *viewFrontOverlayAction_ = nullptr;
     QAction *viewRightOverlayAction_ = nullptr;
     QAction *viewTopOverlayAction_ = nullptr;

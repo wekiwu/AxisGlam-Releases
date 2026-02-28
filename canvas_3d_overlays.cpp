@@ -160,10 +160,22 @@ static QIcon makeStressIcon(const QColor &c) {
     });
 }
 
+static QIcon makeSketchIcon(const QColor &c) {
+    return makeIconFrame([c](QPainter &p) {
+        p.setRenderHint(QPainter::Antialiasing, true);
+        p.setPen(QPen(c, 1.6));
+        p.setBrush(Qt::NoBrush);
+        p.drawRoundedRect(QRectF(7, 7, 18, 18), 3, 3);
+        p.drawLine(QPointF(10, 22), QPointF(21, 11));
+        p.drawLine(QPointF(18.5, 10), QPointF(22, 13.5));
+        p.drawLine(QPointF(9, 23), QPointF(12.5, 19.5));
+    });
+}
+
 void Canvas3dWidget::createOverlayCompartments() {
     if (viewportCompartment_) return;
 
-    const qreal uiScale = qBound<qreal>(1.15, devicePixelRatioF(), 1.9);
+    const qreal uiScale = qBound<qreal>(1.0, devicePixelRatioF(), 1.45);
     const auto S = [uiScale](int px) { return qMax(1, int(qRound(px * uiScale))); };
 
     viewportCompartment_ = new QWidget(this);
@@ -188,13 +200,13 @@ void Canvas3dWidget::createOverlayCompartments() {
     viewportCompartment_->setGraphicsEffect(shadow);
 
     auto *layout = new QHBoxLayout(viewportCompartment_);
-    layout->setContentsMargins(S(6), S(5), S(6), S(5));
+    layout->setContentsMargins(S(4), S(3), S(4), S(3));
     layout->setSpacing(0);
 
     viewportToolbar_ = new QToolBar(viewportCompartment_);
     viewportToolbar_->setMovable(false);
     viewportToolbar_->setFloatable(false);
-    viewportToolbar_->setIconSize(QSize(S(18), S(18)));
+    viewportToolbar_->setIconSize(QSize(S(16), S(16)));
     viewportToolbar_->setToolButtonStyle(Qt::ToolButtonIconOnly);
     viewportToolbar_->setStyleSheet(QStringLiteral(
         "QToolBar { spacing: %1px; padding: %2px; background: transparent; border: none; }"
@@ -209,7 +221,7 @@ void Canvas3dWidget::createOverlayCompartments() {
         "QToolButton:checked {"
         "  background: rgba(64,180,255,0.18); border: 1px solid rgba(64,180,255,0.56);"
         "}"
-    ).arg(S(3)).arg(S(3)).arg(S(8)).arg(S(4)).arg(S(3)).arg(S(4)).arg(S(8)).arg(S(30)).arg(S(30)));
+    ).arg(S(2)).arg(S(2)).arg(S(8)).arg(S(3)).arg(S(2)).arg(S(3)).arg(S(7)).arg(S(26)).arg(S(26)));
     layout->addWidget(viewportToolbar_);
 
     const QColor accent(130, 205, 255);
@@ -333,9 +345,39 @@ void Canvas3dWidget::createOverlayCompartments() {
             "QToolButton#Canvas3dSceneOverlayButton:pressed {"
             "  background: rgba(24, 34, 52, 0.95);"
             "}"
-        ).arg(S(8)).arg(S(4)).arg(S(8)));
+        ).arg(S(7)).arg(S(3)).arg(S(7)));
         connect(sceneOverlayButton_, &QToolButton::clicked, this, [this]() {
             emit sceneOverlayRequested();
+        });
+    }
+
+    if (!sketchOverlayButton_) {
+        sketchOverlayButton_ = new QToolButton(this);
+        sketchOverlayButton_->setObjectName(QStringLiteral("Canvas3dSketchOverlayButton"));
+        sketchOverlayButton_->setText(QStringLiteral("Sketch"));
+        sketchOverlayButton_->setIcon(makeSketchIcon(accent));
+        sketchOverlayButton_->setToolTip(QStringLiteral("Open Sketch Compartment"));
+        sketchOverlayButton_->setCursor(Qt::PointingHandCursor);
+        sketchOverlayButton_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        sketchOverlayButton_->setIconSize(QSize(S(14), S(14)));
+        sketchOverlayButton_->setStyleSheet(QStringLiteral(
+            "QToolButton#Canvas3dSketchOverlayButton {"
+            "  color: rgba(188, 210, 236, 0.95);"
+            "  background: rgba(10, 14, 22, 0.84);"
+            "  border: 1px solid rgba(64, 180, 255, 0.34);"
+            "  border-radius: %1px;"
+            "  padding: %2px %3px;"
+            "}"
+            "QToolButton#Canvas3dSketchOverlayButton:hover {"
+            "  background: rgba(18, 26, 40, 0.92);"
+            "  border: 1px solid rgba(96, 198, 255, 0.54);"
+            "}"
+            "QToolButton#Canvas3dSketchOverlayButton:pressed {"
+            "  background: rgba(24, 34, 52, 0.95);"
+            "}"
+        ).arg(S(7)).arg(S(3)).arg(S(7)));
+        connect(sketchOverlayButton_, &QToolButton::clicked, this, [this]() {
+            emit sketchOverlayRequested();
         });
     }
 
@@ -345,17 +387,37 @@ void Canvas3dWidget::createOverlayCompartments() {
 
 void Canvas3dWidget::layoutOverlayCompartments() {
     if (toolCompartment_) {
-        toolCompartment_->move(8, 8);
+        const int topOffset = qMax(8, hudReservedTop_ + 6);
+        toolCompartment_->move(8, topOffset);
         toolCompartment_->raise();
     }
 
     if (viewportCompartment_) {
         viewportCompartment_->adjustSize();
         const int compartmentW = viewportCompartment_->width();
+        const int topOffset = qMax(8, hudReservedTop_ + 6);
+        const int sideMargin = 10;
         int x = (width() - compartmentW) / 2;
-        x = qMax(72, x);
-        x = qMin(width() - compartmentW - 10, x);
-        viewportCompartment_->move(x, 8);
+        int y = topOffset;
+
+        const int minX = sideMargin;
+        const int maxX = qMax(minX, width() - compartmentW - sideMargin);
+        x = qBound(minX, x, maxX);
+
+        if (toolCompartment_ && toolCompartment_->isVisible()) {
+            QRect toolRect = toolCompartment_->geometry().adjusted(-8, -8, 8, 8);
+            QRect viewportRect(x, y, compartmentW, viewportCompartment_->height());
+            if (viewportRect.intersects(toolRect)) {
+                const int rightOfTool = toolRect.right() + 10;
+                if (rightOfTool + compartmentW <= width() - sideMargin) {
+                    x = rightOfTool;
+                } else {
+                    y = toolRect.bottom() + 10;
+                }
+            }
+        }
+
+        viewportCompartment_->move(x, y);
         viewportCompartment_->raise();
     }
 
@@ -379,6 +441,18 @@ void Canvas3dWidget::layoutOverlayCompartments() {
         sceneOverlayButton_->move(x, y);
         sceneOverlayButton_->raise();
         sceneOverlayButton_->show();
+
+        if (sketchOverlayButton_) {
+            sketchOverlayButton_->adjustSize();
+            const int sketchX = x;
+            int sketchY = y + sceneOverlayButton_->height() + 8;
+            sketchY = qBound(margin, sketchY, qMax(margin, height() - sketchOverlayButton_->height() - margin));
+            sketchOverlayButton_->move(sketchX, sketchY);
+            sketchOverlayButton_->raise();
+            sketchOverlayButton_->show();
+        }
+    } else if (sketchOverlayButton_) {
+        sketchOverlayButton_->hide();
     }
 }
 

@@ -161,6 +161,18 @@ void MainWindow::setup3dCanvasContainer() {
         toggle3dSceneCompartment();
     });
 
+    connect(designCanvas3d_, &laserapp::Canvas3dWidget::sketchOverlayRequested, this, [this]() {
+        if (!design3dSceneCompartmentOpen_) {
+            toggle3dSceneCompartment();
+        }
+        if (design3dToolsDock_) {
+            design3dToolsDock_->showSketchTab();
+        }
+        if (design3dToolsCompartment_ && design3dSceneCompartmentOpen_) {
+            design3dToolsCompartment_->raise();
+        }
+    });
+
     connect(designCanvas3d_, &laserapp::Canvas3dWidget::primitiveRequested, this, [this](laserapp::Primitive3dKind primitive) {
         if (!design3dToolsDock_) return;
 

@@ -322,20 +322,20 @@ void Canvas3dWidget::drawViewportHud() {
             const QColor strokeColor = pointTool ? QColor(255, 186, 96, 190) : QColor(100, 190, 255, 170);
             const QColor fillColor = pointTool ? QColor(74, 50, 25, 182) : QColor(22, 42, 66, 180);
             const QColor textColor = pointTool ? QColor(255, 224, 184) : QColor(174, 220, 255);
-            QFont sketchFont(QStringLiteral("Segoe UI"), 8, QFont::DemiBold);
+            QFont sketchFont(QStringLiteral("Segoe UI"), 7, QFont::DemiBold);
             p.setFont(sketchFont);
             QFontMetrics sketchFm(sketchFont);
 
             const int x = pillX;
-            const int y = pillY + pillH + 6;
-            const int w = sketchFm.horizontalAdvance(sketchToolText) + 16;
-            const int h = sketchFm.height() + 7;
+            const int y = pillY + pillH + 5;
+            const int w = sketchFm.horizontalAdvance(sketchToolText) + 12;
+            const int h = sketchFm.height() + 5;
 
             p.setPen(QPen(strokeColor, 1));
             p.setBrush(fillColor);
-            p.drawRoundedRect(x, y, w, h, 4, 4);
+            p.drawRoundedRect(x, y, w, h, 3, 3);
             p.setPen(textColor);
-            p.drawText(x + 8, y + sketchFm.ascent() + 3, sketchToolText);
+            p.drawText(x + 6, y + sketchFm.ascent() + 2, sketchToolText);
         }
     }
 

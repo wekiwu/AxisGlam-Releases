@@ -57,6 +57,9 @@ public:
     /// Bring properties UI (Scene tab) to front.
     void showPropertiesTab();
 
+    /// Bring sketch UI section (inside Scene tab) to front.
+    void showSketchTab();
+
 signals:
     /// Scene was modified (caller should mark tab dirty and rebuild preview).
     void sceneModified();
