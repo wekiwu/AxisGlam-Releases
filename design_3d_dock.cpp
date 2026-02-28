@@ -93,12 +93,28 @@ void Design3dDock::setScene(Scene3dDocument *scene) {
     refreshObjectTree();
     updateTransformUi();
     refreshTimelineUi();
+    syncSceneSectionForContext();
 }
 
 void Design3dDock::setCanvas(Canvas3dWidget *canvas) {
     if (canvas_ == canvas) return;
     if (canvas_) disconnect(canvas_, nullptr, this, nullptr);
     canvas_ = canvas;
+    if (!canvas_) return;
+
+    connect(canvas_, &Canvas3dWidget::selectionChanged, this, [this](const QList<int> &) {
+        refreshSketchUi();
+        updateTransformUi();
+        syncSceneSectionForContext();
+    });
+
+    connect(canvas_, &Canvas3dWidget::sceneModified, this, [this]() {
+        refreshSketchUi();
+        refreshTimelineUi();
+        updateTransformUi();
+    });
+
+    refreshSketchUi();
 }
 
 void Design3dDock::buildUi() {
@@ -115,12 +131,21 @@ void Design3dDock::buildUi() {
         auto *sceneLayout = new QVBoxLayout(sceneTab);
         sceneLayout->setContentsMargins(4, 4, 4, 4);
 
-        objectTree_ = new QTreeWidget(sceneTab);
+        sceneSectionsTabs_ = new QTabWidget(sceneTab);
+        sceneSectionsTabs_->setObjectName(QStringLiteral("Design3dSceneSectionsTabs"));
+        sceneSectionsTabs_->setTabPosition(QTabWidget::North);
+
+        auto *objectPage = new QWidget(sceneSectionsTabs_);
+        auto *objectLayout = new QVBoxLayout(objectPage);
+        objectLayout->setContentsMargins(4, 4, 4, 4);
+        objectLayout->setSpacing(6);
+
+        objectTree_ = new QTreeWidget(objectPage);
         objectTree_->setHeaderLabels({QStringLiteral("Object"), QStringLiteral("Type")});
         objectTree_->setSelectionMode(QAbstractItemView::ExtendedSelection);
         objectTree_->setRootIsDecorated(false);
         connect(objectTree_, &QTreeWidget::itemSelectionChanged, this, &Design3dDock::onTreeSelectionChanged);
-        sceneLayout->addWidget(objectTree_, 1);
+        objectLayout->addWidget(objectTree_, 1);
 
         auto *btnRow = new QHBoxLayout();
         auto *delBtn = new QPushButton(QStringLiteral("Delete"));
@@ -130,7 +155,7 @@ void Design3dDock::buildUi() {
         btnRow->addWidget(delBtn);
         btnRow->addWidget(dupBtn);
         btnRow->addStretch();
-        sceneLayout->addLayout(btnRow);
+        objectLayout->addLayout(btnRow);
 
         // Transform section
         auto *txGroup = new QGroupBox(QStringLiteral("Transform"));
@@ -222,10 +247,22 @@ void Design3dDock::buildUi() {
             connect(s, &QDoubleSpinBox::valueChanged, this, &Design3dDock::onTransformChanged);
         }
 
-        sceneLayout->addWidget(txGroup);
-        buildSketchUi(sceneLayout, sceneTab);
+        objectLayout->addWidget(txGroup);
+        objectLayout->addStretch();
 
-        auto *timelineGroup = new QGroupBox(QStringLiteral("Feature Timeline"), sceneTab);
+        auto *sketchPage = new QWidget(sceneSectionsTabs_);
+        auto *sketchLayout = new QVBoxLayout(sketchPage);
+        sketchLayout->setContentsMargins(4, 4, 4, 4);
+        sketchLayout->setSpacing(6);
+        buildSketchUi(sketchLayout, sketchPage);
+        sketchLayout->addStretch();
+
+        auto *timelinePage = new QWidget(sceneSectionsTabs_);
+        auto *timelinePageLayout = new QVBoxLayout(timelinePage);
+        timelinePageLayout->setContentsMargins(4, 4, 4, 4);
+        timelinePageLayout->setSpacing(6);
+
+        auto *timelineGroup = new QGroupBox(QStringLiteral("Feature Timeline"), timelinePage);
         auto *timelineLayout = new QVBoxLayout(timelineGroup);
         timelineLayout->setContentsMargins(6, 6, 6, 6);
         timelineLayout->setSpacing(4);
@@ -277,7 +314,14 @@ void Design3dDock::buildUi() {
         timelineActions->addWidget(editFeatureBtn); timelineActions->addStretch();
         timelineLayout->addLayout(timelineActions);
 
-        sceneLayout->addWidget(timelineGroup, 1);
+        timelinePageLayout->addWidget(timelineGroup, 1);
+
+        sceneSectionsTabs_->addTab(objectPage, QStringLiteral("Object"));
+        sceneSectionsTabs_->addTab(sketchPage, QStringLiteral("Sketch"));
+        sceneSectionsTabs_->addTab(timelinePage, QStringLiteral("Timeline"));
+        sceneSectionsTabs_->setCurrentIndex(0);
+        sceneLayout->addWidget(sceneSectionsTabs_, 1);
+
         tabs_->addTab(sceneTab, QStringLiteral("Scene"));
     }
 
@@ -483,8 +527,22 @@ void Design3dDock::onTreeSelectionChanged() {
     if (!sel.isEmpty()) {
         showPropertiesTab();
     }
+    syncSceneSectionForContext();
     updateTransformUi();
     if (canvas_) canvas_->update();
+}
+
+void Design3dDock::syncSceneSectionForContext() {
+    if (!sceneSectionsTabs_ || !scene_) return;
+
+    int targetIndex = 0;
+    if (scene_->selectedSketchEntityId() >= 0) {
+        targetIndex = 1;
+    }
+
+    if (sceneSectionsTabs_->currentIndex() != targetIndex) {
+        sceneSectionsTabs_->setCurrentIndex(targetIndex);
+    }
 }
 
 int Design3dDock::selectedIndex() const {
@@ -681,6 +739,10 @@ void Design3dDock::updateTransformUi() {
         }
         infoLabel_->setText(QStringLiteral("Objects: %1  |  Triangles: %2  |  Sketch Planes: %3  |  Active Sketch: #%4  |  Entities: %5  |  Selected Sketch: %6")
             .arg(scene_->objectCount()).arg(total).arg(sketchPlanes).arg(activeSketchPlaneId).arg(activeSketchEntityCount).arg(selectedSketchInfo));
+        infoLabel_->setToolTip(QStringLiteral(
+            "3D sketch undo tip:\n"
+            "After a committed sketch edit, the status bar shows 'Next Undo: <label>'.\n"
+            "Press Ctrl+Z and confirm the undone action matches that label."));
     }
 }
 

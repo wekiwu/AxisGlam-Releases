@@ -141,6 +141,7 @@ public:
     const SketchEntity3d *sketchEntityById(int entityId) const;
     int sketchPlaneIdForEntity(int entityId) const;
     bool removeSketchEntityById(int entityId);
+    bool setSketchEntityEndpoints(int entityId, const QVector3D &a, const QVector3D &b);
     int selectedSketchEntityId() const;
     void setSelectedSketchEntityId(int entityId);
 

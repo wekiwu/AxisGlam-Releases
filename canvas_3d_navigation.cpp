@@ -5,8 +5,10 @@
 #include <QWheelEvent>
 #include <QFont>
 #include <QFontMetrics>
+#include <QInputDialog>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QToolTip>
 #include <QtMath>
 #include <QQuaternion>
 #include <cmath>
@@ -73,6 +75,75 @@ int pickNearestSketchEntityIdAtScreen(const Scene3dDocument *scene,
     return bestId;
 }
 
+QVector3D snapToPlaneAxis(const QVector3D &rawPoint,
+                          const SketchPlane3d &plane,
+                          const QVector3D &anchorPoint,
+                          bool gridSnapEnabled,
+                          float gridStep) {
+    QVector3D axisX = plane.xAxis;
+    QVector3D axisY = plane.yAxis;
+    if (axisX.lengthSquared() < 1e-8f || axisY.lengthSquared() < 1e-8f) {
+        return rawPoint;
+    }
+
+    axisX.normalize();
+    axisY.normalize();
+    const QVector3D delta = rawPoint - anchorPoint;
+    const float dx = QVector3D::dotProduct(delta, axisX);
+    const float dy = QVector3D::dotProduct(delta, axisY);
+    auto snapScalar = [gridSnapEnabled, gridStep](float v) {
+        if (!gridSnapEnabled || gridStep <= 1e-6f) return v;
+        return std::round(v / gridStep) * gridStep;
+    };
+    if (qAbs(dx) >= qAbs(dy)) {
+        return anchorPoint + axisX * snapScalar(dx);
+    }
+    return anchorPoint + axisY * snapScalar(dy);
+}
+
+QVector3D snapToPlaneGrid(const QVector3D &rawPoint,
+                          const SketchPlane3d &plane,
+                          const QVector3D &gridOrigin,
+                          float gridStep) {
+    QVector3D axisX = plane.xAxis;
+    QVector3D axisY = plane.yAxis;
+    if (axisX.lengthSquared() < 1e-8f || axisY.lengthSquared() < 1e-8f || gridStep <= 1e-6f) {
+        return rawPoint;
+    }
+
+    axisX.normalize();
+    axisY.normalize();
+    const QVector3D delta = rawPoint - gridOrigin;
+    const float dx = QVector3D::dotProduct(delta, axisX);
+    const float dy = QVector3D::dotProduct(delta, axisY);
+    const float sx = std::round(dx / gridStep) * gridStep;
+    const float sy = std::round(dy / gridStep) * gridStep;
+    return gridOrigin + axisX * sx + axisY * sy;
+}
+
+bool resolveSketchPlaneAxesForEntity(const Scene3dDocument *scene,
+                                     int entityId,
+                                     QVector3D *xAxisOut,
+                                     QVector3D *yAxisOut) {
+    if (!scene || !xAxisOut || !yAxisOut || entityId < 0) return false;
+    const int planeId = scene->sketchPlaneIdForEntity(entityId);
+    if (planeId < 0) return false;
+
+    for (const auto &plane : scene->sketches().planes()) {
+        if (plane.id != planeId) continue;
+        QVector3D xAxis = plane.xAxis;
+        QVector3D yAxis = plane.yAxis;
+        if (xAxis.lengthSquared() < 1e-8f || yAxis.lengthSquared() < 1e-8f) return false;
+        xAxis.normalize();
+        yAxis.normalize();
+        *xAxisOut = xAxis;
+        *yAxisOut = yAxis;
+        return true;
+    }
+
+    return false;
+}
+
 } // namespace
 
 // ============================================================================
@@ -81,6 +152,165 @@ int pickNearestSketchEntityIdAtScreen(const Scene3dDocument *scene,
 
 void Canvas3dWidget::mousePressEvent(QMouseEvent *e) {
     lastMousePos_ = e->pos();
+
+    if (e->button() == Qt::LeftButton && !faceMode_ && scene_ && sketchCanvasTool_ != SketchCanvasTool::None) {
+        scene_->ensureDefaultSketchPlanes();
+        const int activePlaneId = scene_->activeSketchPlaneId();
+
+        const SketchPlane3d *activePlane = nullptr;
+        for (const auto &plane : scene_->sketches().planes()) {
+            if (plane.id != activePlaneId) continue;
+            activePlane = &plane;
+            break;
+        }
+
+        if (activePlane) {
+            QVector3D rayOrigin;
+            const QVector3D rayDir = screenToRay(e->pos(), rayOrigin);
+            const QVector3D normal = activePlane->normal.normalized();
+            const float denom = QVector3D::dotProduct(rayDir, normal);
+            if (qAbs(denom) > 1e-6f) {
+                const float t = QVector3D::dotProduct(activePlane->origin - rayOrigin, normal) / denom;
+                if (t > 0.0f) {
+                    QVector3D hitPoint = rayOrigin + rayDir * t;
+                    if (sketchGridSnapEnabled_) {
+                        hitPoint = snapToPlaneGrid(hitPoint, *activePlane, activePlane->origin, sketchGridSnapStepMm_);
+                    }
+
+                    if (sketchCanvasTool_ == SketchCanvasTool::Point) {
+                        const int newEntityId = scene_->addSketchPointOnActivePlane(hitPoint);
+                        if (newEntityId >= 0) {
+                            QJsonObject detail;
+                            detail[QStringLiteral("planeId")] = activePlaneId;
+                            detail[QStringLiteral("entityId")] = newEntityId;
+                            detail[QStringLiteral("x")] = hitPoint.x();
+                            detail[QStringLiteral("y")] = hitPoint.y();
+                            detail[QStringLiteral("z")] = hitPoint.z();
+                            scene_->addFeature(QStringLiteral("sketch"),
+                                               QStringLiteral("Sketch Point (Canvas Live)"),
+                                               -1,
+                                               QString::fromUtf8(QJsonDocument(detail).toJson(QJsonDocument::Compact)),
+                                               -1,
+                                               {});
+                            scene_->setSelectedSketchEntityId(newEntityId);
+                            emit selectionChanged(scene_->selectedIndices());
+                            emit sceneModified();
+                            update();
+                        }
+                        e->accept();
+                        return;
+                    }
+
+                    if (!sketchLinePlacementPending_) {
+                        sketchLineStart_ = hitPoint;
+                        sketchLinePreviewEnd_ = hitPoint;
+                        sketchLinePreviewValid_ = true;
+                        sketchLinePlacementPending_ = true;
+                        update();
+                        e->accept();
+                        return;
+                    }
+
+                    const int newEntityId = scene_->addSketchLineOnActivePlane(sketchLineStart_, hitPoint);
+                    if (newEntityId >= 0) {
+                        QJsonObject detail;
+                        detail[QStringLiteral("planeId")] = activePlaneId;
+                        detail[QStringLiteral("entityId")] = newEntityId;
+                        detail[QStringLiteral("ax")] = sketchLineStart_.x();
+                        detail[QStringLiteral("ay")] = sketchLineStart_.y();
+                        detail[QStringLiteral("az")] = sketchLineStart_.z();
+                        detail[QStringLiteral("bx")] = hitPoint.x();
+                        detail[QStringLiteral("by")] = hitPoint.y();
+                        detail[QStringLiteral("bz")] = hitPoint.z();
+                        scene_->addFeature(QStringLiteral("sketch"),
+                                           QStringLiteral("Sketch Line (Canvas Live)"),
+                                           -1,
+                                           QString::fromUtf8(QJsonDocument(detail).toJson(QJsonDocument::Compact)),
+                                           -1,
+                                           {});
+                        scene_->setSelectedSketchEntityId(newEntityId);
+                        emit selectionChanged(scene_->selectedIndices());
+                        emit sceneModified();
+
+                        sketchLineStart_ = hitPoint;
+                        sketchLinePreviewEnd_ = hitPoint;
+                        sketchLinePreviewValid_ = true;
+                        sketchLinePlacementPending_ = true;
+                        update();
+                    }
+
+                    e->accept();
+                    return;
+                }
+            }
+        }
+    }
+
+    if (e->button() == Qt::LeftButton && !faceMode_ && scene_ && sketchDimEntityId_ >= 0
+        && (sketchLengthBadgeRect_.contains(e->pos()) || sketchAngleBadgeRect_.contains(e->pos()))) {
+        const int entityId = scene_->selectedSketchEntityId();
+        const auto *entity = scene_->sketchEntityById(entityId);
+        if (entity && entity->type == SketchEntityType3d::Line && entityId == sketchDimEntityId_) {
+            QVector3D xAxis;
+            QVector3D yAxis;
+            if (resolveSketchPlaneAxesForEntity(scene_, entityId, &xAxis, &yAxis)) {
+                const QVector3D d = entity->b - entity->a;
+                const double currentDx = QVector3D::dotProduct(d, xAxis);
+                const double currentDy = QVector3D::dotProduct(d, yAxis);
+                const double currentLength = std::sqrt(currentDx * currentDx + currentDy * currentDy);
+                const double currentAngleDeg = qRadiansToDegrees(std::atan2(currentDy, currentDx));
+
+                bool ok = false;
+                const bool editLength = sketchLengthBadgeRect_.contains(e->pos());
+                const double newValue = QInputDialog::getDouble(
+                    this,
+                    editLength ? QStringLiteral("Edit Sketch Line Length") : QStringLiteral("Edit Sketch Line Angle"),
+                    editLength ? QStringLiteral("Length (mm)") : QStringLiteral("Angle (deg)"),
+                    editLength ? currentLength : currentAngleDeg,
+                    editLength ? 0.001 : -360.0,
+                    editLength ? 999999.0 : 360.0,
+                    editLength ? 3 : 2,
+                    &ok);
+
+                if (ok) {
+                    const double targetLength = editLength ? newValue : currentLength;
+                    const double targetAngleDeg = editLength ? currentAngleDeg : newValue;
+                    const float angleRad = qDegreesToRadians(float(targetAngleDeg));
+                    QVector3D dir = xAxis * std::cos(double(angleRad)) + yAxis * std::sin(double(angleRad));
+                    if (dir.lengthSquared() > 1e-8f && targetLength > 1e-6) {
+                        dir.normalize();
+                        const QVector3D a = entity->a;
+                        const QVector3D b = a + dir * float(targetLength);
+                        if (scene_->setSketchEntityEndpoints(entityId, a, b)) {
+                            QJsonObject detail;
+                            detail[QStringLiteral("entityId")] = entityId;
+                            detail[QStringLiteral("length")] = targetLength;
+                            detail[QStringLiteral("angleDeg")] = targetAngleDeg;
+                            detail[QStringLiteral("ax")] = a.x();
+                            detail[QStringLiteral("ay")] = a.y();
+                            detail[QStringLiteral("az")] = a.z();
+                            detail[QStringLiteral("bx")] = b.x();
+                            detail[QStringLiteral("by")] = b.y();
+                            detail[QStringLiteral("bz")] = b.z();
+                            scene_->addFeature(QStringLiteral("sketch"),
+                                               editLength
+                                                   ? QStringLiteral("Edit Sketch Line Length (Canvas)")
+                                                   : QStringLiteral("Edit Sketch Line Angle (Canvas)"),
+                                               -1,
+                                               QString::fromUtf8(QJsonDocument(detail).toJson(QJsonDocument::Compact)),
+                                               -1,
+                                               {});
+                            emit sceneModified();
+                            update();
+                        }
+                    }
+                }
+
+                e->accept();
+                return;
+            }
+        }
+    }
 
     if (e->button() == Qt::LeftButton) {
         const QString modeText = faceMode_
@@ -193,6 +423,42 @@ void Canvas3dWidget::mousePressEvent(QMouseEvent *e) {
             scene_, e->pos(),
             [this](const QVector3D &world, bool *ok) { return projectWorldToScreen(world, ok); });
         scene_->setSelectedSketchEntityId(hitEntityId);
+        emit selectionChanged(scene_->selectedIndices());
+
+        if (hitEntityId >= 0) {
+            const auto *entity = scene_->sketchEntityById(hitEntityId);
+            if (entity && entity->type == SketchEntityType3d::Point) {
+                sketchEntityDragging_ = true;
+                sketchEntityDragMoved_ = false;
+                sketchEntityDragEntityId_ = hitEntityId;
+                sketchEntityDragEndpoint_ = -1;
+                sketchEntityDragStart_ = entity->a;
+                sketchEntityDragAnchor_ = entity->a;
+            } else if (entity && entity->type == SketchEntityType3d::Line) {
+                bool okA = false;
+                bool okB = false;
+                const QPointF aScreen = projectWorldToScreen(entity->a, &okA);
+                const QPointF bScreen = projectWorldToScreen(entity->b, &okB);
+                if (okA && okB) {
+                    const QPointF mousePos = e->pos();
+                    const QPointF da = aScreen - mousePos;
+                    const QPointF db = bScreen - mousePos;
+                    const float distA = std::sqrt(float(da.x() * da.x() + da.y() * da.y()));
+                    const float distB = std::sqrt(float(db.x() * db.x() + db.y() * db.y()));
+                    const float endpointPickRadius = 16.0f;
+                    if (distA <= endpointPickRadius || distB <= endpointPickRadius) {
+                        const bool dragA = distA <= distB;
+                        sketchEntityDragging_ = true;
+                        sketchEntityDragMoved_ = false;
+                        sketchEntityDragEntityId_ = hitEntityId;
+                        sketchEntityDragEndpoint_ = dragA ? 0 : 1;
+                        sketchEntityDragStart_ = dragA ? entity->a : entity->b;
+                        sketchEntityDragAnchor_ = dragA ? entity->b : entity->a;
+                    }
+                }
+            }
+        }
+
         update();
         e->accept();
         return;
@@ -278,8 +544,84 @@ void Canvas3dWidget::mouseMoveEvent(QMouseEvent *e) {
     QPoint delta = e->pos() - lastMousePos_;
     lastMousePos_ = e->pos();
 
+    if (!dragging_ && !orbiting_ && !panning_ && !sketchEntityDragging_ && !faceMode_ && scene_ && sketchDimEntityId_ >= 0) {
+        const bool hoverLength = sketchLengthBadgeRect_.contains(e->pos());
+        const bool hoverAngle = sketchAngleBadgeRect_.contains(e->pos());
+        if (hoverLength || hoverAngle) {
+            setCursor(Qt::PointingHandCursor);
+            const QString tip = hoverLength
+                ? QStringLiteral("Click to edit line length")
+                : QStringLiteral("Click to edit line angle");
+            QToolTip::showText(e->globalPosition().toPoint(), tip, this);
+            update();
+            return;
+        }
+        QToolTip::hideText();
+    }
+
     if (faceMode_ && !orbiting_ && !panning_) {
         handleFaceToolMouse(e, false, true, false);
+    }
+
+    if (sketchEntityDragging_ && scene_ && sketchEntityDragEntityId_ >= 0) {
+        scene_->ensureDefaultSketchPlanes();
+        const int activePlaneId = scene_->activeSketchPlaneId();
+        const SketchPlane3d *activePlane = nullptr;
+        for (const auto &plane : scene_->sketches().planes()) {
+            if (plane.id != activePlaneId) continue;
+            activePlane = &plane;
+            break;
+        }
+
+        if (activePlane) {
+            QVector3D rayOrigin;
+            const QVector3D rayDir = screenToRay(e->pos(), rayOrigin);
+            const QVector3D normal = activePlane->normal.normalized();
+            const float denom = QVector3D::dotProduct(rayDir, normal);
+            if (qAbs(denom) > 1e-6f) {
+                const float t = QVector3D::dotProduct(activePlane->origin - rayOrigin, normal) / denom;
+                if (t > 0.0f) {
+                    QVector3D hitPoint = rayOrigin + rayDir * t;
+                    QVector3D endA = hitPoint;
+                    QVector3D endB = hitPoint;
+                    if (sketchEntityDragEndpoint_ >= 0) {
+                        if (sketchAxisSnapEnabled_) {
+                            hitPoint = snapToPlaneAxis(hitPoint,
+                                                       *activePlane,
+                                                       sketchEntityDragAnchor_,
+                                                       sketchGridSnapEnabled_,
+                                                       sketchGridSnapStepMm_);
+                        } else if (sketchGridSnapEnabled_) {
+                            hitPoint = snapToPlaneGrid(hitPoint,
+                                                       *activePlane,
+                                                       sketchEntityDragAnchor_,
+                                                       sketchGridSnapStepMm_);
+                        }
+                        if (sketchEntityDragEndpoint_ == 0) {
+                            endA = hitPoint;
+                            endB = sketchEntityDragAnchor_;
+                        } else {
+                            endA = sketchEntityDragAnchor_;
+                            endB = hitPoint;
+                        }
+                    } else if (sketchGridSnapEnabled_) {
+                        hitPoint = snapToPlaneGrid(hitPoint,
+                                                   *activePlane,
+                                                   activePlane->origin,
+                                                   sketchGridSnapStepMm_);
+                        endA = hitPoint;
+                        endB = hitPoint;
+                    }
+
+                    if (scene_->setSketchEntityEndpoints(sketchEntityDragEntityId_, endA, endB)) {
+                        const float movedDist = (hitPoint - sketchEntityDragStart_).length();
+                        if (movedDist > 1e-3f) sketchEntityDragMoved_ = true;
+                        update();
+                    }
+                }
+            }
+        }
+        return;
     }
 
     if (sketchLinePlacementPending_ && scene_) {
@@ -462,6 +804,49 @@ void Canvas3dWidget::mouseReleaseEvent(QMouseEvent *e) {
         emit objectMoved(dragObjectIndex_, scene_->object(dragObjectIndex_).position);
         emit sceneModified();
     }
+
+    if (sketchEntityDragging_ && scene_ && sketchEntityDragEntityId_ >= 0) {
+        if (sketchEntityDragMoved_) {
+            const auto *entity = scene_->sketchEntityById(sketchEntityDragEntityId_);
+            if (entity) {
+                QJsonObject detail;
+                detail[QStringLiteral("entityId")] = sketchEntityDragEntityId_;
+                if (sketchEntityDragEndpoint_ < 0 || entity->type == SketchEntityType3d::Point) {
+                    detail[QStringLiteral("fromX")] = sketchEntityDragStart_.x();
+                    detail[QStringLiteral("fromY")] = sketchEntityDragStart_.y();
+                    detail[QStringLiteral("fromZ")] = sketchEntityDragStart_.z();
+                    detail[QStringLiteral("x")] = entity->a.x();
+                    detail[QStringLiteral("y")] = entity->a.y();
+                    detail[QStringLiteral("z")] = entity->a.z();
+                } else {
+                    detail[QStringLiteral("endpoint")] = sketchEntityDragEndpoint_;
+                    detail[QStringLiteral("fromX")] = sketchEntityDragStart_.x();
+                    detail[QStringLiteral("fromY")] = sketchEntityDragStart_.y();
+                    detail[QStringLiteral("fromZ")] = sketchEntityDragStart_.z();
+                    detail[QStringLiteral("ax")] = entity->a.x();
+                    detail[QStringLiteral("ay")] = entity->a.y();
+                    detail[QStringLiteral("az")] = entity->a.z();
+                    detail[QStringLiteral("bx")] = entity->b.x();
+                    detail[QStringLiteral("by")] = entity->b.y();
+                    detail[QStringLiteral("bz")] = entity->b.z();
+                    detail[QStringLiteral("snapAxis")] = sketchAxisSnapEnabled_;
+                }
+                scene_->addFeature(QStringLiteral("sketch"),
+                                   (sketchEntityDragEndpoint_ < 0 || entity->type == SketchEntityType3d::Point)
+                                       ? QStringLiteral("Move Sketch Point")
+                                       : QStringLiteral("Move Sketch Line Endpoint"),
+                                   -1,
+                                   QString::fromUtf8(QJsonDocument(detail).toJson(QJsonDocument::Compact)), -1, {});
+                emit sceneModified();
+            }
+        }
+    }
+
+    sketchEntityDragging_ = false;
+    sketchEntityDragMoved_ = false;
+    sketchEntityDragEntityId_ = -1;
+    sketchEntityDragEndpoint_ = -1;
+
     dragging_ = false;
     dragObjectIndex_ = -1;
     activeGizmoAxis_ = GizmoAxis::None;

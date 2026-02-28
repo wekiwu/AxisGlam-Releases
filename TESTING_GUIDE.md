@@ -201,6 +201,43 @@ Steps:
 - [ ] Grid and snap functionality
 - [ ] Layer operations
 
+### 3D Sketch Undo/Redo Smoke Test
+```
+Goal: Verify snapshot-command undo for 3D sketch edits and coalescing behavior.
+
+Setup:
+1. Open a 3D Design tab.
+2. Ensure Sketch panel is visible.
+
+Test A — Coalesced drag
+1. Add a sketch line on active plane.
+2. Drag the same line endpoint several times within ~2 seconds.
+3. Press Ctrl+Z once.
+   ✓ Expected: endpoint returns to position before the drag burst (single undo step).
+4. Press Ctrl+Y once.
+   ✓ Expected: endpoint returns to final dragged position.
+
+Test B — Separate operations
+1. Edit line length in dock.
+2. Wait >2 seconds.
+3. Edit line angle in dock.
+4. Press Ctrl+Z twice.
+   ✓ Expected: first undo reverts angle edit, second undo reverts length edit.
+
+Test C — Distinct entity guard
+1. Move Sketch Point A.
+2. Move Sketch Point B quickly.
+3. Press Ctrl+Z twice.
+   ✓ Expected: two distinct undo steps (no cross-entity merge).
+
+Test D — Pending undo status preview
+1. Add or edit a sketch entity from canvas or dock.
+2. Watch the status bar immediately after the edit commits.
+   ✓ Expected: a short message appears in the form `Next Undo: <label>`.
+3. Press Ctrl+Z.
+   ✓ Expected: the undone action matches the shown label.
+```
+
 ---
 
 ## 5. Platform Testing

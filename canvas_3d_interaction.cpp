@@ -404,53 +404,23 @@ void Canvas3dWidget::keyPressEvent(QKeyEvent *e) {
     case Qt::Key_P:
         if (scene_) {
             scene_->ensureDefaultSketchPlanes();
-            const int activePlaneId = scene_->activeSketchPlaneId();
-            QVector3D point(0, 0, 0);
-            for (const auto &plane : scene_->sketches().planes()) {
-                if (plane.id != activePlaneId) continue;
-                point = plane.origin;
-                break;
-            }
-            if (scene_->addSketchPointOnActivePlane(point) >= 0) {
-                QJsonObject detail;
-                detail[QStringLiteral("planeId")] = activePlaneId;
-                detail[QStringLiteral("x")] = point.x();
-                detail[QStringLiteral("y")] = point.y();
-                detail[QStringLiteral("z")] = point.z();
-                scene_->addFeature(QStringLiteral("sketch"), QStringLiteral("Add Sketch Point"), -1,
-                                   QString::fromUtf8(QJsonDocument(detail).toJson(QJsonDocument::Compact)), -1, {});
-                emit sceneModified();
-                update();
-            }
+            sketchCanvasTool_ = (sketchCanvasTool_ == SketchCanvasTool::Point)
+                ? SketchCanvasTool::None
+                : SketchCanvasTool::Point;
+            sketchLinePlacementPending_ = false;
+            sketchLinePreviewValid_ = false;
+            update();
         }
         break;
     case Qt::Key_L:
         if (scene_) {
             scene_->ensureDefaultSketchPlanes();
-            const int activePlaneId = scene_->activeSketchPlaneId();
-            QVector3D a(-10, 0, 0);
-            QVector3D b(10, 0, 0);
-            for (const auto &plane : scene_->sketches().planes()) {
-                if (plane.id != activePlaneId) continue;
-                const QVector3D axis = plane.xAxis.normalized();
-                a = plane.origin - axis * 10.0f;
-                b = plane.origin + axis * 10.0f;
-                break;
-            }
-            if (scene_->addSketchLineOnActivePlane(a, b) >= 0) {
-                QJsonObject detail;
-                detail[QStringLiteral("planeId")] = activePlaneId;
-                detail[QStringLiteral("ax")] = a.x();
-                detail[QStringLiteral("ay")] = a.y();
-                detail[QStringLiteral("az")] = a.z();
-                detail[QStringLiteral("bx")] = b.x();
-                detail[QStringLiteral("by")] = b.y();
-                detail[QStringLiteral("bz")] = b.z();
-                scene_->addFeature(QStringLiteral("sketch"), QStringLiteral("Add Sketch Line"), -1,
-                                   QString::fromUtf8(QJsonDocument(detail).toJson(QJsonDocument::Compact)), -1, {});
-                emit sceneModified();
-                update();
-            }
+            sketchCanvasTool_ = (sketchCanvasTool_ == SketchCanvasTool::Line)
+                ? SketchCanvasTool::None
+                : SketchCanvasTool::Line;
+            sketchLinePlacementPending_ = false;
+            sketchLinePreviewValid_ = false;
+            update();
         }
         break;
     case Qt::Key_Q:
@@ -503,9 +473,21 @@ void Canvas3dWidget::keyPressEvent(QKeyEvent *e) {
         }
         break;
 
+    case Qt::Key_Backslash:
+        sketchAxisSnapEnabled_ = !sketchAxisSnapEnabled_;
+        update();
+        break;
+
     case Qt::Key_Escape:
         if (sketchLinePlacementPending_) {
             sketchLinePlacementPending_ = false;
+            sketchLinePreviewValid_ = false;
+            sketchEntityDragEndpoint_ = -1;
+            update();
+            break;
+        }
+        if (sketchCanvasTool_ != SketchCanvasTool::None) {
+            sketchCanvasTool_ = SketchCanvasTool::None;
             sketchLinePreviewValid_ = false;
             update();
             break;

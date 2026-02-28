@@ -11,6 +11,7 @@
 #include <QVector4D>
 #include <QColor>
 #include <QPoint>
+#include <QRectF>
 #include <QTimer>
 #include <QElapsedTimer>
 #include <QKeyEvent>
@@ -47,6 +48,12 @@ enum class GizmoAxis {
     X,
     Y,
     Z,
+};
+
+enum class SketchCanvasTool {
+    None,
+    Point,
+    Line,
 };
 
 /// Interactive 3D viewport for the design canvas (used as a tab canvas).
@@ -110,6 +117,17 @@ public:
     bool stressAnimationEnabled() const { return stressAnimationEnabled_; }
     void setStressMaterialPreset(StressMaterialPreset preset);
     StressMaterialPreset stressMaterialPreset() const { return stressMaterialPreset_; }
+    void setSketchGridSnapEnabled(bool enabled) {
+        sketchGridSnapEnabled_ = enabled;
+        update();
+    }
+    bool sketchGridSnapEnabled() const { return sketchGridSnapEnabled_; }
+    void setSketchGridSnapStep(double stepMm) {
+        if (stepMm < 0.001) stepMm = 0.001;
+        sketchGridSnapStepMm_ = float(stepMm);
+        update();
+    }
+    double sketchGridSnapStep() const { return sketchGridSnapStepMm_; }
 
     // ── Camera presets (like Blender numpad) ──
     void viewFront();
@@ -319,6 +337,19 @@ private:
     QVector3D sketchLineStart_{0, 0, 0};
     QVector3D sketchLinePreviewEnd_{0, 0, 0};
     bool sketchLinePreviewValid_ = false;
+    bool sketchEntityDragging_ = false;
+    bool sketchEntityDragMoved_ = false;
+    int sketchEntityDragEntityId_ = -1;
+    int sketchEntityDragEndpoint_ = -1;
+    QVector3D sketchEntityDragStart_{0, 0, 0};
+    QVector3D sketchEntityDragAnchor_{0, 0, 0};
+    bool sketchAxisSnapEnabled_ = false;
+    bool sketchGridSnapEnabled_ = false;
+    float sketchGridSnapStepMm_ = 1.0f;
+    SketchCanvasTool sketchCanvasTool_ = SketchCanvasTool::None;
+    int sketchDimEntityId_ = -1;
+    QRectF sketchLengthBadgeRect_;
+    QRectF sketchAngleBadgeRect_;
 
     // Display
     bool showGrid_ = true;

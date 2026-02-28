@@ -3,6 +3,7 @@
 
 #include <QPainter>
 #include <QFontMetrics>
+#include <QCursor>
 #include <QtMath>
 
 #if !defined(__ANDROID__)
@@ -223,6 +224,9 @@ void Canvas3dWidget::drawViewportHud() {
 
     const int W = width();
     const int H = height();
+    sketchDimEntityId_ = -1;
+    sketchLengthBadgeRect_ = QRectF();
+    sketchAngleBadgeRect_ = QRectF();
 
     // ── Header bar background (top, behind tools) ──
     {
@@ -309,6 +313,30 @@ void Canvas3dWidget::drawViewportHud() {
             p.setPen(QColor(135, 148, 172));
             p.drawText(x + 7, pillY + miniFm.ascent() + 4, viewText);
         }
+
+        if (sketchCanvasTool_ != SketchCanvasTool::None) {
+            const QString sketchToolText = (sketchCanvasTool_ == SketchCanvasTool::Point)
+                ? QStringLiteral("• Sketch Tool: Point")
+                : QStringLiteral("／ Sketch Tool: Line");
+            const bool pointTool = (sketchCanvasTool_ == SketchCanvasTool::Point);
+            const QColor strokeColor = pointTool ? QColor(255, 186, 96, 190) : QColor(100, 190, 255, 170);
+            const QColor fillColor = pointTool ? QColor(74, 50, 25, 182) : QColor(22, 42, 66, 180);
+            const QColor textColor = pointTool ? QColor(255, 224, 184) : QColor(174, 220, 255);
+            QFont sketchFont(QStringLiteral("Segoe UI"), 8, QFont::DemiBold);
+            p.setFont(sketchFont);
+            QFontMetrics sketchFm(sketchFont);
+
+            const int x = pillX;
+            const int y = pillY + pillH + 6;
+            const int w = sketchFm.horizontalAdvance(sketchToolText) + 16;
+            const int h = sketchFm.height() + 7;
+
+            p.setPen(QPen(strokeColor, 1));
+            p.setBrush(fillColor);
+            p.drawRoundedRect(x, y, w, h, 4, 4);
+            p.setPen(textColor);
+            p.drawText(x + 8, y + sketchFm.ascent() + 3, sketchToolText);
+        }
     }
 
     // ── Stats bar (bottom-left) ──
@@ -335,14 +363,17 @@ void Canvas3dWidget::drawViewportHud() {
         if (faceMode_) {
             int faceCount = editMesh_.faceCount();
             int selFaces = editMesh_.selectedFaces().size();
-            stats = QStringLiteral("  Faces: %1  |  Selected: %2  |  Tris: %3  |  Sketch: %4  |  Entities: %5  ")
-                        .arg(faceCount).arg(selFaces).arg(triCount).arg(activeSketchLabel).arg(activeSketchEntityCount);
+            stats = QStringLiteral("  Faces: %1  |  Selected: %2  |  Tris: %3  |  Sketch: %4  |  Entities: %5  |  Snap: %6  ")
+                        .arg(faceCount).arg(selFaces).arg(triCount).arg(activeSketchLabel).arg(activeSketchEntityCount)
+                        .arg(sketchAxisSnapEnabled_ ? QStringLiteral("On") : QStringLiteral("Off"));
         } else if (selCount > 0) {
-            stats = QStringLiteral("  Objects: %1  |  Triangles: %2  |  Selected: %3  |  Sketch: %4  |  Entities: %5  ")
-                        .arg(objCount).arg(triCount).arg(selCount).arg(activeSketchLabel).arg(activeSketchEntityCount);
+            stats = QStringLiteral("  Objects: %1  |  Triangles: %2  |  Selected: %3  |  Sketch: %4  |  Entities: %5  |  Snap: %6  ")
+                        .arg(objCount).arg(triCount).arg(selCount).arg(activeSketchLabel).arg(activeSketchEntityCount)
+                        .arg(sketchAxisSnapEnabled_ ? QStringLiteral("On") : QStringLiteral("Off"));
         } else {
-            stats = QStringLiteral("  Objects: %1  |  Triangles: %2  |  Sketch: %3  |  Entities: %4  ")
-                        .arg(objCount).arg(triCount).arg(activeSketchLabel).arg(activeSketchEntityCount);
+            stats = QStringLiteral("  Objects: %1  |  Triangles: %2  |  Sketch: %3  |  Entities: %4  |  Snap: %5  ")
+                        .arg(objCount).arg(triCount).arg(activeSketchLabel).arg(activeSketchEntityCount)
+                        .arg(sketchAxisSnapEnabled_ ? QStringLiteral("On") : QStringLiteral("Off"));
         }
 
         QFont statFont(QStringLiteral("Segoe UI"), 8);
@@ -527,6 +558,7 @@ void Canvas3dWidget::drawViewportHud() {
                 if (entity.type == SketchEntityType3d::Line) {
                     if (!(okA && okB)) continue;
                     QPen usePen = linePen;
+                    bool selected = (entity.id == selectedSketchEntityId);
                     if (entity.id == selectedSketchEntityId) {
                         usePen.setColor(QColor(255, 155, 70, 255));
                         usePen.setWidthF(3.0);
@@ -534,6 +566,80 @@ void Canvas3dWidget::drawViewportHud() {
                     p.setPen(usePen);
                     p.setBrush(Qt::NoBrush);
                     p.drawLine(a, b);
+
+                    if (selected) {
+                        const bool draggingThisLine = sketchEntityDragging_ && sketchEntityDragEntityId_ == entity.id;
+                        const qreal baseRadius = 4.25;
+                        const qreal activeRadius = 5.5;
+
+                        QPen endpointPen(QColor(255, 186, 110, 255), 1.8);
+                        QBrush endpointBrush(QColor(255, 186, 110, 185));
+                        p.setPen(endpointPen);
+
+                        const bool endpoint0Active = draggingThisLine && sketchEntityDragEndpoint_ == 0;
+                        const bool endpoint1Active = draggingThisLine && sketchEntityDragEndpoint_ == 1;
+
+                        p.setBrush(endpointBrush);
+                        p.drawEllipse(a, endpoint0Active ? activeRadius : baseRadius, endpoint0Active ? activeRadius : baseRadius);
+                        p.drawEllipse(b, endpoint1Active ? activeRadius : baseRadius, endpoint1Active ? activeRadius : baseRadius);
+
+                        QVector3D xAxis = activePlane->xAxis;
+                        QVector3D yAxis = activePlane->yAxis;
+                        if (xAxis.lengthSquared() > 1e-8f && yAxis.lengthSquared() > 1e-8f) {
+                            xAxis.normalize();
+                            yAxis.normalize();
+                        }
+
+                        const QVector3D worldDelta = entity.b - entity.a;
+                        const double dx = QVector3D::dotProduct(worldDelta, xAxis);
+                        const double dy = QVector3D::dotProduct(worldDelta, yAxis);
+                        const double length = std::sqrt(dx * dx + dy * dy);
+                        const double angleDeg = qRadiansToDegrees(std::atan2(dy, dx));
+
+                        const QPointF mid = (a + b) * 0.5;
+                        const QPointF dir = b - a;
+                        const double dirLen = std::sqrt(dir.x() * dir.x() + dir.y() * dir.y());
+                        QPointF normal(0.0, -1.0);
+                        if (dirLen > 1e-4) {
+                            normal = QPointF(-dir.y() / dirLen, dir.x() / dirLen);
+                        }
+
+                        QFont dimFont(QStringLiteral("Segoe UI"), 8, QFont::DemiBold);
+                        p.setFont(dimFont);
+                        QFontMetrics dimFm(dimFont);
+
+                        const QString lenText = QStringLiteral("L %1 mm").arg(length, 0, 'f', 2);
+                        const QString angText = QStringLiteral("A %1°").arg(angleDeg, 0, 'f', 1);
+
+                        const int textPadX = 8;
+                        const int textPadY = 4;
+                        const int badgeGap = 6;
+                        const int lenW = dimFm.horizontalAdvance(lenText) + textPadX * 2;
+                        const int angW = dimFm.horizontalAdvance(angText) + textPadX * 2;
+                        const int badgeH = dimFm.height() + textPadY * 2;
+
+                        const QPointF base = mid + normal * 16.0;
+                        const QRectF lenRect(base.x() - (lenW + angW + badgeGap) * 0.5, base.y() - badgeH * 0.5, lenW, badgeH);
+                        const QRectF angRect(lenRect.right() + badgeGap, base.y() - badgeH * 0.5, angW, badgeH);
+
+                        auto drawBadge = [&](const QRectF &rect, const QString &text, bool hover) {
+                            const QColor fill = hover ? QColor(34, 58, 90, 225) : QColor(14, 20, 30, 210);
+                            const QColor stroke = hover ? QColor(110, 190, 255, 230) : QColor(90, 150, 210, 180);
+                            p.setPen(QPen(stroke, 1.2));
+                            p.setBrush(fill);
+                            p.drawRoundedRect(rect, 5, 5);
+                            p.setPen(QColor(196, 226, 255));
+                            p.drawText(rect, Qt::AlignCenter, text);
+                        };
+
+                        const QPointF mouse = mapFromGlobal(QCursor::pos());
+                        drawBadge(lenRect, lenText, lenRect.contains(mouse));
+                        drawBadge(angRect, angText, angRect.contains(mouse));
+
+                        sketchDimEntityId_ = entity.id;
+                        sketchLengthBadgeRect_ = lenRect;
+                        sketchAngleBadgeRect_ = angRect;
+                    }
                     continue;
                 }
 

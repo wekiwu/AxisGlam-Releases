@@ -184,3 +184,58 @@ void ReplaceDocumentCommand::redo() {
     inRedo = false;
     qDebug() << "ReplaceDocumentCommand::redo: finished ms:" << _t_redo.elapsed();
 }
+
+void ReplaceScene3dCommand::undo() {
+    if (!window_) return;
+    if (before_.isEmpty()) return;
+
+    window_->scene3dUndoApplying_ = true;
+    window_->scene3dDoc_ = laserapp::Scene3dDocument::deserialize(before_);
+    window_->update3dCanvasFromScene();
+    window_->scene3dUndoApplying_ = false;
+
+    window_->lastScene3dSnapshot_ = before_;
+    window_->setDirty(true);
+    window_->store3dTabState();
+    window_->syncCurrentTabInfo();
+}
+
+void ReplaceScene3dCommand::redo() {
+    if (!window_) return;
+    if (after_.isEmpty()) return;
+
+    window_->scene3dUndoApplying_ = true;
+    window_->scene3dDoc_ = laserapp::Scene3dDocument::deserialize(after_);
+    window_->update3dCanvasFromScene();
+    window_->scene3dUndoApplying_ = false;
+
+    window_->lastScene3dSnapshot_ = after_;
+    window_->setDirty(true);
+    window_->store3dTabState();
+    window_->syncCurrentTabInfo();
+}
+
+bool ReplaceScene3dCommand::mergeWith(const QUndoCommand *other) {
+    const auto *rhs = dynamic_cast<const ReplaceScene3dCommand *>(other);
+    if (!rhs) return false;
+    if (window_ != rhs->window_) return false;
+
+    const QString lhsLabel = mergeLabel_.trimmed();
+    const QString rhsLabel = rhs->mergeLabel_.trimmed();
+    if (lhsLabel.isEmpty() || rhsLabel.isEmpty()) return false;
+    if (lhsLabel != rhsLabel) return false;
+
+    const QString lhsKey = mergeKey_.trimmed();
+    const QString rhsKey = rhs->mergeKey_.trimmed();
+    if (lhsKey.isEmpty() || rhsKey.isEmpty()) return false;
+    if (lhsKey != rhsKey) return false;
+
+    // Lightweight coalescing window: collapse rapid repeated operations
+    // (e.g., repeated sketch drags) into a single undo step.
+    const qint64 maxMergeGapMs = 2000;
+    if (rhs->createdAtMs_ > createdAtMs_ + maxMergeGapMs) return false;
+
+    after_ = rhs->after_;
+    createdAtMs_ = rhs->createdAtMs_;
+    return true;
+}

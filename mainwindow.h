@@ -211,6 +211,7 @@ class MainWindow final : public QMainWindow, public GeneratorOverlayHost {
 	friend class TransformShapeCommand;
 	friend class ImageHrefCommand;
 	friend class ReplaceDocumentCommand;
+	friend class ReplaceScene3dCommand;
 	friend class GeneratorOverlay;
 	friend class BoxGeneratorOverlay;
 	friend class KerfTestOverlay;
@@ -435,6 +436,7 @@ private:
 	void store3dTabState();
 	void apply3dTabState(const ProjectTabState &state);
 	void update3dCanvasFromScene();
+	void record3dSceneChangeForUndo(const QString &sourceLabel, const QString &sourceKey = QString());
 	void switchCanvasForTabType(TabType type);
 	void update3dDockVisibility(bool show3d);
 	void extrudeSelectedShapesTo3d();
@@ -1030,6 +1032,8 @@ private:
 	laserapp::Design3dManufactureWidget *design3dManufactureWidget_ = nullptr; ///< Manufacture panel content
 	QTreeWidget *design3dObjectTree_ = nullptr;        ///< Object tree in tools dock
 	std::optional<laserapp::Scene3dDocument> scene3dDoc_; ///< Current 3D scene (active 3D tab)
+	QByteArray lastScene3dSnapshot_;                   ///< Baseline snapshot for 3D undo command creation
+	bool scene3dUndoApplying_ = false;                 ///< Guards against recursive command capture during undo/redo
 	int design3dNameCounter_ = 0;                      ///< Counter for naming objects
 #endif
 

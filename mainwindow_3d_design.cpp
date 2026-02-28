@@ -17,6 +17,8 @@
 #include <QFileDialog>
 #include <QFormLayout>
 #include <QGraphicsDropShadowEffect>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QMessageBox>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -143,7 +145,12 @@ void MainWindow::setup3dCanvasContainer() {
             scene3dDoc_->setCameraYaw(designCanvas3d_->cameraYaw());
             scene3dDoc_->setCameraPitch(designCanvas3d_->cameraPitch());
             scene3dDoc_->setCameraTarget(designCanvas3d_->cameraTarget());
+            store3dTabState();
         }
+    });
+
+    connect(designCanvas3d_, &laserapp::Canvas3dWidget::sceneModified, this, [this]() {
+        record3dSceneChangeForUndo(QString(), QStringLiteral("canvas"));
     });
 
     connect(designCanvas3d_, &laserapp::Canvas3dWidget::manufactureOverlayRequested, this, [this]() {
@@ -284,8 +291,7 @@ void MainWindow::setup3dCanvasContainer() {
     });
 
     connect(dock, &laserapp::Design3dDock::sceneModified, this, [this]() {
-        setDirty(true);
-        syncCurrentTabInfo();
+        record3dSceneChangeForUndo(QString(), QStringLiteral("dock"));
     });
 
     connect(dock, &laserapp::Design3dDock::exportStlRequested, this, [this]() {
@@ -365,6 +371,8 @@ int MainWindow::createNew3dTab(const QString &titleHint) {
 
     // Apply the new 3D tab state
     scene3dDoc_ = doc;
+    undoStack_.clear();
+    lastScene3dSnapshot_ = doc.serialize();
     switchCanvasForTabType(TabType::Design3D);
     update3dCanvasFromScene();
     setDirty(false);
@@ -392,6 +400,7 @@ void MainWindow::store3dTabState() {
             scene3dDoc_->setCameraTarget(designCanvas3d_->cameraTarget());
         }
         state.payload = scene3dDoc_->serialize();
+        lastScene3dSnapshot_ = state.payload;
     }
 
     state.path = currentPath_;
@@ -410,7 +419,9 @@ void MainWindow::store3dTabState() {
 // ---------------------------------------------------------------------------
 
 void MainWindow::apply3dTabState(const ProjectTabState &state) {
+    undoStack_.clear();
     scene3dDoc_ = laserapp::Scene3dDocument::deserialize(state.payload);
+    lastScene3dSnapshot_ = state.payload;
     currentPath_ = state.path;
     setDirty(state.dirty);
 
@@ -434,6 +445,133 @@ void MainWindow::update3dCanvasFromScene() {
     if (design3dManufactureWidget_) {
         design3dManufactureWidget_->setScene(&scene3dDoc_.value());
     }
+}
+
+void MainWindow::record3dSceneChangeForUndo(const QString &sourceLabel, const QString &sourceKey) {
+    if (!scene3dDoc_.has_value()) return;
+
+    const QByteArray afterSnapshot = scene3dDoc_->serialize();
+    if (scene3dUndoApplying_) {
+        lastScene3dSnapshot_ = afterSnapshot;
+        setDirty(true);
+        store3dTabState();
+        syncCurrentTabInfo();
+        return;
+    }
+
+    if (lastScene3dSnapshot_.isEmpty()) {
+        lastScene3dSnapshot_ = afterSnapshot;
+        setDirty(true);
+        store3dTabState();
+        syncCurrentTabInfo();
+        return;
+    }
+
+    if (afterSnapshot != lastScene3dSnapshot_) {
+        QString effectiveLabel;
+        QString mergeKey = sourceKey.trimmed();
+
+        auto sourcePrefixFor = [&](const QString &featureLabel, const QString &kind) {
+            const QString explicitLabel = sourceLabel.trimmed();
+            if (!explicitLabel.isEmpty()) return explicitLabel;
+
+            const QString key = sourceKey.trimmed().toLower();
+            if (key == QStringLiteral("canvas")) {
+                if (featureLabel.startsWith(QStringLiteral("Move Sketch"), Qt::CaseInsensitive)) {
+                    return QStringLiteral("Canvas Drag");
+                }
+                if (featureLabel.contains(QStringLiteral("Delete Sketch"), Qt::CaseInsensitive)) {
+                    return QStringLiteral("Canvas Delete");
+                }
+                if (kind == QStringLiteral("sketch")) {
+                    return QStringLiteral("Canvas Sketch");
+                }
+                return QStringLiteral("Canvas");
+            }
+
+            if (key == QStringLiteral("dock")) {
+                if (featureLabel.startsWith(QStringLiteral("Edit Sketch"), Qt::CaseInsensitive)) {
+                    return QStringLiteral("Dock Numeric");
+                }
+                if (featureLabel.startsWith(QStringLiteral("Add Sketch"), Qt::CaseInsensitive)
+                    || featureLabel.contains(QStringLiteral("Set Active Sketch Plane"), Qt::CaseInsensitive)
+                    || kind == QStringLiteral("sketch")) {
+                    return QStringLiteral("Dock Sketch");
+                }
+                return QStringLiteral("Dock");
+            }
+
+            return QStringLiteral("Edit 3D");
+        };
+
+        const auto &features = scene3dDoc_->features();
+        if (!features.isEmpty()) {
+            const auto &lastFeature = features.constLast();
+
+            QString featureLabel = lastFeature.label.trimmed();
+            if (featureLabel.isEmpty()) {
+                if (lastFeature.kind == QStringLiteral("sketch")) {
+                    featureLabel = QStringLiteral("Edit Sketch");
+                } else if (lastFeature.kind == QStringLiteral("transform")) {
+                    featureLabel = QStringLiteral("Transform Object");
+                } else if (lastFeature.kind == QStringLiteral("create")) {
+                    featureLabel = QStringLiteral("Create Object");
+                } else if (lastFeature.kind == QStringLiteral("boolean")) {
+                    featureLabel = QStringLiteral("Boolean Operation");
+                } else {
+                    featureLabel = QStringLiteral("Edit 3D Scene");
+                }
+            }
+
+            const QString sourcePrefix = sourcePrefixFor(featureLabel, lastFeature.kind.trimmed());
+            effectiveLabel = sourcePrefix.isEmpty()
+                ? featureLabel
+                : QStringLiteral("%1: %2").arg(sourcePrefix, featureLabel);
+
+            int objectId = lastFeature.objectId;
+            int entityId = -1;
+            int planeId = -1;
+            QString featureKind = lastFeature.kind.trimmed();
+
+            if (!lastFeature.detailJson.trimmed().isEmpty()) {
+                const QJsonDocument detailDoc = QJsonDocument::fromJson(lastFeature.detailJson.toUtf8());
+                if (detailDoc.isObject()) {
+                    const QJsonObject detail = detailDoc.object();
+                    if (detail.contains(QStringLiteral("objectId"))) objectId = detail.value(QStringLiteral("objectId")).toInt(objectId);
+                    if (detail.contains(QStringLiteral("entityId"))) entityId = detail.value(QStringLiteral("entityId")).toInt(-1);
+                    if (detail.contains(QStringLiteral("planeId"))) planeId = detail.value(QStringLiteral("planeId")).toInt(-1);
+                }
+            }
+
+            mergeKey = QStringLiteral("%1|%2|obj:%3|ent:%4|pln:%5")
+                .arg(mergeKey,
+                     featureKind.isEmpty() ? QStringLiteral("scene") : featureKind,
+                     QString::number(objectId),
+                     QString::number(entityId),
+                     QString::number(planeId));
+        } else {
+            const QString sourcePrefix = sourcePrefixFor(QStringLiteral("Edit 3D Scene"), QString());
+            effectiveLabel = sourcePrefix.isEmpty() ? QStringLiteral("Edit 3D Scene")
+                                                    : QStringLiteral("%1: Edit 3D Scene").arg(sourcePrefix);
+            if (mergeKey.isEmpty()) mergeKey = QStringLiteral("scene");
+            mergeKey = QStringLiteral("%1|scene").arg(mergeKey);
+        }
+
+        undoStack_.push(new ReplaceScene3dCommand(this,
+                                                  effectiveLabel,
+                                                  lastScene3dSnapshot_,
+                                                  afterSnapshot,
+                                                  mergeKey));
+
+        if (QStatusBar *sb = statusBar()) {
+            sb->showMessage(QStringLiteral("Next Undo: %1").arg(effectiveLabel), 2200);
+        }
+        return;
+    }
+
+    setDirty(true);
+    store3dTabState();
+    syncCurrentTabInfo();
 }
 
 // ---------------------------------------------------------------------------

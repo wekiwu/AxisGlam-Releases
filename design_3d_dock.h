@@ -9,6 +9,7 @@
 
 class QTreeWidget;
 class QTreeWidgetItem;
+class QEvent;
 class QDoubleSpinBox;
 class QSpinBox;
 class QPushButton;
@@ -17,6 +18,7 @@ class QLabel;
 class QTabWidget;
 class QGroupBox;
 class QSpinBox;
+class QCheckBox;
 class QVBoxLayout;
 
 namespace laserapp {
@@ -34,6 +36,7 @@ class Design3dDock : public QWidget {
 public:
     explicit Design3dDock(QWidget *parent = nullptr);
     ~Design3dDock() override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
 
     /// Set the scene and canvas this dock operates on.
     void setScene(Scene3dDocument *scene);
@@ -93,14 +96,20 @@ private slots:
     void addSketchPlaneYZ();
     void addSketchPoint();
     void addSketchLine();
+    void onSketchEntityCoordinatesChanged();
+    void onSketchSnapSettingsChanged();
+    void onSketchLineParametersChanged();
+    void onSketchEntityEditingFinished();
 
 private:
     void buildUi();
     void buildSketchUi(QVBoxLayout *sceneLayout, QWidget *sceneTab);
+    void updateSketchUndoHintLabel();
     void addObject(SceneObject3d obj);
     void applyTransformToObject(SceneObject3d &obj);
     void refreshTimelineUi();
     void refreshSketchUi();
+    void syncSceneSectionForContext();
     void applyTimelineToScene();
     void logFeature(const QString &kind, const QString &label, int objectIndex = -1);
     int selectedIndex() const;
@@ -113,6 +122,7 @@ private:
 
     // ── UI ──
     QTabWidget *tabs_ = nullptr;
+    QTabWidget *sceneSectionsTabs_ = nullptr;
     QTreeWidget *objectTree_ = nullptr;
 
     // Primitive creation (removed obsolete members)
@@ -126,12 +136,25 @@ private:
     QSpinBox *infillPercent_ = nullptr;
     QComboBox *infillPattern_ = nullptr;
     QComboBox *sketchPlaneCombo_ = nullptr;
+    QLabel *sketchModeLabel_ = nullptr;
+    QLabel *sketchShortcutHintLabel_ = nullptr;
+    QLabel *sketchEntityLabel_ = nullptr;
+    QLabel *sketchUndoHintLabel_ = nullptr;
+    QCheckBox *sketchGridSnapCheck_ = nullptr;
+    QDoubleSpinBox *sketchGridSnapStep_ = nullptr;
+    QDoubleSpinBox *sketchAX_ = nullptr, *sketchAY_ = nullptr, *sketchAZ_ = nullptr;
+    QDoubleSpinBox *sketchBX_ = nullptr, *sketchBY_ = nullptr, *sketchBZ_ = nullptr;
+    QDoubleSpinBox *sketchLineLength_ = nullptr;
+    QDoubleSpinBox *sketchLineAngleDeg_ = nullptr;
     Design3dTimelineWidget *timelineWidget_ = nullptr;
 
     // Info
     QLabel *infoLabel_ = nullptr;
 
     bool blockTransformSignals_ = false;
+    bool blockSketchSignals_ = false;
+    bool sketchEditDirty_ = false;
+    int sketchEditEntityId_ = -1;
     QElapsedTimer transformFeatureTimer_;
     qint64 lastTransformFeatureMs_ = -10000;
 };

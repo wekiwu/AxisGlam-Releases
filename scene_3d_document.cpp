@@ -528,6 +528,30 @@ bool Scene3dDocument::removeSketchEntityById(int entityId) {
     return removed;
 }
 
+bool Scene3dDocument::setSketchEntityEndpoints(int entityId, const QVector3D &a, const QVector3D &b) {
+    auto *entity = sketches_.entityById(entityId);
+    if (!entity) return false;
+
+    QVector3D nextA = a;
+    QVector3D nextB = b;
+    if (entity->type == SketchEntityType3d::Point) {
+        nextB = nextA;
+    } else if (entity->type == SketchEntityType3d::Line) {
+        const QVector3D seg = nextB - nextA;
+        if (seg.lengthSquared() < 1e-10f) {
+            return false;
+        }
+    }
+
+    const bool unchanged = (entity->a - nextA).lengthSquared() < 1e-10f
+        && (entity->b - nextB).lengthSquared() < 1e-10f;
+    if (unchanged) return false;
+
+    entity->a = nextA;
+    entity->b = nextB;
+    return true;
+}
+
 int Scene3dDocument::selectedSketchEntityId() const {
     return selectedSketchEntityId_;
 }
