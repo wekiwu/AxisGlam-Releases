@@ -96,15 +96,15 @@ QString Canvas3dWidget::contextHintText() const {
 
     switch (activeTool_) {
     case Tool3d::Select:
-        return QStringLiteral("Object Mode  |  LMB: Select  |  Shift+LMB: Multi  |  Tab: Face Mode  |  G/R/S: Transform");
+        return QStringLiteral("Object Mode  |  LMB: Select  |  Shift+LMB: Multi  |  Ctrl+LMB: Pick Sketch Entity  |  Delete: Remove Selected Sketch Entity  |  Ctrl+Shift+LMB: Sketch Point  |  Ctrl+Shift+Alt+LMB: Sketch Line (2 clicks, Esc cancels)  |  Tab: Face Mode  |  G/R/S: Transform  |  Q: Cycle Sketch Plane  |  P/L: Add Point/Line");
     case Tool3d::Move:
         return QStringLiteral("Object Mode  |  Gizmo: Drag X/Y/Z  |  G: Move  |  R: Rotate  |  S: Scale  |  V: Select");
     case Tool3d::Rotate:
         return QStringLiteral("Object Mode  |  Gizmo: Drag Ring Axis  |  R: Rotate  |  G: Move  |  S: Scale  |  V: Select");
     case Tool3d::Scale:
-        return QStringLiteral("Object Mode  |  Gizmo: Drag Axis  |  S: Scale  |  G: Move  |  R: Rotate  |  V: Select");
+        return QStringLiteral("Object Mode  |  Gizmo: Drag Axis  |  S: Scale  |  G: Move  |  R: Rotate  |  V: Select  |  Ctrl+LMB: Pick Sketch Entity  |  Delete: Remove Selected Sketch Entity  |  Ctrl+Shift+LMB: Sketch Point  |  Ctrl+Shift+Alt+LMB: Sketch Line (2 clicks, Esc cancels)  |  Q: Cycle Sketch Plane  |  P/L: Add Point/Line");
     default:
-        return QStringLiteral("MMB: Orbit  |  Shift+MMB: Pan  |  Scroll: Zoom  |  1/3/7: Views  |  5: Ortho/Persp");
+        return QStringLiteral("MMB: Orbit  |  Shift+MMB: Pan  |  Scroll: Zoom  |  1/3/7: Views  |  5: Ortho/Persp  |  Ctrl+LMB: Pick Sketch Entity  |  Delete: Remove Selected Sketch Entity  |  Ctrl+Shift+LMB: Sketch Point  |  Ctrl+Shift+Alt+LMB: Sketch Line (2 clicks, Esc cancels)  |  Q: Cycle Sketch Plane  |  P/L: Add Point/Line");
     }
 }
 

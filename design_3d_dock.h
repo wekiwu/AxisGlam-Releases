@@ -17,6 +17,7 @@ class QLabel;
 class QTabWidget;
 class QGroupBox;
 class QSpinBox;
+class QVBoxLayout;
 
 namespace laserapp {
 
@@ -86,12 +87,20 @@ private slots:
     void onTimelineLabelChanged(int featureIndex, const QString &label);
     void onTimelineFeatureActivated(int featureIndex);
     void onTimelineEditRequested();
+    void onSketchPlaneChanged(int index);
+    void addSketchPlaneXY();
+    void addSketchPlaneXZ();
+    void addSketchPlaneYZ();
+    void addSketchPoint();
+    void addSketchLine();
 
 private:
     void buildUi();
+    void buildSketchUi(QVBoxLayout *sceneLayout, QWidget *sceneTab);
     void addObject(SceneObject3d obj);
     void applyTransformToObject(SceneObject3d &obj);
     void refreshTimelineUi();
+    void refreshSketchUi();
     void applyTimelineToScene();
     void logFeature(const QString &kind, const QString &label, int objectIndex = -1);
     int selectedIndex() const;
@@ -116,6 +125,7 @@ private:
     QComboBox *stressPreset_ = nullptr;
     QSpinBox *infillPercent_ = nullptr;
     QComboBox *infillPattern_ = nullptr;
+    QComboBox *sketchPlaneCombo_ = nullptr;
     Design3dTimelineWidget *timelineWidget_ = nullptr;
 
     // Info

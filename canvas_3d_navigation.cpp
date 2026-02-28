@@ -5,13 +5,75 @@
 #include <QWheelEvent>
 #include <QFont>
 #include <QFontMetrics>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QtMath>
 #include <QQuaternion>
 #include <cmath>
+#include <limits>
 
 #if !defined(__ANDROID__)
 
 namespace laserapp {
+
+namespace {
+
+int pickNearestSketchEntityIdAtScreen(const Scene3dDocument *scene,
+                                      const QPointF &screenPos,
+                                      std::function<QPointF(const QVector3D &, bool *)> projectFn,
+                                      float maxPixels = 16.0f) {
+    if (!scene) return -1;
+    const int activePlaneId = scene->activeSketchPlaneId();
+    if (activePlaneId < 0) return -1;
+
+    const auto &planes = scene->sketches().planes();
+    const SketchPlane3d *activePlane = nullptr;
+    for (const auto &plane : planes) {
+        if (plane.id != activePlaneId) continue;
+        activePlane = &plane;
+        break;
+    }
+    if (!activePlane) return -1;
+
+    float bestDist = maxPixels;
+    int bestId = -1;
+    for (const auto &entity : activePlane->entities) {
+        bool okA = false;
+        bool okB = false;
+        const QPointF a = projectFn(entity.a, &okA);
+        if (!okA) continue;
+
+        float dist = std::numeric_limits<float>::max();
+        if (entity.type == SketchEntityType3d::Point) {
+            const QPointF d = a - screenPos;
+            dist = std::sqrt(float(d.x() * d.x() + d.y() * d.y()));
+        } else if (entity.type == SketchEntityType3d::Line) {
+            const QPointF b = projectFn(entity.b, &okB);
+            if (!okB) continue;
+            const QPointF ab = b - a;
+            const float ab2 = float(ab.x() * ab.x() + ab.y() * ab.y());
+            if (ab2 < 1e-6f) {
+                const QPointF d = a - screenPos;
+                dist = std::sqrt(float(d.x() * d.x() + d.y() * d.y()));
+            } else {
+                const QPointF ap = screenPos - a;
+                const float t = qBound(0.0f, float((ap.x() * ab.x() + ap.y() * ab.y()) / ab2), 1.0f);
+                const QPointF closest = a + ab * t;
+                const QPointF d = closest - screenPos;
+                dist = std::sqrt(float(d.x() * d.x() + d.y() * d.y()));
+            }
+        }
+
+        if (dist < bestDist) {
+            bestDist = dist;
+            bestId = entity.id;
+        }
+    }
+
+    return bestId;
+}
+
+} // namespace
 
 // ============================================================================
 // Mouse Events — Blender-standard: MMB=orbit, Shift+MMB=pan, Alt+LMB fallback
@@ -47,6 +109,94 @@ void Canvas3dWidget::mousePressEvent(QMouseEvent *e) {
 
     const bool alt = e->modifiers() & Qt::AltModifier;
     const bool shift = e->modifiers() & Qt::ShiftModifier;
+    const bool ctrl = e->modifiers() & Qt::ControlModifier;
+
+    if (e->button() == Qt::LeftButton && !faceMode_ && scene_ && ctrl && shift) {
+        scene_->ensureDefaultSketchPlanes();
+        const int activePlaneId = scene_->activeSketchPlaneId();
+
+        const SketchPlane3d *activePlane = nullptr;
+        for (const auto &plane : scene_->sketches().planes()) {
+            if (plane.id != activePlaneId) continue;
+            activePlane = &plane;
+            break;
+        }
+
+        if (activePlane) {
+            QVector3D rayOrigin;
+            const QVector3D rayDir = screenToRay(e->pos(), rayOrigin);
+            const QVector3D normal = activePlane->normal.normalized();
+            const float denom = QVector3D::dotProduct(rayDir, normal);
+            if (qAbs(denom) > 1e-6f) {
+                const float t = QVector3D::dotProduct(activePlane->origin - rayOrigin, normal) / denom;
+                if (t > 0.0f) {
+                    const QVector3D hitPoint = rayOrigin + rayDir * t;
+                    if (alt) {
+                        if (!sketchLinePlacementPending_) {
+                            sketchLineStart_ = hitPoint;
+                            sketchLinePreviewEnd_ = hitPoint;
+                            sketchLinePreviewValid_ = true;
+                            sketchLinePlacementPending_ = true;
+                            update();
+                            e->accept();
+                            return;
+                        }
+
+                        if (scene_->addSketchLineOnActivePlane(sketchLineStart_, hitPoint) >= 0) {
+                            QJsonObject detail;
+                            detail[QStringLiteral("planeId")] = activePlaneId;
+                            detail[QStringLiteral("ax")] = sketchLineStart_.x();
+                            detail[QStringLiteral("ay")] = sketchLineStart_.y();
+                            detail[QStringLiteral("az")] = sketchLineStart_.z();
+                            detail[QStringLiteral("bx")] = hitPoint.x();
+                            detail[QStringLiteral("by")] = hitPoint.y();
+                            detail[QStringLiteral("bz")] = hitPoint.z();
+                            scene_->addFeature(QStringLiteral("sketch"),
+                                               QStringLiteral("Sketch Line (Mouse)"),
+                                               -1,
+                                               QString::fromUtf8(QJsonDocument(detail).toJson(QJsonDocument::Compact)),
+                                               -1,
+                                               {});
+                            sketchLinePlacementPending_ = false;
+                            sketchLinePreviewValid_ = false;
+                            emit sceneModified();
+                            update();
+                            e->accept();
+                            return;
+                        }
+                    }
+
+                    if (scene_->addSketchPointOnActivePlane(hitPoint) >= 0) {
+                        QJsonObject detail;
+                        detail[QStringLiteral("planeId")] = activePlaneId;
+                        detail[QStringLiteral("x")] = hitPoint.x();
+                        detail[QStringLiteral("y")] = hitPoint.y();
+                        detail[QStringLiteral("z")] = hitPoint.z();
+                        scene_->addFeature(QStringLiteral("sketch"),
+                                           QStringLiteral("Sketch Point (Mouse)"),
+                                           -1,
+                                           QString::fromUtf8(QJsonDocument(detail).toJson(QJsonDocument::Compact)),
+                                           -1,
+                                           {});
+                        emit sceneModified();
+                        update();
+                        e->accept();
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
+    if (e->button() == Qt::LeftButton && !faceMode_ && scene_ && ctrl && !shift && !alt) {
+        const int hitEntityId = pickNearestSketchEntityIdAtScreen(
+            scene_, e->pos(),
+            [this](const QVector3D &world, bool *ok) { return projectWorldToScreen(world, ok); });
+        scene_->setSelectedSketchEntityId(hitEntityId);
+        update();
+        e->accept();
+        return;
+    }
 
     if (e->button() == Qt::MiddleButton) {
         if (shift) panning_ = true;
@@ -130,6 +280,31 @@ void Canvas3dWidget::mouseMoveEvent(QMouseEvent *e) {
 
     if (faceMode_ && !orbiting_ && !panning_) {
         handleFaceToolMouse(e, false, true, false);
+    }
+
+    if (sketchLinePlacementPending_ && scene_) {
+        scene_->ensureDefaultSketchPlanes();
+        const int activePlaneId = scene_->activeSketchPlaneId();
+        const SketchPlane3d *activePlane = nullptr;
+        for (const auto &plane : scene_->sketches().planes()) {
+            if (plane.id != activePlaneId) continue;
+            activePlane = &plane;
+            break;
+        }
+
+        if (activePlane) {
+            QVector3D rayOrigin;
+            const QVector3D rayDir = screenToRay(e->pos(), rayOrigin);
+            const QVector3D normal = activePlane->normal.normalized();
+            const float denom = QVector3D::dotProduct(rayDir, normal);
+            if (qAbs(denom) > 1e-6f) {
+                const float t = QVector3D::dotProduct(activePlane->origin - rayOrigin, normal) / denom;
+                if (t > 0.0f) {
+                    sketchLinePreviewEnd_ = rayOrigin + rayDir * t;
+                    sketchLinePreviewValid_ = true;
+                }
+            }
+        }
     }
 
     if (!dragging_ && !orbiting_ && !panning_ &&

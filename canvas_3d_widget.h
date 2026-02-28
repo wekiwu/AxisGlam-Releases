@@ -315,6 +315,11 @@ private:
     GizmoAxis activeGizmoAxis_ = GizmoAxis::None;
     GizmoAxis hoveredGizmoAxis_ = GizmoAxis::None;
 
+    bool sketchLinePlacementPending_ = false;
+    QVector3D sketchLineStart_{0, 0, 0};
+    QVector3D sketchLinePreviewEnd_{0, 0, 0};
+    bool sketchLinePreviewValid_ = false;
+
     // Display
     bool showGrid_ = true;
     QVector3D buildPlateSize_{220, 220, 250};

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "mesh_import.h"
+#include "sketch_3d_document.h"
 #include <QByteArray>
 #include <QColor>
 #include <QList>
@@ -122,12 +123,35 @@ public:
     bool repairFeatureDependencies();
     QHash<int, QString> featureReplayStatuses() const;
 
+    // ── Sketch Workspace ──
+    const Sketch3dDocument &sketches() const;
+    Sketch3dDocument &sketches();
+    void setSketches(const Sketch3dDocument &sketches);
+    int ensureDefaultSketchPlanes();
+    int addSketchPlane(const QString &name,
+                       const QVector3D &origin,
+                       const QVector3D &normal,
+                       const QVector3D &xAxis,
+                       const QVector3D &yAxis,
+                       bool makeActive = true);
+    int activeSketchPlaneId() const;
+    bool setActiveSketchPlaneId(int planeId);
+    int addSketchPointOnActivePlane(const QVector3D &point = QVector3D(0, 0, 0));
+    int addSketchLineOnActivePlane(const QVector3D &a, const QVector3D &b);
+    const SketchEntity3d *sketchEntityById(int entityId) const;
+    int sketchPlaneIdForEntity(int entityId) const;
+    bool removeSketchEntityById(int entityId);
+    int selectedSketchEntityId() const;
+    void setSelectedSketchEntityId(int entityId);
+
 private:
     QVector<SceneObject3d> objects_;
     QVector<SceneFeature3d> features_;
     QList<int> selectedIndices_;
     int nextObjectId_ = 1;
     int nextFeatureId_ = 1;
+    Sketch3dDocument sketches_;
+    int selectedSketchEntityId_ = -1;
     QVector3D buildPlateSize_{220, 220, 250}; ///< Default build plate (mm)
 
     // Camera state

@@ -413,6 +413,11 @@ QHash<int, QString> Scene3dDocument::featureReplayStatuses() const {
             continue;
         }
 
+        if (feature.kind == QStringLiteral("sketch")) {
+            statuses.insert(i, QStringLiteral("Boundary"));
+            continue;
+        }
+
         if (!linked) {
             statuses.insert(i, QStringLiteral("Unlinked"));
             continue;
@@ -451,6 +456,84 @@ QHash<int, QString> Scene3dDocument::featureReplayStatuses() const {
     }
 
     return statuses;
+}
+
+const Sketch3dDocument &Scene3dDocument::sketches() const {
+    return sketches_;
+}
+
+Sketch3dDocument &Scene3dDocument::sketches() {
+    return sketches_;
+}
+
+void Scene3dDocument::setSketches(const Sketch3dDocument &sketches) {
+    sketches_ = sketches;
+}
+
+int Scene3dDocument::ensureDefaultSketchPlanes() {
+    return sketches_.ensureDefaultPlanes();
+}
+
+int Scene3dDocument::addSketchPlane(const QString &name,
+                                    const QVector3D &origin,
+                                    const QVector3D &normal,
+                                    const QVector3D &xAxis,
+                                    const QVector3D &yAxis,
+                                    bool makeActive) {
+    SketchPlane3d plane;
+    plane.name = name;
+    plane.origin = origin;
+    plane.normal = normal;
+    plane.xAxis = xAxis;
+    plane.yAxis = yAxis;
+
+    const int index = sketches_.addPlane(plane);
+    if (makeActive && index >= 0) {
+        sketches_.setActivePlaneByIndex(index);
+    }
+    return index;
+}
+
+int Scene3dDocument::activeSketchPlaneId() const {
+    return sketches_.activePlaneId();
+}
+
+bool Scene3dDocument::setActiveSketchPlaneId(int planeId) {
+    return sketches_.setActivePlaneId(planeId);
+}
+
+int Scene3dDocument::addSketchPointOnActivePlane(const QVector3D &point) {
+    ensureDefaultSketchPlanes();
+    return sketches_.addPointOnActivePlane(point);
+}
+
+int Scene3dDocument::addSketchLineOnActivePlane(const QVector3D &a, const QVector3D &b) {
+    ensureDefaultSketchPlanes();
+    return sketches_.addLineOnActivePlane(a, b);
+}
+
+const SketchEntity3d *Scene3dDocument::sketchEntityById(int entityId) const {
+    return sketches_.entityById(entityId);
+}
+
+int Scene3dDocument::sketchPlaneIdForEntity(int entityId) const {
+    return sketches_.planeIdForEntity(entityId);
+}
+
+bool Scene3dDocument::removeSketchEntityById(int entityId) {
+    const bool removed = sketches_.removeEntityById(entityId);
+    if (removed && selectedSketchEntityId_ == entityId) {
+        selectedSketchEntityId_ = -1;
+    }
+    return removed;
+}
+
+int Scene3dDocument::selectedSketchEntityId() const {
+    return selectedSketchEntityId_;
+}
+
+void Scene3dDocument::setSelectedSketchEntityId(int entityId) {
+    selectedSketchEntityId_ = entityId;
 }
 
 // ============================================================================
@@ -612,7 +695,7 @@ static TriangleMesh jsonToMesh(const QJsonArray &arr) {
 
 QByteArray Scene3dDocument::serialize() const {
     QJsonObject root;
-    root[QStringLiteral("version")] = 3;
+    root[QStringLiteral("version")] = 5;
     root[QStringLiteral("buildPlate")] = vec3ToJson(buildPlateSize_);
     root[QStringLiteral("cameraDistance")] = cameraDistance_;
     root[QStringLiteral("cameraYaw")] = cameraYaw_;
@@ -662,6 +745,8 @@ QByteArray Scene3dDocument::serialize() const {
     QJsonArray selArr;
     for (int si : selectedIndices_) selArr.append(si);
     root[QStringLiteral("selected")] = selArr;
+    root[QStringLiteral("sketches")] = sketches_.toJson();
+    root[QStringLiteral("selectedSketchEntityId")] = selectedSketchEntityId_;
 
     return QJsonDocument(root).toJson(QJsonDocument::Compact);
 }
@@ -672,6 +757,12 @@ Scene3dDocument Scene3dDocument::deserialize(const QByteArray &data) {
     if (!jdoc.isObject()) return doc;
     const QJsonObject root = jdoc.object();
     const int version = root[QStringLiteral("version")].toInt(1);
+    if (version >= 4 && root.contains(QStringLiteral("sketches"))) {
+        doc.sketches_ = Sketch3dDocument::fromJson(root[QStringLiteral("sketches")].toObject());
+    }
+    if (version >= 5) {
+        doc.selectedSketchEntityId_ = root[QStringLiteral("selectedSketchEntityId")].toInt(-1);
+    }
 
     if (root.contains(QStringLiteral("buildPlate")))
         doc.buildPlateSize_ = jsonToVec3(root[QStringLiteral("buildPlate")].toObject());
@@ -773,6 +864,8 @@ Scene3dDocument Scene3dDocument::clone() const {
     copy.selectedIndices_ = selectedIndices_;
     copy.nextObjectId_ = nextObjectId_;
     copy.nextFeatureId_ = nextFeatureId_;
+    copy.sketches_ = sketches_;
+    copy.selectedSketchEntityId_ = selectedSketchEntityId_;
     copy.buildPlateSize_ = buildPlateSize_;
     copy.cameraDistance_ = cameraDistance_;
     copy.cameraYaw_ = cameraYaw_;

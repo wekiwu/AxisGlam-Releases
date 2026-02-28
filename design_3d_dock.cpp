@@ -86,6 +86,9 @@ Design3dDock::~Design3dDock() = default;
 
 void Design3dDock::setScene(Scene3dDocument *scene) {
     scene_ = scene;
+    if (scene_) {
+        scene_->ensureDefaultSketchPlanes();
+    }
     applyTimelineToScene();
     refreshObjectTree();
     updateTransformUi();
@@ -220,6 +223,7 @@ void Design3dDock::buildUi() {
         }
 
         sceneLayout->addWidget(txGroup);
+        buildSketchUi(sceneLayout, sceneTab);
 
         auto *timelineGroup = new QGroupBox(QStringLiteral("Feature Timeline"), sceneTab);
         auto *timelineLayout = new QVBoxLayout(timelineGroup);
@@ -464,6 +468,7 @@ void Design3dDock::refreshObjectTree() {
         }
     }
     objectTree_->blockSignals(false);
+    refreshSketchUi();
     updateTransformUi();
     refreshTimelineUi();
 }
@@ -651,8 +656,31 @@ void Design3dDock::updateTransformUi() {
         for (int i = 0; i < scene_->objectCount(); ++i) {
             total += scene_->object(i).originalMesh.triangleCount();
         }
-        infoLabel_->setText(QStringLiteral("Objects: %1  |  Triangles: %2")
-            .arg(scene_->objectCount()).arg(total));
+        const int sketchPlanes = scene_->sketches().planes().size();
+        const int activeSketchPlaneId = scene_->activeSketchPlaneId();
+        int activeSketchEntityCount = 0;
+        for (const auto &plane : scene_->sketches().planes()) {
+            if (plane.id != activeSketchPlaneId) continue;
+            activeSketchEntityCount = plane.entities.size();
+            break;
+        }
+        QString selectedSketchInfo = QStringLiteral("none");
+        const int selectedSketchEntityId = scene_->selectedSketchEntityId();
+        if (selectedSketchEntityId >= 0) {
+            const auto *entity = scene_->sketchEntityById(selectedSketchEntityId);
+            if (entity) {
+                QString typeLabel = QStringLiteral("Unknown");
+                switch (entity->type) {
+                case SketchEntityType3d::Point: typeLabel = QStringLiteral("Point"); break;
+                case SketchEntityType3d::Line: typeLabel = QStringLiteral("Line"); break;
+                case SketchEntityType3d::Circle: typeLabel = QStringLiteral("Circle"); break;
+                case SketchEntityType3d::Arc: typeLabel = QStringLiteral("Arc"); break;
+                }
+                selectedSketchInfo = QStringLiteral("#%1 %2").arg(selectedSketchEntityId).arg(typeLabel);
+            }
+        }
+        infoLabel_->setText(QStringLiteral("Objects: %1  |  Triangles: %2  |  Sketch Planes: %3  |  Active Sketch: #%4  |  Entities: %5  |  Selected Sketch: %6")
+            .arg(scene_->objectCount()).arg(total).arg(sketchPlanes).arg(activeSketchPlaneId).arg(activeSketchEntityCount).arg(selectedSketchInfo));
     }
 }
 

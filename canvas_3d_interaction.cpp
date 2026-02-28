@@ -7,6 +7,8 @@
 #include <QContextMenuEvent>
 #include <QMenu>
 #include <QAction>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QtMath>
 #include <QOpenGLShaderProgram>
 #include <QOpenGLBuffer>
@@ -399,6 +401,87 @@ void Canvas3dWidget::keyPressEvent(QKeyEvent *e) {
     case Qt::Key_K:
         setActiveTool(Tool3d::Knife);
         break;
+    case Qt::Key_P:
+        if (scene_) {
+            scene_->ensureDefaultSketchPlanes();
+            const int activePlaneId = scene_->activeSketchPlaneId();
+            QVector3D point(0, 0, 0);
+            for (const auto &plane : scene_->sketches().planes()) {
+                if (plane.id != activePlaneId) continue;
+                point = plane.origin;
+                break;
+            }
+            if (scene_->addSketchPointOnActivePlane(point) >= 0) {
+                QJsonObject detail;
+                detail[QStringLiteral("planeId")] = activePlaneId;
+                detail[QStringLiteral("x")] = point.x();
+                detail[QStringLiteral("y")] = point.y();
+                detail[QStringLiteral("z")] = point.z();
+                scene_->addFeature(QStringLiteral("sketch"), QStringLiteral("Add Sketch Point"), -1,
+                                   QString::fromUtf8(QJsonDocument(detail).toJson(QJsonDocument::Compact)), -1, {});
+                emit sceneModified();
+                update();
+            }
+        }
+        break;
+    case Qt::Key_L:
+        if (scene_) {
+            scene_->ensureDefaultSketchPlanes();
+            const int activePlaneId = scene_->activeSketchPlaneId();
+            QVector3D a(-10, 0, 0);
+            QVector3D b(10, 0, 0);
+            for (const auto &plane : scene_->sketches().planes()) {
+                if (plane.id != activePlaneId) continue;
+                const QVector3D axis = plane.xAxis.normalized();
+                a = plane.origin - axis * 10.0f;
+                b = plane.origin + axis * 10.0f;
+                break;
+            }
+            if (scene_->addSketchLineOnActivePlane(a, b) >= 0) {
+                QJsonObject detail;
+                detail[QStringLiteral("planeId")] = activePlaneId;
+                detail[QStringLiteral("ax")] = a.x();
+                detail[QStringLiteral("ay")] = a.y();
+                detail[QStringLiteral("az")] = a.z();
+                detail[QStringLiteral("bx")] = b.x();
+                detail[QStringLiteral("by")] = b.y();
+                detail[QStringLiteral("bz")] = b.z();
+                scene_->addFeature(QStringLiteral("sketch"), QStringLiteral("Add Sketch Line"), -1,
+                                   QString::fromUtf8(QJsonDocument(detail).toJson(QJsonDocument::Compact)), -1, {});
+                emit sceneModified();
+                update();
+            }
+        }
+        break;
+    case Qt::Key_Q:
+        if (scene_) {
+            scene_->ensureDefaultSketchPlanes();
+            const auto &planes = scene_->sketches().planes();
+            if (!planes.isEmpty()) {
+                const int activeId = scene_->activeSketchPlaneId();
+                int activeIndex = -1;
+                for (int i = 0; i < planes.size(); ++i) {
+                    if (planes[i].id == activeId) {
+                        activeIndex = i;
+                        break;
+                    }
+                }
+                if (activeIndex < 0) activeIndex = 0;
+
+                const int nextIndex = shift
+                    ? (activeIndex - 1 + planes.size()) % planes.size()
+                    : (activeIndex + 1) % planes.size();
+
+                if (nextIndex >= 0 && nextIndex < planes.size()
+                    && scene_->setActiveSketchPlaneId(planes[nextIndex].id)) {
+                    scene_->addFeature(QStringLiteral("sketch"), QStringLiteral("Set Active Sketch Plane"), -1,
+                                       QString(), -1, {});
+                    emit sceneModified();
+                    update();
+                }
+            }
+        }
+        break;
 
     // ── Mode toggle ──
     case Qt::Key_Tab:
@@ -420,8 +503,32 @@ void Canvas3dWidget::keyPressEvent(QKeyEvent *e) {
         }
         break;
 
+    case Qt::Key_Escape:
+        if (sketchLinePlacementPending_) {
+            sketchLinePlacementPending_ = false;
+            sketchLinePreviewValid_ = false;
+            update();
+            break;
+        }
+        QOpenGLWidget::keyPressEvent(e);
+        return;
+
     case Qt::Key_X:
     case Qt::Key_Delete:
+        if (scene_) {
+            const int selectedSketchEntityId = scene_->selectedSketchEntityId();
+            if (selectedSketchEntityId >= 0) {
+                if (scene_->removeSketchEntityById(selectedSketchEntityId)) {
+                    QJsonObject detail;
+                    detail[QStringLiteral("entityId")] = selectedSketchEntityId;
+                    scene_->addFeature(QStringLiteral("sketch"), QStringLiteral("Delete Sketch Entity"), -1,
+                                       QString::fromUtf8(QJsonDocument(detail).toJson(QJsonDocument::Compact)), -1, {});
+                    emit sceneModified();
+                    update();
+                    break;
+                }
+            }
+        }
         deleteSelected();
         break;
 

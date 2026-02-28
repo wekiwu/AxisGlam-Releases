@@ -126,13 +126,15 @@ void Design3dTimelineWidget::buildUi() {
         auto *item = tree_->itemAt(pos);
         if (item) {
             tree_->setCurrentItem(item);
-            featureIndex = item->data(0, Qt::UserRole).toInt(-1);
+            bool ok = false;
+            featureIndex = item->data(0, Qt::UserRole).toInt(&ok);
+            if (!ok) featureIndex = -1;
         }
 
         if (featureIndex >= 0) {
             const QString featureKind = item->data(0, Qt::UserRole + 3).toString();
             const bool editable = isEditableFeatureKind(featureKind);
-            const int objectId = item->data(0, Qt::UserRole + 2).toInt(-1);
+            const int objectId = item->data(0, Qt::UserRole + 2).toInt();
             const bool jumpable = (objectId >= 0);
             const bool reorderable = editable && objectId >= 0;
             const QString moveUpReason = moveUpBlockedReasons_.value(featureIndex);
@@ -269,7 +271,9 @@ int Design3dTimelineWidget::selectedFeatureIndex() const {
     if (!tree_) return -1;
     auto *item = tree_->currentItem();
     if (!item) return -1;
-    return item->data(0, Qt::UserRole).toInt(-1);
+    bool ok = false;
+    const int value = item->data(0, Qt::UserRole).toInt(&ok);
+    return ok ? value : -1;
 }
 
 void Design3dTimelineWidget::setMoveBlockReasons(const QHash<int, QString> &moveUpReasons,
@@ -284,7 +288,9 @@ void Design3dTimelineWidget::setReplayStatuses(const QHash<int, QString> &replay
     for (int i = 0; i < tree_->topLevelItemCount(); ++i) {
         auto *item = tree_->topLevelItem(i);
         if (!item) continue;
-        const int featureIndex = item->data(0, Qt::UserRole).toInt(-1);
+        bool ok = false;
+        const int featureIndex = item->data(0, Qt::UserRole).toInt(&ok);
+        if (!ok) continue;
         const QString status = replayStatuses_.value(featureIndex);
         item->setText(3, status);
         item->setToolTip(3, status);

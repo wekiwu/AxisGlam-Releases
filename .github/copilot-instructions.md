@@ -33,6 +33,7 @@
 
 ## Terminal Rules
 
+- **Build command policy (strict):** Do not ask "Do you want to build the CMake project with the CMake Tools extension?" and do not use any alternative build invocation. When building `LaserApp`, run only: `cmake --build build --config Release --target LaserApp`.
 - **Always run builds as background processes** (`isBackground: true`). Never run a build in the foreground shared terminal.
 - **Never run any command in the foreground while a build is in progress.** The foreground terminal is shared — running another command will cancel the active build.
 - After starting a background build, use `get_terminal_output` to check on it. Do not run foreground commands until the build is confirmed complete.

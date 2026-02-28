@@ -319,19 +319,30 @@ void Canvas3dWidget::drawViewportHud() {
         for (int i = 0; i < objCount; ++i)
             triCount += scene_->object(i).originalMesh.triangleCount();
 
+        const auto &sketchPlanes = scene_->sketches().planes();
+        QString activeSketchLabel = QStringLiteral("None");
+        int activeSketchEntityCount = 0;
+        const int activeSketchPlaneId = scene_->activeSketchPlaneId();
+        for (const auto &plane : sketchPlanes) {
+            if (plane.id != activeSketchPlaneId) continue;
+            activeSketchLabel = plane.name.isEmpty() ? QStringLiteral("Plane %1").arg(plane.id) : plane.name;
+            activeSketchEntityCount = plane.entities.size();
+            break;
+        }
+
         // Face mode stats
         QString stats;
         if (faceMode_) {
             int faceCount = editMesh_.faceCount();
             int selFaces = editMesh_.selectedFaces().size();
-            stats = QStringLiteral("  Faces: %1  |  Selected: %2  |  Tris: %3  ")
-                        .arg(faceCount).arg(selFaces).arg(triCount);
+            stats = QStringLiteral("  Faces: %1  |  Selected: %2  |  Tris: %3  |  Sketch: %4  |  Entities: %5  ")
+                        .arg(faceCount).arg(selFaces).arg(triCount).arg(activeSketchLabel).arg(activeSketchEntityCount);
         } else if (selCount > 0) {
-            stats = QStringLiteral("  Objects: %1  |  Triangles: %2  |  Selected: %3  ")
-                        .arg(objCount).arg(triCount).arg(selCount);
+            stats = QStringLiteral("  Objects: %1  |  Triangles: %2  |  Selected: %3  |  Sketch: %4  |  Entities: %5  ")
+                        .arg(objCount).arg(triCount).arg(selCount).arg(activeSketchLabel).arg(activeSketchEntityCount);
         } else {
-            stats = QStringLiteral("  Objects: %1  |  Triangles: %2  ")
-                        .arg(objCount).arg(triCount);
+            stats = QStringLiteral("  Objects: %1  |  Triangles: %2  |  Sketch: %3  |  Entities: %4  ")
+                        .arg(objCount).arg(triCount).arg(activeSketchLabel).arg(activeSketchEntityCount);
         }
 
         QFont statFont(QStringLiteral("Segoe UI"), 8);
@@ -487,6 +498,82 @@ void Canvas3dWidget::drawViewportHud() {
                 p.setPen(QColor(130, 140, 160));
                 p.drawText(hX, hY + hfm.ascent() + 4, parts[pi]);
                 hX += hfm.horizontalAdvance(parts[pi]);
+            }
+        }
+    }
+
+    // ── Active sketch entities overlay ──
+    if (scene_) {
+        const int activeSketchPlaneId = scene_->activeSketchPlaneId();
+        const SketchPlane3d *activePlane = nullptr;
+        for (const auto &plane : scene_->sketches().planes()) {
+            if (plane.id != activeSketchPlaneId) continue;
+            activePlane = &plane;
+            break;
+        }
+
+        if (activePlane && !activePlane->entities.isEmpty()) {
+            QPen linePen(QColor(80, 220, 255, 220), 2.0);
+            QPen pointPen(QColor(255, 210, 80, 230), 2.0);
+            QBrush pointBrush(QColor(255, 210, 80, 160));
+            const int selectedSketchEntityId = scene_->selectedSketchEntityId();
+
+            for (const auto &entity : activePlane->entities) {
+                bool okA = false;
+                bool okB = false;
+                const QPointF a = projectWorldToScreen(entity.a, &okA);
+                const QPointF b = projectWorldToScreen(entity.b, &okB);
+
+                if (entity.type == SketchEntityType3d::Line) {
+                    if (!(okA && okB)) continue;
+                    QPen usePen = linePen;
+                    if (entity.id == selectedSketchEntityId) {
+                        usePen.setColor(QColor(255, 155, 70, 255));
+                        usePen.setWidthF(3.0);
+                    }
+                    p.setPen(usePen);
+                    p.setBrush(Qt::NoBrush);
+                    p.drawLine(a, b);
+                    continue;
+                }
+
+                if (entity.type == SketchEntityType3d::Point) {
+                    if (!okA) continue;
+                    QPen usePen = pointPen;
+                    QBrush useBrush = pointBrush;
+                    qreal r = 3.5;
+                    if (entity.id == selectedSketchEntityId) {
+                        usePen.setColor(QColor(255, 155, 70, 255));
+                        useBrush.setColor(QColor(255, 155, 70, 190));
+                        r = 5.0;
+                    }
+                    p.setPen(usePen);
+                    p.setBrush(useBrush);
+                    p.drawEllipse(a, r, r);
+                }
+            }
+        }
+
+        if (sketchLinePlacementPending_) {
+            bool ok = false;
+            const QPointF pending = projectWorldToScreen(sketchLineStart_, &ok);
+            if (ok) {
+                p.setPen(QPen(QColor(255, 120, 80, 240), 2.0));
+                p.setBrush(QBrush(QColor(255, 120, 80, 170)));
+                p.drawEllipse(pending, 4.5, 4.5);
+            }
+
+            if (sketchLinePreviewValid_) {
+                bool okStart = false;
+                bool okEnd = false;
+                const QPointF start = projectWorldToScreen(sketchLineStart_, &okStart);
+                const QPointF end = projectWorldToScreen(sketchLinePreviewEnd_, &okEnd);
+                if (okStart && okEnd) {
+                    QPen previewPen(QColor(255, 120, 80, 220), 2.0, Qt::DashLine);
+                    p.setPen(previewPen);
+                    p.setBrush(Qt::NoBrush);
+                    p.drawLine(start, end);
+                }
             }
         }
     }
