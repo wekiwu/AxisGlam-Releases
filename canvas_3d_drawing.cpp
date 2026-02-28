@@ -110,7 +110,14 @@ void Canvas3dWidget::drawOrientationGizmo() {
     // and the top-center viewport compartment.
     const int margin = 14;
     const int gSizePx = static_cast<int>(gSize * devicePixelRatioF());
-    const int reservedRightPx = static_cast<int>(hudReservedRight_ * devicePixelRatioF());
+    int gizmoRightReserve = hudReservedRight_;
+    if (sceneOverlayButton_ && sceneOverlayButton_->isVisible()) {
+        gizmoRightReserve = qMax(gizmoRightReserve, sceneOverlayButton_->width() + margin + 8);
+    }
+    if (sketchOverlayButton_ && sketchOverlayButton_->isVisible()) {
+        gizmoRightReserve = qMax(gizmoRightReserve, sketchOverlayButton_->width() + margin + 8);
+    }
+    const int reservedRightPx = static_cast<int>(gizmoRightReserve * devicePixelRatioF());
     int topClearance = qMax(36, hudReservedTop_);
     if (viewportCompartment_ && viewportCompartment_->isVisible()) {
         topClearance = qMax(topClearance, viewportCompartment_->geometry().bottom() + 16);
@@ -246,24 +253,14 @@ void Canvas3dWidget::drawViewportHud() {
         QColor modeColor = faceMode_ ? QColor(255, 150, 58) : QColor(112, 186, 255);
         QColor modeBg = faceMode_ ? QColor(255, 150, 58, 34) : QColor(112, 186, 255, 30);
 
-        QString toolText;
-        switch (activeTool_) {
-        case Tool3d::Select: toolText = QStringLiteral("Select"); break;
-        case Tool3d::FaceSelect: toolText = QStringLiteral("Face Select"); break;
-        case Tool3d::Move: toolText = QStringLiteral("Move"); break;
-        case Tool3d::Rotate: toolText = QStringLiteral("Rotate"); break;
-        case Tool3d::Scale: toolText = QStringLiteral("Scale"); break;
-        case Tool3d::Extrude: toolText = QStringLiteral("Extrude"); break;
-        case Tool3d::Inset: toolText = QStringLiteral("Inset"); break;
-        case Tool3d::LoopCut: toolText = QStringLiteral("Loop Cut"); break;
-        case Tool3d::Knife: toolText = QStringLiteral("Knife"); break;
-        }
-
         QFont modeFont(QStringLiteral("Segoe UI"), 9, QFont::DemiBold);
         p.setFont(modeFont);
         QFontMetrics fm(modeFont);
 
         int pillX = 72;
+        if (toolCompartment_ && toolCompartment_->isVisible()) {
+            pillX = qMax(pillX, toolCompartment_->geometry().right() + 8);
+        }
         int pillY = 7;
         if (viewportCompartment_ && viewportCompartment_->isVisible()) {
             pillY = qMax(pillY, viewportCompartment_->geometry().bottom() + 6);
@@ -289,34 +286,6 @@ void Canvas3dWidget::drawViewportHud() {
         // Pill text
         p.setPen(modeColor);
         p.drawText(pillX + 18, pillY + fm.ascent() + 4, modeText);
-
-        // Active tool mini-pill
-        {
-            QFont miniFont(QStringLiteral("Segoe UI"), 8);
-            p.setFont(miniFont);
-            QFontMetrics miniFm(miniFont);
-            const int x = pillX + pillW + 8;
-            const int w = miniFm.horizontalAdvance(toolText) + 14;
-            p.setPen(Qt::NoPen);
-            p.setBrush(QColor(0, 0, 0, 72));
-            p.drawRoundedRect(x, pillY, w, pillH, 4, 4);
-            p.setPen(QColor(188, 197, 216));
-            p.drawText(x + 7, pillY + miniFm.ascent() + 4, toolText);
-        }
-
-        if (viewportCompartment_) {
-            QString viewText = orthoProjection_ ? QStringLiteral("Ortho") : QStringLiteral("Persp");
-            QFont miniFont(QStringLiteral("Segoe UI"), 8);
-            p.setFont(miniFont);
-            QFontMetrics miniFm(miniFont);
-            const int x = pillX + pillW + 8 + miniFm.horizontalAdvance(toolText) + 14 + 8;
-            const int w = miniFm.horizontalAdvance(viewText) + 14;
-            p.setPen(Qt::NoPen);
-            p.setBrush(QColor(0, 0, 0, 58));
-            p.drawRoundedRect(x, pillY, w, pillH, 4, 4);
-            p.setPen(QColor(135, 148, 172));
-            p.drawText(x + 7, pillY + miniFm.ascent() + 4, viewText);
-        }
 
         if (sketchCanvasTool_ != SketchCanvasTool::None) {
             const QString sketchToolText = (sketchCanvasTool_ == SketchCanvasTool::Point)
@@ -452,36 +421,44 @@ void Canvas3dWidget::drawViewportHud() {
     {
         QString hints = contextHintText();
         const QStringList parts = hints.split(QStringLiteral("  |  "));
-        const QString primaryHint = parts.isEmpty() ? hints : parts.first();
-        QFont hintFont(QStringLiteral("Segoe UI"), 8);
-        hintFont.setWeight(QFont::Medium);
-        p.setFont(hintFont);
-        QFontMetrics hfm(hintFont);
+        QString primaryHint;
+        for (const QString &part : parts) {
+            if (part.contains(QLatin1Char(':'))) {
+                primaryHint = part;
+                break;
+            }
+        }
+        if (!primaryHint.isEmpty()) {
+            QFont hintFont(QStringLiteral("Segoe UI"), 8);
+            hintFont.setWeight(QFont::Medium);
+            p.setFont(hintFont);
+            QFontMetrics hfm(hintFont);
 
-        const int hH = hfm.height() + 8;
-        const int hW = qMin(W - 20, hfm.horizontalAdvance(primaryHint) + 20);
-        const int hX = 10;
-        const int hY = H - hH - 3;
+            const int hH = hfm.height() + 8;
+            const int hW = qMin(W - 20, hfm.horizontalAdvance(primaryHint) + 20);
+            const int hX = 10;
+            const int hY = H - hH - 3;
 
-        p.setPen(Qt::NoPen);
-        p.setBrush(QColor(10, 12, 18, 184));
-        p.drawRoundedRect(hX, hY, hW, hH, 5, 5);
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor(10, 12, 18, 184));
+            p.drawRoundedRect(hX, hY, hW, hH, 5, 5);
 
-        int textX = hX + 10;
-        const int hintTextY = hY + ((hH - hfm.height()) / 2) + hfm.ascent();
-        const int colonIdx = primaryHint.indexOf(QLatin1Char(':'));
-        if (colonIdx > 0) {
-            const QString key = primaryHint.left(colonIdx);
-            const QString desc = primaryHint.mid(colonIdx);
-            p.setPen(QColor(124, 194, 240));
-            p.drawText(textX, hintTextY, key);
-            textX += hfm.horizontalAdvance(key);
+            int textX = hX + 10;
+            const int hintTextY = hY + ((hH - hfm.height()) / 2) + hfm.ascent();
+            const int colonIdx = primaryHint.indexOf(QLatin1Char(':'));
+            if (colonIdx > 0) {
+                const QString key = primaryHint.left(colonIdx);
+                const QString desc = primaryHint.mid(colonIdx);
+                p.setPen(QColor(124, 194, 240));
+                p.drawText(textX, hintTextY, key);
+                textX += hfm.horizontalAdvance(key);
 
-            p.setPen(QColor(142, 152, 172));
-            p.drawText(textX, hintTextY, desc);
-        } else {
-            p.setPen(QColor(146, 156, 176));
-            p.drawText(textX, hintTextY, primaryHint);
+                p.setPen(QColor(142, 152, 172));
+                p.drawText(textX, hintTextY, desc);
+            } else {
+                p.setPen(QColor(146, 156, 176));
+                p.drawText(textX, hintTextY, primaryHint);
+            }
         }
     }
 
