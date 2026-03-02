@@ -69,7 +69,8 @@ OnboardingTour::OnboardingTour(QWidget *parent)
 	btnRow->addWidget(nextBtn_);
 	tl->addLayout(btnRow);
 
-	tooltipWidget_->setFixedWidth(340);
+	const int maxTooltipWidth = parentWidget() ? qMin(340, int(parentWidget()->width() * 0.8)) : 340;
+	tooltipWidget_->setFixedWidth(maxTooltipWidth);
 	tooltipWidget_->hide();
 
 	connect(nextBtn_, &QPushButton::clicked, this, [this] {

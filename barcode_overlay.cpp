@@ -424,5 +424,5 @@ void BarcodeOverlay::commitToCanvas() {
 	}
 
 	h->pushGeneratorCommand(QStringLiteral("Generate Barcode"), before, after, newIndices);
-	h->showStatusMessage(QString("Generated %1 (%2)").arg(typeCombo_->currentText()).arg(human), 2500);
+	h->showStatusMessage(QString("Generated %1 (%2)").arg(typeCombo_->currentText()).arg(human), 5000);
 }

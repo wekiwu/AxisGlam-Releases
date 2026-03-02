@@ -125,7 +125,7 @@ void MainWindow::attemptGrblReconnect(int sessionIndex) {
 
 		if (sessionIndex == grblActiveIndex_) {
 
-			statusBar()->showMessage("GRBL reconnected.", 2500);
+			statusBar()->showMessage("GRBL reconnected.", 5000);
 
 		}
 
@@ -297,7 +297,7 @@ void MainWindow::handleGrblConnectionChanged(int sessionIndex, bool connected, b
 
 			}
 
-			const int delayMs = 2000 * (1 << session.autoReconnectAttempts);
+			const int delayMs = qMin(60000, 2000 * (1 << session.autoReconnectAttempts));
 
 			if (updateUi && grblLog_) {
 
@@ -355,7 +355,7 @@ void MainWindow::setActiveGrblIndex(int idx) {
 
 			if (statusBar()) {
 
-				statusBar()->showMessage("Stop or pause the active controller before switching.", 2500);
+				statusBar()->showMessage("Stop or pause the active controller before switching.", 5000);
 
 			}
 
@@ -563,7 +563,9 @@ void MainWindow::updateMachineManagerConnectionStatus() {
 		if (auto *grbl = activeGrbl()) {
 			connected = grbl->isConnected();
 			if (connected) {
-				statusText = "Connected";
+				const QString ctrlName = (grbl->firmwareProfile() == laserapp::GrblController::FirmwareProfile::Marlin)
+					? QStringLiteral("Marlin") : QStringLiteral("GRBL");
+				statusText = QStringLiteral("Connected (%1)").arg(ctrlName);
 			} else {
 				statusText = "Disconnected";
 			}
@@ -923,6 +925,7 @@ void MainWindow::connectRuidaController() {
 					if (grblConnectButton_) grblConnectButton_->setText(QStringLiteral("Connect"));
 					statusBar()->showMessage(QStringLiteral("Ruida: communication error / timeout."), 5000);
 				}
+				updateMachineManagerConnectionStatus();
 			});
 		}
 
@@ -1135,6 +1138,7 @@ void MainWindow::connectSmoothieController() {
 					if (grblConnectButton_) grblConnectButton_->setText(QStringLiteral("Connect"));
 					statusBar()->showMessage(QStringLiteral("Smoothie: communication error / timeout."), 5000);
 				}
+				updateMachineManagerConnectionStatus();
 			});
 			connect(smoothieController_, &laserapp::LaserController::jobFinished, this, [this](bool success, const QString &msg) {
 				statusBar()->showMessage(success ? QStringLiteral("Smoothie job completed.") : QStringLiteral("Smoothie job failed: %1").arg(msg), 5000);
@@ -1407,6 +1411,7 @@ void MainWindow::connectGalvoController() {
 					if (grblConnectButton_) grblConnectButton_->setText(QStringLiteral("Connect"));
 					statusBar()->showMessage(QStringLiteral("Galvo: communication error."), 5000);
 				}
+				updateMachineManagerConnectionStatus();
 			});
 			connect(galvoController_, &laserapp::LaserController::jobFinished, this, [this](bool success, const QString &msg) {
 				statusBar()->showMessage(success ? QStringLiteral("Galvo marking completed.")
@@ -1538,6 +1543,7 @@ void MainWindow::connectIndustrialController() {
 					if (grblConnectButton_) grblConnectButton_->setText(QStringLiteral("Connect"));
 					statusBar()->showMessage(QStringLiteral("Industrial: communication error."), 5000);
 				}
+				updateMachineManagerConnectionStatus();
 			});
 			connect(industrialController_, &laserapp::LaserController::jobFinished, this, [this](bool success, const QString &msg) {
 				statusBar()->showMessage(success ? QStringLiteral("Industrial job completed.")

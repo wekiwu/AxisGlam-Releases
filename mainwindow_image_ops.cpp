@@ -144,7 +144,7 @@ void MainWindow::setImageCropPresetForSelectedImage(int preset) {
 
 	if (img.isNull() || img.width() <= 0 || img.height() <= 0) {
 
-		statusBar()->showMessage("Crop: failed to load image.", 2500);
+		statusBar()->showMessage("Crop: failed to load image.", 5000);
 
 		return;
 
@@ -246,7 +246,7 @@ void MainWindow::applyCropToSelectedImage() {
 
 	if (src.isNull() || src.width() <= 0 || src.height() <= 0) {
 
-		statusBar()->showMessage("Apply Crop: failed to load image.", 2500);
+		statusBar()->showMessage("Apply Crop: failed to load image.", 5000);
 
 		return;
 
@@ -256,7 +256,7 @@ void MainWindow::applyCropToSelectedImage() {
 
 	if (!px.isValid() || px.isEmpty()) {
 
-		statusBar()->showMessage("Apply Crop: invalid crop.", 2500);
+		statusBar()->showMessage("Apply Crop: invalid crop.", 5000);
 
 		return;
 
@@ -266,7 +266,7 @@ void MainWindow::applyCropToSelectedImage() {
 
 	if (cropped.isNull() || cropped.width() <= 0 || cropped.height() <= 0) {
 
-		statusBar()->showMessage("Apply Crop: failed to crop image.", 2500);
+		statusBar()->showMessage("Apply Crop: failed to crop image.", 5000);
 
 		return;
 
@@ -284,7 +284,7 @@ void MainWindow::applyCropToSelectedImage() {
 
 	if (newHref.trimmed().isEmpty()) {
 
-		statusBar()->showMessage("Apply Crop: failed to encode cropped image.", 2500);
+		statusBar()->showMessage("Apply Crop: failed to encode cropped image.", 5000);
 
 		return;
 
@@ -338,7 +338,7 @@ void MainWindow::aiRemoveBackgroundFromSelectedImage() {
 
 	if (idx < 0 || !structuredDoc_.has_value()) {
 
-		statusBar()->showMessage("Select exactly one image to process.", 2500);
+		statusBar()->showMessage("Select exactly one image to process.", 5000);
 
 		return;
 
@@ -354,7 +354,7 @@ void MainWindow::aiRemoveBackgroundFromSelectedImage() {
 
 	if (s.type != laserapp::SvgShapeType::Image) {
 
-		statusBar()->showMessage("Selected shape is not an image.", 2500);
+		statusBar()->showMessage("Selected shape is not an image.", 5000);
 
 		return;
 
@@ -368,7 +368,7 @@ void MainWindow::aiRemoveBackgroundFromSelectedImage() {
 
 	if (src.isNull()) {
 
-		statusBar()->showMessage("AI background removal: failed to load image.", 2500);
+		statusBar()->showMessage("AI background removal: failed to load image.", 5000);
 
 		return;
 
@@ -448,7 +448,7 @@ void MainWindow::aiRemoveBackgroundFromSelectedImage() {
 
 		undoStack_.push(new ImageHrefCommand(this, idx, originalHref, newHref, "AI Remove Background"));
 
-		statusBar()->showMessage("AI background removal complete.", 2500);
+		statusBar()->showMessage("AI background removal complete.", 5000);
 
 	});
 
@@ -466,7 +466,7 @@ void MainWindow::aiRemoveBackgroundFromSelectedImage(const laserapp::ai::Backgro
 
 	if (idx < 0 || !structuredDoc_.has_value()) {
 
-		statusBar()->showMessage("Select exactly one image to process.", 2500);
+		statusBar()->showMessage("Select exactly one image to process.", 5000);
 
 		return;
 
@@ -482,7 +482,7 @@ void MainWindow::aiRemoveBackgroundFromSelectedImage(const laserapp::ai::Backgro
 
 	if (s.type != laserapp::SvgShapeType::Image) {
 
-		statusBar()->showMessage("Selected shape is not an image.", 2500);
+		statusBar()->showMessage("Selected shape is not an image.", 5000);
 
 		return;
 
@@ -496,7 +496,7 @@ void MainWindow::aiRemoveBackgroundFromSelectedImage(const laserapp::ai::Backgro
 
 	if (src.isNull()) {
 
-		statusBar()->showMessage("AI background removal: failed to load image.", 2500);
+		statusBar()->showMessage("AI background removal: failed to load image.", 5000);
 
 		return;
 
@@ -576,7 +576,7 @@ void MainWindow::aiRemoveBackgroundFromSelectedImage(const laserapp::ai::Backgro
 
 		undoStack_.push(new ImageHrefCommand(this, idx, originalHref, newHref, "AI Remove Background"));
 
-		statusBar()->showMessage("AI background removal complete.", 2500);
+		statusBar()->showMessage("AI background removal complete.", 5000);
 
 	});
 
@@ -594,7 +594,7 @@ void MainWindow::aiUpscaleSelectedImage2x() {
 
 	if (idx < 0 || !structuredDoc_.has_value()) {
 
-		statusBar()->showMessage("Select exactly one image to process.", 2500);
+		statusBar()->showMessage("Select exactly one image to process.", 5000);
 
 		return;
 
@@ -610,7 +610,7 @@ void MainWindow::aiUpscaleSelectedImage2x() {
 
 	if (s.type != laserapp::SvgShapeType::Image) {
 
-		statusBar()->showMessage("Selected shape is not an image.", 2500);
+		statusBar()->showMessage("Selected shape is not an image.", 5000);
 
 		return;
 
@@ -624,7 +624,7 @@ void MainWindow::aiUpscaleSelectedImage2x() {
 
 	if (src.isNull()) {
 
-		statusBar()->showMessage("AI upscale: failed to load image.", 2500);
+		statusBar()->showMessage("AI upscale: failed to load image.", 5000);
 
 		return;
 
@@ -734,7 +734,7 @@ void MainWindow::aiUpscaleSelectedImage2x() {
 
 		undoStack_.push(new ImageHrefCommand(this, idx, originalHref, newHref, "AI Upscale 2x"));
 
-		statusBar()->showMessage("AI upscale complete.", 2500);
+		statusBar()->showMessage("AI upscale complete.", 5000);
 
 	});
 
@@ -758,7 +758,7 @@ void MainWindow::maskSelectedImageWithSelection(Qt::FillRule fillRule) {
 
 	if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-		statusBar()->showMessage("Mask requires structured edit (simple SVG).", 2500);
+		statusBar()->showMessage("Mask requires structured edit (simple SVG).", 5000);
 
 		return;
 
@@ -768,7 +768,7 @@ void MainWindow::maskSelectedImageWithSelection(Qt::FillRule fillRule) {
 
 	if (sel.size() < 2) {
 
-		statusBar()->showMessage("Select an image and one or more shapes to mask with.", 2500);
+		statusBar()->showMessage("Select an image and one or more shapes to mask with.", 5000);
 
 		return;
 
@@ -800,7 +800,7 @@ void MainWindow::maskSelectedImageWithSelection(Qt::FillRule fillRule) {
 
 	if (imgCount != 1 || imgIdx < 0) {
 
-		statusBar()->showMessage("Select exactly one image to mask.", 2500);
+		statusBar()->showMessage("Select exactly one image to mask.", 5000);
 
 		return;
 
@@ -830,7 +830,7 @@ void MainWindow::maskSelectedImageWithSelection(Qt::FillRule fillRule) {
 
 	if (combinedScene.isEmpty()) {
 
-		statusBar()->showMessage("Mask: selection produced no usable geometry.", 2500);
+		statusBar()->showMessage("Mask: selection produced no usable geometry.", 5000);
 
 		return;
 
@@ -880,7 +880,7 @@ void MainWindow::clearMaskForSelectedImage() {
 
 	if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-		statusBar()->showMessage("Clear mask requires structured edit (simple SVG).", 2500);
+		statusBar()->showMessage("Clear mask requires structured edit (simple SVG).", 5000);
 
 		return;
 
@@ -918,7 +918,7 @@ void MainWindow::clearMaskForSelectedImage() {
 
 	if (imgCount != 1 || imgIdx < 0) {
 
-		statusBar()->showMessage("Select exactly one image to clear mask.", 2500);
+		statusBar()->showMessage("Select exactly one image to clear mask.", 5000);
 
 		return;
 
@@ -1218,7 +1218,7 @@ void MainWindow::autoSplitSelectedImagePreview() {
 
 	if (idx < 0 || !structuredDoc_.has_value()) {
 
-		statusBar()->showMessage("Select a single image to auto-split.", 2500);
+		statusBar()->showMessage("Select a single image to auto-split.", 5000);
 
 		return;
 
@@ -1234,7 +1234,7 @@ void MainWindow::autoSplitSelectedImagePreview() {
 
 	if (shape.type != laserapp::SvgShapeType::Image) {
 
-		statusBar()->showMessage("Selected shape is not an image.", 2500);
+		statusBar()->showMessage("Selected shape is not an image.", 5000);
 
 		return;
 
@@ -1452,7 +1452,7 @@ void MainWindow::importImageAtPath(const QString &path) {
 
 	if (!structuredDoc_.has_value()) {
 
-		statusBar()->showMessage("Import requires structured edit (simple SVG).", 2500);
+		statusBar()->showMessage("Import requires structured edit (simple SVG).", 5000);
 
 		return;
 
@@ -1617,7 +1617,7 @@ void MainWindow::importImageAtPath(const QString &path) {
 
 	// Auto-repro sequence removed to avoid import-time crashes.
 
-	statusBar()->showMessage(QString("Image imported into new layer (%1 DPI).").arg(imageDpi), 2500);
+	statusBar()->showMessage(QString("Image imported into new layer (%1 DPI).").arg(imageDpi), 5000);
 
 }
 

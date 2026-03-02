@@ -176,7 +176,7 @@ void MainWindow::weldJoinSelection() {
 
 	if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-		statusBar()->showMessage("Weld requires structured edit (simple SVG).", 2500);
+		statusBar()->showMessage("Weld requires structured edit (simple SVG).", 5000);
 
 		return;
 
@@ -186,7 +186,7 @@ void MainWindow::weldJoinSelection() {
 
 	if (indices.size() < 2) {
 
-		statusBar()->showMessage("Select 2 or more open paths first.", 2500);
+		statusBar()->showMessage("Select 2 or more open paths first.", 5000);
 
 		return;
 
@@ -266,7 +266,7 @@ void MainWindow::weldJoinSelection() {
 
 	if (items.size() < 2) {
 
-		statusBar()->showMessage("Select 2 or more open paths first.", 2500);
+		statusBar()->showMessage("Select 2 or more open paths first.", 5000);
 
 		return;
 
@@ -496,7 +496,7 @@ void MainWindow::weldJoinSelection() {
 
 	if (newSel.isEmpty()) {
 
-		statusBar()->showMessage("Weld Join produced no joined paths.", 2500);
+		statusBar()->showMessage("Weld Join produced no joined paths.", 5000);
 
 		return;
 
@@ -506,7 +506,7 @@ void MainWindow::weldJoinSelection() {
 
 	undoStack_.push(new ReplaceDocumentCommand(this, QStringLiteral("Weld Join"), before, after));
 
-	statusBar()->showMessage(QStringLiteral("Weld Join created %1 path(s)." ).arg(newSel.size()), 2500);
+	statusBar()->showMessage(QStringLiteral("Weld Join created %1 path(s)." ).arg(newSel.size()), 5000);
 
 }
 
@@ -516,7 +516,7 @@ void MainWindow::weldMergeOverlapsSelection() {
 
 	if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-		statusBar()->showMessage("Weld requires structured edit (simple SVG).", 2500);
+		statusBar()->showMessage("Weld requires structured edit (simple SVG).", 5000);
 
 		return;
 
@@ -526,7 +526,7 @@ void MainWindow::weldMergeOverlapsSelection() {
 
 	if (indices.size() < 2) {
 
-		statusBar()->showMessage("Select 2 or more closed shapes first.", 2500);
+		statusBar()->showMessage("Select 2 or more closed shapes first.", 5000);
 
 		return;
 
@@ -584,7 +584,7 @@ void MainWindow::weldMergeOverlapsSelection() {
 
 	if (groups.isEmpty()) {
 
-		statusBar()->showMessage("Weld Merge Overlaps: no usable shapes selected.", 2500);
+		statusBar()->showMessage("Weld Merge Overlaps: no usable shapes selected.", 5000);
 
 		return;
 
@@ -718,7 +718,7 @@ void MainWindow::weldMergeOverlapsSelection() {
 
 	if (newSel.isEmpty()) {
 
-		statusBar()->showMessage("Weld Merge Overlaps produced no result.", 2500);
+		statusBar()->showMessage("Weld Merge Overlaps produced no result.", 5000);
 
 		return;
 
@@ -738,7 +738,7 @@ void MainWindow::weldMergeOverlapsSelection() {
 
 		}
 
-		statusBar()->showMessage(msg, 2500);
+		statusBar()->showMessage(msg, 5000);
 
 	}
 
@@ -750,7 +750,7 @@ void MainWindow::weldCloseOpenPathsSelection() {
 
 	if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-		statusBar()->showMessage("Weld requires structured edit (simple SVG).", 2500);
+		statusBar()->showMessage("Weld requires structured edit (simple SVG).", 5000);
 
 		return;
 
@@ -760,7 +760,7 @@ void MainWindow::weldCloseOpenPathsSelection() {
 
 	if (indices.isEmpty()) {
 
-		statusBar()->showMessage("Select one or more open paths first.", 2500);
+		statusBar()->showMessage("Select one or more open paths first.", 5000);
 
 		return;
 
@@ -924,7 +924,7 @@ void MainWindow::weldCloseOpenPathsSelection() {
 
 	undoStack_.push(new ReplaceDocumentCommand(this, QStringLiteral("Weld Close Paths"), before, after));
 
-	statusBar()->showMessage(QStringLiteral("Closed %1 subpath(s) in %2 shape(s).").arg(closedSubpathCount).arg(changedShapeCount), 2500);
+	statusBar()->showMessage(QStringLiteral("Closed %1 subpath(s) in %2 shape(s).").arg(closedSubpathCount).arg(changedShapeCount), 5000);
 
 }
 
@@ -934,7 +934,7 @@ void MainWindow::weldUnionCloseGaps() {
 
 	if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-		statusBar()->showMessage("Weld requires structured edit (simple SVG).", 2500);
+		statusBar()->showMessage("Weld requires structured edit (simple SVG).", 5000);
 
 		return;
 
@@ -944,7 +944,7 @@ void MainWindow::weldUnionCloseGaps() {
 
 	if (indices.size() < 2) {
 
-		statusBar()->showMessage("Select 2 or more closed shapes first.", 2500);
+		statusBar()->showMessage("Select 2 or more closed shapes first.", 5000);
 
 		return;
 
@@ -1164,7 +1164,7 @@ void MainWindow::weldUnionCloseGaps() {
 
 	if (newSel.isEmpty()) {
 
-		statusBar()->showMessage("Weld Union produced empty result.", 2500);
+		statusBar()->showMessage("Weld Union produced empty result.", 5000);
 
 		return;
 
@@ -1184,7 +1184,7 @@ void MainWindow::weldUnionCloseGaps() {
 
 		}
 
-		statusBar()->showMessage(msg, 2500);
+		statusBar()->showMessage(msg, 5000);
 
 	}
 
@@ -1196,7 +1196,7 @@ void MainWindow::doBoolean(BooleanOp op) {
 
 	if (!structuredDoc_.has_value() || !preview_->isStructuredMode()) {
 
-		statusBar()->showMessage("Boolean ops require structured edit (simple SVG).", 2500);
+		statusBar()->showMessage("Boolean ops require structured edit (simple SVG).", 5000);
 
 		return;
 
@@ -1208,7 +1208,7 @@ void MainWindow::doBoolean(BooleanOp op) {
 
 	if (indices.size() < 2) {
 
-		statusBar()->showMessage("Select at least 2 shapes for boolean operations.", 2500);
+		statusBar()->showMessage("Select at least 2 shapes for boolean operations.", 5000);
 
 		return;
 
@@ -1228,7 +1228,7 @@ void MainWindow::doBoolean(BooleanOp op) {
 
 		if (structuredDoc_->shapes[idx].type == laserapp::SvgShapeType::Image) {
 
-			statusBar()->showMessage("Boolean ops don't support images.", 2500);
+			statusBar()->showMessage("Boolean ops don't support images.", 5000);
 
 			return;
 
@@ -1332,7 +1332,7 @@ void MainWindow::doBoolean(BooleanOp op) {
 
 	if (acc.isEmpty()) {
 
-		statusBar()->showMessage("Boolean result is empty.", 2500);
+		statusBar()->showMessage("Boolean result is empty.", 5000);
 
 		return;
 
@@ -1420,13 +1420,13 @@ void MainWindow::doBoolean(BooleanOp op) {
 
 void MainWindow::cropToShape() {
 	if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
-		statusBar()->showMessage("Crop to Shape requires structured edit.", 2500);
+		statusBar()->showMessage("Crop to Shape requires structured edit.", 5000);
 		return;
 	}
 
 	QVector<int> indices = preview_->selectedShapeIndices();
 	if (indices.size() < 2) {
-		statusBar()->showMessage("Select at least 2 shapes for Crop to Shape.", 2500);
+		statusBar()->showMessage("Select at least 2 shapes for Crop to Shape.", 5000);
 		return;
 	}
 	std::sort(indices.begin(), indices.end());
@@ -1438,13 +1438,13 @@ void MainWindow::cropToShape() {
 
 	const auto &cutterShape = structuredDoc_->shapes[cutterIdx];
 	if (cutterShape.type == laserapp::SvgShapeType::Image) {
-		statusBar()->showMessage("Crop to Shape: the cutter (topmost shape) cannot be an image.", 2500);
+		statusBar()->showMessage("Crop to Shape: the cutter (topmost shape) cannot be an image.", 5000);
 		return;
 	}
 
 	QPainterPath cutterScenePath = shapeToScenePath(cutterShape);
 	if (cutterScenePath.isEmpty()) {
-		statusBar()->showMessage("Crop to Shape: cutter shape has no geometry.", 2500);
+		statusBar()->showMessage("Crop to Shape: cutter shape has no geometry.", 5000);
 		return;
 	}
 
@@ -1510,7 +1510,7 @@ void MainWindow::cropToShape() {
 	}
 
 	if (processedCount == 0) {
-		statusBar()->showMessage("Crop to Shape: no shapes were modified.", 2500);
+		statusBar()->showMessage("Crop to Shape: no shapes were modified.", 5000);
 		return;
 	}
 

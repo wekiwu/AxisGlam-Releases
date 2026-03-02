@@ -36,7 +36,7 @@ void MainWindow::releaseSelection() {
 
 	if (!structuredDoc_.has_value() || !preview_->isStructuredMode()) {
 
-		statusBar()->showMessage("Release requires structured edit (simple SVG).", 2500);
+		statusBar()->showMessage("Release requires structured edit (simple SVG).", 5000);
 
 		return;
 
@@ -48,7 +48,7 @@ void MainWindow::releaseSelection() {
 
 	if (selected.isEmpty()) {
 
-		statusBar()->showMessage("Select a path to release.", 2500);
+		statusBar()->showMessage("Select a path to release.", 5000);
 
 		return;
 
@@ -64,7 +64,7 @@ void MainWindow::releaseSelection() {
 
 	if (selected.size() != 1) {
 
-		statusBar()->showMessage("Select exactly one path to release.", 2500);
+		statusBar()->showMessage("Select exactly one path to release.", 5000);
 
 		return;
 
@@ -90,7 +90,7 @@ void MainWindow::releaseSelection() {
 
 	if (shape.type != laserapp::SvgShapeType::Path) {
 
-		statusBar()->showMessage("Only paths can be released.", 2500);
+		statusBar()->showMessage("Only paths can be released.", 5000);
 
 		return;
 
@@ -180,7 +180,7 @@ void MainWindow::releaseSelection() {
 
 	if (subpaths.size() <= 1) {
 
-		statusBar()->showMessage("Path has only one contour (nothing to release).", 2500);
+		statusBar()->showMessage("Path has only one contour (nothing to release).", 5000);
 
 		return;
 
@@ -253,7 +253,7 @@ void MainWindow::reverseSelectedPaths() {
 
 	if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-		statusBar()->showMessage("Reverse requires structured edit (simple SVG).", 2500);
+		statusBar()->showMessage("Reverse requires structured edit (simple SVG).", 5000);
 
 		return;
 
@@ -263,7 +263,7 @@ void MainWindow::reverseSelectedPaths() {
 
 	if (selected.isEmpty()) {
 
-		statusBar()->showMessage("Select one or more paths to reverse.", 2500);
+		statusBar()->showMessage("Select one or more paths to reverse.", 5000);
 
 		return;
 
@@ -311,7 +311,7 @@ void MainWindow::reverseSelectedPaths() {
 
 	if (changed == 0) {
 
-		statusBar()->showMessage("No reversible paths selected.", 2500);
+		statusBar()->showMessage("No reversible paths selected.", 5000);
 
 		return;
 
@@ -321,7 +321,7 @@ void MainWindow::reverseSelectedPaths() {
 
 	undoStack_.push(new ReplaceDocumentCommand(this, QStringLiteral("Reverse Path Direction"), before, after));
 
-	statusBar()->showMessage(QString("Reversed %1 path(s).").arg(changed), 2500);
+	statusBar()->showMessage(QString("Reversed %1 path(s).").arg(changed), 5000);
 
 }
 
@@ -468,7 +468,7 @@ void MainWindow::textOnPath() {
 
 	if (!structuredDoc_.has_value() || !preview_->isStructuredMode()) {
 
-		statusBar()->showMessage("Text on Path requires structured edit (simple SVG).", 2500);
+		statusBar()->showMessage("Text on Path requires structured edit (simple SVG).", 5000);
 
 		return;
 
@@ -478,7 +478,7 @@ void MainWindow::textOnPath() {
 
 	if (indices.size() != 2) {
 
-		statusBar()->showMessage("Select 1 text and 1 path.", 2500);
+		statusBar()->showMessage("Select 1 text and 1 path.", 5000);
 
 		return;
 
@@ -500,7 +500,7 @@ void MainWindow::textOnPath() {
 
 	if (ta == laserapp::SvgShapeType::Image || tb == laserapp::SvgShapeType::Image) {
 
-		statusBar()->showMessage("Text on Path doesn't support images.", 2500);
+		statusBar()->showMessage("Text on Path doesn't support images.", 5000);
 
 		return;
 
@@ -524,7 +524,7 @@ void MainWindow::textOnPath() {
 
 	} else {
 
-		statusBar()->showMessage("Select 1 text and 1 path.", 2500);
+		statusBar()->showMessage("Select 1 text and 1 path.", 5000);
 
 		return;
 
@@ -542,7 +542,7 @@ void MainWindow::textOnPath() {
 
 	if (guideScenePath.isEmpty() || !(guideScenePath.length() > 1e-6)) {
 
-		statusBar()->showMessage("Guide path is empty.", 2500);
+		statusBar()->showMessage("Guide path is empty.", 5000);
 
 		return;
 
@@ -554,7 +554,7 @@ void MainWindow::textOnPath() {
 
 	if (outline.isEmpty()) {
 
-		statusBar()->showMessage("Text on Path produced empty output.", 2500);
+		statusBar()->showMessage("Text on Path produced empty output.", 5000);
 
 		return;
 
@@ -661,7 +661,7 @@ void MainWindow::textToOutline() {
 
 	if (!structuredDoc_.has_value() || !preview_->isStructuredMode()) {
 
-		statusBar()->showMessage("Text to Outline requires structured edit (simple SVG).", 2500);
+		statusBar()->showMessage("Text to Outline requires structured edit (simple SVG).", 5000);
 
 		return;
 
@@ -671,7 +671,7 @@ void MainWindow::textToOutline() {
 
 	if (indices.isEmpty()) {
 
-		statusBar()->showMessage("Select one or more text objects.", 2500);
+		statusBar()->showMessage("Select one or more text objects.", 5000);
 
 		return;
 
@@ -681,7 +681,7 @@ void MainWindow::textToOutline() {
 
 		if (idx < 0 || idx >= structuredDoc_->shapes.size() || structuredDoc_->shapes[idx].type != laserapp::SvgShapeType::Text) {
 
-			statusBar()->showMessage("Text to Outline: selection must be text only.", 2500);
+			statusBar()->showMessage("Text to Outline: selection must be text only.", 5000);
 
 			return;
 

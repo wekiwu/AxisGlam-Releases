@@ -12,9 +12,15 @@
 #include <QStackedWidget>
 #include <QUrl>
 #include <QVBoxLayout>
+#include <QSettings>
+#include <QCloseEvent>
 
-// Purchase URL
-static const QString PURCHASE_URL = "https://axisglam.com/buy";
+// Purchase URL — configurable via QSettings "License/purchaseUrl"
+static QString purchaseUrl() {
+    QSettings s;
+    return s.value(QStringLiteral("License/purchaseUrl"),
+                   QStringLiteral("https://axisglam.com/buy")).toString();
+}
 
 LicenseDialog::LicenseDialog(QWidget* parent)
     : QDialog(parent)
@@ -254,11 +260,13 @@ void LicenseDialog::onActivateClicked() {
     activateButton_->setText(tr("Activating..."));
     activationStatusLabel_->setText(tr("Contacting license server..."));
     activationStatusLabel_->setStyleSheet("QLabel { color: #666; }");
+    isActivating_ = true;
 
     LicenseManager::instance().activateLicense(key, email);
 }
 
 void LicenseDialog::onActivationComplete(bool success, const QString& message) {
+    isActivating_ = false;
     activateButton_->setEnabled(true);
     activateButton_->setText(tr("Activate"));
 
@@ -268,7 +276,10 @@ void LicenseDialog::onActivationComplete(bool success, const QString& message) {
             tr("Your license has been activated successfully!\n\n%1").arg(message));
         setMode(Mode::Status);
     } else {
-        activationStatusLabel_->setText(tr("<span style='color: #cc0000;'>%1</span>").arg(message));
+        QString errorText = message.trimmed().isEmpty()
+            ? tr("Activation failed. Please check your internet connection and try again.")
+            : message;
+        activationStatusLabel_->setText(tr("<span style='color: #cc0000;'>%1</span>").arg(errorText));
     }
 }
 
@@ -301,7 +312,7 @@ void LicenseDialog::onDeactivationComplete(bool success, const QString& message)
 }
 
 void LicenseDialog::onBuyLicenseClicked() {
-    QDesktopServices::openUrl(QUrl(PURCHASE_URL));
+    QDesktopServices::openUrl(QUrl(purchaseUrl()));
 }
 
 void LicenseDialog::onStartTrialClicked() {
@@ -323,4 +334,12 @@ void LicenseDialog::onStartTrialClicked() {
             tr("The trial period has already been used on this device.\n\n"
                "Please purchase a license to continue using AxisGlam."));
     }
+}
+
+void LicenseDialog::closeEvent(QCloseEvent *event) {
+    if (isActivating_) {
+        event->ignore();
+        return;
+    }
+    QDialog::closeEvent(event);
 }

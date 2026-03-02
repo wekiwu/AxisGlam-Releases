@@ -88,7 +88,7 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 			if (!structuredDoc_.has_value()) {
 
-				statusBar()->showMessage("Process requires structured edit (simple SVG).", 2500);
+				statusBar()->showMessage("Process requires structured edit (simple SVG).", 5000);
 
 				return;
 
@@ -3165,19 +3165,19 @@ void MainWindow::processJob(bool pauseAtEnd) {
 				err.clear();
 
 				if (!sendXtoolWifiCmd(QStringLiteral("G91"), 3000, &err)) {
-					statusBar()->showMessage(QStringLiteral("xTool Wi‑Fi jog failed: %1").arg(err.isEmpty() ? QStringLiteral("No response") : err), 2500);
+					statusBar()->showMessage(QStringLiteral("xTool Wi‑Fi jog failed: %1").arg(err.isEmpty() ? QStringLiteral("No response") : err), 5000);
 					return;
 				}
 
 				err.clear();
 				if (!sendXtoolWifiCmd(QStringLiteral("G21"), 3000, &err)) {
-					statusBar()->showMessage(QStringLiteral("xTool Wi‑Fi jog failed: %1").arg(err.isEmpty() ? QStringLiteral("No response") : err), 2500);
+					statusBar()->showMessage(QStringLiteral("xTool Wi‑Fi jog failed: %1").arg(err.isEmpty() ? QStringLiteral("No response") : err), 5000);
 					return;
 				}
 
 				err.clear();
 				if (!sendXtoolWifiCmd(moveCmd, 4000, &err)) {
-					statusBar()->showMessage(QStringLiteral("xTool Wi‑Fi jog failed: %1").arg(err.isEmpty() ? QStringLiteral("No response") : err), 2500);
+					statusBar()->showMessage(QStringLiteral("xTool Wi‑Fi jog failed: %1").arg(err.isEmpty() ? QStringLiteral("No response") : err), 5000);
 					return;
 				}
 
@@ -3233,7 +3233,7 @@ void MainWindow::processJob(bool pauseAtEnd) {
 				err.clear();
 
 				if (!sendXtoolWifiCmd(QStringLiteral("$H"), 60000, &err)) {
-					statusBar()->showMessage(QStringLiteral("xTool Wi‑Fi home failed: %1").arg(err.isEmpty() ? QStringLiteral("No response") : err), 2500);
+					statusBar()->showMessage(QStringLiteral("xTool Wi‑Fi home failed: %1").arg(err.isEmpty() ? QStringLiteral("No response") : err), 5000);
 					return;
 				}
 
@@ -3246,7 +3246,7 @@ void MainWindow::processJob(bool pauseAtEnd) {
 			if (auto *ctrl = getActiveController()) {
 				if (ctrl->connectionState() == laserapp::ConnectionState::Connected) {
 					if (ctrl->home()) {
-						statusBar()->showMessage(QString("%1: Homing...").arg(ctrl->displayName()), 2500);
+						statusBar()->showMessage(QString("%1: Homing...").arg(ctrl->displayName()), 5000);
 						return;
 					}
 				}
@@ -6548,7 +6548,7 @@ void MainWindow::processJob(bool pauseAtEnd) {
 						return;
 					}
 					ctrl->sendProgram(gcodeActive);
-					statusBar()->showMessage(QString(QStringLiteral("%1: Sending job...")).arg(ctrl->displayName()), 2500);
+					statusBar()->showMessage(QString(QStringLiteral("%1: Sending job...")).arg(ctrl->displayName()), 5000);
 					return;
 				}
 			}

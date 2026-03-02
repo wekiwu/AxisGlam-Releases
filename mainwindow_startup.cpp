@@ -9,6 +9,8 @@
 #include "icons_helpers.h"
 #include "start_screen_helpers.h"
 #include "onboarding_tour.h"
+#include "license_manager.h"
+#include "license_dialog.h"
 #include "reorderable_operations_table.h"
 #include "welcome_dialog.h"
 #include "apply_futuristic_theme.h"
@@ -889,6 +891,22 @@ void MainWindow::showStartupWorkflow(bool forceShow) {
 			tour->start();
 		});
 	}
+
+	// Show license dialog if trial has expired and no valid license
+	{
+		auto &lm = LicenseManager::instance();
+		if (!lm.isLicensed() && !lm.isTrialActive()) {
+			QTimer::singleShot(isFirstTime ? 1500 : 300, this, [this]() {
+				auto &lm2 = LicenseManager::instance();
+				if (!lm2.isLicensed() && !lm2.isTrialActive()) {
+					auto *dlg = new LicenseDialog(this);
+					dlg->setMode(LicenseDialog::Mode::Expired);
+					dlg->setAttribute(Qt::WA_DeleteOnClose);
+					dlg->exec();
+				}
+			});
+		}
+	}
 }
 
 
@@ -1486,7 +1504,7 @@ void MainWindow::showQuickStartWizard() {
 
 			syncMaterialsUiFromProfiles();
 
-			statusBar()->showMessage(QStringLiteral("Preset saved."), 2500);
+			statusBar()->showMessage(QStringLiteral("Preset saved."), 5000);
 
 		});
 

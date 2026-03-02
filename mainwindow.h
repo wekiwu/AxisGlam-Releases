@@ -268,6 +268,7 @@ public:
 		QString gcodePath;
 		int totalLines = 0;
 		int resumeLine = 0;
+		quint64 fileFingerprint = 0;
 	};
 
 	struct CustomMaterialEntry {
@@ -304,6 +305,7 @@ public:
 		QVector<GrblJob> queue;
 		int activeJobIndex = -1;
 		bool isQueueRunning = false;
+		int checkModeDisableRetries = 0;
 		QString lastPortName;
 		int lastBaudRate = 115200;
 		bool autoReconnectEnabled = true;
@@ -1539,6 +1541,7 @@ private:
 	bool xtoolWifiStallProbeInFlight_ = false;
 	bool xtoolWifiStallDialogShown_ = false;
 	bool xtoolWifiConnected_ = false;
+	int xtoolWifiConsecutivePollFailures_ = 0;
 	// Set while an SD-card job (M23/M24) is playing. While true, position
 	// polling and stall probes avoid sending commands to /cmd because some
 	// xTool firmwares restart the file when /cmd is hit during playback.
@@ -2149,5 +2152,6 @@ private:
 #define grblQueue_ (activeGrblSession().queue)
 #define grblActiveJobIndex_ (activeGrblSession().activeJobIndex)
 #define grblIsQueueRunning_ (activeGrblSession().isQueueRunning)
+#define grblCheckModeRetries_ (activeGrblSession().checkModeDisableRetries)
 
 #endif // MAINWINDOW_H

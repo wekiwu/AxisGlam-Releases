@@ -59,7 +59,7 @@ QColor MainWindow::generatorAccent(int hueOffsetDeg, double neutralMix) const {
 
 bool MainWindow::ensureStructuredForGenerator(const QString &label) {
 	if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
-		statusBar()->showMessage(QString("%1 requires structured edit (simple SVG).").arg(label), 2500);
+		statusBar()->showMessage(QString("%1 requires structured edit (simple SVG).").arg(label), 5000);
 		return false;
 	}
 	return true;

@@ -114,7 +114,7 @@ static void _removed_createRunJobCompartment() {
 
 			if (!runJobLastHasEstimate_ || runJobLastEstimate_.layers.isEmpty()) {
 
-				statusBar()->showMessage(QStringLiteral("No layer details available. Click 'Update' first."), 2500);
+				statusBar()->showMessage(QStringLiteral("No layer details available. Click 'Update' first."), 5000);
 
 				return;
 
@@ -486,7 +486,7 @@ static void _removed_createRunJobCompartment() {
 
 				if (!centerJobInWorkspace(&why)) {
 
-					if (!why.trimmed().isEmpty()) statusBar()->showMessage(why, 2500);
+					if (!why.trimmed().isEmpty()) statusBar()->showMessage(why, 5000);
 
 				}
 
@@ -668,7 +668,7 @@ static void _removed_createRunJobCompartment() {
 
 			if (!centerJobInWorkspace(&why)) {
 
-				if (!why.trimmed().isEmpty()) statusBar()->showMessage(why, 2500);
+				if (!why.trimmed().isEmpty()) statusBar()->showMessage(why, 5000);
 
 			}
 
@@ -698,7 +698,7 @@ static void _removed_createRunJobCompartment() {
 
 			if (!centerJobInWorkspace(&why)) {
 
-				if (!why.trimmed().isEmpty()) statusBar()->showMessage(why, 2500);
+				if (!why.trimmed().isEmpty()) statusBar()->showMessage(why, 5000);
 
 			}
 
@@ -748,7 +748,7 @@ static void _removed_createRunJobCompartment() {
 						return;
 					}
 					ctrl->sendProgram(runJobLastGcode_);
-					statusBar()->showMessage(QString(QStringLiteral("%1: Sending job...")).arg(ctrl->displayName()), 2500);
+					statusBar()->showMessage(QString(QStringLiteral("%1: Sending job...")).arg(ctrl->displayName()), 5000);
 					refreshRunJobDock(false);
 					return;
 				}
@@ -836,7 +836,7 @@ static void _removed_createRunJobCompartment() {
 						return;
 					}
 					ctrl->sendProgram(dry);
-					statusBar()->showMessage(QString(QStringLiteral("%1: Dry run (laser off)...")).arg(ctrl->displayName()), 2500);
+					statusBar()->showMessage(QString(QStringLiteral("%1: Dry run (laser off)...")).arg(ctrl->displayName()), 5000);
 					refreshRunJobDock(false);
 					return;
 				}

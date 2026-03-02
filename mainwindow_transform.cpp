@@ -294,7 +294,7 @@ void MainWindow::resizeSelection(const QVector<int> &indices, double newW, doubl
 
 void MainWindow::resizeSelection() {
 	if (!structuredDoc_.has_value() || !preview_->isStructuredMode()) {
-		statusBar()->showMessage("Resize requires structured edit (simple SVG).", 2500);
+		statusBar()->showMessage("Resize requires structured edit (simple SVG).", 5000);
 		return;
 	}
 	const QVector<int> selected = preview_->selectedShapeIndices();
@@ -317,7 +317,7 @@ void MainWindow::resizeSelection() {
 		any = true;
 	}
 	if (!any || bounds.width() <= 0.0 || bounds.height() <= 0.0) {
-		statusBar()->showMessage("Selection has no measurable size.", 2500);
+		statusBar()->showMessage("Selection has no measurable size.", 5000);
 		return;
 	}
 
@@ -402,7 +402,7 @@ void MainWindow::resizeSelection() {
 
 void MainWindow::resizeDocument() {
 	if (!structuredDoc_.has_value() || !preview_->isStructuredMode()) {
-		statusBar()->showMessage("Resize requires structured edit (simple SVG).", 2500);
+		statusBar()->showMessage("Resize requires structured edit (simple SVG).", 5000);
 		return;
 	}
 
@@ -501,7 +501,7 @@ void MainWindow::resizeDocument() {
 
 void MainWindow::rotateSelection() {
 	if (!structuredDoc_.has_value() || !preview_->isStructuredMode()) {
-		statusBar()->showMessage("Rotate requires structured edit (simple SVG).", 2500);
+		statusBar()->showMessage("Rotate requires structured edit (simple SVG).", 5000);
 		return;
 	}
 	const QVector<int> selected = preview_->selectedShapeIndices();
@@ -512,7 +512,7 @@ void MainWindow::rotateSelection() {
 
 	QRectF bounds;
 	if (!selectionBounds(selected, bounds)) {
-		statusBar()->showMessage("Selection has no measurable bounds.", 2500);
+		statusBar()->showMessage("Selection has no measurable bounds.", 5000);
 		return;
 	}
 
@@ -564,7 +564,7 @@ void MainWindow::rotateSelection() {
 
 void MainWindow::rotateSelectionByDegrees(double degrees, const QString &label) {
 	if (!structuredDoc_.has_value() || !preview_->isStructuredMode()) {
-		statusBar()->showMessage("Rotate requires structured edit (simple SVG).", 2500);
+		statusBar()->showMessage("Rotate requires structured edit (simple SVG).", 5000);
 		return;
 	}
 	const QVector<int> selected = preview_->selectedShapeIndices();
@@ -574,7 +574,7 @@ void MainWindow::rotateSelectionByDegrees(double degrees, const QString &label) 
 	}
 	QRectF bounds;
 	if (!selectionBounds(selected, bounds)) {
-		statusBar()->showMessage("Selection has no measurable bounds.", 2500);
+		statusBar()->showMessage("Selection has no measurable bounds.", 5000);
 		return;
 	}
 	if (degrees == 0.0) {
@@ -599,7 +599,7 @@ void MainWindow::rotateSelectionByDegrees(double degrees, const QString &label) 
 
 void MainWindow::flipSelection(bool horizontal, const QString &label) {
 	if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
-		statusBar()->showMessage("Flip requires structured edit (simple SVG).", 2500);
+		statusBar()->showMessage("Flip requires structured edit (simple SVG).", 5000);
 		return;
 	}
 	QVector<int> selected = preview_->selectedShapeIndices();
@@ -609,7 +609,7 @@ void MainWindow::flipSelection(bool horizontal, const QString &label) {
 	}
 	QRectF bounds;
 	if (!selectionBounds(selected, bounds)) {
-		statusBar()->showMessage("Selection has no measurable bounds.", 2500);
+		statusBar()->showMessage("Selection has no measurable bounds.", 5000);
 		return;
 	}
 	const QPointF pivot = pivotPointForRect(bounds, currentFlipPivot());
@@ -708,7 +708,7 @@ void MainWindow::flipSelection(bool horizontal, const QString &label) {
 
 void MainWindow::tileAndRepeatSelection() {
 	if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
-		statusBar()->showMessage("Tile & Repeat requires structured edit (simple SVG).", 2500);
+		statusBar()->showMessage("Tile & Repeat requires structured edit (simple SVG).", 5000);
 		return;
 	}
 	QVector<int> selected = preview_->selectedShapeIndices();
@@ -720,7 +720,7 @@ void MainWindow::tileAndRepeatSelection() {
 	selected.erase(std::unique(selected.begin(), selected.end()), selected.end());
 	QRectF bounds;
 	if (!selectionBounds(selected, bounds)) {
-		statusBar()->showMessage("Selection has no measurable bounds.", 2500);
+		statusBar()->showMessage("Selection has no measurable bounds.", 5000);
 		return;
 	}
 
@@ -794,7 +794,7 @@ void MainWindow::tileAndRepeatSelection() {
 	const double stepY = bounds.height() + gy;
 	const bool brick = alternateOffsets->isChecked();
 	if (!(stepX > 0.0) || !(stepY > 0.0)) {
-		statusBar()->showMessage("Tile & Repeat: invalid spacing.", 2500);
+		statusBar()->showMessage("Tile & Repeat: invalid spacing.", 5000);
 		return;
 	}
 
@@ -841,7 +841,7 @@ void MainWindow::tileAndRepeatSelection() {
 
 void MainWindow::createTestGridSelection() {
 	if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
-		statusBar()->showMessage("Array tool requires structured edit (simple SVG).", 2500);
+		statusBar()->showMessage("Array tool requires structured edit (simple SVG).", 5000);
 		return;
 	}
 	QVector<int> selected = preview_->selectedShapeIndices();
@@ -854,13 +854,13 @@ void MainWindow::createTestGridSelection() {
 
 	QRectF bounds;
 	if (!selectionBounds(selected, bounds)) {
-		statusBar()->showMessage("Selection has no measurable bounds.", 2500);
+		statusBar()->showMessage("Selection has no measurable bounds.", 5000);
 		return;
 	}
 
 	const int layerCount = structuredDoc_->layers.size();
 	if (layerCount <= 0) {
-		statusBar()->showMessage("Array: document has no layers.", 2500);
+		statusBar()->showMessage("Array: document has no layers.", 5000);
 		return;
 	}
 	const int baseLayerIndex = std::clamp(structuredDoc_->shapes[selected.front()].layerIndex, 0, layerCount - 1);
@@ -1203,12 +1203,12 @@ void MainWindow::createTestGridSelection() {
 			return;
 		}
 		if (c == 1 && r == 1) {
-			statusBar()->showMessage("Array: grid is 1×1; nothing to do.", 2500);
+			statusBar()->showMessage("Array: grid is 1×1; nothing to do.", 5000);
 			return;
 		}
 	} else {
 		if (circCountVal < 2) {
-			statusBar()->showMessage("Circular array needs at least 2 copies.", 2500);
+			statusBar()->showMessage("Circular array needs at least 2 copies.", 5000);
 			return;
 		}
 	}
@@ -1220,7 +1220,7 @@ void MainWindow::createTestGridSelection() {
 		stepX = bounds.width() + gx;
 		stepY = bounds.height() + gy;
 		if (!(stepX > 0.0) || !(stepY > 0.0)) {
-			statusBar()->showMessage("Array: invalid spacing.", 2500);
+			statusBar()->showMessage("Array: invalid spacing.", 5000);
 			return;
 		}
 	}
@@ -1472,7 +1472,7 @@ void MainWindow::createTestGridSelection() {
 	const QString cmdName = isSimple ? (isLinearMode ? "Create Array" : "Create Circular Array")
 		: (isLinearMode ? "Create Test Grid" : "Create Test Circular Array");
 	undoStack_.push(new ReplaceDocumentCommand(this, cmdName, before, after));
-	statusBar()->showMessage(cmdName + " completed.", 2500);
+	statusBar()->showMessage(cmdName + " completed.", 5000);
 }
 
 // ============================================================================
@@ -1532,7 +1532,7 @@ void MainWindow::traceSelectedImage() {
 
 		if (!structuredDoc_.has_value() || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Trace requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Trace requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -1542,7 +1542,7 @@ void MainWindow::traceSelectedImage() {
 
 		if (selected.size() != 1) {
 
-			statusBar()->showMessage("Select exactly one image to trace.", 2500);
+			statusBar()->showMessage("Select exactly one image to trace.", 5000);
 
 			return;
 
@@ -1560,7 +1560,7 @@ void MainWindow::traceSelectedImage() {
 
 		if (shape.type != laserapp::SvgShapeType::Image) {
 
-			statusBar()->showMessage("Selected shape is not an image.", 2500);
+			statusBar()->showMessage("Selected shape is not an image.", 5000);
 
 			return;
 
@@ -3496,7 +3496,7 @@ void MainWindow::traceSelectedImage() {
 
 		if (added == 0) {
 
-			statusBar()->showMessage("Trace produced no paths.", 2500);
+			statusBar()->showMessage("Trace produced no paths.", 5000);
 
 			return;
 
@@ -3519,7 +3519,7 @@ void MainWindow::offsetSelection() {
 
 		if (!structuredDoc_.has_value() || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Offset requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Offset requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -3529,7 +3529,7 @@ void MainWindow::offsetSelection() {
 
 		if (selected.isEmpty()) {
 
-			statusBar()->showMessage("Select one or more closed shapes first.", 2500);
+			statusBar()->showMessage("Select one or more closed shapes first.", 5000);
 
 			return;
 
@@ -4163,11 +4163,11 @@ void MainWindow::offsetSelection() {
 
 		if (replaceMode) {
 
-			statusBar()->showMessage(QString("Offset replaced %1 shape(s).").arg(replaced), 2500);
+			statusBar()->showMessage(QString("Offset replaced %1 shape(s).").arg(replaced), 5000);
 
 		} else {
 
-			statusBar()->showMessage(QString("Offset created %1 path(s).").arg(added), 2500);
+			statusBar()->showMessage(QString("Offset created %1 path(s).").arg(added), 5000);
 
 		}
 

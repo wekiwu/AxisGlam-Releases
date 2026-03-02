@@ -2704,7 +2704,7 @@ void MainWindow::createTransformDock() {
 
 		if (!(oldW > 1e-9 && oldH > 1e-9)) {
 
-			statusBar()->showMessage("Selection has zero size; can't set dimensions.", 2500);
+			statusBar()->showMessage("Selection has zero size; can't set dimensions.", 5000);
 
 			return;
 

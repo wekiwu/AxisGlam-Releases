@@ -4,6 +4,7 @@
 #include "mainwindow.h"
 
 #include "project_serializer.h"
+#include "license_manager.h"
 #include "dxf_import.h"
 #include "hpgl_import.h"
 #include "lightburn_import.h"
@@ -665,7 +666,7 @@ bool MainWindow::openFilePath(const QString &path) {
 
 		refreshPreview();
 
-		statusBar()->showMessage(QString("Loaded %1").arg(QFileInfo(resolvedPath).fileName()), 2500);
+		statusBar()->showMessage(QString("Loaded %1").arg(QFileInfo(resolvedPath).fileName()), 5000);
 
 		addToRecentFiles(resolvedPath);
 
@@ -906,6 +907,12 @@ bool MainWindow::openFilePath(const QString &path) {
 
 bool MainWindow::save() {
 
+	if (!LicenseManager::instance().isLicensed() && !LicenseManager::instance().isTrialActive()) {
+		QMessageBox::warning(this, QStringLiteral("License Required"),
+			QStringLiteral("Saving requires a valid license. Please activate your license or start a trial."));
+		return false;
+	}
+
 	if (currentPath_.isEmpty()) {
 		return saveAs();
 	}
@@ -1099,6 +1106,12 @@ bool MainWindow::save() {
 
 bool MainWindow::saveAs() {
 
+	if (!LicenseManager::instance().isLicensed() && !LicenseManager::instance().isTrialActive()) {
+		QMessageBox::warning(this, QStringLiteral("License Required"),
+			QStringLiteral("Saving requires a valid license. Please activate your license or start a trial."));
+		return false;
+	}
+
 	QString suggested = currentPath_;
 
 	if (suggested.trimmed().isEmpty()) {
@@ -1261,7 +1274,7 @@ void MainWindow::openRecentFile(const QString &path) {
 void MainWindow::importSvgIntoNewLayer() {
 
 	if (!structuredDoc_.has_value()) {
-		statusBar()->showMessage("Import requires structured edit (simple SVG).", 2500);
+		statusBar()->showMessage("Import requires structured edit (simple SVG).", 5000);
 
 		return;
 
@@ -1355,7 +1368,7 @@ void MainWindow::importSvgIntoNewLayer() {
 		setDirty(true);
 		statusBar()->showMessage(QString("Imported DXF: %1 (%2 shapes)")
 			.arg(QFileInfo(path).fileName())
-			.arg(importDoc.shapes.size()), 2500);
+			.arg(importDoc.shapes.size()), 5000);
 		return;
 	}
 
@@ -1425,7 +1438,7 @@ void MainWindow::importSvgIntoNewLayer() {
 		setDirty(true);
 		statusBar()->showMessage(QString("Imported %1: %2 (%3 shapes)")
 			.arg(formatName, QFileInfo(path).fileName())
-			.arg(importDoc.shapes.size()), 2500);
+			.arg(importDoc.shapes.size()), 5000);
 		return;
 	}
 
@@ -1582,7 +1595,7 @@ void MainWindow::importSvgIntoNewLayer() {
 		undoStack_.push(new ReplaceDocumentCommand(this, "Import SVG Into New Layer", *structuredDoc_, after));
 		setDirty(true);
 		statusBar()->showMessage(QString("Imported SVG (hybrid): %1")
-			.arg(QFileInfo(path).fileName()), 2500);
+			.arg(QFileInfo(path).fileName()), 5000);
 		return;
 
 	}
@@ -1632,14 +1645,14 @@ void MainWindow::importSvgIntoNewLayer() {
 
 	statusBar()->showMessage(QString("Imported SVG: %1 (%2 shapes)")
 		.arg(QFileInfo(path).fileName())
-		.arg(importDoc.shapes.size()), 2500);
+		.arg(importDoc.shapes.size()), 5000);
 
 }
 
 void MainWindow::importImageIntoNewLayer() {
 
 	if (!structuredDoc_.has_value()) {
-		statusBar()->showMessage("Import requires structured edit (simple SVG).", 2500);
+		statusBar()->showMessage("Import requires structured edit (simple SVG).", 5000);
 
 		return;
 
@@ -1761,7 +1774,7 @@ void MainWindow::importImageIntoNewLayer() {
 void MainWindow::exportSvgTextOutlined(bool forceSavePath) {
 
 	if (!structuredDoc_.has_value()) {
-		statusBar()->showMessage("Export requires structured edit (simple SVG).", 2500);
+		statusBar()->showMessage("Export requires structured edit (simple SVG).", 5000);
 
 		return;
 
@@ -1828,7 +1841,7 @@ void MainWindow::exportSvgTextOutlined(bool forceSavePath) {
 
 	}
 
-	statusBar()->showMessage("SVG exported (text outlined).", 2500);
+	statusBar()->showMessage("SVG exported (text outlined).", 5000);
 
 	addToRecentFiles(path);
 
@@ -1841,7 +1854,7 @@ void MainWindow::exportSvgTextOutlined(bool forceSavePath) {
 void MainWindow::dataMergeCsv() {
 
 	if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
-		statusBar()->showMessage("Data Merge requires structured edit (simple SVG).", 2500);
+		statusBar()->showMessage("Data Merge requires structured edit (simple SVG).", 5000);
 
 		return;
 
@@ -1850,7 +1863,7 @@ void MainWindow::dataMergeCsv() {
 	QVector<int> sel = preview_->selectedShapeIndices();
 
 	if (sel.isEmpty()) {
-		statusBar()->showMessage("Select one or more text objects first.", 2500);
+		statusBar()->showMessage("Select one or more text objects first.", 5000);
 
 		return;
 
@@ -1871,7 +1884,7 @@ void MainWindow::dataMergeCsv() {
 	}
 
 	if (textIndices.isEmpty()) {
-		statusBar()->showMessage("Select one or more text objects first.", 2500);
+		statusBar()->showMessage("Select one or more text objects first.", 5000);
 
 		return;
 

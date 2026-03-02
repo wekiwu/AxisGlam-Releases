@@ -5842,7 +5842,7 @@ private:
 
 		if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Copy requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Copy requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -5926,7 +5926,7 @@ private:
 
 		if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Paste requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Paste requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -5947,7 +5947,7 @@ private:
 					QString("LaserApp_paste_%1.png").arg(QDateTime::currentMSecsSinceEpoch()));
 				if (img.save(tempPath, "PNG")) {
 					preview_->onImagesDropped(QStringList{tempPath});
-					statusBar()->showMessage("Pasted image from clipboard.", 2500);
+					statusBar()->showMessage("Pasted image from clipboard.", 5000);
 				}
 			}
 			return;
@@ -6194,7 +6194,7 @@ private:
 
 		if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Array copy requires structured edit mode.", 2500);
+			statusBar()->showMessage("Array copy requires structured edit mode.", 5000);
 
 			return;
 
@@ -6520,7 +6520,7 @@ private:
 
 		if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Auto-arrange requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Auto-arrange requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -6530,7 +6530,7 @@ private:
 
 		if (indices.isEmpty()) {
 
-			statusBar()->showMessage("Select shapes to auto-arrange.", 2500);
+			statusBar()->showMessage("Select shapes to auto-arrange.", 5000);
 
 			return;
 
@@ -6600,7 +6600,7 @@ private:
 
 		if (!wa.isValid() || wa.isEmpty()) {
 
-			statusBar()->showMessage("Work area not available.", 2500);
+			statusBar()->showMessage("Work area not available.", 5000);
 
 			return;
 
@@ -6634,7 +6634,7 @@ private:
 
 		if (items.isEmpty()) {
 
-			statusBar()->showMessage("No valid shapes to arrange.", 2500);
+			statusBar()->showMessage("No valid shapes to arrange.", 5000);
 
 			return;
 
@@ -6702,7 +6702,7 @@ private:
 
 		if (placed == 0) {
 
-			statusBar()->showMessage("No shapes fit in the work area.", 2500);
+			statusBar()->showMessage("No shapes fit in the work area.", 5000);
 
 			return;
 
@@ -6712,7 +6712,7 @@ private:
 
 		undoStack_.push(new ReplaceDocumentCommand(this, QStringLiteral("Auto-Arrange"), before, after));
 
-		statusBar()->showMessage(QString("Auto-arranged %1 shape(s).").arg(placed), 2500);
+		statusBar()->showMessage(QString("Auto-arranged %1 shape(s).").arg(placed), 5000);
 
 	}
 
@@ -9518,7 +9518,7 @@ private:
 
 		if (img.isNull() || img.width() <= 0 || img.height() <= 0) {
 
-			statusBar()->showMessage("Crop: failed to load image.", 2500);
+			statusBar()->showMessage("Crop: failed to load image.", 5000);
 
 			return;
 
@@ -9620,7 +9620,7 @@ private:
 
 		if (src.isNull() || src.width() <= 0 || src.height() <= 0) {
 
-			statusBar()->showMessage("Apply Crop: failed to load image.", 2500);
+			statusBar()->showMessage("Apply Crop: failed to load image.", 5000);
 
 			return;
 
@@ -9630,7 +9630,7 @@ private:
 
 		if (!px.isValid() || px.isEmpty()) {
 
-			statusBar()->showMessage("Apply Crop: invalid crop.", 2500);
+			statusBar()->showMessage("Apply Crop: invalid crop.", 5000);
 
 			return;
 
@@ -9640,7 +9640,7 @@ private:
 
 		if (cropped.isNull() || cropped.width() <= 0 || cropped.height() <= 0) {
 
-			statusBar()->showMessage("Apply Crop: failed to crop image.", 2500);
+			statusBar()->showMessage("Apply Crop: failed to crop image.", 5000);
 
 			return;
 
@@ -9658,7 +9658,7 @@ private:
 
 		if (newHref.trimmed().isEmpty()) {
 
-			statusBar()->showMessage("Apply Crop: failed to encode cropped image.", 2500);
+			statusBar()->showMessage("Apply Crop: failed to encode cropped image.", 5000);
 
 			return;
 
@@ -9712,7 +9712,7 @@ private:
 
 		if (idx < 0 || !structuredDoc_.has_value()) {
 
-			statusBar()->showMessage("Select exactly one image to process.", 2500);
+			statusBar()->showMessage("Select exactly one image to process.", 5000);
 
 			return;
 
@@ -9728,7 +9728,7 @@ private:
 
 		if (s.type != laserapp::SvgShapeType::Image) {
 
-			statusBar()->showMessage("Selected shape is not an image.", 2500);
+			statusBar()->showMessage("Selected shape is not an image.", 5000);
 
 			return;
 
@@ -9742,7 +9742,7 @@ private:
 
 		if (src.isNull()) {
 
-			statusBar()->showMessage("AI background removal: failed to load image.", 2500);
+			statusBar()->showMessage("AI background removal: failed to load image.", 5000);
 
 			return;
 
@@ -9822,7 +9822,7 @@ private:
 
 			undoStack_.push(new ImageHrefCommand(this, idx, originalHref, newHref, "AI Remove Background"));
 
-			statusBar()->showMessage("AI background removal complete.", 2500);
+			statusBar()->showMessage("AI background removal complete.", 5000);
 
 		});
 
@@ -9840,7 +9840,7 @@ private:
 
 		if (idx < 0 || !structuredDoc_.has_value()) {
 
-			statusBar()->showMessage("Select exactly one image to process.", 2500);
+			statusBar()->showMessage("Select exactly one image to process.", 5000);
 
 			return;
 
@@ -9856,7 +9856,7 @@ private:
 
 		if (s.type != laserapp::SvgShapeType::Image) {
 
-			statusBar()->showMessage("Selected shape is not an image.", 2500);
+			statusBar()->showMessage("Selected shape is not an image.", 5000);
 
 			return;
 
@@ -9870,7 +9870,7 @@ private:
 
 		if (src.isNull()) {
 
-			statusBar()->showMessage("AI background removal: failed to load image.", 2500);
+			statusBar()->showMessage("AI background removal: failed to load image.", 5000);
 
 			return;
 
@@ -9950,7 +9950,7 @@ private:
 
 			undoStack_.push(new ImageHrefCommand(this, idx, originalHref, newHref, "AI Remove Background"));
 
-			statusBar()->showMessage("AI background removal complete.", 2500);
+			statusBar()->showMessage("AI background removal complete.", 5000);
 
 		});
 
@@ -9968,7 +9968,7 @@ private:
 
 		if (idx < 0 || !structuredDoc_.has_value()) {
 
-			statusBar()->showMessage("Select exactly one image to process.", 2500);
+			statusBar()->showMessage("Select exactly one image to process.", 5000);
 
 			return;
 
@@ -9984,7 +9984,7 @@ private:
 
 		if (s.type != laserapp::SvgShapeType::Image) {
 
-			statusBar()->showMessage("Selected shape is not an image.", 2500);
+			statusBar()->showMessage("Selected shape is not an image.", 5000);
 
 			return;
 
@@ -9998,7 +9998,7 @@ private:
 
 		if (src.isNull()) {
 
-			statusBar()->showMessage("AI upscale: failed to load image.", 2500);
+			statusBar()->showMessage("AI upscale: failed to load image.", 5000);
 
 			return;
 
@@ -10108,7 +10108,7 @@ private:
 
 			undoStack_.push(new ImageHrefCommand(this, idx, originalHref, newHref, "AI Upscale 2x"));
 
-			statusBar()->showMessage("AI upscale complete.", 2500);
+			statusBar()->showMessage("AI upscale complete.", 5000);
 
 		});
 
@@ -10132,7 +10132,7 @@ private:
 
 		if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Mask requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Mask requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -10142,7 +10142,7 @@ private:
 
 		if (sel.size() < 2) {
 
-			statusBar()->showMessage("Select an image and one or more shapes to mask with.", 2500);
+			statusBar()->showMessage("Select an image and one or more shapes to mask with.", 5000);
 
 			return;
 
@@ -10174,7 +10174,7 @@ private:
 
 		if (imgCount != 1 || imgIdx < 0) {
 
-			statusBar()->showMessage("Select exactly one image to mask.", 2500);
+			statusBar()->showMessage("Select exactly one image to mask.", 5000);
 
 			return;
 
@@ -10204,7 +10204,7 @@ private:
 
 		if (combinedScene.isEmpty()) {
 
-			statusBar()->showMessage("Mask: selection produced no usable geometry.", 2500);
+			statusBar()->showMessage("Mask: selection produced no usable geometry.", 5000);
 
 			return;
 
@@ -10254,7 +10254,7 @@ private:
 
 		if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Clear mask requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Clear mask requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -10292,7 +10292,7 @@ private:
 
 		if (imgCount != 1 || imgIdx < 0) {
 
-			statusBar()->showMessage("Select exactly one image to clear mask.", 2500);
+			statusBar()->showMessage("Select exactly one image to clear mask.", 5000);
 
 			return;
 
@@ -10634,7 +10634,7 @@ private:
 
 		if (idx < 0 || !structuredDoc_.has_value()) {
 
-			statusBar()->showMessage("Select a single image to auto-split.", 2500);
+			statusBar()->showMessage("Select a single image to auto-split.", 5000);
 
 			return;
 
@@ -10650,7 +10650,7 @@ private:
 
 		if (shape.type != laserapp::SvgShapeType::Image) {
 
-			statusBar()->showMessage("Selected shape is not an image.", 2500);
+			statusBar()->showMessage("Selected shape is not an image.", 5000);
 
 			return;
 
@@ -10914,7 +10914,7 @@ private:
 
 		if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Group requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Group requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -10968,7 +10968,7 @@ private:
 
 		if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Ungroup requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Ungroup requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -11028,7 +11028,7 @@ private:
 
 		if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Arrange requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Arrange requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -11436,7 +11436,7 @@ private:
 
 		if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Center requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Center requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -11576,7 +11576,7 @@ private:
 
 		if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Align requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Align requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -11780,7 +11780,7 @@ private:
 
 		if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Distribute requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Distribute requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -15149,7 +15149,7 @@ private:
 
 		if (!structuredDoc_.has_value() || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Delete requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Delete requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -15267,7 +15267,7 @@ private:
 
 		if (!structuredDoc_.has_value() || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Resize requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Resize requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -15313,7 +15313,7 @@ private:
 
 		if (!any || bounds.width() <= 0.0 || bounds.height() <= 0.0) {
 
-			statusBar()->showMessage("Selection has no measurable size.", 2500);
+			statusBar()->showMessage("Selection has no measurable size.", 5000);
 
 			return;
 
@@ -15483,7 +15483,7 @@ private:
 
 		if (!structuredDoc_.has_value() || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Resize requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Resize requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -15681,7 +15681,7 @@ private:
 
 		if (!structuredDoc_.has_value() || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Rotate requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Rotate requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -15703,7 +15703,7 @@ private:
 
 		if (!selectionBounds(selected, bounds)) {
 
-			statusBar()->showMessage("Selection has no measurable bounds.", 2500);
+			statusBar()->showMessage("Selection has no measurable bounds.", 5000);
 
 			return;
 
@@ -15807,7 +15807,7 @@ private:
 
 		if (!structuredDoc_.has_value() || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Rotate requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Rotate requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -15827,7 +15827,7 @@ private:
 
 		if (!selectionBounds(selected, bounds)) {
 
-			statusBar()->showMessage("Selection has no measurable bounds.", 2500);
+			statusBar()->showMessage("Selection has no measurable bounds.", 5000);
 
 			return;
 
@@ -15877,7 +15877,7 @@ private:
 
 		if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Flip requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Flip requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -15897,7 +15897,7 @@ private:
 
 		if (!selectionBounds(selected, bounds)) {
 
-			statusBar()->showMessage("Selection has no measurable bounds.", 2500);
+			statusBar()->showMessage("Selection has no measurable bounds.", 5000);
 
 			return;
 
@@ -16095,7 +16095,7 @@ private:
 
 		if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Tile & Repeat requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Tile & Repeat requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -16119,7 +16119,7 @@ private:
 
 		if (!selectionBounds(selected, bounds)) {
 
-			statusBar()->showMessage("Selection has no measurable bounds.", 2500);
+			statusBar()->showMessage("Selection has no measurable bounds.", 5000);
 
 			return;
 
@@ -16256,7 +16256,7 @@ private:
 
 		if (!(stepX > 0.0) || !(stepY > 0.0)) {
 
-			statusBar()->showMessage("Tile & Repeat: invalid spacing.", 2500);
+			statusBar()->showMessage("Tile & Repeat: invalid spacing.", 5000);
 
 			return;
 
@@ -16350,7 +16350,7 @@ private:
 
 		if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Array tool requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Array tool requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -16376,7 +16376,7 @@ private:
 
 		if (!selectionBounds(selected, bounds)) {
 
-			statusBar()->showMessage("Selection has no measurable bounds.", 2500);
+			statusBar()->showMessage("Selection has no measurable bounds.", 5000);
 
 			return;
 
@@ -16388,7 +16388,7 @@ private:
 
 		if (layerCount <= 0) {
 
-			statusBar()->showMessage("Array: document has no layers.", 2500);
+			statusBar()->showMessage("Array: document has no layers.", 5000);
 
 			return;
 
@@ -17074,7 +17074,7 @@ private:
 
 			if (c == 1 && r == 1) {
 
-				statusBar()->showMessage("Array: grid is 1×1; nothing to do.", 2500);
+				statusBar()->showMessage("Array: grid is 1×1; nothing to do.", 5000);
 
 				return;
 
@@ -17084,7 +17084,7 @@ private:
 
 			if (circCountVal < 2) {
 
-				statusBar()->showMessage("Circular array needs at least 2 copies.", 2500);
+				statusBar()->showMessage("Circular array needs at least 2 copies.", 5000);
 
 				return;
 
@@ -17108,7 +17108,7 @@ private:
 
 			if (!(stepX > 0.0) || !(stepY > 0.0)) {
 
-				statusBar()->showMessage("Array: invalid spacing.", 2500);
+				statusBar()->showMessage("Array: invalid spacing.", 5000);
 
 				return;
 
@@ -17612,7 +17612,7 @@ private:
 
 		undoStack_.push(new ReplaceDocumentCommand(this, cmdName, before, after));
 
-		statusBar()->showMessage(cmdName + " completed.", 2500);
+		statusBar()->showMessage(cmdName + " completed.", 5000);
 
 	}
 
@@ -17744,7 +17744,7 @@ private:
 
 		if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Variable Text requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Variable Text requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -17754,7 +17754,7 @@ private:
 
 		if (sel.size() != 1) {
 
-			statusBar()->showMessage("Select a single text object first.", 2500);
+			statusBar()->showMessage("Select a single text object first.", 5000);
 
 			return;
 
@@ -17764,7 +17764,7 @@ private:
 
 		if (idx < 0 || idx >= structuredDoc_->shapes.size() || structuredDoc_->shapes[idx].type != laserapp::SvgShapeType::Text) {
 
-			statusBar()->showMessage("Select a single text object first.", 2500);
+			statusBar()->showMessage("Select a single text object first.", 5000);
 
 			return;
 
@@ -18104,7 +18104,7 @@ private:
 
 		if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Data Merge requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Data Merge requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -18114,7 +18114,7 @@ private:
 
 		if (sel.isEmpty()) {
 
-			statusBar()->showMessage("Select one or more text objects first.", 2500);
+			statusBar()->showMessage("Select one or more text objects first.", 5000);
 
 			return;
 
@@ -18136,7 +18136,7 @@ private:
 
 		if (textIndices.isEmpty()) {
 
-			statusBar()->showMessage("Select one or more text objects first.", 2500);
+			statusBar()->showMessage("Select one or more text objects first.", 5000);
 
 			return;
 
@@ -18390,7 +18390,7 @@ private:
 
 		if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Weld requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Weld requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -18400,7 +18400,7 @@ private:
 
 		if (indices.size() < 2) {
 
-			statusBar()->showMessage("Select 2 or more open paths first.", 2500);
+			statusBar()->showMessage("Select 2 or more open paths first.", 5000);
 
 			return;
 
@@ -18480,7 +18480,7 @@ private:
 
 		if (items.size() < 2) {
 
-			statusBar()->showMessage("Select 2 or more open paths first.", 2500);
+			statusBar()->showMessage("Select 2 or more open paths first.", 5000);
 
 			return;
 
@@ -18710,7 +18710,7 @@ private:
 
 		if (newSel.isEmpty()) {
 
-			statusBar()->showMessage("Weld Join produced no joined paths.", 2500);
+			statusBar()->showMessage("Weld Join produced no joined paths.", 5000);
 
 			return;
 
@@ -18720,7 +18720,7 @@ private:
 
 		undoStack_.push(new ReplaceDocumentCommand(this, QStringLiteral("Weld Join"), before, after));
 
-		statusBar()->showMessage(QStringLiteral("Weld Join created %1 path(s)." ).arg(newSel.size()), 2500);
+		statusBar()->showMessage(QStringLiteral("Weld Join created %1 path(s)." ).arg(newSel.size()), 5000);
 
 	}
 
@@ -18734,7 +18734,7 @@ private:
 
 		if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Weld requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Weld requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -18744,7 +18744,7 @@ private:
 
 		if (indices.size() < 2) {
 
-			statusBar()->showMessage("Select 2 or more closed shapes first.", 2500);
+			statusBar()->showMessage("Select 2 or more closed shapes first.", 5000);
 
 			return;
 
@@ -18802,7 +18802,7 @@ private:
 
 		if (groups.isEmpty()) {
 
-			statusBar()->showMessage("Weld Merge Overlaps: no usable shapes selected.", 2500);
+			statusBar()->showMessage("Weld Merge Overlaps: no usable shapes selected.", 5000);
 
 			return;
 
@@ -18936,7 +18936,7 @@ private:
 
 		if (newSel.isEmpty()) {
 
-			statusBar()->showMessage("Weld Merge Overlaps produced no result.", 2500);
+			statusBar()->showMessage("Weld Merge Overlaps produced no result.", 5000);
 
 			return;
 
@@ -18956,7 +18956,7 @@ private:
 
 			}
 
-			statusBar()->showMessage(msg, 2500);
+			statusBar()->showMessage(msg, 5000);
 
 		}
 
@@ -18968,7 +18968,7 @@ private:
 
 		if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Weld requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Weld requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -18978,7 +18978,7 @@ private:
 
 		if (indices.isEmpty()) {
 
-			statusBar()->showMessage("Select one or more open paths first.", 2500);
+			statusBar()->showMessage("Select one or more open paths first.", 5000);
 
 			return;
 
@@ -19142,7 +19142,7 @@ private:
 
 		undoStack_.push(new ReplaceDocumentCommand(this, QStringLiteral("Weld Close Paths"), before, after));
 
-		statusBar()->showMessage(QStringLiteral("Closed %1 subpath(s) in %2 shape(s).").arg(closedSubpathCount).arg(changedShapeCount), 2500);
+		statusBar()->showMessage(QStringLiteral("Closed %1 subpath(s) in %2 shape(s).").arg(closedSubpathCount).arg(changedShapeCount), 5000);
 
 	}
 
@@ -19152,7 +19152,7 @@ private:
 
 		if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Weld requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Weld requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -19162,7 +19162,7 @@ private:
 
 		if (indices.size() < 2) {
 
-			statusBar()->showMessage("Select 2 or more closed shapes first.", 2500);
+			statusBar()->showMessage("Select 2 or more closed shapes first.", 5000);
 
 			return;
 
@@ -19382,7 +19382,7 @@ private:
 
 		if (newSel.isEmpty()) {
 
-			statusBar()->showMessage("Weld Union produced empty result.", 2500);
+			statusBar()->showMessage("Weld Union produced empty result.", 5000);
 
 			return;
 
@@ -19402,7 +19402,7 @@ private:
 
 			}
 
-			statusBar()->showMessage(msg, 2500);
+			statusBar()->showMessage(msg, 5000);
 
 		}
 
@@ -19657,7 +19657,7 @@ private:
 
 		QApplication::restoreOverrideCursor();
 
-		statusBar()->showMessage(QStringLiteral("Frame command sent over Wi‑Fi."), 2500);
+		statusBar()->showMessage(QStringLiteral("Frame command sent over Wi‑Fi."), 5000);
 
 	}
 
@@ -19750,7 +19750,7 @@ private:
 			}
 		}
 		QApplication::restoreOverrideCursor();
-		statusBar()->showMessage(QStringLiteral("Frame command sent over Wi‑Fi."), 2500);
+		statusBar()->showMessage(QStringLiteral("Frame command sent over Wi‑Fi."), 5000);
 		return true;
 	}
 
@@ -20448,7 +20448,7 @@ private:
 
 
 
-		statusBar()->showMessage(QStringLiteral("Uploaded /tmp.gcode via Wi‑Fi."), 2500);
+		statusBar()->showMessage(QStringLiteral("Uploaded /tmp.gcode via Wi‑Fi."), 5000);
 		uploadDlg.close();
 
 		// Automatically start the uploaded file (M23/M24 method)
@@ -20513,7 +20513,7 @@ private:
 
 			}
 
-			statusBar()->showMessage(QStringLiteral("G-code streamed over Wi‑Fi."), 2500);
+			statusBar()->showMessage(QStringLiteral("G-code streamed over Wi‑Fi."), 5000);
 
 			return;
 
@@ -20689,7 +20689,7 @@ private:
 		QApplication::restoreOverrideCursor();
 		startDlg.close();
 
-		statusBar()->showMessage(QStringLiteral("Start command sent over Wi‑Fi."), 2500);
+		statusBar()->showMessage(QStringLiteral("Start command sent over Wi‑Fi."), 5000);
 
 	}
 
@@ -21079,7 +21079,7 @@ private:
 
 		}
 
-		statusBar()->showMessage("Structured edit enabled: drag shapes to move", 2500);
+		statusBar()->showMessage("Structured edit enabled: drag shapes to move", 5000);
 
 	}
 
@@ -21089,7 +21089,7 @@ private:
 
 		if (!structuredDoc_.has_value() || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Boolean ops require structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Boolean ops require structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -21101,7 +21101,7 @@ private:
 
 		if (indices.size() < 2) {
 
-			statusBar()->showMessage("Select at least 2 shapes for boolean operations.", 2500);
+			statusBar()->showMessage("Select at least 2 shapes for boolean operations.", 5000);
 
 			return;
 
@@ -21121,7 +21121,7 @@ private:
 
 			if (structuredDoc_->shapes[idx].type == laserapp::SvgShapeType::Image) {
 
-				statusBar()->showMessage("Boolean ops don't support images.", 2500);
+				statusBar()->showMessage("Boolean ops don't support images.", 5000);
 
 				return;
 
@@ -21225,7 +21225,7 @@ private:
 
 		if (acc.isEmpty()) {
 
-			statusBar()->showMessage("Boolean result is empty.", 2500);
+			statusBar()->showMessage("Boolean result is empty.", 5000);
 
 			return;
 
@@ -21313,7 +21313,7 @@ private:
 
 		if (!structuredDoc_.has_value() || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Release requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Release requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -21325,7 +21325,7 @@ private:
 
 		if (selected.isEmpty()) {
 
-			statusBar()->showMessage("Select a path to release.", 2500);
+			statusBar()->showMessage("Select a path to release.", 5000);
 
 			return;
 
@@ -21341,7 +21341,7 @@ private:
 
 		if (selected.size() != 1) {
 
-			statusBar()->showMessage("Select exactly one path to release.", 2500);
+			statusBar()->showMessage("Select exactly one path to release.", 5000);
 
 			return;
 
@@ -21367,7 +21367,7 @@ private:
 
 		if (shape.type != laserapp::SvgShapeType::Path) {
 
-			statusBar()->showMessage("Only paths can be released.", 2500);
+			statusBar()->showMessage("Only paths can be released.", 5000);
 
 			return;
 
@@ -21457,7 +21457,7 @@ private:
 
 		if (subpaths.size() <= 1) {
 
-			statusBar()->showMessage("Path has only one contour (nothing to release).", 2500);
+			statusBar()->showMessage("Path has only one contour (nothing to release).", 5000);
 
 			return;
 
@@ -21527,7 +21527,7 @@ private:
 
 		if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Reverse requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Reverse requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -21537,7 +21537,7 @@ private:
 
 		if (selected.isEmpty()) {
 
-			statusBar()->showMessage("Select one or more paths to reverse.", 2500);
+			statusBar()->showMessage("Select one or more paths to reverse.", 5000);
 
 			return;
 
@@ -21585,7 +21585,7 @@ private:
 
 		if (changed == 0) {
 
-			statusBar()->showMessage("No reversible paths selected.", 2500);
+			statusBar()->showMessage("No reversible paths selected.", 5000);
 
 			return;
 
@@ -21595,7 +21595,7 @@ private:
 
 		undoStack_.push(new ReplaceDocumentCommand(this, QStringLiteral("Reverse Path Direction"), before, after));
 
-		statusBar()->showMessage(QString("Reversed %1 path(s).").arg(changed), 2500);
+		statusBar()->showMessage(QString("Reversed %1 path(s).").arg(changed), 5000);
 
 	}
 
@@ -21739,7 +21739,7 @@ private:
 
 		if (!structuredDoc_.has_value() || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Text on Path requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Text on Path requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -21749,7 +21749,7 @@ private:
 
 		if (indices.size() != 2) {
 
-			statusBar()->showMessage("Select 1 text and 1 path.", 2500);
+			statusBar()->showMessage("Select 1 text and 1 path.", 5000);
 
 			return;
 
@@ -21771,7 +21771,7 @@ private:
 
 		if (ta == laserapp::SvgShapeType::Image || tb == laserapp::SvgShapeType::Image) {
 
-			statusBar()->showMessage("Text on Path doesn't support images.", 2500);
+			statusBar()->showMessage("Text on Path doesn't support images.", 5000);
 
 			return;
 
@@ -21795,7 +21795,7 @@ private:
 
 		} else {
 
-			statusBar()->showMessage("Select 1 text and 1 path.", 2500);
+			statusBar()->showMessage("Select 1 text and 1 path.", 5000);
 
 			return;
 
@@ -21813,7 +21813,7 @@ private:
 
 		if (guideScenePath.isEmpty() || !(guideScenePath.length() > 1e-6)) {
 
-			statusBar()->showMessage("Guide path is empty.", 2500);
+			statusBar()->showMessage("Guide path is empty.", 5000);
 
 			return;
 
@@ -21825,7 +21825,7 @@ private:
 
 		if (outline.isEmpty()) {
 
-			statusBar()->showMessage("Text on Path produced empty output.", 2500);
+			statusBar()->showMessage("Text on Path produced empty output.", 5000);
 
 			return;
 
@@ -22035,7 +22035,7 @@ private:
 
 		if (!structuredDoc_.has_value() || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Text to Outline requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Text to Outline requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -22045,7 +22045,7 @@ private:
 
 		if (indices.isEmpty()) {
 
-			statusBar()->showMessage("Select one or more text objects.", 2500);
+			statusBar()->showMessage("Select one or more text objects.", 5000);
 
 			return;
 
@@ -22055,7 +22055,7 @@ private:
 
 			if (idx < 0 || idx >= structuredDoc_->shapes.size() || structuredDoc_->shapes[idx].type != laserapp::SvgShapeType::Text) {
 
-				statusBar()->showMessage("Text to Outline: selection must be text only.", 2500);
+				statusBar()->showMessage("Text to Outline: selection must be text only.", 5000);
 
 				return;
 
@@ -23765,7 +23765,7 @@ private:
 
 			preview_->setSnapDistanceMm(snapDistanceMm_);
 
-			statusBar()->showMessage(QString("Snap distance set to %1 mm").arg(snapDistanceMm_, 0, 'f', 2), 2500);
+			statusBar()->showMessage(QString("Snap distance set to %1 mm").arg(snapDistanceMm_, 0, 'f', 2), 5000);
 
 		});
 
@@ -25175,7 +25175,7 @@ private:
 
 			if (statusBar()) {
 
-				statusBar()->showMessage("Stop or pause the active controller before switching.", 2500);
+				statusBar()->showMessage("Stop or pause the active controller before switching.", 5000);
 
 			}
 
@@ -28580,7 +28580,7 @@ private:
 
 			syncMaterialsUiFromProfiles();
 
-			statusBar()->showMessage(QStringLiteral("Preset saved."), 2500);
+			statusBar()->showMessage(QStringLiteral("Preset saved."), 5000);
 
 		});
 
@@ -28656,7 +28656,7 @@ private:
 
 		if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Trace requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Trace requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -28666,7 +28666,7 @@ private:
 
 		if (idx < 0 || idx >= structuredDoc_->shapes.size()) {
 
-			statusBar()->showMessage("Select exactly one image to trace.", 2500);
+			statusBar()->showMessage("Select exactly one image to trace.", 5000);
 
 			return;
 
@@ -28676,7 +28676,7 @@ private:
 
 		if (shape.type != laserapp::SvgShapeType::Image) {
 
-			statusBar()->showMessage("Selected shape is not an image.", 2500);
+			statusBar()->showMessage("Selected shape is not an image.", 5000);
 
 			return;
 
@@ -28684,7 +28684,7 @@ private:
 
 		if (!shape.rasterOverridesEnabled) {
 
-			statusBar()->showMessage("Enable Raster overrides to use Trace Bitmap.", 2500);
+			statusBar()->showMessage("Enable Raster overrides to use Trace Bitmap.", 5000);
 
 			return;
 
@@ -28698,7 +28698,7 @@ private:
 
 		if (src.isNull()) {
 
-			statusBar()->showMessage("Trace Bitmap: failed to load image.", 2500);
+			statusBar()->showMessage("Trace Bitmap: failed to load image.", 5000);
 
 			return;
 
@@ -28710,7 +28710,7 @@ private:
 
 		if (r.width() <= 0.0 || r.height() <= 0.0) {
 
-			statusBar()->showMessage("Trace Bitmap: image has non-positive bounds.", 2500);
+			statusBar()->showMessage("Trace Bitmap: image has non-positive bounds.", 5000);
 
 			return;
 
@@ -28756,7 +28756,7 @@ private:
 
 		if (img.isNull() || img.width() <= 1 || img.height() <= 1) {
 
-			statusBar()->showMessage("Trace Bitmap: image too small after resample.", 2500);
+			statusBar()->showMessage("Trace Bitmap: image too small after resample.", 5000);
 
 			return;
 
@@ -28806,7 +28806,7 @@ private:
 
 		if (traced.isEmpty()) {
 
-			statusBar()->showMessage("Trace Bitmap: no geometry produced.", 2500);
+			statusBar()->showMessage("Trace Bitmap: no geometry produced.", 5000);
 
 			return;
 
@@ -28858,7 +28858,7 @@ private:
 
 		if (!structuredDoc_.has_value() || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Trace requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Trace requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -28868,7 +28868,7 @@ private:
 
 		if (selected.size() != 1) {
 
-			statusBar()->showMessage("Select exactly one image to trace.", 2500);
+			statusBar()->showMessage("Select exactly one image to trace.", 5000);
 
 			return;
 
@@ -28886,7 +28886,7 @@ private:
 
 		if (shape.type != laserapp::SvgShapeType::Image) {
 
-			statusBar()->showMessage("Selected shape is not an image.", 2500);
+			statusBar()->showMessage("Selected shape is not an image.", 5000);
 
 			return;
 
@@ -30720,7 +30720,7 @@ private:
 
 		if (added == 0) {
 
-			statusBar()->showMessage("Trace produced no paths.", 2500);
+			statusBar()->showMessage("Trace produced no paths.", 5000);
 
 			return;
 
@@ -30744,7 +30744,7 @@ private:
 
 		if (!structuredDoc_.has_value() || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Offset requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Offset requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -30754,7 +30754,7 @@ private:
 
 		if (selected.isEmpty()) {
 
-			statusBar()->showMessage("Select one or more closed shapes first.", 2500);
+			statusBar()->showMessage("Select one or more closed shapes first.", 5000);
 
 			return;
 
@@ -31388,11 +31388,11 @@ private:
 
 		if (replaceMode) {
 
-			statusBar()->showMessage(QString("Offset replaced %1 shape(s).").arg(replaced), 2500);
+			statusBar()->showMessage(QString("Offset replaced %1 shape(s).").arg(replaced), 5000);
 
 		} else {
 
-			statusBar()->showMessage(QString("Offset created %1 path(s).").arg(added), 2500);
+			statusBar()->showMessage(QString("Offset created %1 path(s).").arg(added), 5000);
 
 		}
 
@@ -31404,7 +31404,7 @@ private:
 
 		if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Add Tabs requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Add Tabs requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -31414,7 +31414,7 @@ private:
 
 		if (indices.isEmpty()) {
 
-			statusBar()->showMessage("Select one or more closed shapes first.", 2500);
+			statusBar()->showMessage("Select one or more closed shapes first.", 5000);
 
 			return;
 
@@ -31548,7 +31548,7 @@ private:
 
 		if (!(tabWidthMm > 0.0)) {
 
-			statusBar()->showMessage("Add Tabs: tab width must be > 0.", 2500);
+			statusBar()->showMessage("Add Tabs: tab width must be > 0.", 5000);
 
 			return;
 
@@ -32154,7 +32154,7 @@ private:
 
 		if (!(radiusMm > 1e-9)) {
 
-			statusBar()->showMessage(QStringLiteral("Add Polygon: radius must be > 0."), 2500);
+			statusBar()->showMessage(QStringLiteral("Add Polygon: radius must be > 0."), 5000);
 
 			return;
 
@@ -36509,7 +36509,7 @@ private:
 
 			if (port.isEmpty()) {
 
-				statusBar()->showMessage("Select a serial port.", 2500);
+				statusBar()->showMessage("Select a serial port.", 5000);
 
 				return;
 
@@ -36775,7 +36775,7 @@ private:
 
 			if (!grbl_.sendImmediateLine(cmd)) {
 
-				statusBar()->showMessage("Info failed (not connected or busy).", 2500);
+				statusBar()->showMessage("Info failed (not connected or busy).", 5000);
 
 			}
 
@@ -36786,9 +36786,9 @@ private:
 			if (auto *ctrl = getActiveController()) {
 				if (ctrl->connectionState() == laserapp::ConnectionState::Connected) {
 					if (ctrl->unlock()) {
-						statusBar()->showMessage(QString("%1: Unlocked").arg(ctrl->displayName()), 2500);
+						statusBar()->showMessage(QString("%1: Unlocked").arg(ctrl->displayName()), 5000);
 					} else {
-						statusBar()->showMessage(QString("%1: Unlock failed").arg(ctrl->displayName()), 2500);
+						statusBar()->showMessage(QString("%1: Unlock failed").arg(ctrl->displayName()), 5000);
 					}
 					return;
 				}
@@ -36797,11 +36797,11 @@ private:
 			// Fallback to GRBL
 			const QString fw = grblFirmwareCombo_ ? grblFirmwareCombo_->currentData().toString().trimmed().toLower() : QStringLiteral("grbl");
 			if (fw == QStringLiteral("marlin")) {
-				statusBar()->showMessage("Unlock is not supported for Marlin here.", 2500);
+				statusBar()->showMessage("Unlock is not supported for Marlin here.", 5000);
 				return;
 			}
 			if (!grbl_.sendImmediateLine("$X")) {
-				statusBar()->showMessage("Unlock failed (not connected or busy).", 2500);
+				statusBar()->showMessage("Unlock failed (not connected or busy).", 5000);
 			}
 		});
 
@@ -36810,9 +36810,9 @@ private:
 			if (auto *ctrl = getActiveController()) {
 				if (ctrl->connectionState() == laserapp::ConnectionState::Connected) {
 					if (ctrl->home()) {
-						statusBar()->showMessage(QString("%1: Homing...").arg(ctrl->displayName()), 2500);
+						statusBar()->showMessage(QString("%1: Homing...").arg(ctrl->displayName()), 5000);
 					} else {
-						statusBar()->showMessage(QString("%1: Home failed").arg(ctrl->displayName()), 2500);
+						statusBar()->showMessage(QString("%1: Home failed").arg(ctrl->displayName()), 5000);
 					}
 					return;
 				}
@@ -36822,7 +36822,7 @@ private:
 			const QString fw = grblFirmwareCombo_ ? grblFirmwareCombo_->currentData().toString().trimmed().toLower() : QStringLiteral("grbl");
 			const QString cmd = (fw == QStringLiteral("marlin")) ? QStringLiteral("G28") : QStringLiteral("$H");
 			if (!grbl_.sendImmediateLine(cmd)) {
-				statusBar()->showMessage("Home failed (not connected or busy).", 2500);
+				statusBar()->showMessage("Home failed (not connected or busy).", 5000);
 			}
 		});
 
@@ -36906,9 +36906,9 @@ private:
 			if (auto *ctrl = getActiveController()) {
 				if (ctrl->connectionState() == laserapp::ConnectionState::Connected) {
 					if (ctrl->pause()) {
-						statusBar()->showMessage(QString("%1: Paused").arg(ctrl->displayName()), 2500);
+						statusBar()->showMessage(QString("%1: Paused").arg(ctrl->displayName()), 5000);
 					} else {
-						statusBar()->showMessage(QString("%1: Pause failed").arg(ctrl->displayName()), 2500);
+						statusBar()->showMessage(QString("%1: Pause failed").arg(ctrl->displayName()), 5000);
 					}
 					updateGrblQueueUi();
 					return;
@@ -36917,7 +36917,7 @@ private:
 
 			// Fallback to GRBL
 			if (!grbl_.pause()) {
-				statusBar()->showMessage("Pause failed (not connected or not sending).", 2500);
+				statusBar()->showMessage("Pause failed (not connected or not sending).", 5000);
 			}
 			updateGrblQueueUi();
 		});
@@ -36927,9 +36927,9 @@ private:
 			if (auto *ctrl = getActiveController()) {
 				if (ctrl->connectionState() == laserapp::ConnectionState::Connected) {
 					if (ctrl->resume()) {
-						statusBar()->showMessage(QString("%1: Resumed").arg(ctrl->displayName()), 2500);
+						statusBar()->showMessage(QString("%1: Resumed").arg(ctrl->displayName()), 5000);
 					} else {
-						statusBar()->showMessage(QString("%1: Resume failed").arg(ctrl->displayName()), 2500);
+						statusBar()->showMessage(QString("%1: Resume failed").arg(ctrl->displayName()), 5000);
 					}
 					updateGrblQueueUi();
 					return;
@@ -36938,7 +36938,7 @@ private:
 
 			// Fallback to GRBL
 			if (!grbl_.resume()) {
-				statusBar()->showMessage("Resume failed (not connected or not sending).", 2500);
+				statusBar()->showMessage("Resume failed (not connected or not sending).", 5000);
 			}
 			updateGrblQueueUi();
 		});
@@ -36961,7 +36961,7 @@ private:
 
 			if (fw == QStringLiteral("marlin")) {
 
-				statusBar()->showMessage("Check mode is GRBL-only ($C).", 2500);
+				statusBar()->showMessage("Check mode is GRBL-only ($C).", 5000);
 
 				return;
 
@@ -36969,7 +36969,7 @@ private:
 
 			if (!grbl_.sendImmediateLine("$C")) {
 
-				statusBar()->showMessage("Check mode toggle failed (not connected or busy).", 2500);
+				statusBar()->showMessage("Check mode toggle failed (not connected or busy).", 5000);
 
 			}
 
@@ -37047,7 +37047,7 @@ private:
 
 				}
 
-				statusBar()->showMessage("Command send failed.", 2500);
+				statusBar()->showMessage("Command send failed.", 5000);
 
 			}
 
@@ -37172,18 +37172,18 @@ private:
 		if (auto *ctrl = getActiveController()) {
 			if (ctrl->connectionState() == laserapp::ConnectionState::Connected) {
 				if (!structuredDoc_.has_value()) {
-					statusBar()->showMessage("No document available.", 2500);
+					statusBar()->showMessage("No document available.", 5000);
 					return;
 				}
 				const QRectF docBounds = documentBoundsInScene(*structuredDoc_);
 				if (docBounds.isEmpty()) {
-					statusBar()->showMessage("No shapes to frame.", 2500);
+					statusBar()->showMessage("No shapes to frame.", 5000);
 					return;
 				}
 				if (ctrl->frame(docBounds, 1000.0)) {
-					statusBar()->showMessage(QString("%1: Framing...").arg(ctrl->displayName()), 2500);
+					statusBar()->showMessage(QString("%1: Framing...").arg(ctrl->displayName()), 5000);
 				} else {
-					statusBar()->showMessage(QString("%1: Frame failed").arg(ctrl->displayName()), 2500);
+					statusBar()->showMessage(QString("%1: Frame failed").arg(ctrl->displayName()), 5000);
 				}
 				return;
 			}
@@ -38134,7 +38134,7 @@ private:
 
 			if (!runJobLastHasEstimate_ || runJobLastEstimate_.layers.isEmpty()) {
 
-				statusBar()->showMessage(QStringLiteral("No layer details available. Click 'Update' first."), 2500);
+				statusBar()->showMessage(QStringLiteral("No layer details available. Click 'Update' first."), 5000);
 
 				return;
 
@@ -38528,7 +38528,7 @@ private:
 
 				if (!centerJobInWorkspace(&why)) {
 
-					if (!why.trimmed().isEmpty()) statusBar()->showMessage(why, 2500);
+					if (!why.trimmed().isEmpty()) statusBar()->showMessage(why, 5000);
 
 				}
 
@@ -38684,7 +38684,7 @@ private:
 
 			if (!centerJobInWorkspace(&why)) {
 
-				if (!why.trimmed().isEmpty()) statusBar()->showMessage(why, 2500);
+				if (!why.trimmed().isEmpty()) statusBar()->showMessage(why, 5000);
 
 			}
 
@@ -38714,7 +38714,7 @@ private:
 
 			if (!centerJobInWorkspace(&why)) {
 
-				if (!why.trimmed().isEmpty()) statusBar()->showMessage(why, 2500);
+				if (!why.trimmed().isEmpty()) statusBar()->showMessage(why, 5000);
 
 			}
 
@@ -44260,7 +44260,7 @@ private:
 
 					undoStack_.push(new ReplaceDocumentCommand(this, QStringLiteral("Apply Material: -%1 (All Layers)").arg(mat.name), before, after));
 
-					statusBar()->showMessage(QStringLiteral("Applied material to all layers."), 2500);
+					statusBar()->showMessage(QStringLiteral("Applied material to all layers."), 5000);
 
 				};
 
@@ -44282,7 +44282,7 @@ private:
 
 					ProfilesManager::instance().setActiveMaterial(matchName);
 
-					statusBar()->showMessage(QStringLiteral("Material set to %1.").arg(matchName), 2500);
+					statusBar()->showMessage(QStringLiteral("Material set to %1.").arg(matchName), 5000);
 
 					dlg.accept();
 
@@ -44332,7 +44332,7 @@ private:
 
 					ProfilesManager::instance().setActiveMaterial(profile.name);
 
-					statusBar()->showMessage(QStringLiteral("Preset created: %1").arg(profile.name), 2500);
+					statusBar()->showMessage(QStringLiteral("Preset created: %1").arg(profile.name), 5000);
 
 					dlg.accept();
 
@@ -44728,7 +44728,7 @@ private:
 
 				.arg(grblFrameSpeedMmPerMin_, 0, 'f', 0)
 
-				.arg(grblFramePowerS_), 2500);
+				.arg(grblFramePowerS_), 5000);
 
 		}
 
@@ -45089,7 +45089,7 @@ private:
 				refreshRunJobDock(true);
 			}
 			if (!runJobLastHasBounds_) {
-				statusBar()->showMessage("No job bounds available. Click Update first.", 2500);
+				statusBar()->showMessage("No job bounds available. Click Update first.", 5000);
 				return;
 			}
 			frameXtoolWifiBounds(runJobLastBounds_);
@@ -45103,13 +45103,13 @@ private:
 					refreshRunJobDock(true);
 				}
 				if (!runJobLastHasBounds_) {
-					statusBar()->showMessage("No job bounds available. Click Update first.", 2500);
+					statusBar()->showMessage("No job bounds available. Click Update first.", 5000);
 					return;
 				}
 				if (ctrl->frame(runJobLastBounds_, 1000.0)) {
-					statusBar()->showMessage(QString("%1: Framing job bounds...").arg(ctrl->displayName()), 2500);
+					statusBar()->showMessage(QString("%1: Framing job bounds...").arg(ctrl->displayName()), 5000);
 				} else {
-					statusBar()->showMessage(QString("%1: Frame failed").arg(ctrl->displayName()), 2500);
+					statusBar()->showMessage(QString("%1: Frame failed").arg(ctrl->displayName()), 5000);
 				}
 				return;
 			}
@@ -45117,11 +45117,11 @@ private:
 
 		// Fallback to GRBL
 		if (!grbl_.isConnected()) {
-			statusBar()->showMessage("Connect to GRBL first.", 2500);
+			statusBar()->showMessage("Connect to GRBL first.", 5000);
 			return;
 		}
 		if (grbl_.isSending()) {
-			statusBar()->showMessage("Already sending. Cancel or wait for completion.", 2500);
+			statusBar()->showMessage("Already sending. Cancel or wait for completion.", 5000);
 			return;
 		}
 		if (!runJobLastHasBounds_) {
@@ -45129,7 +45129,7 @@ private:
 		}
 		if (!runJobLastHasBounds_) {
 
-			statusBar()->showMessage("No job bounds available. Click Update first.", 2500);
+			statusBar()->showMessage("No job bounds available. Click Update first.", 5000);
 
 			return;
 
@@ -45141,7 +45141,7 @@ private:
 
 		if (gcode.isEmpty()) {
 
-			statusBar()->showMessage(warnings.isEmpty() ? "No frame G-code." : warnings, 2500);
+			statusBar()->showMessage(warnings.isEmpty() ? "No frame G-code." : warnings, 5000);
 
 			return;
 
@@ -45160,7 +45160,7 @@ private:
 	void enqueueFrameOutline() {
 		// Frame the actual shape outlines (silhouettes) instead of bounding box
 		if (!structuredDoc_.has_value()) {
-			statusBar()->showMessage("No document available.", 2500);
+			statusBar()->showMessage("No document available.", 5000);
 			return;
 		}
 
@@ -45171,7 +45171,7 @@ private:
 				refreshRunJobDock(true);
 			}
 			if (!runJobLastHasBounds_) {
-				statusBar()->showMessage("No job bounds available. Click Update first.", 2500);
+				statusBar()->showMessage("No job bounds available. Click Update first.", 5000);
 				return;
 			}
 			frameXtoolWifiBounds(runJobLastBounds_);
@@ -45185,22 +45185,22 @@ private:
 				if (ctrl->hasCapability(laserapp::ControllerCap::GcodeStreaming)) {
 					// Controllers like Smoothie can stream G-code for actual outline
 					if (ctrl->isSending()) {
-						statusBar()->showMessage(QString("%1: Already sending. Cancel or wait.").arg(ctrl->displayName()), 2500);
+						statusBar()->showMessage(QString("%1: Already sending. Cancel or wait.").arg(ctrl->displayName()), 5000);
 						return;
 					}
 					QString warnings;
 					const QString gcode = buildFrameOutlineGcode(&warnings);
 					if (gcode.isEmpty()) {
-						statusBar()->showMessage(warnings.isEmpty() ? "No frame outline G-code." : warnings, 2500);
+						statusBar()->showMessage(warnings.isEmpty() ? "No frame outline G-code." : warnings, 5000);
 						return;
 					}
 					if (!warnings.isEmpty()) {
 						qDebug() << QString("[%1 frame outline warning] %2").arg(ctrl->displayName(), warnings);
 					}
 					if (ctrl->sendProgram(gcode, 0)) {
-						statusBar()->showMessage(QString("%1: Framing outline...").arg(ctrl->displayName()), 2500);
+						statusBar()->showMessage(QString("%1: Framing outline...").arg(ctrl->displayName()), 5000);
 					} else {
-						statusBar()->showMessage(QString("%1: Failed to start outline frame").arg(ctrl->displayName()), 2500);
+						statusBar()->showMessage(QString("%1: Failed to start outline frame").arg(ctrl->displayName()), 5000);
 					}
 					return;
 				} else {
@@ -45210,13 +45210,13 @@ private:
 						refreshRunJobDock(true);
 					}
 					if (!runJobLastHasBounds_) {
-						statusBar()->showMessage("No job bounds available. Click Update first.", 2500);
+						statusBar()->showMessage("No job bounds available. Click Update first.", 5000);
 						return;
 					}
 					if (ctrl->frame(runJobLastBounds_, 1000.0)) {
-						statusBar()->showMessage(QString("%1: Framing bounds (outline not supported)").arg(ctrl->displayName()), 2500);
+						statusBar()->showMessage(QString("%1: Framing bounds (outline not supported)").arg(ctrl->displayName()), 5000);
 					} else {
-						statusBar()->showMessage(QString("%1: Frame failed").arg(ctrl->displayName()), 2500);
+						statusBar()->showMessage(QString("%1: Frame failed").arg(ctrl->displayName()), 5000);
 					}
 					return;
 				}
@@ -45225,18 +45225,18 @@ private:
 
 		// GRBL fallback: generate G-code for actual outline
 		if (!grbl_.isConnected()) {
-			statusBar()->showMessage("Connect to GRBL first.", 2500);
+			statusBar()->showMessage("Connect to GRBL first.", 5000);
 			return;
 		}
 		if (grbl_.isSending()) {
-			statusBar()->showMessage("Already sending. Cancel or wait for completion.", 2500);
+			statusBar()->showMessage("Already sending. Cancel or wait for completion.", 5000);
 			return;
 		}
 
 		QString warnings;
 		const QString gcode = buildFrameOutlineGcode(&warnings);
 		if (gcode.isEmpty()) {
-			statusBar()->showMessage(warnings.isEmpty() ? "No frame outline G-code." : warnings, 2500);
+			statusBar()->showMessage(warnings.isEmpty() ? "No frame outline G-code." : warnings, 5000);
 			return;
 		}
 		if (!warnings.isEmpty()) {
@@ -45477,7 +45477,7 @@ private:
 	void enqueueFrameSelectionJob() {
 		// For selection framing, we need to compute bounds from the scene
 		if (!structuredDoc_.has_value()) {
-			statusBar()->showMessage("No document available.", 2500);
+			statusBar()->showMessage("No document available.", 5000);
 			return;
 		}
 
@@ -45485,7 +45485,7 @@ private:
 		const QVector<int> selected = (preview_ && preview_->isStructuredMode()) ? preview_->selectedShapeIndices() : QVector<int>();
 		QRectF bounds;
 		if (selected.isEmpty() || !selectionBounds(selected, bounds)) {
-			statusBar()->showMessage("No selection to frame.", 2500);
+			statusBar()->showMessage("No selection to frame.", 5000);
 			return;
 		}
 
@@ -45500,9 +45500,9 @@ private:
 		if (auto *ctrl = getActiveController()) {
 			if (ctrl->connectionState() == laserapp::ConnectionState::Connected) {
 				if (ctrl->frame(bounds, 1000.0)) {
-					statusBar()->showMessage(QString("%1: Framing selection...").arg(ctrl->displayName()), 2500);
+					statusBar()->showMessage(QString("%1: Framing selection...").arg(ctrl->displayName()), 5000);
 				} else {
-					statusBar()->showMessage(QString("%1: Frame failed").arg(ctrl->displayName()), 2500);
+					statusBar()->showMessage(QString("%1: Frame failed").arg(ctrl->displayName()), 5000);
 				}
 				return;
 			}
@@ -45510,11 +45510,11 @@ private:
 
 		// Fallback to GRBL G-code method
 		if (!grbl_.isConnected()) {
-			statusBar()->showMessage("Connect to GRBL first.", 2500);
+			statusBar()->showMessage("Connect to GRBL first.", 5000);
 			return;
 		}
 		if (grbl_.isSending()) {
-			statusBar()->showMessage("Already sending. Cancel or wait for completion.", 2500);
+			statusBar()->showMessage("Already sending. Cancel or wait for completion.", 5000);
 			return;
 		}
 		QString warnings;
@@ -45523,7 +45523,7 @@ private:
 
 		if (gcode.isEmpty()) {
 
-			statusBar()->showMessage(warnings.isEmpty() ? "No frame G-code." : warnings, 2500);
+			statusBar()->showMessage(warnings.isEmpty() ? "No frame G-code." : warnings, 5000);
 
 			return;
 
@@ -45544,14 +45544,14 @@ private:
 	void enqueueFrameRectJob() {
 		// For rectangular framing, check if there's a bounding rect we can use
 		if (!structuredDoc_.has_value()) {
-			statusBar()->showMessage("No document available.", 2500);
+			statusBar()->showMessage("No document available.", 5000);
 			return;
 		}
 
 		// Compute full document bounds from scene paths
 		const QRectF docBounds = documentBoundsInScene(*structuredDoc_);
 		if (docBounds.isEmpty()) {
-			statusBar()->showMessage("No shapes to frame.", 2500);
+			statusBar()->showMessage("No shapes to frame.", 5000);
 			return;
 		}
 
@@ -45566,9 +45566,9 @@ private:
 		if (auto *ctrl = getActiveController()) {
 			if (ctrl->connectionState() == laserapp::ConnectionState::Connected) {
 				if (ctrl->frame(docBounds, 1000.0)) {
-					statusBar()->showMessage(QString("%1: Framing rectangle...").arg(ctrl->displayName()), 2500);
+					statusBar()->showMessage(QString("%1: Framing rectangle...").arg(ctrl->displayName()), 5000);
 				} else {
-					statusBar()->showMessage(QString("%1: Frame failed").arg(ctrl->displayName()), 2500);
+					statusBar()->showMessage(QString("%1: Frame failed").arg(ctrl->displayName()), 5000);
 				}
 				return;
 			}
@@ -45577,7 +45577,7 @@ private:
 		// Fallback to GRBL G-code method
 		if (!grbl_.isConnected()) {
 
-			statusBar()->showMessage("Connect to GRBL first.", 2500);
+			statusBar()->showMessage("Connect to GRBL first.", 5000);
 
 			return;
 
@@ -45585,7 +45585,7 @@ private:
 
 		if (grbl_.isSending()) {
 
-			statusBar()->showMessage("Already sending. Cancel or wait for completion.", 2500);
+			statusBar()->showMessage("Already sending. Cancel or wait for completion.", 5000);
 
 			return;
 
@@ -45597,7 +45597,7 @@ private:
 
 		if (gcode.isEmpty()) {
 
-			statusBar()->showMessage(warnings.isEmpty() ? "No frame G-code." : warnings, 2500);
+			statusBar()->showMessage(warnings.isEmpty() ? "No frame G-code." : warnings, 5000);
 
 			return;
 
@@ -45703,7 +45703,7 @@ private:
 
 		if (!structuredDoc_.has_value()) {
 
-			statusBar()->showMessage("Load a simple SVG (structured mode) first.", 2500);
+			statusBar()->showMessage("Load a simple SVG (structured mode) first.", 5000);
 
 			return;
 
@@ -45711,7 +45711,7 @@ private:
 
 		if (!grbl_.isConnected()) {
 
-			statusBar()->showMessage("Connect to GRBL first.", 2500);
+			statusBar()->showMessage("Connect to GRBL first.", 5000);
 
 			return;
 
@@ -45719,7 +45719,7 @@ private:
 
 		if (grbl_.isSending()) {
 
-			statusBar()->showMessage("Already sending. Cancel or wait for completion.", 2500);
+			statusBar()->showMessage("Already sending. Cancel or wait for completion.", 5000);
 
 			return;
 
@@ -45739,7 +45739,7 @@ private:
 
 		if (gcode.isEmpty()) {
 
-			statusBar()->showMessage("No G-code generated.", 2500);
+			statusBar()->showMessage("No G-code generated.", 5000);
 
 			return;
 
@@ -45763,7 +45763,7 @@ private:
 
 		if (!grbl_.isConnected()) {
 
-			statusBar()->showMessage("Connect to GRBL first.", 2500);
+			statusBar()->showMessage("Connect to GRBL first.", 5000);
 
 			return false;
 
@@ -45771,7 +45771,7 @@ private:
 
 		if (grbl_.isSending()) {
 
-			statusBar()->showMessage("Already sending. Cancel or wait for completion.", 2500);
+			statusBar()->showMessage("Already sending. Cancel or wait for completion.", 5000);
 
 			return false;
 
@@ -45779,7 +45779,7 @@ private:
 
 		if (gcode.trimmed().isEmpty()) {
 
-			statusBar()->showMessage("No G-code generated.", 2500);
+			statusBar()->showMessage("No G-code generated.", 5000);
 
 			return false;
 
@@ -45841,7 +45841,7 @@ private:
 
 		if (!f.open(QIODevice::WriteOnly)) {
 
-			statusBar()->showMessage("Failed to write queued G-code.", 2500);
+			statusBar()->showMessage("Failed to write queued G-code.", 5000);
 
 			return false;
 
@@ -45851,7 +45851,7 @@ private:
 
 		if (f.write(bytes) != bytes.size() || !f.commit()) {
 
-			statusBar()->showMessage("Failed while writing queued G-code.", 2500);
+			statusBar()->showMessage("Failed while writing queued G-code.", 5000);
 
 			return false;
 
@@ -46501,7 +46501,7 @@ private:
 
 			if (sessionIndex == grblActiveIndex_) {
 
-				statusBar()->showMessage("GRBL reconnected.", 2500);
+				statusBar()->showMessage("GRBL reconnected.", 5000);
 
 			}
 
@@ -46831,7 +46831,7 @@ private:
 
 		if (!structuredDoc_.has_value()) {
 
-			statusBar()->showMessage("Export requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Export requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -46973,7 +46973,7 @@ private:
 
 		if (!structuredDoc_.has_value()) {
 
-			statusBar()->showMessage("Export requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Export requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -47445,7 +47445,7 @@ private:
 
 		} else {
 
-			statusBar()->showMessage(QStringLiteral("Exported %1 batch file(s).").arg(exported), 2500);
+			statusBar()->showMessage(QStringLiteral("Exported %1 batch file(s).").arg(exported), 5000);
 
 		}
 
@@ -47457,7 +47457,7 @@ private:
 
 		if (!structuredDoc_.has_value()) {
 
-			statusBar()->showMessage("Export requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Export requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -47549,7 +47549,7 @@ private:
 
 		}
 
-		statusBar()->showMessage("SVG exported (text outlined).", 2500);
+		statusBar()->showMessage("SVG exported (text outlined).", 5000);
 
 	}
 
@@ -47559,7 +47559,7 @@ private:
 
 		if (!structuredDoc_.has_value()) {
 
-			statusBar()->showMessage("DSP upload requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("DSP upload requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -47823,7 +47823,7 @@ private:
 
 
 
-		statusBar()->showMessage(QStringLiteral("DSP upload complete."), 2500);
+		statusBar()->showMessage(QStringLiteral("DSP upload complete."), 5000);
 
 	}
 
@@ -47859,7 +47859,7 @@ private:
 
 			if (!structuredDoc_.has_value()) {
 
-				statusBar()->showMessage("Process requires structured edit (simple SVG).", 2500);
+				statusBar()->showMessage("Process requires structured edit (simple SVG).", 5000);
 
 				return;
 
@@ -50825,19 +50825,19 @@ private:
 				err.clear();
 
 				if (!sendXtoolWifiCmd(QStringLiteral("G91"), 3000, &err)) {
-					statusBar()->showMessage(QStringLiteral("xTool Wi‑Fi jog failed: %1").arg(err.isEmpty() ? QStringLiteral("No response") : err), 2500);
+					statusBar()->showMessage(QStringLiteral("xTool Wi‑Fi jog failed: %1").arg(err.isEmpty() ? QStringLiteral("No response") : err), 5000);
 					return;
 				}
 
 				err.clear();
 				if (!sendXtoolWifiCmd(QStringLiteral("G21"), 3000, &err)) {
-					statusBar()->showMessage(QStringLiteral("xTool Wi‑Fi jog failed: %1").arg(err.isEmpty() ? QStringLiteral("No response") : err), 2500);
+					statusBar()->showMessage(QStringLiteral("xTool Wi‑Fi jog failed: %1").arg(err.isEmpty() ? QStringLiteral("No response") : err), 5000);
 					return;
 				}
 
 				err.clear();
 				if (!sendXtoolWifiCmd(moveCmd, 4000, &err)) {
-					statusBar()->showMessage(QStringLiteral("xTool Wi‑Fi jog failed: %1").arg(err.isEmpty() ? QStringLiteral("No response") : err), 2500);
+					statusBar()->showMessage(QStringLiteral("xTool Wi‑Fi jog failed: %1").arg(err.isEmpty() ? QStringLiteral("No response") : err), 5000);
 					return;
 				}
 
@@ -50893,7 +50893,7 @@ private:
 				err.clear();
 
 				if (!sendXtoolWifiCmd(QStringLiteral("$H"), 60000, &err)) {
-					statusBar()->showMessage(QStringLiteral("xTool Wi‑Fi home failed: %1").arg(err.isEmpty() ? QStringLiteral("No response") : err), 2500);
+					statusBar()->showMessage(QStringLiteral("xTool Wi‑Fi home failed: %1").arg(err.isEmpty() ? QStringLiteral("No response") : err), 5000);
 					return;
 				}
 
@@ -50906,7 +50906,7 @@ private:
 			if (auto *ctrl = getActiveController()) {
 				if (ctrl->connectionState() == laserapp::ConnectionState::Connected) {
 					if (ctrl->home()) {
-						statusBar()->showMessage(QString("%1: Homing...").arg(ctrl->displayName()), 2500);
+						statusBar()->showMessage(QString("%1: Homing...").arg(ctrl->displayName()), 5000);
 						return;
 					}
 				}
@@ -58290,7 +58290,7 @@ void updateMachineStatus() {
 
 			if (!(oldW > 1e-9 && oldH > 1e-9)) {
 
-				statusBar()->showMessage("Selection has zero size; can't set dimensions.", 2500);
+				statusBar()->showMessage("Selection has zero size; can't set dimensions.", 5000);
 
 				return;
 
@@ -61628,7 +61628,7 @@ void updateMachineStatus() {
 
 			s.setValue(QStringLiteral("AutoMap/scoreStrokeWidthMm"), v);
 
-			statusBar()->showMessage(QString("Auto-map score threshold set to %1 mm.").arg(v, 0, 'f', 2), 2500);
+			statusBar()->showMessage(QString("Auto-map score threshold set to %1 mm.").arg(v, 0, 'f', 2), 5000);
 
 		});
 
@@ -62386,7 +62386,7 @@ void updateMachineStatus() {
 
 				undoStack_.push(new ReplaceDocumentCommand(this, QString("Auto Map + Apply: %1").arg(materialsList_->currentItem()->text()), before, after));
 
-				statusBar()->showMessage(QString("Auto-mapped %1 layer(s); applied to %2 layer(s).").arg(changedLayers).arg(appliedLayers), 2500);
+				statusBar()->showMessage(QString("Auto-mapped %1 layer(s); applied to %2 layer(s).").arg(changedLayers).arg(appliedLayers), 5000);
 
 			}
 
@@ -64699,7 +64699,7 @@ void updateMachineStatus() {
 
 		if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("New Layer requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("New Layer requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -64771,7 +64771,7 @@ void updateMachineStatus() {
 
 		if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Mask requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Mask requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -64797,7 +64797,7 @@ void updateMachineStatus() {
 
 		if (!selectionBounds(selected, bounds)) {
 
-			statusBar()->showMessage("Cannot determine selection bounds.", 2500);
+			statusBar()->showMessage("Cannot determine selection bounds.", 5000);
 
 			return;
 
@@ -69587,7 +69587,7 @@ void updateMachineStatus() {
 
 		if (!structuredDoc_.has_value()) {
 
-			statusBar()->showMessage("Import requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Import requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -69965,7 +69965,7 @@ void updateMachineStatus() {
 
 		if (!structuredDoc_.has_value()) {
 
-			statusBar()->showMessage("Import requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Import requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -70099,7 +70099,7 @@ void updateMachineStatus() {
 
 		undoStack_.push(new ReplaceDocumentCommand(this, "Import Image Into New Layer", before, after));
 
-		statusBar()->showMessage(QString("Image imported into new layer (%1 DPI).").arg(imageDpi), 2500);
+		statusBar()->showMessage(QString("Image imported into new layer (%1 DPI).").arg(imageDpi), 5000);
 
 	}
 
@@ -89192,7 +89192,7 @@ void updateMachineStatus() {
 
 			if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-				statusBar()->showMessage(QStringLiteral("Mesh slicing requires structured edit mode."), 2500);
+				statusBar()->showMessage(QStringLiteral("Mesh slicing requires structured edit mode."), 5000);
 
 				return;
 

@@ -1337,7 +1337,7 @@ void MainWindow::moveSelectionToNewLayer() {
 
 	if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-		statusBar()->showMessage("New Layer requires structured edit (simple SVG).", 2500);
+		statusBar()->showMessage("New Layer requires structured edit (simple SVG).", 5000);
 
 		return;
 

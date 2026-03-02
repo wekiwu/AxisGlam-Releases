@@ -22,6 +22,7 @@
 #include "industrial_controller.h"
 #include "fleet_manager.h"
 #include "machine_session.h"
+#include "license_manager.h"
 #include <QString>
 #include <QTimer>
 #include <QFile>
@@ -166,6 +167,8 @@ void MainWindow::updateGrblQueueUi() {
 
 void MainWindow::enqueueCurrentDocumentAsGrblJob(bool startNow) {
 
+	REQUIRE_LICENSE()
+
 	if (!structuredDoc_.has_value()) {
 
 		statusBar()->showMessage(QStringLiteral("⚠ Load a document first (File → Open or File → New)."), 8000);
@@ -302,11 +305,13 @@ bool MainWindow::enqueueGrblGcodeJob(const QString &name, const QString &gcode, 
 
 	job.resumeLine = 0;
 
+	job.fileFingerprint = qHash(gcodeToQueue.left(1024)) ^ quint64(gcodeToQueue.size());
+
 	QSaveFile f(job.gcodePath);
 
 	if (!f.open(QIODevice::WriteOnly)) {
 
-		statusBar()->showMessage("Failed to write queued G-code.", 2500);
+		statusBar()->showMessage("Failed to write queued G-code.", 5000);
 
 		return false;
 
@@ -316,7 +321,7 @@ bool MainWindow::enqueueGrblGcodeJob(const QString &name, const QString &gcode, 
 
 	if (f.write(bytes) != bytes.size() || !f.commit()) {
 
-		statusBar()->showMessage("Failed while writing queued G-code.", 2500);
+		statusBar()->showMessage("Failed while writing queued G-code.", 5000);
 
 		return false;
 
@@ -392,9 +397,21 @@ void MainWindow::startNextGrblJobIfAny() {
 
 	if (grbl_.isCheckMode()) {
 
+		++grblCheckModeRetries_;
+
+		if (grblCheckModeRetries_ > 3) {
+			if (grbl_.onLogLine) {
+				grbl_.onLogLine(QStringLiteral("[error] Cannot disable Check mode after 3 attempts. Job aborted."));
+			}
+			grblIsQueueRunning_ = false;
+			grblActiveJobIndex_ = -1;
+			grblCheckModeRetries_ = 0;
+			return;
+		}
+
 		if (grbl_.onLogLine) {
 
-			grbl_.onLogLine(QStringLiteral("[auto] Check mode detected - sending $C to disable before job"));
+			grbl_.onLogLine(QStringLiteral("[auto] Check mode detected - sending $C to disable before job (attempt %1/3)").arg(grblCheckModeRetries_));
 
 		}
 
@@ -431,6 +448,8 @@ void MainWindow::startNextGrblJobIfAny() {
 		return;
 
 	}
+
+	grblCheckModeRetries_ = 0;
 
 	grblActiveJobIndex_ = 0;
 
@@ -568,6 +587,17 @@ void MainWindow::startNextGrblJobIfAny() {
 
 		job.totalLines = cleanGcodeLinesForQueue(gcode).size();
 
+	}
+
+	// Validate file content hasn't changed since the job was queued (only matters when resuming)
+	if (job.resumeLine > 0 && job.fileFingerprint != 0) {
+		const quint64 currentFp = qHash(gcode.left(1024)) ^ quint64(gcode.size());
+		if (currentFp != job.fileFingerprint) {
+			if (grbl_.onLogLine) {
+				grbl_.onLogLine(QStringLiteral("[warning] G-code file changed since job was queued. Restarting from line 0."));
+			}
+			job.resumeLine = 0;
+		}
 	}
 
 	const int resumeLine = std::clamp(job.resumeLine, 0, std::max(0, job.totalLines));
@@ -755,6 +785,8 @@ void MainWindow::startNextGrblJobIfAny() {
 
 		const int scanLimit = std::min(total, si + 20000);
 
+		const bool scanTruncated = (scanLimit < total);
+
 		QRegularExpression reS(QStringLiteral("\\bS\\s*([-+]?[0-9]*\\.?[0-9]+)"));
 
 		for (int i = si; i < scanLimit; ++i) {
@@ -811,6 +843,10 @@ void MainWindow::startNextGrblJobIfAny() {
 
 			grbl_.onLogLine(QStringLiteral("[gcode] first S>0: %1").arg(firstSPositiveLine));
 
+		}
+
+		if (scanTruncated && (!hasM3orM4 || !hasSPositive)) {
+			grbl_.onLogLine(QStringLiteral("[info] Note: only first 20,000 lines were scanned. File has %1 total lines.").arg(total));
 		}
 
 	}
@@ -968,6 +1004,9 @@ void MainWindow::saveGrblQueueCheckpointNow() {
 
 		o["resume"] = j.resumeLine;
 
+		if (j.fileFingerprint != 0)
+			o["fingerprint"] = QString::number(j.fileFingerprint);
+
 		jobs.push_back(o);
 
 	}
@@ -1049,6 +1088,8 @@ void MainWindow::loadGrblQueueCheckpoint() {
 		j.totalLines = o.value("total").toInt();
 
 		j.resumeLine = o.value("resume").toInt();
+
+		j.fileFingerprint = o.value("fingerprint").toString().toULongLong();
 
 		if (j.gcodePath.trimmed().isEmpty()) continue;
 

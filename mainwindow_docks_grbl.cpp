@@ -2891,7 +2891,7 @@ void MainWindow::createGrblDock() {
 
 			if (port.isEmpty()) {
 
-				statusBar()->showMessage("Select a serial port.", 2500);
+				statusBar()->showMessage("Select a serial port.", 5000);
 
 				return;
 
@@ -3157,7 +3157,7 @@ void MainWindow::createGrblDock() {
 
 			if (!grbl_.sendImmediateLine(cmd)) {
 
-				statusBar()->showMessage("Info failed (not connected or busy).", 2500);
+				statusBar()->showMessage("Info failed (not connected or busy).", 5000);
 
 			}
 
@@ -3168,9 +3168,9 @@ void MainWindow::createGrblDock() {
 			if (auto *ctrl = getActiveController()) {
 				if (ctrl->connectionState() == laserapp::ConnectionState::Connected) {
 					if (ctrl->unlock()) {
-						statusBar()->showMessage(QString("%1: Unlocked").arg(ctrl->displayName()), 2500);
+						statusBar()->showMessage(QString("%1: Unlocked").arg(ctrl->displayName()), 5000);
 					} else {
-						statusBar()->showMessage(QString("%1: Unlock failed").arg(ctrl->displayName()), 2500);
+						statusBar()->showMessage(QString("%1: Unlock failed").arg(ctrl->displayName()), 5000);
 					}
 					return;
 				}
@@ -3179,11 +3179,11 @@ void MainWindow::createGrblDock() {
 			// Fallback to GRBL
 			const QString fw = grblFirmwareCombo_ ? grblFirmwareCombo_->currentData().toString().trimmed().toLower() : QStringLiteral("grbl");
 			if (fw == QStringLiteral("marlin")) {
-				statusBar()->showMessage("Unlock is not supported for Marlin here.", 2500);
+				statusBar()->showMessage("Unlock is not supported for Marlin here.", 5000);
 				return;
 			}
 			if (!grbl_.sendImmediateLine("$X")) {
-				statusBar()->showMessage("Unlock failed (not connected or busy).", 2500);
+				statusBar()->showMessage("Unlock failed (not connected or busy).", 5000);
 			}
 		});
 
@@ -3192,9 +3192,9 @@ void MainWindow::createGrblDock() {
 			if (auto *ctrl = getActiveController()) {
 				if (ctrl->connectionState() == laserapp::ConnectionState::Connected) {
 					if (ctrl->home()) {
-						statusBar()->showMessage(QString("%1: Homing...").arg(ctrl->displayName()), 2500);
+						statusBar()->showMessage(QString("%1: Homing...").arg(ctrl->displayName()), 5000);
 					} else {
-						statusBar()->showMessage(QString("%1: Home failed").arg(ctrl->displayName()), 2500);
+						statusBar()->showMessage(QString("%1: Home failed").arg(ctrl->displayName()), 5000);
 					}
 					return;
 				}
@@ -3204,7 +3204,7 @@ void MainWindow::createGrblDock() {
 			const QString fw = grblFirmwareCombo_ ? grblFirmwareCombo_->currentData().toString().trimmed().toLower() : QStringLiteral("grbl");
 			const QString cmd = (fw == QStringLiteral("marlin")) ? QStringLiteral("G28") : QStringLiteral("$H");
 			if (!grbl_.sendImmediateLine(cmd)) {
-				statusBar()->showMessage("Home failed (not connected or busy).", 2500);
+				statusBar()->showMessage("Home failed (not connected or busy).", 5000);
 			}
 		});
 
@@ -3288,9 +3288,9 @@ void MainWindow::createGrblDock() {
 			if (auto *ctrl = getActiveController()) {
 				if (ctrl->connectionState() == laserapp::ConnectionState::Connected) {
 					if (ctrl->pause()) {
-						statusBar()->showMessage(QString("%1: Paused").arg(ctrl->displayName()), 2500);
+						statusBar()->showMessage(QString("%1: Paused").arg(ctrl->displayName()), 5000);
 					} else {
-						statusBar()->showMessage(QString("%1: Pause failed").arg(ctrl->displayName()), 2500);
+						statusBar()->showMessage(QString("%1: Pause failed").arg(ctrl->displayName()), 5000);
 					}
 					updateGrblQueueUi();
 					return;
@@ -3299,7 +3299,7 @@ void MainWindow::createGrblDock() {
 
 			// Fallback to GRBL
 			if (!grbl_.pause()) {
-				statusBar()->showMessage("Pause failed (not connected or not sending).", 2500);
+				statusBar()->showMessage("Pause failed (not connected or not sending).", 5000);
 			}
 			updateGrblQueueUi();
 		});
@@ -3309,9 +3309,9 @@ void MainWindow::createGrblDock() {
 			if (auto *ctrl = getActiveController()) {
 				if (ctrl->connectionState() == laserapp::ConnectionState::Connected) {
 					if (ctrl->resume()) {
-						statusBar()->showMessage(QString("%1: Resumed").arg(ctrl->displayName()), 2500);
+						statusBar()->showMessage(QString("%1: Resumed").arg(ctrl->displayName()), 5000);
 					} else {
-						statusBar()->showMessage(QString("%1: Resume failed").arg(ctrl->displayName()), 2500);
+						statusBar()->showMessage(QString("%1: Resume failed").arg(ctrl->displayName()), 5000);
 					}
 					updateGrblQueueUi();
 					return;
@@ -3320,7 +3320,7 @@ void MainWindow::createGrblDock() {
 
 			// Fallback to GRBL
 			if (!grbl_.resume()) {
-				statusBar()->showMessage("Resume failed (not connected or not sending).", 2500);
+				statusBar()->showMessage("Resume failed (not connected or not sending).", 5000);
 			}
 			updateGrblQueueUi();
 		});
@@ -3348,7 +3348,7 @@ void MainWindow::createGrblDock() {
 
 			if (fw == QStringLiteral("marlin")) {
 
-				statusBar()->showMessage("Check mode is GRBL-only ($C).", 2500);
+				statusBar()->showMessage("Check mode is GRBL-only ($C).", 5000);
 
 				return;
 
@@ -3356,7 +3356,7 @@ void MainWindow::createGrblDock() {
 
 			if (!grbl_.sendImmediateLine("$C")) {
 
-				statusBar()->showMessage("Check mode toggle failed (not connected or busy).", 2500);
+				statusBar()->showMessage("Check mode toggle failed (not connected or busy).", 5000);
 
 			}
 
@@ -3434,7 +3434,7 @@ void MainWindow::createGrblDock() {
 
 				}
 
-				statusBar()->showMessage("Command send failed.", 2500);
+				statusBar()->showMessage("Command send failed.", 5000);
 
 			}
 

@@ -464,5 +464,5 @@ void QrCodeOverlay::commitToCanvas() {
 	}
 
 	h->pushGeneratorCommand(QStringLiteral("Generate QR Code"), before, after, newIndices);
-	h->showStatusMessage(QString("Generated QR code (%1 modules).").arg(matrix.size()), 2500);
+	h->showStatusMessage(QString("Generated QR code (%1 modules).").arg(matrix.size()), 5000);
 }

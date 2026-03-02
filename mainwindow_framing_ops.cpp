@@ -21,18 +21,18 @@ void MainWindow::frameActiveMachine() {
 	if (auto *ctrl = getActiveController()) {
 		if (ctrl->connectionState() == laserapp::ConnectionState::Connected) {
 			if (!structuredDoc_.has_value()) {
-				statusBar()->showMessage("No document available.", 2500);
+				statusBar()->showMessage("No document available.", 5000);
 				return;
 			}
 			const QRectF docBounds = documentBoundsInScene(*structuredDoc_);
 			if (docBounds.isEmpty()) {
-				statusBar()->showMessage("No shapes to frame.", 2500);
+				statusBar()->showMessage("No shapes to frame.", 5000);
 				return;
 			}
 			if (ctrl->frame(docBounds, 1000.0)) {
-				statusBar()->showMessage(QString("%1: Framing...").arg(ctrl->displayName()), 2500);
+				statusBar()->showMessage(QString("%1: Framing...").arg(ctrl->displayName()), 5000);
 			} else {
-				statusBar()->showMessage(QString("%1: Frame failed").arg(ctrl->displayName()), 2500);
+				statusBar()->showMessage(QString("%1: Frame failed").arg(ctrl->displayName()), 5000);
 			}
 			return;
 		}
@@ -154,7 +154,7 @@ bool MainWindow::centerJobInWorkspace(QString *outReason) {
 void MainWindow::enqueueFrameSelectionJob() {
 		// For selection framing, we need to compute bounds from the scene
 		if (!structuredDoc_.has_value()) {
-			statusBar()->showMessage("No document available.", 2500);
+			statusBar()->showMessage("No document available.", 5000);
 			return;
 		}
 
@@ -162,7 +162,7 @@ void MainWindow::enqueueFrameSelectionJob() {
 		const QVector<int> selected = (preview_ && preview_->isStructuredMode()) ? preview_->selectedShapeIndices() : QVector<int>();
 		QRectF bounds;
 		if (selected.isEmpty() || !selectionBounds(selected, bounds)) {
-			statusBar()->showMessage("No selection to frame.", 2500);
+			statusBar()->showMessage("No selection to frame.", 5000);
 			return;
 		}
 
@@ -177,9 +177,9 @@ void MainWindow::enqueueFrameSelectionJob() {
 		if (auto *ctrl = getActiveController()) {
 			if (ctrl->connectionState() == laserapp::ConnectionState::Connected) {
 				if (ctrl->frame(bounds, 1000.0)) {
-					statusBar()->showMessage(QString("%1: Framing selection...").arg(ctrl->displayName()), 2500);
+					statusBar()->showMessage(QString("%1: Framing selection...").arg(ctrl->displayName()), 5000);
 				} else {
-					statusBar()->showMessage(QString("%1: Frame failed").arg(ctrl->displayName()), 2500);
+					statusBar()->showMessage(QString("%1: Frame failed").arg(ctrl->displayName()), 5000);
 				}
 				return;
 			}
@@ -187,11 +187,11 @@ void MainWindow::enqueueFrameSelectionJob() {
 
 		// Fallback to GRBL G-code method
 		if (!grbl_.isConnected()) {
-			statusBar()->showMessage("Connect to GRBL first.", 2500);
+			statusBar()->showMessage("Connect to GRBL first.", 5000);
 			return;
 		}
 		if (grbl_.isSending()) {
-			statusBar()->showMessage("Already sending. Cancel or wait for completion.", 2500);
+			statusBar()->showMessage("Already sending. Cancel or wait for completion.", 5000);
 			return;
 		}
 		QString warnings;
@@ -200,7 +200,7 @@ void MainWindow::enqueueFrameSelectionJob() {
 
 		if (gcode.isEmpty()) {
 
-			statusBar()->showMessage(warnings.isEmpty() ? "No frame G-code." : warnings, 2500);
+			statusBar()->showMessage(warnings.isEmpty() ? "No frame G-code." : warnings, 5000);
 
 			return;
 
@@ -221,14 +221,14 @@ void MainWindow::enqueueFrameSelectionJob() {
 void MainWindow::enqueueFrameRectJob() {
 		// For rectangular framing, check if there's a bounding rect we can use
 		if (!structuredDoc_.has_value()) {
-			statusBar()->showMessage("No document available.", 2500);
+			statusBar()->showMessage("No document available.", 5000);
 			return;
 		}
 
 		// Compute full document bounds from scene paths
 		const QRectF docBounds = documentBoundsInScene(*structuredDoc_);
 		if (docBounds.isEmpty()) {
-			statusBar()->showMessage("No shapes to frame.", 2500);
+			statusBar()->showMessage("No shapes to frame.", 5000);
 			return;
 		}
 
@@ -243,9 +243,9 @@ void MainWindow::enqueueFrameRectJob() {
 		if (auto *ctrl = getActiveController()) {
 			if (ctrl->connectionState() == laserapp::ConnectionState::Connected) {
 				if (ctrl->frame(docBounds, 1000.0)) {
-					statusBar()->showMessage(QString("%1: Framing rectangle...").arg(ctrl->displayName()), 2500);
+					statusBar()->showMessage(QString("%1: Framing rectangle...").arg(ctrl->displayName()), 5000);
 				} else {
-					statusBar()->showMessage(QString("%1: Frame failed").arg(ctrl->displayName()), 2500);
+					statusBar()->showMessage(QString("%1: Frame failed").arg(ctrl->displayName()), 5000);
 				}
 				return;
 			}
@@ -254,7 +254,7 @@ void MainWindow::enqueueFrameRectJob() {
 		// Fallback to GRBL G-code method
 		if (!grbl_.isConnected()) {
 
-			statusBar()->showMessage("Connect to GRBL first.", 2500);
+			statusBar()->showMessage("Connect to GRBL first.", 5000);
 
 			return;
 
@@ -262,7 +262,7 @@ void MainWindow::enqueueFrameRectJob() {
 
 		if (grbl_.isSending()) {
 
-			statusBar()->showMessage("Already sending. Cancel or wait for completion.", 2500);
+			statusBar()->showMessage("Already sending. Cancel or wait for completion.", 5000);
 
 			return;
 
@@ -274,7 +274,7 @@ void MainWindow::enqueueFrameRectJob() {
 
 		if (gcode.isEmpty()) {
 
-			statusBar()->showMessage(warnings.isEmpty() ? "No frame G-code." : warnings, 2500);
+			statusBar()->showMessage(warnings.isEmpty() ? "No frame G-code." : warnings, 5000);
 
 			return;
 
@@ -372,7 +372,7 @@ void MainWindow::showFrameSettingsDialog() {
 
 				.arg(grblFrameSpeedMmPerMin_, 0, 'f', 0)
 
-				.arg(grblFramePowerS_), 2500);
+				.arg(grblFramePowerS_), 5000);
 
 		}
 
@@ -388,7 +388,7 @@ void MainWindow::enqueueFrameJobBounds() {
 				refreshRunJobDock(true);
 			}
 			if (!runJobLastHasBounds_) {
-				statusBar()->showMessage("No job bounds available. Click Update first.", 2500);
+				statusBar()->showMessage("No job bounds available. Click Update first.", 5000);
 				return;
 			}
 			frameXtoolWifiBounds(runJobLastBounds_);
@@ -402,13 +402,13 @@ void MainWindow::enqueueFrameJobBounds() {
 					refreshRunJobDock(true);
 				}
 				if (!runJobLastHasBounds_) {
-					statusBar()->showMessage("No job bounds available. Click Update first.", 2500);
+					statusBar()->showMessage("No job bounds available. Click Update first.", 5000);
 					return;
 				}
 				if (ctrl->frame(runJobLastBounds_, 1000.0)) {
-					statusBar()->showMessage(QString("%1: Framing job bounds...").arg(ctrl->displayName()), 2500);
+					statusBar()->showMessage(QString("%1: Framing job bounds...").arg(ctrl->displayName()), 5000);
 				} else {
-					statusBar()->showMessage(QString("%1: Frame failed").arg(ctrl->displayName()), 2500);
+					statusBar()->showMessage(QString("%1: Frame failed").arg(ctrl->displayName()), 5000);
 				}
 				return;
 			}
@@ -416,11 +416,11 @@ void MainWindow::enqueueFrameJobBounds() {
 
 		// Fallback to GRBL
 		if (!grbl_.isConnected()) {
-			statusBar()->showMessage("Connect to GRBL first.", 2500);
+			statusBar()->showMessage("Connect to GRBL first.", 5000);
 			return;
 		}
 		if (grbl_.isSending()) {
-			statusBar()->showMessage("Already sending. Cancel or wait for completion.", 2500);
+			statusBar()->showMessage("Already sending. Cancel or wait for completion.", 5000);
 			return;
 		}
 		if (!runJobLastHasBounds_) {
@@ -428,7 +428,7 @@ void MainWindow::enqueueFrameJobBounds() {
 		}
 		if (!runJobLastHasBounds_) {
 
-			statusBar()->showMessage("No job bounds available. Click Update first.", 2500);
+			statusBar()->showMessage("No job bounds available. Click Update first.", 5000);
 
 			return;
 
@@ -440,7 +440,7 @@ void MainWindow::enqueueFrameJobBounds() {
 
 		if (gcode.isEmpty()) {
 
-			statusBar()->showMessage(warnings.isEmpty() ? "No frame G-code." : warnings, 2500);
+			statusBar()->showMessage(warnings.isEmpty() ? "No frame G-code." : warnings, 5000);
 
 			return;
 
@@ -458,7 +458,7 @@ void MainWindow::enqueueFrameJobBounds() {
 void MainWindow::enqueueFrameOutline() {
 		// Frame the actual shape outlines (silhouettes) instead of bounding box
 		if (!structuredDoc_.has_value()) {
-			statusBar()->showMessage("No document available.", 2500);
+			statusBar()->showMessage("No document available.", 5000);
 			return;
 		}
 
@@ -469,7 +469,7 @@ void MainWindow::enqueueFrameOutline() {
 				refreshRunJobDock(true);
 			}
 			if (!runJobLastHasBounds_) {
-				statusBar()->showMessage("No job bounds available. Click Update first.", 2500);
+				statusBar()->showMessage("No job bounds available. Click Update first.", 5000);
 				return;
 			}
 			frameXtoolWifiBounds(runJobLastBounds_);
@@ -483,22 +483,22 @@ void MainWindow::enqueueFrameOutline() {
 				if (ctrl->hasCapability(laserapp::ControllerCap::GcodeStreaming)) {
 					// Controllers like Smoothie can stream G-code for actual outline
 					if (ctrl->isSending()) {
-						statusBar()->showMessage(QString("%1: Already sending. Cancel or wait.").arg(ctrl->displayName()), 2500);
+						statusBar()->showMessage(QString("%1: Already sending. Cancel or wait.").arg(ctrl->displayName()), 5000);
 						return;
 					}
 					QString warnings;
 					const QString gcode = buildFrameOutlineGcode(&warnings);
 					if (gcode.isEmpty()) {
-						statusBar()->showMessage(warnings.isEmpty() ? "No frame outline G-code." : warnings, 2500);
+						statusBar()->showMessage(warnings.isEmpty() ? "No frame outline G-code." : warnings, 5000);
 						return;
 					}
 					if (!warnings.isEmpty()) {
 						qDebug() << QString("[%1 frame outline warning] %2").arg(ctrl->displayName(), warnings);
 					}
 					if (ctrl->sendProgram(gcode, 0)) {
-						statusBar()->showMessage(QString("%1: Framing outline...").arg(ctrl->displayName()), 2500);
+						statusBar()->showMessage(QString("%1: Framing outline...").arg(ctrl->displayName()), 5000);
 					} else {
-						statusBar()->showMessage(QString("%1: Failed to start outline frame").arg(ctrl->displayName()), 2500);
+						statusBar()->showMessage(QString("%1: Failed to start outline frame").arg(ctrl->displayName()), 5000);
 					}
 					return;
 				} else {
@@ -508,13 +508,13 @@ void MainWindow::enqueueFrameOutline() {
 						refreshRunJobDock(true);
 					}
 					if (!runJobLastHasBounds_) {
-						statusBar()->showMessage("No job bounds available. Click Update first.", 2500);
+						statusBar()->showMessage("No job bounds available. Click Update first.", 5000);
 						return;
 					}
 					if (ctrl->frame(runJobLastBounds_, 1000.0)) {
-						statusBar()->showMessage(QString("%1: Framing bounds (outline not supported)").arg(ctrl->displayName()), 2500);
+						statusBar()->showMessage(QString("%1: Framing bounds (outline not supported)").arg(ctrl->displayName()), 5000);
 					} else {
-						statusBar()->showMessage(QString("%1: Frame failed").arg(ctrl->displayName()), 2500);
+						statusBar()->showMessage(QString("%1: Frame failed").arg(ctrl->displayName()), 5000);
 					}
 					return;
 				}
@@ -523,18 +523,18 @@ void MainWindow::enqueueFrameOutline() {
 
 		// GRBL fallback: generate G-code for actual outline
 		if (!grbl_.isConnected()) {
-			statusBar()->showMessage("Connect to GRBL first.", 2500);
+			statusBar()->showMessage("Connect to GRBL first.", 5000);
 			return;
 		}
 		if (grbl_.isSending()) {
-			statusBar()->showMessage("Already sending. Cancel or wait for completion.", 2500);
+			statusBar()->showMessage("Already sending. Cancel or wait for completion.", 5000);
 			return;
 		}
 
 		QString warnings;
 		const QString gcode = buildFrameOutlineGcode(&warnings);
 		if (gcode.isEmpty()) {
-			statusBar()->showMessage(warnings.isEmpty() ? "No frame outline G-code." : warnings, 2500);
+			statusBar()->showMessage(warnings.isEmpty() ? "No frame outline G-code." : warnings, 5000);
 			return;
 		}
 		if (!warnings.isEmpty()) {

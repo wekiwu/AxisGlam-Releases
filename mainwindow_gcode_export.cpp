@@ -4,6 +4,7 @@
 #include "mainwindow.h"
 #include "gcode_export.h"
 #include "gcode_preview_view.h"
+#include "license_manager.h"
 
 #include <QDialog>
 #include <QDir>
@@ -28,9 +29,11 @@
 
 void MainWindow::exportGcode() {
 
+	REQUIRE_LICENSE()
+
 	if (!structuredDoc_.has_value()) {
 
-		statusBar()->showMessage("Export requires structured edit (simple SVG).", 2500);
+		statusBar()->showMessage("Export requires structured edit (simple SVG).", 5000);
 
 		return;
 
@@ -316,7 +319,7 @@ void MainWindow::exportBatchGcodeCsv() {
 
 	if (!structuredDoc_.has_value()) {
 
-		statusBar()->showMessage("Export requires structured edit (simple SVG).", 2500);
+		statusBar()->showMessage("Export requires structured edit (simple SVG).", 5000);
 
 		return;
 
@@ -746,6 +749,15 @@ void MainWindow::exportBatchGcodeCsv() {
 
 		const QString outPath = QDir(outDir).filePath(QStringLiteral("%1.%2").arg(stem, ext));
 
+		if (QFile::exists(outPath)) {
+			const auto answer = QMessageBox::question(this,
+				QStringLiteral("File Already Exists"),
+				QStringLiteral("The file already exists:\n%1\n\nOverwrite it?").arg(outPath),
+				QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel);
+			if (answer == QMessageBox::Cancel) return;
+			if (answer == QMessageBox::No) continue;
+		}
+
 		QSaveFile outFile(outPath);
 
 		if (!outFile.open(QIODevice::WriteOnly)) {
@@ -788,7 +800,7 @@ void MainWindow::exportBatchGcodeCsv() {
 
 	} else {
 
-		statusBar()->showMessage(QStringLiteral("Exported %1 batch file(s).").arg(exported), 2500);
+		statusBar()->showMessage(QStringLiteral("Exported %1 batch file(s).").arg(exported), 5000);
 
 	}
 

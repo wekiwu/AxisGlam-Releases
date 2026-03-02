@@ -203,7 +203,7 @@ void MainWindow::copySelectionToClipboard() {
 
 	if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-		statusBar()->showMessage("Copy requires structured edit (simple SVG).", 2500);
+		statusBar()->showMessage("Copy requires structured edit (simple SVG).", 5000);
 
 		return;
 
@@ -287,7 +287,7 @@ void MainWindow::pasteFromClipboard(bool inPlace) {
 
 	if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-		statusBar()->showMessage("Paste requires structured edit (simple SVG).", 2500);
+		statusBar()->showMessage("Paste requires structured edit (simple SVG).", 5000);
 
 		return;
 
@@ -308,7 +308,7 @@ void MainWindow::pasteFromClipboard(bool inPlace) {
 				QString("LaserApp_paste_%1.png").arg(QDateTime::currentMSecsSinceEpoch()));
 			if (img.save(tempPath, "PNG")) {
 				preview_->onImagesDropped(QStringList{tempPath});
-				statusBar()->showMessage("Pasted image from clipboard.", 2500);
+				statusBar()->showMessage("Pasted image from clipboard.", 5000);
 			}
 		}
 		return;
@@ -406,7 +406,7 @@ void MainWindow::arrayCopySelection() {
 
 	if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-		statusBar()->showMessage("Array copy requires structured edit mode.", 2500);
+		statusBar()->showMessage("Array copy requires structured edit mode.", 5000);
 
 		return;
 
@@ -732,7 +732,7 @@ void MainWindow::autoArrangeSelection() {
 
 	if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-		statusBar()->showMessage("Auto-arrange requires structured edit (simple SVG).", 2500);
+		statusBar()->showMessage("Auto-arrange requires structured edit (simple SVG).", 5000);
 
 		return;
 
@@ -742,7 +742,7 @@ void MainWindow::autoArrangeSelection() {
 
 	if (indices.isEmpty()) {
 
-		statusBar()->showMessage("Select shapes to auto-arrange.", 2500);
+		statusBar()->showMessage("Select shapes to auto-arrange.", 5000);
 
 		return;
 
@@ -812,7 +812,7 @@ void MainWindow::autoArrangeSelection() {
 
 	if (!wa.isValid() || wa.isEmpty()) {
 
-		statusBar()->showMessage("Work area not available.", 2500);
+		statusBar()->showMessage("Work area not available.", 5000);
 
 		return;
 
@@ -846,7 +846,7 @@ void MainWindow::autoArrangeSelection() {
 
 	if (items.isEmpty()) {
 
-		statusBar()->showMessage("No valid shapes to arrange.", 2500);
+		statusBar()->showMessage("No valid shapes to arrange.", 5000);
 
 		return;
 
@@ -914,7 +914,7 @@ void MainWindow::autoArrangeSelection() {
 
 	if (placed == 0) {
 
-		statusBar()->showMessage("No shapes fit in the work area.", 2500);
+		statusBar()->showMessage("No shapes fit in the work area.", 5000);
 
 		return;
 
@@ -924,7 +924,7 @@ void MainWindow::autoArrangeSelection() {
 
 	undoStack_.push(new ReplaceDocumentCommand(this, QStringLiteral("Auto-Arrange"), before, after));
 
-	statusBar()->showMessage(QString("Auto-arranged %1 shape(s).").arg(placed), 2500);
+	statusBar()->showMessage(QString("Auto-arranged %1 shape(s).").arg(placed), 5000);
 
 }
 
@@ -934,7 +934,7 @@ void MainWindow::groupSelection() {
 
 	if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-		statusBar()->showMessage("Group requires structured edit (simple SVG).", 2500);
+		statusBar()->showMessage("Group requires structured edit (simple SVG).", 5000);
 
 		return;
 
@@ -988,7 +988,7 @@ void MainWindow::ungroupSelection() {
 
 	if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-		statusBar()->showMessage("Ungroup requires structured edit (simple SVG).", 2500);
+		statusBar()->showMessage("Ungroup requires structured edit (simple SVG).", 5000);
 
 		return;
 
@@ -1048,7 +1048,7 @@ void MainWindow::arrangeSelection(ArrangeOp op) {
 
 	if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-		statusBar()->showMessage("Arrange requires structured edit (simple SVG).", 2500);
+		statusBar()->showMessage("Arrange requires structured edit (simple SVG).", 5000);
 
 		return;
 
@@ -1376,7 +1376,7 @@ void MainWindow::deleteSelection() {
 
 	if (!structuredDoc_.has_value() || !preview_->isStructuredMode()) {
 
-		statusBar()->showMessage("Delete requires structured edit (simple SVG).", 2500);
+		statusBar()->showMessage("Delete requires structured edit (simple SVG).", 5000);
 
 		return;
 
@@ -1530,7 +1530,7 @@ void MainWindow::createMaskForSelection() {
 
 		if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Mask requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Mask requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -1556,7 +1556,7 @@ void MainWindow::createMaskForSelection() {
 
 		if (!selectionBounds(selected, bounds)) {
 
-			statusBar()->showMessage("Cannot determine selection bounds.", 2500);
+			statusBar()->showMessage("Cannot determine selection bounds.", 5000);
 
 			return;
 
@@ -1729,7 +1729,7 @@ void MainWindow::addTabsToSelection() {
 
 		if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Add Tabs requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Add Tabs requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -1739,7 +1739,7 @@ void MainWindow::addTabsToSelection() {
 
 		if (indices.isEmpty()) {
 
-			statusBar()->showMessage("Select one or more closed shapes first.", 2500);
+			statusBar()->showMessage("Select one or more closed shapes first.", 5000);
 
 			return;
 
@@ -1873,7 +1873,7 @@ void MainWindow::addTabsToSelection() {
 
 		if (!(tabWidthMm > 0.0)) {
 
-			statusBar()->showMessage("Add Tabs: tab width must be > 0.", 2500);
+			statusBar()->showMessage("Add Tabs: tab width must be > 0.", 5000);
 
 			return;
 

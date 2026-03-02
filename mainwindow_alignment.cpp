@@ -70,7 +70,7 @@ void MainWindow::updateCenterPanelVisibility(const QVector<int> &indices) {
 // Center two selected shapes (moves smaller onto larger)
 void MainWindow::centerTwoSelected(CenterAxis axis) {
 	if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
-		statusBar()->showMessage("Center requires structured edit (simple SVG).", 2500);
+		statusBar()->showMessage("Center requires structured edit (simple SVG).", 5000);
 		return;
 	}
 
@@ -145,7 +145,7 @@ void MainWindow::centerTwoSelected(CenterAxis axis) {
 // Align selected shapes (left, right, top, bottom, horizontal center, vertical center)
 void MainWindow::alignSelection(AlignOp op) {
 	if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
-		statusBar()->showMessage("Align requires structured edit (simple SVG).", 2500);
+		statusBar()->showMessage("Align requires structured edit (simple SVG).", 5000);
 		return;
 	}
 
@@ -250,7 +250,7 @@ void MainWindow::alignSelection(AlignOp op) {
 // Distribute selected shapes evenly (horizontal/vertical centers or gaps)
 void MainWindow::distributeSelection(DistributeOp op) {
 	if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
-		statusBar()->showMessage("Distribute requires structured edit (simple SVG).", 2500);
+		statusBar()->showMessage("Distribute requires structured edit (simple SVG).", 5000);
 		return;
 	}
 

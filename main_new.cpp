@@ -44,6 +44,12 @@ int main(int argc, char **argv) {
 	static QFile *debugLogFile = nullptr;
 	static QString debugLogPath;
 	qInstallMessageHandler([](QtMsgType type, const QMessageLogContext &context, const QString &msg) {
+#ifdef QT_NO_DEBUG
+		// In release builds, skip debug messages entirely for performance
+		// (avoids string formatting overhead in hot paths like rendering).
+		if (type == QtDebugMsg)
+			return;
+#endif
 		if (!debugLogFile) {
 			debugLogPath = QStandardPaths::writableLocation(QStandardPaths::TempLocation) + "/AxisGlam_debug.log";
 			debugLogFile = new QFile(debugLogPath);

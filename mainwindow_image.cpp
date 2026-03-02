@@ -11,7 +11,7 @@ void MainWindow::traceSelectedImageBitmapQuick() {
 
 		if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Trace requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Trace requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -21,7 +21,7 @@ void MainWindow::traceSelectedImageBitmapQuick() {
 
 		if (idx < 0 || idx >= structuredDoc_->shapes.size()) {
 
-			statusBar()->showMessage("Select exactly one image to trace.", 2500);
+			statusBar()->showMessage("Select exactly one image to trace.", 5000);
 
 			return;
 
@@ -31,7 +31,7 @@ void MainWindow::traceSelectedImageBitmapQuick() {
 
 		if (shape.type != laserapp::SvgShapeType::Image) {
 
-			statusBar()->showMessage("Selected shape is not an image.", 2500);
+			statusBar()->showMessage("Selected shape is not an image.", 5000);
 
 			return;
 
@@ -39,7 +39,7 @@ void MainWindow::traceSelectedImageBitmapQuick() {
 
 		if (!shape.rasterOverridesEnabled) {
 
-			statusBar()->showMessage("Enable Raster overrides to use Trace Bitmap.", 2500);
+			statusBar()->showMessage("Enable Raster overrides to use Trace Bitmap.", 5000);
 
 			return;
 
@@ -53,7 +53,7 @@ void MainWindow::traceSelectedImageBitmapQuick() {
 
 		if (src.isNull()) {
 
-			statusBar()->showMessage("Trace Bitmap: failed to load image.", 2500);
+			statusBar()->showMessage("Trace Bitmap: failed to load image.", 5000);
 
 			return;
 
@@ -65,7 +65,7 @@ void MainWindow::traceSelectedImageBitmapQuick() {
 
 		if (r.width() <= 0.0 || r.height() <= 0.0) {
 
-			statusBar()->showMessage("Trace Bitmap: image has non-positive bounds.", 2500);
+			statusBar()->showMessage("Trace Bitmap: image has non-positive bounds.", 5000);
 
 			return;
 
@@ -111,7 +111,7 @@ void MainWindow::traceSelectedImageBitmapQuick() {
 
 		if (img.isNull() || img.width() <= 1 || img.height() <= 1) {
 
-			statusBar()->showMessage("Trace Bitmap: image too small after resample.", 2500);
+			statusBar()->showMessage("Trace Bitmap: image too small after resample.", 5000);
 
 			return;
 
@@ -161,7 +161,7 @@ void MainWindow::traceSelectedImageBitmapQuick() {
 
 		if (rawTraced.isEmpty()) {
 
-			statusBar()->showMessage("Trace Bitmap: no geometry produced.", 2500);
+			statusBar()->showMessage("Trace Bitmap: no geometry produced.", 5000);
 
 			return;
 
@@ -184,7 +184,7 @@ void MainWindow::traceSelectedImageBitmapQuick() {
 
 		if (traced.isEmpty()) {
 
-			statusBar()->showMessage("Trace Bitmap: no geometry produced.", 2500);
+			statusBar()->showMessage("Trace Bitmap: no geometry produced.", 5000);
 
 			return;
 
@@ -232,26 +232,26 @@ void MainWindow::traceSelectedImageBitmapQuick() {
 
 void MainWindow::traceSelectedImageAlphaOutline() {
 	if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
-		statusBar()->showMessage("Alpha Outline requires structured edit (simple SVG).", 2500);
+		statusBar()->showMessage("Alpha Outline requires structured edit (simple SVG).", 5000);
 		return;
 	}
 
 	const int idx = selectedImageShapeIndex();
 	if (idx < 0 || idx >= structuredDoc_->shapes.size()) {
-		statusBar()->showMessage("Select exactly one image to outline.", 2500);
+		statusBar()->showMessage("Select exactly one image to outline.", 5000);
 		return;
 	}
 
 	auto &shape = structuredDoc_->shapes[idx];
 	if (shape.type != laserapp::SvgShapeType::Image) {
-		statusBar()->showMessage("Selected shape is not an image.", 2500);
+		statusBar()->showMessage("Selected shape is not an image.", 5000);
 		return;
 	}
 
 	QImage src = loadImageFromHref(shape.href);
 	src = applyImageCropIfEnabled(std::move(src), shape);
 	if (src.isNull()) {
-		statusBar()->showMessage("Alpha Outline: failed to load image.", 2500);
+		statusBar()->showMessage("Alpha Outline: failed to load image.", 5000);
 		return;
 	}
 
@@ -267,7 +267,7 @@ void MainWindow::traceSelectedImageAlphaOutline() {
 				   cr.height() * r.height());
 	}
 	if (r.width() <= 0.0 || r.height() <= 0.0) {
-		statusBar()->showMessage("Alpha Outline: image has non-positive bounds.", 2500);
+		statusBar()->showMessage("Alpha Outline: image has non-positive bounds.", 5000);
 		return;
 	}
 
@@ -286,7 +286,7 @@ void MainWindow::traceSelectedImageAlphaOutline() {
 		img = img.scaled(targetW, targetH, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
 	}
 	if (img.isNull() || img.width() <= 1 || img.height() <= 1) {
-		statusBar()->showMessage("Alpha Outline: image too small.", 2500);
+		statusBar()->showMessage("Alpha Outline: image too small.", 5000);
 		return;
 	}
 
@@ -297,7 +297,7 @@ void MainWindow::traceSelectedImageAlphaOutline() {
 	// Trace purely by alpha channel — any non-transparent pixel is "on"
 	const QPainterPath rawTraced = laserapp::traceAlphaOutlinePath(img, r);
 	if (rawTraced.isEmpty()) {
-		statusBar()->showMessage("Alpha Outline: no opaque regions found.", 2500);
+		statusBar()->showMessage("Alpha Outline: no opaque regions found.", 5000);
 		return;
 	}
 
@@ -316,7 +316,7 @@ void MainWindow::traceSelectedImageAlphaOutline() {
 	}
 
 	if (traced.isEmpty()) {
-		statusBar()->showMessage("Alpha Outline: no geometry produced.", 2500);
+		statusBar()->showMessage("Alpha Outline: no geometry produced.", 5000);
 		return;
 	}
 

@@ -449,12 +449,12 @@ void MachineControlCompartment::buildOverrideSliders(QVBoxLayout *layout, const 
 
 		feedOverrideSlider_ = new QSlider(Qt::Horizontal, getContentWidget());
 		feedOverrideSlider_->setRange(10, 200);
-		feedOverrideSlider_->setValue(100);
+		feedOverrideSlider_->setValue(QSettings().value(QStringLiteral("MachineControl/feedOverride"), 100).toInt());
 		feedOverrideSlider_->setStyleSheet(sliderStyle);
 		feedOverrideSlider_->setToolTip(QStringLiteral("Feed rate override (10\u2013200%)"));
 		row->addWidget(feedOverrideSlider_, 1);
 
-		feedOverrideLabel_ = new QLabel(QStringLiteral("100%"), getContentWidget());
+		feedOverrideLabel_ = new QLabel(QStringLiteral("%1%").arg(feedOverrideSlider_->value()), getContentWidget());
 		feedOverrideLabel_->setStyleSheet(labelStyle);
 		feedOverrideLabel_->setFixedWidth(36);
 		feedOverrideLabel_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
@@ -477,12 +477,12 @@ void MachineControlCompartment::buildOverrideSliders(QVBoxLayout *layout, const 
 
 		spindleOverrideSlider_ = new QSlider(Qt::Horizontal, getContentWidget());
 		spindleOverrideSlider_->setRange(10, 200);
-		spindleOverrideSlider_->setValue(100);
+		spindleOverrideSlider_->setValue(QSettings().value(QStringLiteral("MachineControl/spindleOverride"), 100).toInt());
 		spindleOverrideSlider_->setStyleSheet(sliderStyle);
 		spindleOverrideSlider_->setToolTip(QStringLiteral("Spindle / laser power override (10\u2013200%)"));
 		row->addWidget(spindleOverrideSlider_, 1);
 
-		spindleOverrideLabel_ = new QLabel(QStringLiteral("100%"), getContentWidget());
+		spindleOverrideLabel_ = new QLabel(QStringLiteral("%1%").arg(spindleOverrideSlider_->value()), getContentWidget());
 		spindleOverrideLabel_->setStyleSheet(labelStyle);
 		spindleOverrideLabel_->setFixedWidth(36);
 		spindleOverrideLabel_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
@@ -503,6 +503,23 @@ void MachineControlCompartment::onEStop()
 	// Send feed-hold first, then soft-reset (Ctrl+X)
 	controller_->pause();
 	controller_->sendCommand(QStringLiteral("\x18"));
+
+	// Verify reset took effect within 2 seconds
+	QTimer::singleShot(500, this, [this]() {
+		if (!controller_) return;
+		controller_->requestStatusReport();
+
+		QTimer::singleShot(1500, this, [this]() {
+			if (!controller_) return;
+			auto st = controller_->status();
+			if (st.job != laserapp::JobState::Idle
+				&& st.stateString != QStringLiteral("Alarm")) {
+				controller_->sendCommand(QStringLiteral("\x18"));
+				if (stateLabel_)
+					stateLabel_->setText(QStringLiteral("E-STOP: retrying reset..."));
+			}
+		});
+	});
 }
 
 void MachineControlCompartment::onHomeAll()
@@ -570,6 +587,7 @@ void MachineControlCompartment::onFeedOverrideChanged(int value)
 		feedOverrideLabel_->setText(QStringLiteral("%1%").arg(value));
 	if (controller_)
 		controller_->overrideFeedRate(value);
+	QSettings().setValue(QStringLiteral("MachineControl/feedOverride"), value);
 }
 
 void MachineControlCompartment::onSpindleOverrideChanged(int value)
@@ -578,6 +596,7 @@ void MachineControlCompartment::onSpindleOverrideChanged(int value)
 		spindleOverrideLabel_->setText(QStringLiteral("%1%").arg(value));
 	if (controller_)
 		controller_->overrideLaserPower(value);
+	QSettings().setValue(QStringLiteral("MachineControl/spindleOverride"), value);
 }
 
 void MachineControlCompartment::keyPressEvent(QKeyEvent *event)

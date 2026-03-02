@@ -2133,7 +2133,7 @@ void MainWindow::createActions() {
 
 			preview_->setSnapDistanceMm(snapDistanceMm_);
 
-			statusBar()->showMessage(QString("Snap distance set to %1 mm").arg(snapDistanceMm_, 0, 'f', 2), 2500);
+			statusBar()->showMessage(QString("Snap distance set to %1 mm").arg(snapDistanceMm_, 0, 'f', 2), 5000);
 
 		});
 
@@ -3518,7 +3518,7 @@ void MainWindow::showDspUploadDialog() {
 
 	if (!structuredDoc_.has_value()) {
 
-		statusBar()->showMessage("DSP upload requires structured edit (simple SVG).", 2500);
+		statusBar()->showMessage("DSP upload requires structured edit (simple SVG).", 5000);
 
 		return;
 
@@ -3782,7 +3782,7 @@ void MainWindow::showDspUploadDialog() {
 
 
 
-	statusBar()->showMessage(QStringLiteral("DSP upload complete."), 2500);
+	statusBar()->showMessage(QStringLiteral("DSP upload complete."), 5000);
 
 }
 
@@ -3826,7 +3826,7 @@ void MainWindow::editVariableTextForSelection() {
 
 		if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 
-			statusBar()->showMessage("Variable Text requires structured edit (simple SVG).", 2500);
+			statusBar()->showMessage("Variable Text requires structured edit (simple SVG).", 5000);
 
 			return;
 
@@ -3836,7 +3836,7 @@ void MainWindow::editVariableTextForSelection() {
 
 		if (sel.size() != 1) {
 
-			statusBar()->showMessage("Select a single text object first.", 2500);
+			statusBar()->showMessage("Select a single text object first.", 5000);
 
 			return;
 
@@ -3846,7 +3846,7 @@ void MainWindow::editVariableTextForSelection() {
 
 		if (idx < 0 || idx >= structuredDoc_->shapes.size() || structuredDoc_->shapes[idx].type != laserapp::SvgShapeType::Text) {
 
-			statusBar()->showMessage("Select a single text object first.", 2500);
+			statusBar()->showMessage("Select a single text object first.", 5000);
 
 			return;
 
@@ -4210,7 +4210,7 @@ void MainWindow::renderSceneToPrinter(QGraphicsScene *scene, const QRectF &conte
 
 void MainWindow::printDesign() {
 	if (!preview_ || !preview_->scene()) {
-		statusBar()->showMessage(QStringLiteral("No design to print."), 2500);
+		statusBar()->showMessage(QStringLiteral("No design to print."), 5000);
 		return;
 	}
 
@@ -4233,7 +4233,7 @@ void MainWindow::printDesign() {
 
 void MainWindow::printPreviewDesign() {
 	if (!preview_ || !preview_->scene()) {
-		statusBar()->showMessage(QStringLiteral("No design to preview."), 2500);
+		statusBar()->showMessage(QStringLiteral("No design to preview."), 5000);
 		return;
 	}
 
@@ -4308,7 +4308,7 @@ void MainWindow::printPreviewToolpath() {
 
 void MainWindow::printGcodeText(const QString &gcode) {
 	if (gcode.trimmed().isEmpty()) {
-		statusBar()->showMessage(QStringLiteral("No G-code to print."), 2500);
+		statusBar()->showMessage(QStringLiteral("No G-code to print."), 5000);
 		return;
 	}
 

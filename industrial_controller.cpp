@@ -281,7 +281,9 @@ bool IndustrialController::connectTcp(const QString &host, quint16 port, QString
     // Default Modbus TCP port
     if (port == 0) port = modbus::DEFAULT_PORT;
 
+#ifdef QT_DEBUG
     qDebug() << "IndustrialController: Connecting to" << host << ":" << port;
+#endif
     socket_->connectToHost(host, port);
 
     // Wait for connection (up to 5 seconds)
@@ -323,7 +325,9 @@ void IndustrialController::disconnect() {
 // Socket event handlers
 // ============================================================================
 void IndustrialController::onSocketConnected() {
+#ifdef QT_DEBUG
     qDebug() << "IndustrialController: TCP connected";
+#endif
 
     setConnectionState(ConnectionState::Connected);
 
@@ -339,7 +343,9 @@ void IndustrialController::onSocketConnected() {
 }
 
 void IndustrialController::onSocketDisconnected() {
+#ifdef QT_DEBUG
     qDebug() << "IndustrialController: TCP disconnected";
+#endif
 
     pollTimer_.stop();
     jobActive_ = false;
@@ -355,7 +361,7 @@ void IndustrialController::onSocketDisconnected() {
 void IndustrialController::onSocketError(QAbstractSocket::SocketError err) {
     Q_UNUSED(err);
     QString errMsg = socket_ ? socket_->errorString() : QStringLiteral("Unknown");
-    qDebug() << "IndustrialController: Socket error —" << errMsg;
+    qWarning() << "IndustrialController: Socket error —" << errMsg;
 
     emit modbusError(errMsg);
     emit logMessage(QStringLiteral("Modbus TCP error: %1").arg(errMsg));
@@ -381,8 +387,8 @@ void IndustrialController::onSocketReadyRead() {
 
         // Validate length: max = UnitID(1) + PDU(253) = 254
         if (length == 0 || length > modbus::MAX_PDU_LENGTH + 1) {
-            qDebug() << "IndustrialController: Invalid MBAP length" << length
-                     << "— discarding buffer";
+            qWarning() << "IndustrialController: Invalid MBAP length" << length
+                       << "— discarding buffer";
             rxBuffer_.clear();
             emit modbusError(QStringLiteral("Invalid Modbus frame (length=%1)").arg(length));
             break;
@@ -422,7 +428,9 @@ void IndustrialController::processModbusResponse(const QByteArray &frame) {
     }
 
     if (reqIdx < 0) {
+#ifdef QT_DEBUG
         qDebug() << "IndustrialController: Unexpected response txId" << txId;
+#endif
         return;
     }
 
@@ -453,7 +461,9 @@ void IndustrialController::processModbusResponse(const QByteArray &frame) {
         break;
 
     default:
+#ifdef QT_DEBUG
         qDebug() << "IndustrialController: Unhandled FC" << Qt::hex << fc;
+#endif
         break;
     }
 }
@@ -538,7 +548,7 @@ void IndustrialController::handleExceptionResponse(const PendingRequest &req,
         .arg(req.startAddress, 4, 16, QLatin1Char('0'))
         .arg(exName);
 
-    qDebug() << "IndustrialController:" << msg;
+    qWarning() << "IndustrialController:" << msg;
     emit modbusError(msg);
     emit logMessage(msg);
 }
@@ -737,7 +747,9 @@ bool IndustrialController::sendProgram(const QString &programText, int startLine
 }
 
 void IndustrialController::cancelJob() {
+#ifdef QT_DEBUG
     qDebug() << "IndustrialController: Cancel job";
+#endif
 
     sendCommand(CmdCode::StopJob);
 
@@ -752,7 +764,9 @@ void IndustrialController::cancelJob() {
 bool IndustrialController::pause() {
     if (!jobActive_) return false;
 
+#ifdef QT_DEBUG
     qDebug() << "IndustrialController: Pause";
+#endif
     if (!sendCommand(CmdCode::PauseJob)) return false;
 
     paused_ = true;
@@ -764,7 +778,9 @@ bool IndustrialController::pause() {
 bool IndustrialController::resume() {
     if (!paused_) return false;
 
+#ifdef QT_DEBUG
     qDebug() << "IndustrialController: Resume";
+#endif
     if (!sendCommand(CmdCode::ResumeJob)) return false;
 
     paused_ = false;
@@ -819,14 +835,18 @@ bool IndustrialController::jog(double dx, double dy, double dz, double feedRate)
 bool IndustrialController::home() {
     if (connState_ != ConnectionState::Connected) return false;
 
+#ifdef QT_DEBUG
     qDebug() << "IndustrialController: Home all axes";
+#endif
     return sendCommand(CmdCode::HomeAll);
 }
 
 bool IndustrialController::setOrigin() {
     if (connState_ != ConnectionState::Connected) return false;
 
+#ifdef QT_DEBUG
     qDebug() << "IndustrialController: Set work origin";
+#endif
     return sendCommand(CmdCode::SetOrigin);
 }
 
@@ -836,7 +856,9 @@ bool IndustrialController::setOrigin() {
 bool IndustrialController::frame(const QRectF &boundingBox, double feedRate) {
     if (connState_ != ConnectionState::Connected) return false;
 
+#ifdef QT_DEBUG
     qDebug() << "IndustrialController: Frame" << boundingBox << "at" << feedRate;
+#endif
 
     // Write bounding box coordinates to frame registers
     writeFloat(regMap_.frameX1_Hi, static_cast<float>(boundingBox.left()));
@@ -878,7 +900,9 @@ void IndustrialController::applyPreset(Preset preset) {
         regMap_.jobProgress   = 0x100C;
         regMap_.homedFlags    = 0x100D;
         regMap_.cmdRegister   = 0x2000;
+#ifdef QT_DEBUG
         qDebug() << "IndustrialController: Applied CypCut preset register map";
+#endif
         break;
 
     case Preset::Weihong:
@@ -900,7 +924,9 @@ void IndustrialController::applyPreset(Preset preset) {
         regMap_.jobProgress   = 0x020C;
         regMap_.homedFlags    = 0x020D;
         regMap_.cmdRegister   = 0x0300;
+#ifdef QT_DEBUG
         qDebug() << "IndustrialController: Applied Weihong preset register map";
+#endif
         break;
     }
 }

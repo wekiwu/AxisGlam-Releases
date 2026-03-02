@@ -1453,7 +1453,7 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 				p.drawRect(QRectF(8, 8, kPlaceholder - 16, kPlaceholder - 16));
 				p.setPen(QColor(220, 220, 220, 200));
 				p.drawText(QRectF(16, 16, kPlaceholder - 32, kPlaceholder - 32), Qt::AlignCenter | Qt::TextWordWrap,
-					"Image preview disabled\n(safe mode)\nSet LASERAPP_ENABLE_RASTER_PREVIEW=1 to enable");
+					QStringLiteral("Image preview disabled\n(safe mode)"));
 				img->setPreviewAndFullImage(pm, QImage());
 				item = img;
 				continue;

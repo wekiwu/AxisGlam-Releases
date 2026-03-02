@@ -37,7 +37,9 @@ private:
     void updateStatusDisplay();
     QString formatLicenseType(int type) const;
     QString formatStatus(int status) const;
+    void closeEvent(QCloseEvent *event) override;
 
+    bool isActivating_ = false;
     QStackedWidget* stackedWidget_ = nullptr;
 
     // Activation page widgets

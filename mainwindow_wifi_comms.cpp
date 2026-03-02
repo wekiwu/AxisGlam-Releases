@@ -44,6 +44,7 @@ void MainWindow::startXtoolWifiStatusPolling() {
 	xtoolWifiStallProbeInFlight_ = false;
 	xtoolWifiStallDialogShown_ = false;
 	xtoolWifiJobActive_ = false;
+	xtoolWifiConsecutivePollFailures_ = 0;
 
 	if (!xtoolWifiStatusTimer_) {
 		xtoolWifiStatusTimer_ = new QTimer(this);
@@ -203,8 +204,23 @@ void MainWindow::pollXtoolWifiProgress() {
 
 		if (reply->error() != QNetworkReply::NoError) {
 			qDebug() << "xTool Wi-Fi polling error:" << reply->error() << reply->errorString();
+			++xtoolWifiConsecutivePollFailures_;
+			if (xtoolWifiConsecutivePollFailures_ >= 3 && xtoolWifiConnected_) {
+				xtoolWifiConnected_ = false;
+				updateMachineManagerConnectionStatus();
+				updateMachineStatus();
+				statusBar()->showMessage(QStringLiteral("xTool Wi\u2011Fi connection lost."), 5000);
+			}
 			done();
 			return;
+		}
+
+		// Successful response — reset failure counter
+		xtoolWifiConsecutivePollFailures_ = 0;
+		if (!xtoolWifiConnected_) {
+			xtoolWifiConnected_ = true;
+			updateMachineManagerConnectionStatus();
+			updateMachineStatus();
 		}
 
 		const QByteArray body = reply->readAll();
@@ -686,7 +702,7 @@ bool MainWindow::frameXtoolWifiBounds(const QRectF &bounds) {
 		}
 	}
 	QApplication::restoreOverrideCursor();
-	statusBar()->showMessage(QStringLiteral("Frame command sent over Wi‑Fi."), 2500);
+	statusBar()->showMessage(QStringLiteral("Frame command sent over Wi‑Fi."), 5000);
 	return true;
 }
 
@@ -1121,7 +1137,7 @@ void MainWindow::sendGcodeToXtoolWifi(const QString &gcode, const QString &warni
 		return;
 	}
 
-	statusBar()->showMessage(QStringLiteral("Uploaded /tmp.gcode via Wi‑Fi."), 2500);
+	statusBar()->showMessage(QStringLiteral("Uploaded /tmp.gcode via Wi‑Fi."), 5000);
 	uploadDlg.close();
 
 	// Automatically start the uploaded file (M23/M24 method)
@@ -1168,7 +1184,7 @@ void MainWindow::sendGcodeToXtoolWifi(const QString &gcode, const QString &warni
 			return;
 		}
 
-		statusBar()->showMessage(QStringLiteral("G-code streamed over Wi‑Fi."), 2500);
+		statusBar()->showMessage(QStringLiteral("G-code streamed over Wi‑Fi."), 5000);
 		return;
 	}
 
@@ -1331,7 +1347,7 @@ void MainWindow::sendGcodeToXtoolWifi(const QString &gcode, const QString &warni
 	QApplication::restoreOverrideCursor();
 	startDlg.close();
 
-	statusBar()->showMessage(QStringLiteral("Start command sent over Wi‑Fi."), 2500);
+	statusBar()->showMessage(QStringLiteral("Start command sent over Wi‑Fi."), 5000);
 }
 
 void MainWindow::sendToXtoolWifi() {

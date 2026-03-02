@@ -785,7 +785,7 @@ void MainWindow::createMaterialsDock() {
 
 		s.setValue(QStringLiteral("AutoMap/scoreStrokeWidthMm"), v);
 
-		statusBar()->showMessage(QString("Auto-map score threshold set to %1 mm.").arg(v, 0, 'f', 2), 2500);
+		statusBar()->showMessage(QString("Auto-map score threshold set to %1 mm.").arg(v, 0, 'f', 2), 5000);
 
 	});
 
@@ -1560,7 +1560,7 @@ void MainWindow::createMaterialsDock() {
 
 			undoStack_.push(new ReplaceDocumentCommand(this, QString("Auto Map + Apply: %1").arg(materialsList_->currentItem()->text()), before, after));
 
-			statusBar()->showMessage(QString("Auto-mapped %1 layer(s); applied to %2 layer(s).").arg(changedLayers).arg(appliedLayers), 2500);
+			statusBar()->showMessage(QString("Auto-mapped %1 layer(s); applied to %2 layer(s).").arg(changedLayers).arg(appliedLayers), 5000);
 
 		}
 

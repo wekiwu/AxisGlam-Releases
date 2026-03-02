@@ -209,7 +209,7 @@ void MainWindow::showStructuredDoc(const laserapp::SvgDocument &doc) {
 		}
 	}
 
-	statusBar()->showMessage("Structured edit enabled: drag shapes to move", 2500);
+	statusBar()->showMessage("Structured edit enabled: drag shapes to move", 5000);
 }
 
 // ============================================================================

@@ -815,7 +815,7 @@ void MainWindow::showGrblSettingsViewer() {
 
 		}
 
-		statusBar()->showMessage(QStringLiteral("Motion settings sent to controller."), 2500);
+		statusBar()->showMessage(QStringLiteral("Motion settings sent to controller."), 5000);
 
 	});
 
