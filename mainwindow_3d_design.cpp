@@ -11,6 +11,7 @@
 #include "profiles_manager.h"
 #include "svg_view.h"
 #include "print_3d_dialog.h"
+#include "license_manager.h"
 
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -43,6 +44,7 @@
 // ---------------------------------------------------------------------------
 
 void MainWindow::show3dDesignDialog() {
+    REQUIRE_PRO_LICENSE();
     createNew3dTab();
 }
 
@@ -780,6 +782,17 @@ void MainWindow::updateWorkspaceModeActionGating() {
 }
 
 void MainWindow::setUnifiedWorkspaceMode(UnifiedWorkspaceMode mode) {
+    // Gate 3D modes behind Pro license
+    if (mode == UnifiedWorkspaceMode::Design3D || mode == UnifiedWorkspaceMode::Manufacture) {
+        if (LicenseManager::instance().licenseType() != LicenseManager::LicenseType::Professional
+            && LicenseManager::instance().licenseType() != LicenseManager::LicenseType::Enterprise) {
+            QMessageBox::information(this, QStringLiteral("Pro License Required"),
+                QStringLiteral("3D design and manufacturing features require a Pro ($150) or Enterprise ($299) license.\n\n"
+                               "Visit https://axisglam.com/buy to upgrade."));
+            return;
+        }
+    }
+
     unifiedWorkspaceMode_ = mode;
 
     if (toggle3dViewAction_ && toggle3dViewAction_->isChecked()) {
@@ -1260,6 +1273,15 @@ void MainWindow::setup3dCanvasContainer() {
 // ---------------------------------------------------------------------------
 
 int MainWindow::createNew3dTab(const QString &titleHint, UnifiedWorkspaceMode initialMode) {
+    // Pro license required for 3D features
+    if (LicenseManager::instance().licenseType() != LicenseManager::LicenseType::Professional
+        && LicenseManager::instance().licenseType() != LicenseManager::LicenseType::Enterprise) {
+        QMessageBox::information(this, QStringLiteral("Pro License Required"),
+            QStringLiteral("3D design and manufacturing features require a Pro ($150) or Enterprise ($299) license.\n\n"
+                           "Visit https://axisglam.com/buy to upgrade."));
+        return -1;
+    }
+
     // Ensure 3D canvas infrastructure exists
     setup3dCanvasContainer();
 
@@ -1793,6 +1815,7 @@ void MainWindow::update3dDockVisibility(bool show3d) {
 // ---------------------------------------------------------------------------
 
 void MainWindow::extrudeSelectedShapesTo3d() {
+    REQUIRE_PRO_LICENSE();
     if (!structuredDoc_.has_value() || !preview_) return;
 
     auto indices = preview_->selectedShapeIndices();

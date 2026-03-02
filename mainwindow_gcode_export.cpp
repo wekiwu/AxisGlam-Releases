@@ -317,7 +317,7 @@ void MainWindow::showEstimateLayerDetails() {
 
 void MainWindow::exportBatchGcodeCsv() {
 
-	REQUIRE_LICENSE()
+	REQUIRE_ENTERPRISE_LICENSE()
 
 	if (!structuredDoc_.has_value()) {
 

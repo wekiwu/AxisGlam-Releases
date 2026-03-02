@@ -34,7 +34,8 @@ public:
         None,
         Trial,
         Standard,
-        Professional
+        Professional,
+        Enterprise
     };
     Q_ENUM(LicenseType)
 
@@ -137,8 +138,18 @@ private:
     }
 
 #define REQUIRE_PRO_LICENSE() \
-    if (LicenseManager::instance().licenseType() != LicenseManager::LicenseType::Professional) { \
-        QMessageBox::information(this, "Professional License Required", \
-            "This feature requires a Professional license. Please upgrade to access this feature."); \
+    if (LicenseManager::instance().licenseType() != LicenseManager::LicenseType::Professional \
+        && LicenseManager::instance().licenseType() != LicenseManager::LicenseType::Enterprise) { \
+        QMessageBox::information(this, "Pro License Required", \
+            "3D design and manufacturing features require a Pro ($150) or Enterprise ($299) license.\n\n" \
+            "Visit https://axisglam.com/buy to upgrade."); \
+        return; \
+    }
+
+#define REQUIRE_ENTERPRISE_LICENSE() \
+    if (LicenseManager::instance().licenseType() != LicenseManager::LicenseType::Enterprise) { \
+        QMessageBox::information(this, "Enterprise License Required", \
+            "Fleet management and production tracking require an Enterprise ($299) license.\n\n" \
+            "Visit https://axisglam.com/buy to upgrade."); \
         return; \
     }

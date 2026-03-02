@@ -227,11 +227,11 @@ void LicenseManager::handleActivationReply(QNetworkReply* reply) {
     licenseInfo_.maxDevices = data["max_devices"].toInt(10);
     licenseInfo_.activeDevices = data["active_devices"].toInt(1);
     
-    QString typeStr = data["license_type"].toString();
-    if (typeStr == "professional") {
+    QString typeStr = data["license_type"].toString().toLower();
+    if (typeStr == "pro" || typeStr == "professional") {
         licenseInfo_.type = LicenseType::Professional;
-    } else if (typeStr == "standard") {
-        licenseInfo_.type = LicenseType::Standard;
+    } else if (typeStr == "enterprise") {
+        licenseInfo_.type = LicenseType::Enterprise;
     } else {
         licenseInfo_.type = LicenseType::Standard;
     }

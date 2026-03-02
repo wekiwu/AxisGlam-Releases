@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "mainwindow.h"
+#include "license_manager.h"
 #include "shape_library_panel.h"
 #include "canvas_compartment_manager.h"
 #include "canvas_compartment.h"
@@ -1121,6 +1122,15 @@ void MainWindow::createRemoteMonitorCompartment() {
 	toggleRemoteMonitorAction_ = new QAction(QStringLiteral("Remote Monitor"), this);
 	toggleRemoteMonitorAction_->setCheckable(true);
 	connect(toggleRemoteMonitorAction_, &QAction::triggered, this, [this](bool checked) {
+		if (checked) {
+			if (LicenseManager::instance().licenseType() != LicenseManager::LicenseType::Enterprise) {
+				QMessageBox::information(this, QStringLiteral("Enterprise License Required"),
+					QStringLiteral("Fleet management and production tracking require an Enterprise ($299) license.\n\n"
+					               "Visit https://axisglam.com/buy to upgrade."));
+				toggleRemoteMonitorAction_->setChecked(false);
+				return;
+			}
+		}
 		if (remoteMonitorCompartment_) {
 			remoteMonitorCompartment_->setVisible(checked);
 			if (checked) remoteMonitorCompartment_->raise();
@@ -1214,41 +1224,49 @@ void MainWindow::createFleetCompartments() {
 			QStringLiteral("Automation"), QPointF(400, 220));
 	}
 
-	// --- Toggle actions for Panels menu ---
+	// --- Toggle actions for Panels menu (Enterprise-gated) ---
+	auto enterpriseGate = [this](bool checked, QWidget *comp) {
+		if (!checked) {
+			if (comp) comp->setVisible(false);
+			return;
+		}
+		if (LicenseManager::instance().licenseType() != LicenseManager::LicenseType::Enterprise) {
+			QMessageBox::information(this, QStringLiteral("Enterprise License Required"),
+				QStringLiteral("Fleet management and production tracking require an Enterprise ($299) license.\n\n"
+				               "Visit https://axisglam.com/buy to upgrade."));
+			// Uncheck the action since we blocked it
+			if (auto *act = qobject_cast<QAction *>(sender()))
+				act->setChecked(false);
+			return;
+		}
+		if (comp) {
+			comp->setVisible(true);
+			comp->raise();
+		}
+	};
+
 	toggleFleetDashboardAction_ = new QAction(QStringLiteral("Fleet Dashboard"), this);
 	toggleFleetDashboardAction_->setCheckable(true);
-	connect(toggleFleetDashboardAction_, &QAction::triggered, this, [this](bool checked) {
-		if (fleetDashboardCompartment_) {
-			fleetDashboardCompartment_->setVisible(checked);
-			if (checked) fleetDashboardCompartment_->raise();
-		}
+	connect(toggleFleetDashboardAction_, &QAction::triggered, this, [this, enterpriseGate](bool checked) {
+		enterpriseGate(checked, fleetDashboardCompartment_);
 	});
 
 	toggleProductionAction_ = new QAction(QStringLiteral("Production Tracking"), this);
 	toggleProductionAction_->setCheckable(true);
-	connect(toggleProductionAction_, &QAction::triggered, this, [this](bool checked) {
-		if (productionCompartment_) {
-			productionCompartment_->setVisible(checked);
-			if (checked) productionCompartment_->raise();
-		}
+	connect(toggleProductionAction_, &QAction::triggered, this, [this, enterpriseGate](bool checked) {
+		enterpriseGate(checked, productionCompartment_);
 	});
 
 	toggleFleetJobRouterAction_ = new QAction(QStringLiteral("Fleet Job Router"), this);
 	toggleFleetJobRouterAction_->setCheckable(true);
-	connect(toggleFleetJobRouterAction_, &QAction::triggered, this, [this](bool checked) {
-		if (fleetJobRouterCompartment_) {
-			fleetJobRouterCompartment_->setVisible(checked);
-			if (checked) fleetJobRouterCompartment_->raise();
-		}
+	connect(toggleFleetJobRouterAction_, &QAction::triggered, this, [this, enterpriseGate](bool checked) {
+		enterpriseGate(checked, fleetJobRouterCompartment_);
 	});
 
 	toggleAutomationAction_ = new QAction(QStringLiteral("Automation Pipeline"), this);
 	toggleAutomationAction_->setCheckable(true);
-	connect(toggleAutomationAction_, &QAction::triggered, this, [this](bool checked) {
-		if (automationCompartment_) {
-			automationCompartment_->setVisible(checked);
-			if (checked) automationCompartment_->raise();
-		}
+	connect(toggleAutomationAction_, &QAction::triggered, this, [this, enterpriseGate](bool checked) {
+		enterpriseGate(checked, automationCompartment_);
 	});
 }
 

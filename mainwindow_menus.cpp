@@ -4,6 +4,7 @@
 #include "mainwindow.h"
 #include "auxiliary_dock_widget.h"
 #include "height_map_compartment.h"
+#include "license_manager.h"
 
 // Icon helpers
 #include "icons_helpers.h"
@@ -428,6 +429,7 @@ void MainWindow::createActions() {
 			undoGroup_ = new QUndoGroup(this);
 			undoGroup_->addStack(&undoStack_);
 			undoGroup_->setActiveStack(&undoStack_);
+			undoStack_.setUndoLimit(100);
 		}
 
 		undoAction_ = undoGroup_->createUndoAction(this, "&Undo");
@@ -1384,7 +1386,7 @@ void MainWindow::createActions() {
 		generate3dSlicesAction_->setEnabled(true);
 
 		connect(generate3dSlicesAction_, &QAction::triggered, this, [this] {
-
+			REQUIRE_PRO_LICENSE();
 			showGeneratorOverlay(QStringLiteral("3d-slices"));
 
 		});
@@ -2514,6 +2516,20 @@ void MainWindow::createActions() {
 		toggle3dViewAction_->setChecked(false);
 
 		connect(toggle3dViewAction_, &QAction::toggled, this, [this](bool on) {
+
+			if (on) {
+				auto &lm = LicenseManager::instance();
+				if (lm.licenseType() != LicenseManager::LicenseType::Professional
+					&& lm.licenseType() != LicenseManager::LicenseType::Enterprise) {
+					QMessageBox::information(this, QStringLiteral("Pro License Required"),
+						QStringLiteral("3D design features require a Pro ($150) or Enterprise ($299) license.\n\n"
+						               "Visit https://axisglam.com/buy to upgrade."));
+					toggle3dViewAction_->blockSignals(true);
+					toggle3dViewAction_->setChecked(false);
+					toggle3dViewAction_->blockSignals(false);
+					return;
+				}
+			}
 
 			if (!centralStack_ || !preview_ || !glMainContainer_ || !canvasContainer_) return;
 			QWidget *targetHost = on ? glMainContainer_ : canvasContainer_;

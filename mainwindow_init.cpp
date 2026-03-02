@@ -8,6 +8,7 @@
 #include "penbox.h"
 #include "machine_database.h"
 #include "height_map_compartment.h"
+#include "license_manager.h"
 #include "menu_compartment.h"
 #include "height_map_overlay.h"
 #include "height_map.h"
@@ -919,6 +920,20 @@ MainWindow::MainWindow() {
 			toggle3dControlsDockAction_->setChecked(main3dControlsDock_->isVisible());
 
 			connect(toggle3dControlsDockAction_, &QAction::toggled, this, [this](bool visible) {
+
+				if (visible) {
+					auto &lm = LicenseManager::instance();
+					if (lm.licenseType() != LicenseManager::LicenseType::Professional
+						&& lm.licenseType() != LicenseManager::LicenseType::Enterprise) {
+						QMessageBox::information(this, QStringLiteral("Pro License Required"),
+							QStringLiteral("3D design features require a Pro ($150) or Enterprise ($299) license.\n\n"
+							               "Visit https://axisglam.com/buy to upgrade."));
+						toggle3dControlsDockAction_->blockSignals(true);
+						toggle3dControlsDockAction_->setChecked(false);
+						toggle3dControlsDockAction_->blockSignals(false);
+						return;
+					}
+				}
 
 				if (main3dControlsDock_) {
 

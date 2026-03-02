@@ -1856,6 +1856,7 @@ void MainWindow::exportSvgTextOutlined(bool forceSavePath) {
 // ============================================================
 
 void MainWindow::dataMergeCsv() {
+	REQUIRE_ENTERPRISE_LICENSE()
 
 	if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 		statusBar()->showMessage("Data Merge requires structured edit (simple SVG).", 5000);
