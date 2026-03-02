@@ -153,6 +153,37 @@ bool resolveSketchPlaneAxesForEntity(const Scene3dDocument *scene,
 void Canvas3dWidget::mousePressEvent(QMouseEvent *e) {
     lastMousePos_ = e->pos();
 
+    if (e->button() == Qt::LeftButton) {
+        const bool reverse = (e->modifiers() & Qt::ShiftModifier);
+        if (axisLabelXRect_.contains(e->pos())) {
+            if (reverse) {
+                viewLeft();
+            } else {
+                viewRight();
+            }
+            e->accept();
+            return;
+        }
+        if (axisLabelYRect_.contains(e->pos())) {
+            if (reverse) {
+                viewBack();
+            } else {
+                viewFront();
+            }
+            e->accept();
+            return;
+        }
+        if (axisLabelZRect_.contains(e->pos())) {
+            if (reverse) {
+                viewBottom();
+            } else {
+                viewTop();
+            }
+            e->accept();
+            return;
+        }
+    }
+
     if (e->button() == Qt::LeftButton && !faceMode_ && scene_ && sketchCanvasTool_ != SketchCanvasTool::None) {
         scene_->ensureDefaultSketchPlanes();
         const int activePlaneId = scene_->activeSketchPlaneId();

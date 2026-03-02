@@ -423,13 +423,19 @@ void MainWindow::createActions() {
 
 
 
-		undoAction_ = undoStack_.createUndoAction(this, "&Undo");
+		if (!undoGroup_) {
+			undoGroup_ = new QUndoGroup(this);
+			undoGroup_->addStack(&undoStack_);
+			undoGroup_->setActiveStack(&undoStack_);
+		}
+
+		undoAction_ = undoGroup_->createUndoAction(this, "&Undo");
 
 		undoAction_->setShortcut(QKeySequence::Undo);
 
 		undoAction_->setIcon(makeUndoIcon(palette().color(QPalette::Highlight), palette().color(QPalette::WindowText)));
 
-		redoAction_ = undoStack_.createRedoAction(this, "&Redo");
+		redoAction_ = undoGroup_->createRedoAction(this, "&Redo");
 
 		redoAction_->setShortcut(QKeySequence::Redo);
 
@@ -438,17 +444,20 @@ void MainWindow::createActions() {
 		// Add undo history action
 		undoHistoryAction_ = new QAction("Undo &History...", this);
 		connect(undoHistoryAction_, &QAction::triggered, this, [this]() {
-			if (undoStack_.count() == 0) {
+			QUndoStack *active = undoGroup_ ? undoGroup_->activeStack() : &undoStack_;
+			if (!active || active->count() == 0) {
 				QMessageBox::information(this, "Undo History", "No undo history available.");
 				return;
 			}
 			QMenu historyMenu;
-			const int currentIdx = undoStack_.index();
+			const int currentIdx = active->index();
 			for (int i = currentIdx - 1; i >= 0 && i >= currentIdx - 10; --i) {
-				const QString text = undoStack_.text(i);
+				const QString text = active->text(i);
 				auto *act = historyMenu.addAction(QString("%1. %2").arg(currentIdx - i).arg(text.isEmpty() ? "(Action)" : text));
-				connect(act, &QAction::triggered, this, [this, i]() {
-					undoStack_.setIndex(i);
+				connect(act, &QAction::triggered, this, [active, i]() {
+					if (active) {
+						active->setIndex(i);
+					}
 				});
 			}
 			if (historyMenu.actions().isEmpty()) {
@@ -2238,6 +2247,22 @@ void MainWindow::createActions() {
 
 
 
+		toggleCrossTabViewerPaneAction_ = new QAction("Cross-Tab Viewer &Pane", this);
+
+		toggleCrossTabViewerPaneAction_->setCheckable(true);
+
+		toggleCrossTabViewerPaneAction_->setChecked(false);
+
+		toggleCrossTabViewerPaneAction_->setToolTip("Scaffold pane for linking and jumping between paired 2D and 3D tabs");
+
+		connect(toggleCrossTabViewerPaneAction_, &QAction::toggled, this, [this](bool on) {
+
+			toggleCrossTabViewerPane(on);
+
+		});
+
+
+
 		this->preferencesAction_ = new QAction("&Preferences…", this);
 
 		this->preferencesAction_->setShortcut(QKeySequence("Ctrl+,"));
@@ -3381,6 +3406,10 @@ void MainWindow::createMenus() {
 			});
 		}
 		viewMenu->addAction(toggleHeightMapAction_);
+
+		if (toggleCrossTabViewerPaneAction_) {
+			viewMenu->addAction(toggleCrossTabViewerPaneAction_);
+		}
 
 		viewMenu->addAction(resetCanvasCompartmentsAction_);
 

@@ -23,9 +23,14 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMessageBox>
+#include <QInputDialog>
+#include <QLineEdit>
+#include <QRegularExpression>
+#include <QSurfaceFormat>
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
+#include <cmath>
 
 // ============================================================================
 // 3D Canvas Tab Management (mainwindow_3d_canvas.cpp equivalent, in this file)
@@ -39,6 +44,608 @@
 
 void MainWindow::show3dDesignDialog() {
     createNew3dTab();
+}
+
+static void applyCompatibleCanvasFormat(laserapp::Canvas3dWidget *canvas,
+                                        const laserapp::Canvas3dWidget *reference) {
+    if (!canvas) return;
+
+    QSurfaceFormat fmt = reference ? reference->format() : QSurfaceFormat();
+    if (fmt.renderableType() == QSurfaceFormat::DefaultRenderableType) {
+        fmt.setRenderableType(QSurfaceFormat::OpenGL);
+    }
+    if (fmt.swapBehavior() == QSurfaceFormat::DefaultSwapBehavior) {
+        fmt.setSwapBehavior(QSurfaceFormat::DoubleBuffer);
+    }
+    if (fmt.depthBufferSize() < 24) {
+        fmt.setDepthBufferSize(24);
+    }
+    if (fmt.stencilBufferSize() < 8) {
+        fmt.setStencilBufferSize(8);
+    }
+    if (fmt.samples() < 4) {
+        fmt.setSamples(4);
+    }
+
+    canvas->setFormat(fmt);
+}
+
+void MainWindow::wireDesign3dCanvas(laserapp::Canvas3dWidget *canvas) {
+    if (!canvas) return;
+
+    connect(canvas, &laserapp::Canvas3dWidget::selectionChanged, this, [this](QList<int> sel) {
+        if (design3dToolsDock_) {
+            design3dToolsDock_->refreshObjectTree();
+            if (!sel.isEmpty() && design3dSceneCompartmentOpen_) {
+                design3dToolsDock_->showPropertiesTab();
+            }
+        }
+    });
+
+    connect(canvas, &laserapp::Canvas3dWidget::cameraChanged, this, [this, canvas]() {
+        if (scene3dDoc_.has_value() && canvas == designCanvas3d_) {
+            scene3dDoc_->setCameraDistance(canvas->cameraDistance());
+            scene3dDoc_->setCameraYaw(canvas->cameraYaw());
+            scene3dDoc_->setCameraPitch(canvas->cameraPitch());
+            scene3dDoc_->setCameraTarget(canvas->cameraTarget());
+            syncCompanion3dCameraFromActiveCanvas();
+            store3dTabState();
+        }
+    });
+
+    connect(canvas, &laserapp::Canvas3dWidget::sceneModified, this, [this]() {
+        record3dSceneChangeForUndo(QString(), QStringLiteral("canvas"));
+    });
+
+    connect(canvas, &laserapp::Canvas3dWidget::manufactureOverlayRequested, this, [this]() {
+        setUnifiedWorkspaceMode(UnifiedWorkspaceMode::Manufacture);
+    });
+
+    connect(canvas, &laserapp::Canvas3dWidget::sceneOverlayRequested, this, [this]() {
+        if (!design3dSceneCompartmentOpen_) {
+            toggle3dSceneCompartment();
+        }
+        if (design3dToolsDock_) {
+            design3dToolsDock_->showPropertiesTab();
+        }
+        if (design3dToolsCompartment_ && design3dSceneCompartmentOpen_) {
+            design3dToolsCompartment_->raise();
+        }
+    });
+
+    connect(canvas, &laserapp::Canvas3dWidget::sketchOverlayRequested, this, [this]() {
+        if (!design3dSceneCompartmentOpen_) {
+            toggle3dSceneCompartment();
+        }
+        if (design3dToolsDock_) {
+            design3dToolsDock_->showSketchTab();
+        }
+        if (design3dToolsCompartment_ && design3dSceneCompartmentOpen_) {
+            design3dToolsCompartment_->raise();
+        }
+    });
+
+    connect(canvas, &laserapp::Canvas3dWidget::primitiveRequested, this, [this](laserapp::Primitive3dKind primitive) {
+        if (!design3dToolsDock_) return;
+
+        design3dToolsDock_->createPrimitive(primitive);
+
+        if (design3dSceneCompartmentOpen_ && design3dToolsCompartment_) {
+            design3dToolsCompartment_->raise();
+        }
+    });
+
+    connect(canvas, &laserapp::Canvas3dWidget::booleanRequested, this, [this](laserapp::Boolean3dOp op) {
+        if (!design3dToolsDock_) return;
+
+        design3dToolsDock_->applyBooleanOperation(op);
+
+        if (design3dSceneCompartmentOpen_ && design3dToolsCompartment_) {
+            design3dToolsCompartment_->raise();
+        }
+    });
+
+    connect(canvas, &laserapp::Canvas3dWidget::plateWithCenterHoleRequested, this, [this]() {
+        createPlateWithCenterHole();
+    });
+
+    connect(canvas, &laserapp::Canvas3dWidget::mekiwuParametricIdeaRequested, this, [this]() {
+        createMekiwuParametricIdeaAndPrint();
+    });
+
+    connect(canvas, &laserapp::Canvas3dWidget::parametricGeneratorRequested, this, [this](const QString &generatorKey) {
+        run3dParametricGenerator(generatorKey);
+    });
+
+    connect(canvas, &laserapp::Canvas3dWidget::viewportSketchWorkspaceRequested, this, [this]() {
+        startViewportSketchWorkspace();
+    });
+}
+
+static bool parseLengthToken(const QString &token, double *outValue) {
+    if (!outValue) return false;
+    const QString t = token.trimmed();
+    if (t.isEmpty()) return false;
+
+    bool ok = false;
+    const double plain = t.toDouble(&ok);
+    if (ok) {
+        *outValue = plain;
+        return true;
+    }
+
+    const QRegularExpression mixedRe(QStringLiteral(R"(^([+-]?\d+)\s+(\d+)\s*/\s*(\d+)$)"));
+    auto mixedMatch = mixedRe.match(t);
+    if (mixedMatch.hasMatch()) {
+        const double whole = mixedMatch.captured(1).toDouble();
+        const double num = mixedMatch.captured(2).toDouble();
+        const double den = mixedMatch.captured(3).toDouble();
+        if (qFuzzyIsNull(den)) return false;
+        *outValue = whole + (whole < 0 ? -num / den : num / den);
+        return true;
+    }
+
+    const QRegularExpression fracRe(QStringLiteral(R"(^([+-]?\d+)\s*/\s*(\d+)$)"));
+    auto fracMatch = fracRe.match(t);
+    if (fracMatch.hasMatch()) {
+        const double num = fracMatch.captured(1).toDouble();
+        const double den = fracMatch.captured(2).toDouble();
+        if (qFuzzyIsNull(den)) return false;
+        *outValue = num / den;
+        return true;
+    }
+
+    return false;
+}
+
+static bool parseLengthToMm(const QString &raw,
+                            bool assumeInchesForUnitless,
+                            double *outMm) {
+    if (!outMm) return false;
+    QString s = raw.trimmed().toLower();
+    s.remove(QLatin1Char(' '));
+    if (s.isEmpty()) return false;
+
+    bool explicitInches = false;
+    bool explicitMillimeters = false;
+
+    if (s.endsWith(QStringLiteral("inches"))) {
+        explicitInches = true;
+        s.chop(6);
+    } else if (s.endsWith(QStringLiteral("inch"))) {
+        explicitInches = true;
+        s.chop(4);
+    } else if (s.endsWith(QStringLiteral("in"))) {
+        explicitInches = true;
+        s.chop(2);
+    } else if (s.endsWith(QLatin1Char('"'))) {
+        explicitInches = true;
+        s.chop(1);
+    } else if (s.endsWith(QStringLiteral("mm"))) {
+        explicitMillimeters = true;
+        s.chop(2);
+    }
+
+    if (s.isEmpty()) return false;
+
+    double scalar = 0.0;
+    if (!parseLengthToken(s, &scalar)) return false;
+
+    const bool inches = explicitInches || (!explicitMillimeters && assumeInchesForUnitless);
+    *outMm = inches ? (scalar * 25.4) : scalar;
+    return std::isfinite(*outMm);
+}
+
+void MainWindow::createPlateWithCenterHole() {
+    if (!scene3dDoc_.has_value()) {
+        QMessageBox::warning(this,
+                             QStringLiteral("3D Design"),
+                             QStringLiteral("No active 3D scene is available."));
+        return;
+    }
+
+    bool ok = false;
+    const QString unitChoice = QInputDialog::getItem(
+        this,
+        QStringLiteral("Plate with Center Hole"),
+        QStringLiteral("Default unit for unitless values:"),
+        {QStringLiteral("Millimeters (mm)"), QStringLiteral("Inches (in)")},
+        1,
+        false,
+        &ok);
+    if (!ok) return;
+    const bool assumeInches = unitChoice.startsWith(QStringLiteral("Inches"));
+
+    const QString unitHint = assumeInches
+        ? QStringLiteral("Tip: values like 3, 3in, 1/8in")
+        : QStringLiteral("Tip: values like 76.2, 76.2mm, 3in");
+
+    const QString outerInput = QInputDialog::getText(
+        this,
+        QStringLiteral("Plate with Center Hole"),
+        QStringLiteral("Outer square size (%1)\n%2")
+            .arg(assumeInches ? QStringLiteral("default in") : QStringLiteral("default mm"), unitHint),
+        QLineEdit::Normal,
+        QStringLiteral("3in"),
+        &ok);
+    if (!ok) return;
+
+    const QString holeInput = QInputDialog::getText(
+        this,
+        QStringLiteral("Plate with Center Hole"),
+        QStringLiteral("Center hole diameter (%1)")
+            .arg(assumeInches ? QStringLiteral("default in") : QStringLiteral("default mm")),
+        QLineEdit::Normal,
+        QStringLiteral("1in"),
+        &ok);
+    if (!ok) return;
+
+    const QString thicknessInput = QInputDialog::getText(
+        this,
+        QStringLiteral("Plate with Center Hole"),
+        QStringLiteral("Thickness (%1)")
+            .arg(assumeInches ? QStringLiteral("default in") : QStringLiteral("default mm")),
+        QLineEdit::Normal,
+        QStringLiteral("0.125in"),
+        &ok);
+    if (!ok) return;
+
+    double outerMm = 0.0;
+    double holeMm = 0.0;
+    double thicknessMm = 0.0;
+    if (!parseLengthToMm(outerInput, assumeInches, &outerMm)
+        || !parseLengthToMm(holeInput, assumeInches, &holeMm)
+        || !parseLengthToMm(thicknessInput, assumeInches, &thicknessMm)) {
+        QMessageBox::warning(this,
+                             QStringLiteral("Plate with Center Hole"),
+                             QStringLiteral("Could not parse one or more dimensions. Use values like 3in, 1/8in, or 76.2mm."));
+        return;
+    }
+
+    if (outerMm <= 0.0 || holeMm <= 0.0 || thicknessMm <= 0.0) {
+        QMessageBox::warning(this,
+                             QStringLiteral("Plate with Center Hole"),
+                             QStringLiteral("All dimensions must be greater than zero."));
+        return;
+    }
+
+    if (holeMm >= outerMm) {
+        QMessageBox::warning(this,
+                             QStringLiteral("Plate with Center Hole"),
+                             QStringLiteral("Hole diameter must be smaller than outer size."));
+        return;
+    }
+
+    laserapp::TriangleMesh plate = laserapp::mesh_ops::createBox(
+        QVector3D(outerMm, outerMm, thicknessMm));
+    laserapp::TriangleMesh hole = laserapp::mesh_ops::createCylinder(
+        thicknessMm + 1.0,
+        holeMm * 0.5,
+        64);
+    laserapp::TriangleMesh result = laserapp::mesh_ops::meshDifference(plate, hole);
+
+    if (!result.isValid()) {
+        QMessageBox::warning(this,
+                             QStringLiteral("Plate with Center Hole"),
+                             QStringLiteral("Failed to generate a valid plate mesh. Please verify dimensions and try again."));
+        return;
+    }
+
+    laserapp::SceneObject3d obj;
+    obj.name = QStringLiteral("Plate %1 x %1 (hole %2)")
+        .arg(QString::number(outerMm, 'f', 2), QString::number(holeMm, 'f', 2));
+    obj.primitiveType = QStringLiteral("plate_hole");
+    obj.paramA = outerMm;
+    obj.paramB = holeMm;
+    obj.paramC = thicknessMm;
+    obj.originalMesh = result;
+    obj.transformedMesh = result;
+
+    const int newIndex = scene3dDoc_->addObject(std::move(obj));
+    scene3dDoc_->addFeature(QStringLiteral("create"),
+                            QStringLiteral("Create Plate with Center Hole"),
+                            newIndex,
+                            QString(),
+                            scene3dDoc_->objectIdForIndex(newIndex),
+                            {});
+    scene3dDoc_->setSelectedIndices({newIndex});
+
+    if (design3dToolsDock_) {
+        design3dToolsDock_->showPropertiesTab();
+    }
+
+    update3dCanvasFromScene();
+    record3dSceneChangeForUndo(QStringLiteral("Create Plate with Center Hole"),
+                               QStringLiteral("wizard.plate_hole"));
+
+    if (statusBar()) {
+        statusBar()->showMessage(
+            QStringLiteral("Created plate: %1 mm square, %2 mm hole, %3 mm thick")
+                .arg(outerMm, 0, 'f', 2)
+                .arg(holeMm, 0, 'f', 2)
+                .arg(thicknessMm, 0, 'f', 2),
+            3500);
+    }
+}
+
+void MainWindow::createMekiwuParametricIdeaAndPrint() {
+    if (!scene3dDoc_.has_value()) {
+        QMessageBox::warning(this,
+                             QStringLiteral("3D Design"),
+                             QStringLiteral("No active 3D scene is available."));
+        return;
+    }
+
+    bool ok = false;
+    const double outerDiameterMm = QInputDialog::getDouble(
+        this,
+        QStringLiteral("Mekiwu Parametric Idea"),
+        QStringLiteral("Bloom coaster outer diameter (mm):"),
+        90.0,
+        40.0,
+        240.0,
+        2,
+        &ok);
+    if (!ok) return;
+
+    const double thicknessMm = QInputDialog::getDouble(
+        this,
+        QStringLiteral("Mekiwu Parametric Idea"),
+        QStringLiteral("Coaster thickness (mm):"),
+        3.2,
+        1.2,
+        12.0,
+        2,
+        &ok);
+    if (!ok) return;
+
+    const int petals = QInputDialog::getInt(
+        this,
+        QStringLiteral("Mekiwu Parametric Idea"),
+        QStringLiteral("Petal cutout count:"),
+        8,
+        4,
+        20,
+        1,
+        &ok);
+    if (!ok) return;
+
+    const double centerHoleMm = QInputDialog::getDouble(
+        this,
+        QStringLiteral("Mekiwu Parametric Idea"),
+        QStringLiteral("Center hole diameter (mm):"),
+        8.0,
+        0.0,
+        outerDiameterMm * 0.45,
+        2,
+        &ok);
+    if (!ok) return;
+
+    const double outerR = outerDiameterMm * 0.5;
+    laserapp::TriangleMesh result = laserapp::mesh_ops::createCylinder(
+        thicknessMm,
+        outerR,
+        96);
+
+    if (centerHoleMm > 0.01) {
+        laserapp::TriangleMesh centerHole = laserapp::mesh_ops::createCylinder(
+            thicknessMm + 1.0,
+            centerHoleMm * 0.5,
+            64);
+        result = laserapp::mesh_ops::meshDifference(result, centerHole);
+    }
+
+    const double slotRadius = qMax(outerR * 0.16, 4.0);
+    const double slotOffset = outerR * 0.54;
+    for (int i = 0; i < petals; ++i) {
+        const double angleDeg = (360.0 / petals) * i;
+        laserapp::TriangleMesh slot = laserapp::mesh_ops::createCylinder(
+            thicknessMm + 1.0,
+            slotRadius,
+            48);
+        slot = laserapp::mesh_ops::translate(slot, QVector3D(slotOffset, 0.0f, 0.0f));
+        slot = laserapp::mesh_ops::rotate(slot, 0.0, 0.0, angleDeg);
+        result = laserapp::mesh_ops::meshDifference(result, slot);
+    }
+
+    if (!result.isValid()) {
+        QMessageBox::warning(this,
+                             QStringLiteral("Mekiwu Parametric Idea"),
+                             QStringLiteral("Failed to build the bloom coaster mesh. Try reducing cutouts or dimensions."));
+        return;
+    }
+
+    laserapp::SceneObject3d obj;
+    obj.name = QStringLiteral("Mekiwu Bloom Coaster");
+    obj.primitiveType = QStringLiteral("mekiwu_bloom_coaster");
+    obj.paramA = outerDiameterMm;
+    obj.paramB = thicknessMm;
+    obj.paramC = centerHoleMm;
+    obj.segments = petals;
+    obj.originalMesh = result;
+    obj.transformedMesh = result;
+
+    const int newIndex = scene3dDoc_->addObject(std::move(obj));
+    scene3dDoc_->addFeature(QStringLiteral("create"),
+                            QStringLiteral("Create Mekiwu Bloom Coaster"),
+                            newIndex,
+                            QString(),
+                            scene3dDoc_->objectIdForIndex(newIndex),
+                            {});
+    scene3dDoc_->setSelectedIndices({newIndex});
+
+    if (design3dToolsDock_) {
+        design3dToolsDock_->showPropertiesTab();
+    }
+
+    update3dCanvasFromScene();
+    record3dSceneChangeForUndo(QStringLiteral("Create Mekiwu Bloom Coaster"),
+                               QStringLiteral("wizard.mekiwu_bloom_coaster"));
+
+    setUnifiedWorkspaceMode(UnifiedWorkspaceMode::Manufacture);
+
+    laserapp::TriangleMesh mesh = scene3dDoc_->mergeAllVisible();
+    if (!mesh.isValid()) {
+        QMessageBox::warning(this,
+                             QStringLiteral("Print"),
+                             QStringLiteral("Generated model is invalid for printing."));
+        return;
+    }
+
+    const QString tmpPath = QDir::tempPath() + QStringLiteral("/axisglam_mekiwu_bloom_coaster.stl");
+    laserapp::exportStlBinary(tmpPath, mesh);
+
+    auto *dlg = new laserapp::Print3dDialog(this);
+    dlg->setAttribute(Qt::WA_DeleteOnClose);
+    if (!dlg->loadModelPath(tmpPath)) {
+        dlg->deleteLater();
+        QMessageBox::warning(this,
+                             QStringLiteral("Print"),
+                             QStringLiteral("Failed to load generated STL into print dialog."));
+        return;
+    }
+    dlg->showMaximized();
+
+    if (statusBar()) {
+        statusBar()->showMessage(
+            QStringLiteral("Mekiwu Bloom Coaster ready: %1 mm Ø, %2 mm thick, %3 petals")
+                .arg(outerDiameterMm, 0, 'f', 2)
+                .arg(thicknessMm, 0, 'f', 2)
+                .arg(petals),
+            4000);
+    }
+}
+
+int MainWindow::ensure3dCanvasPoolSlot(ProjectTabState &state) {
+    if (state.design3dCanvasSlot >= 0
+        && state.design3dCanvasSlot < design3dCanvasPool_.size()
+        && design3dCanvasPool_[state.design3dCanvasSlot]) {
+        return state.design3dCanvasSlot;
+    }
+
+    constexpr int kMaxPoolSize = 4;
+
+    auto isSlotClaimed = [this](int slot) {
+        for (const auto &tab : projectTabs_) {
+            if (tab.tabType == TabType::Design3D && tab.design3dCanvasSlot == slot) {
+                return true;
+            }
+        }
+        return false;
+    };
+
+    int slot = -1;
+    for (int i = 0; i < design3dCanvasPool_.size(); ++i) {
+        if (!isSlotClaimed(i)) {
+            slot = i;
+            break;
+        }
+    }
+
+    if (slot < 0 && design3dCanvasPool_.size() < kMaxPoolSize) {
+        slot = design3dCanvasPool_.size();
+        design3dCanvasPool_.append(nullptr);
+    }
+
+    if (slot < 0) {
+        slot = 0;
+        for (auto &tab : projectTabs_) {
+            if (tab.tabType == TabType::Design3D && tab.design3dCanvasSlot == slot) {
+                tab.design3dCanvasSlot = -1;
+                break;
+            }
+        }
+    }
+
+    if (slot < 0 || slot >= design3dCanvasPool_.size()) {
+        return -1;
+    }
+
+    if (!design3dCanvasPool_[slot]) {
+        auto *canvas = new laserapp::Canvas3dWidget(designCanvas3dContainer_);
+        laserapp::Canvas3dWidget *reference = nullptr;
+        if (!design3dCanvasPool_.isEmpty()) {
+            reference = design3dCanvasPool_.value(0, nullptr);
+        }
+        if (!reference) {
+            reference = designCanvas3d_;
+        }
+        applyCompatibleCanvasFormat(canvas, reference);
+        canvas->hide();
+        wireDesign3dCanvas(canvas);
+        design3dCanvasPool_[slot] = canvas;
+    }
+
+    state.design3dCanvasSlot = slot;
+
+    return slot;
+}
+
+QUndoStack *MainWindow::ensure3dUndoStackForSlot(int slot) {
+    if (slot < 0) return nullptr;
+
+    if (design3dUndoStackPool_.size() <= slot) {
+        design3dUndoStackPool_.resize(slot + 1);
+    }
+
+    if (!design3dUndoStackPool_[slot]) {
+        auto stack = QSharedPointer<QUndoStack>::create();
+        design3dUndoStackPool_[slot] = stack;
+        if (undoGroup_) {
+            undoGroup_->addStack(stack.data());
+        }
+    }
+
+    return design3dUndoStackPool_[slot].data();
+}
+
+void MainWindow::activate3dUndoStackForTab(ProjectTabState &state) {
+    if (!undoGroup_) return;
+
+    if (state.design3dUndoSlot < 0) {
+        state.design3dUndoSlot = nextDesign3dUndoSlot_++;
+        if (QUndoStack *fresh = ensure3dUndoStackForSlot(state.design3dUndoSlot)) {
+            fresh->clear();
+        }
+    }
+
+    QUndoStack *stack = ensure3dUndoStackForSlot(state.design3dUndoSlot);
+    if (stack) {
+        undoGroup_->setActiveStack(stack);
+    }
+}
+
+void MainWindow::activate3dCanvasPoolSlot(int slot) {
+    if (!designCanvas3dContainer_) return;
+    if (slot < 0 || slot >= design3dCanvasPool_.size()) return;
+
+    auto *canvas = design3dCanvasPool_[slot];
+    if (!canvas) return;
+
+    if (designCanvas3d_ == canvas && activeDesign3dCanvasSlot_ == slot) {
+        return;
+    }
+
+    if (designCanvas3d_ && designCanvas3d_->parentWidget() == designCanvas3dContainer_) {
+        if (auto *layout = designCanvas3dContainer_->layout()) {
+            layout->removeWidget(designCanvas3d_);
+        }
+        designCanvas3d_->hide();
+    }
+
+    if (canvas->parentWidget() != designCanvas3dContainer_) {
+        canvas->setParent(designCanvas3dContainer_);
+    }
+
+    if (auto *layout = qobject_cast<QVBoxLayout*>(designCanvas3dContainer_->layout())) {
+        layout->addWidget(canvas);
+    }
+
+    designCanvas3d_ = canvas;
+    activeDesign3dCanvasSlot_ = slot;
+    designCanvas3d_->show();
+    designCanvas3d_->raise();
+    update3dCanvasFromScene();
 }
 
 void MainWindow::syncUnifiedWorkspaceModeButtons() {
@@ -413,82 +1020,22 @@ void MainWindow::setup3dCanvasContainer() {
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
 
-    designCanvas3d_ = new laserapp::Canvas3dWidget(designCanvas3dContainer_);
+    if (design3dCanvasPool_.isEmpty()) {
+        design3dCanvasPool_.append(nullptr);
+    }
+    const bool createdPoolZeroCanvas = !design3dCanvasPool_[0];
+    if (!design3dCanvasPool_[0]) {
+        design3dCanvasPool_[0] = new laserapp::Canvas3dWidget(designCanvas3dContainer_);
+    }
+    applyCompatibleCanvasFormat(design3dCanvasPool_[0], nullptr);
+    if (createdPoolZeroCanvas) {
+        wireDesign3dCanvas(design3dCanvasPool_[0]);
+    }
+    designCanvas3d_ = design3dCanvasPool_[0];
+    activeDesign3dCanvasSlot_ = 0;
     layout->addWidget(designCanvas3d_);
 
     centralStack_->addWidget(designCanvas3dContainer_);
-
-    // Connect canvas signals
-    connect(designCanvas3d_, &laserapp::Canvas3dWidget::selectionChanged, this, [this](QList<int> sel) {
-        if (design3dToolsDock_) {
-            design3dToolsDock_->refreshObjectTree();
-            if (!sel.isEmpty() && design3dSceneCompartmentOpen_) {
-                design3dToolsDock_->showPropertiesTab();
-            }
-        }
-    });
-
-    connect(designCanvas3d_, &laserapp::Canvas3dWidget::cameraChanged, this, [this]() {
-        if (scene3dDoc_.has_value() && designCanvas3d_) {
-            scene3dDoc_->setCameraDistance(designCanvas3d_->cameraDistance());
-            scene3dDoc_->setCameraYaw(designCanvas3d_->cameraYaw());
-            scene3dDoc_->setCameraPitch(designCanvas3d_->cameraPitch());
-            scene3dDoc_->setCameraTarget(designCanvas3d_->cameraTarget());
-            store3dTabState();
-        }
-    });
-
-    connect(designCanvas3d_, &laserapp::Canvas3dWidget::sceneModified, this, [this]() {
-        record3dSceneChangeForUndo(QString(), QStringLiteral("canvas"));
-    });
-
-    connect(designCanvas3d_, &laserapp::Canvas3dWidget::manufactureOverlayRequested, this, [this]() {
-        setUnifiedWorkspaceMode(UnifiedWorkspaceMode::Manufacture);
-    });
-
-    connect(designCanvas3d_, &laserapp::Canvas3dWidget::sceneOverlayRequested, this, [this]() {
-        if (!design3dSceneCompartmentOpen_) {
-            toggle3dSceneCompartment();
-        }
-        if (design3dToolsDock_) {
-            design3dToolsDock_->showPropertiesTab();
-        }
-        if (design3dToolsCompartment_ && design3dSceneCompartmentOpen_) {
-            design3dToolsCompartment_->raise();
-        }
-    });
-
-    connect(designCanvas3d_, &laserapp::Canvas3dWidget::sketchOverlayRequested, this, [this]() {
-        if (!design3dSceneCompartmentOpen_) {
-            toggle3dSceneCompartment();
-        }
-        if (design3dToolsDock_) {
-            design3dToolsDock_->showSketchTab();
-        }
-        if (design3dToolsCompartment_ && design3dSceneCompartmentOpen_) {
-            design3dToolsCompartment_->raise();
-        }
-    });
-
-    connect(designCanvas3d_, &laserapp::Canvas3dWidget::primitiveRequested, this, [this](laserapp::Primitive3dKind primitive) {
-        if (!design3dToolsDock_) return;
-
-        design3dToolsDock_->createPrimitive(primitive);
-
-        if (design3dSceneCompartmentOpen_ && design3dToolsCompartment_) {
-            design3dToolsCompartment_->raise();
-        }
-    });
-
-    connect(designCanvas3d_, &laserapp::Canvas3dWidget::booleanRequested, this, [this](laserapp::Boolean3dOp op) {
-        if (!design3dToolsDock_) return;
-
-        design3dToolsDock_->applyBooleanOperation(op);
-
-        if (design3dSceneCompartmentOpen_ && design3dToolsCompartment_) {
-            design3dToolsCompartment_->raise();
-        }
-    });
 
     // Create floating 3D tools compartment (overlay, same visual family as 2D compartments)
     design3dToolsCompartment_ = new QWidget(designCanvas3dContainer_);
@@ -726,6 +1273,7 @@ int MainWindow::createNew3dTab(const QString &titleHint, UnifiedWorkspaceMode in
         : titleHint;
     state.tabType = TabType::Design3D;
     state.unifiedWorkspaceMode = static_cast<int>(initialMode);
+    state.design3dUndoSlot = nextDesign3dUndoSlot_++;
     state.gcodeSettings = lastGcodeSettings_;
     state.machineType = machineType_;
     state.activeMachine = ProfilesManager::instance().activeMachineName();
@@ -734,12 +1282,21 @@ int MainWindow::createNew3dTab(const QString &titleHint, UnifiedWorkspaceMode in
     // Create a fresh Scene3dDocument
     laserapp::Scene3dDocument doc;
     state.payload = doc.serialize();
+    state.liveScene3dDoc = doc;
+    state.liveScene3dSnapshot = state.payload;
     state.payloadIsProject = false; // 3D uses its own format
 
     projectTabs_.push_back(state);
     currentTabIndex_ = projectTabs_.size() - 1;
     lastDesign3dTabIndex_ = currentTabIndex_;
     liveDesign3dTabIndex_ = currentTabIndex_;
+
+    if (currentTabIndex_ >= 0 && currentTabIndex_ < projectTabs_.size()) {
+        auto &newState = projectTabs_[currentTabIndex_];
+        const int slot = ensure3dCanvasPoolSlot(newState);
+        activate3dCanvasPoolSlot(slot);
+        activate3dUndoStackForTab(newState);
+    }
 
     if (projectTabsBar_) {
         const QSignalBlocker blocker(projectTabsBar_);
@@ -752,7 +1309,9 @@ int MainWindow::createNew3dTab(const QString &titleHint, UnifiedWorkspaceMode in
 
     // Apply the new 3D tab state
     scene3dDoc_ = doc;
-    undoStack_.clear();
+    if (QUndoStack *stack = ensure3dUndoStackForSlot(state.design3dUndoSlot)) {
+        stack->clear();
+    }
     lastScene3dSnapshot_ = doc.serialize();
     switchCanvasForTabType(TabType::Design3D);
     unifiedWorkspaceMode_ = initialMode;
@@ -760,6 +1319,7 @@ int MainWindow::createNew3dTab(const QString &titleHint, UnifiedWorkspaceMode in
     setDirty(false);
     syncCurrentTabInfo();
     updateWindowTitleFromTab();
+    refreshCrossTabViewerPane();
 
     return currentTabIndex_;
 }
@@ -783,7 +1343,9 @@ void MainWindow::store3dTabState() {
             scene3dDoc_->setCameraPitch(designCanvas3d_->cameraPitch());
             scene3dDoc_->setCameraTarget(designCanvas3d_->cameraTarget());
         }
+        state.liveScene3dDoc = scene3dDoc_->clone();
         state.payload = scene3dDoc_->serialize();
+        state.liveScene3dSnapshot = state.payload;
         lastScene3dSnapshot_ = state.payload;
     }
 
@@ -803,14 +1365,27 @@ void MainWindow::store3dTabState() {
 // ---------------------------------------------------------------------------
 
 void MainWindow::apply3dTabState(const ProjectTabState &state) {
-    undoStack_.clear();
+    if (currentTabIndex_ >= 0 && currentTabIndex_ < projectTabs_.size()) {
+        auto &tabState = projectTabs_[currentTabIndex_];
+        const int slot = ensure3dCanvasPoolSlot(tabState);
+        activate3dCanvasPoolSlot(slot);
+        activate3dUndoStackForTab(tabState);
+    }
 
-    const bool canReuseLive3d = (currentTabIndex_ >= 0
-        && currentTabIndex_ == liveDesign3dTabIndex_
-        && scene3dDoc_.has_value()
-        && lastScene3dSnapshot_ == state.payload);
-
-    if (!canReuseLive3d) {
+    if (currentTabIndex_ >= 0 && currentTabIndex_ < projectTabs_.size()) {
+        auto &tabState = projectTabs_[currentTabIndex_];
+        if (tabState.liveScene3dDoc.has_value()) {
+            scene3dDoc_ = tabState.liveScene3dDoc->clone();
+            lastScene3dSnapshot_ = tabState.liveScene3dSnapshot.isEmpty()
+                ? tabState.payload
+                : tabState.liveScene3dSnapshot;
+        } else {
+            scene3dDoc_ = laserapp::Scene3dDocument::deserialize(state.payload);
+            lastScene3dSnapshot_ = state.payload;
+            tabState.liveScene3dDoc = scene3dDoc_;
+            tabState.liveScene3dSnapshot = lastScene3dSnapshot_;
+        }
+    } else {
         scene3dDoc_ = laserapp::Scene3dDocument::deserialize(state.payload);
         lastScene3dSnapshot_ = state.payload;
     }
@@ -972,11 +1547,35 @@ void MainWindow::record3dSceneChangeForUndo(const QString &sourceLabel, const QS
             mergeKey = QStringLiteral("%1|scene").arg(mergeKey);
         }
 
-        undoStack_.push(new ReplaceScene3dCommand(this,
-                                                  effectiveLabel,
-                                                  lastScene3dSnapshot_,
-                                                  afterSnapshot,
-                                                  mergeKey));
+        if (currentTabIndex_ >= 0 && currentTabIndex_ < projectTabs_.size()) {
+            auto &state = projectTabs_[currentTabIndex_];
+            QUndoStack *stack = nullptr;
+            if (state.tabType == TabType::Design3D) {
+                if (state.design3dUndoSlot < 0) {
+                    state.design3dUndoSlot = state.design3dCanvasSlot;
+                }
+                stack = ensure3dUndoStackForSlot(state.design3dUndoSlot);
+            }
+            if (stack) {
+                stack->push(new ReplaceScene3dCommand(this,
+                                                      effectiveLabel,
+                                                      lastScene3dSnapshot_,
+                                                      afterSnapshot,
+                                                      mergeKey));
+            } else {
+                undoStack_.push(new ReplaceScene3dCommand(this,
+                                                          effectiveLabel,
+                                                          lastScene3dSnapshot_,
+                                                          afterSnapshot,
+                                                          mergeKey));
+            }
+        } else {
+            undoStack_.push(new ReplaceScene3dCommand(this,
+                                                      effectiveLabel,
+                                                      lastScene3dSnapshot_,
+                                                      afterSnapshot,
+                                                      mergeKey));
+        }
 
         if (QStatusBar *sb = statusBar()) {
             sb->showMessage(QStringLiteral("Next Undo: %1").arg(effectiveLabel), 2200);
@@ -1019,6 +1618,13 @@ void MainWindow::switchCanvasForTabType(TabType type) {
 
     if (type == TabType::Design3D) {
         setup3dCanvasContainer();
+
+        if (currentTabIndex_ >= 0 && currentTabIndex_ < projectTabs_.size()
+            && projectTabs_[currentTabIndex_].tabType == TabType::Design3D) {
+            auto &tabState = projectTabs_[currentTabIndex_];
+            const int slot = ensure3dCanvasPoolSlot(tabState);
+            activate3dCanvasPoolSlot(slot);
+        }
 
         // --- Migrate shared overlays to the 3D container so they stay visible ---
 
@@ -1063,11 +1669,9 @@ void MainWindow::switchCanvasForTabType(TabType type) {
 
         update3dDockVisibility(true);
 
-        // Auto-open the 3D scene properties panel on first switch so the user
-        // sees a proper workspace instead of a bare canvas.
-        if (!design3dSceneCompartmentOpen_ && design3dToolsCompartment_) {
-            design3dSceneCompartmentOpen_ = true;
-            design3dToolsCompartment_->setVisible(true);
+        // Keep the 3D scene panel closed by default; it opens on explicit user action.
+        if (design3dToolsCompartment_ && !design3dSceneCompartmentOpen_) {
+            design3dToolsCompartment_->setVisible(false);
         }
 
         // Deferred: reposition overlays once the layout has settled (sizes are
@@ -1095,6 +1699,10 @@ void MainWindow::switchCanvasForTabType(TabType type) {
         });
     } else {
         // --- Returning to 2D: migrate overlays back to canvasContainer_ ---
+
+        if (undoGroup_) {
+            undoGroup_->setActiveStack(&undoStack_);
+        }
 
         migrateOverlay(projectTabsOverlay_, canvasContainer_);
         migrateOverlay(layerPaletteOverlay_, canvasContainer_);

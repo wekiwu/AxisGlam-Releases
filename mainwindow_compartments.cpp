@@ -40,6 +40,7 @@
 #include "slider_helpers.h"
 #include "generator_ui_helpers.h"
 #include "misc_helpers.h"
+#include "compartment_style.h"
 #include <QLabel>
 #include <QGroupBox>
 #include <QVBoxLayout>
@@ -55,32 +56,33 @@ void MainWindow::createToolCompartments() {
 		leftToolCompartmentContainer_ = new QWidget(canvasContainer_);
 		leftToolCompartmentContainer_->setObjectName(QStringLiteral("ToolCompartmentOverlay"));
 		leftToolCompartmentContainer_->setAttribute(Qt::WA_StyledBackground, true);
-		leftToolCompartmentContainer_->setStyleSheet(
+		leftToolCompartmentContainer_->setStyleSheet(QStringLiteral(
 			"QWidget#ToolCompartmentOverlay {"
-			" background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
-			"   stop:0 rgba(18, 22, 32, 0.95), stop:0.5 rgba(12, 16, 24, 0.93),"
-			"   stop:1 rgba(8, 10, 18, 0.90));"
-			" border: 1px solid rgba(64, 180, 255, 0.18);"
-			" border-top: 1px solid rgba(100, 200, 255, 0.25);"
-			" border-radius: 12px;"
-			"}");
+			"  background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
+			"    stop:0 rgba(14, 18, 28, 0.92), stop:0.5 rgba(10, 14, 22, 0.90),"
+			"    stop:1 rgba(8, 10, 18, 0.88));"
+			"  border: 1px solid rgba(64, 180, 255, 0.16);"
+			"  border-top: 1px solid rgba(100, 200, 255, 0.22);"
+			"  border-radius: 10px;"
+			"}"));
 		
-		const int kCompartmentWidth = 52;
+		const int kCompartmentWidth = compartment_style::kCompartmentWidth;
 		leftToolCompartmentContainer_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
 		leftToolCompartmentContainer_->setFixedWidth(kCompartmentWidth);
 		
 		// Add shadow effect - subtle blue glow
 		{
 			auto *shadow = new QGraphicsDropShadowEffect(leftToolCompartmentContainer_);
-			shadow->setBlurRadius(24);
-			shadow->setColor(QColor(30, 120, 220, 70));
-			shadow->setOffset(0, 4);
+			shadow->setBlurRadius(compartment_style::kShadowBlurRadius);
+			shadow->setColor(QColor(20, 100, 200, 60));
+			shadow->setOffset(compartment_style::kShadowOffsetX,
+			                  compartment_style::kShadowOffsetY);
 			leftToolCompartmentContainer_->setGraphicsEffect(shadow);
 		}
 		
 		auto *containerLayout = new QVBoxLayout(leftToolCompartmentContainer_);
 		containerLayout->setContentsMargins(4, 6, 4, 6);
-		containerLayout->setSpacing(0);
+		containerLayout->setSpacing(compartment_style::kSpacing);
 		
 		// Stacked widget holds all compartments
 		leftToolCompartmentStack_ = new QStackedWidget(leftToolCompartmentContainer_);
@@ -1556,9 +1558,7 @@ void MainWindow::createDefaultCompartment() {
 
 		auto *menuDivider = new QFrame(defaultCompartment_);
 		menuDivider->setFixedHeight(1);
-		menuDivider->setStyleSheet(
-			"background: rgba(64, 180, 255, 0.18);"
-			"border: none; margin: 3px 6px;");
+		menuDivider->setStyleSheet(compartment_style::kDividerStyle);
 		layout->addWidget(menuDivider);
 		layout->addSpacing(2);
 
@@ -1598,11 +1598,7 @@ void MainWindow::createDefaultCompartment() {
 
 		auto *lockDivider = new QFrame(defaultCompartment_);
 		lockDivider->setFixedHeight(1);
-		lockDivider->setStyleSheet(
-			"background: rgba(64, 180, 255, 0.18);"
-			"border: none;"
-			"margin: 3px 6px;"
-		);
+		lockDivider->setStyleSheet(compartment_style::kDividerStyle);
 		layout->addWidget(lockDivider);
 		layout->addSpacing(2);
 
@@ -1633,25 +1629,30 @@ void MainWindow::createDefaultCompartment() {
 			btn->setFixedSize(40, 40);
 			btn->setCheckable(false);
 			btn->setCursor(Qt::PointingHandCursor);
-			btn->setStyleSheet(
+			btn->setStyleSheet(QStringLiteral(
 				"QToolButton {"
-				"  background: transparent;"
-				"  border: none;"
-				"  border-left: 2px solid transparent;"
-				"  border-radius: 6px;"
+				"  background: rgba(12, 18, 28, 0.45);"
+				"  border: 1px solid rgba(64, 180, 255, 0.14);"
+				"  border-radius: 8px;"
 				"  padding: 2px;"
 				"}"
 				"QToolButton:hover {"
-				"  background: rgba(64, 180, 255, 0.08);"
-				"  border-left: 2px solid rgba(64, 180, 255, 0.4);"
+				"  background: rgba(64, 180, 255, 0.12);"
+				"  border-top: 1px solid rgba(64, 180, 255, 0.30);"
+				"  border-right: 1px solid rgba(64, 180, 255, 0.30);"
+				"  border-bottom: 1px solid rgba(64, 180, 255, 0.30);"
+				"  border-left: 2px solid rgba(64, 180, 255, 0.5);"
 				"}"
 				"QToolButton[active=\"true\"] {"
-				"  background: rgba(64, 180, 255, 0.15);"
+				"  background: rgba(64, 180, 255, 0.20);"
+				"  border-top: 1px solid rgba(64, 180, 255, 0.50);"
+				"  border-right: 1px solid rgba(64, 180, 255, 0.50);"
+				"  border-bottom: 1px solid rgba(64, 180, 255, 0.50);"
 				"  border-left: 2px solid rgba(64, 180, 255, 0.9);"
 				"}"
 				"QToolButton:pressed {"
-				"  background: rgba(64, 180, 255, 0.22);"
-				"}");
+				"  background: rgba(64, 180, 255, 0.26);"
+				"}"));
 			targetLayout->addWidget(btn, 0, Qt::AlignHCenter);
 			return btn;
 		};
@@ -1663,21 +1664,20 @@ void MainWindow::createDefaultCompartment() {
 			btn->setFixedSize(40, 40);
 			btn->setCheckable(false);
 			btn->setCursor(Qt::PointingHandCursor);
-			btn->setStyleSheet(
+			btn->setStyleSheet(QStringLiteral(
 				"QToolButton {"
-				"  background: transparent;"
-				"  border: none;"
-				"  border-left: 2px solid transparent;"
-				"  border-radius: 6px;"
+				"  background: rgba(12, 18, 28, 0.45);"
+				"  border: 1px solid rgba(64, 180, 255, 0.14);"
+				"  border-radius: 8px;"
 				"  padding: 2px;"
 				"}"
 				"QToolButton:hover {"
-				"  background: rgba(64, 180, 255, 0.08);"
-				"  border-left: 2px solid rgba(64, 180, 255, 0.4);"
+				"  background: rgba(64, 180, 255, 0.12);"
+				"  border: 1px solid rgba(64, 180, 255, 0.30);"
 				"}"
 				"QToolButton:pressed {"
-				"  background: rgba(64, 180, 255, 0.22);"
-				"}");
+				"  background: rgba(64, 180, 255, 0.26);"
+				"}"));
 			if (action) {
 				btn->setEnabled(action->isEnabled());
 				connect(action, &QAction::changed, btn, [btn, action]() {
@@ -1703,12 +1703,26 @@ void MainWindow::createDefaultCompartment() {
 			toolBtns.push_back({btn, act});
 		};
 		
+		auto makeGroupLabel = [&](const QString &text) -> QLabel* {
+			auto *lbl = new QLabel(text, mainToolsGroup_);
+			lbl->setAlignment(Qt::AlignCenter);
+			lbl->setStyleSheet(compartment_style::kGroupLabelStyle);
+			return lbl;
+		};
+		auto makeGroupDivider = [&]() -> QFrame* {
+			auto *div = new QFrame(mainToolsGroup_);
+			div->setFixedHeight(1);
+			div->setStyleSheet(compartment_style::kDividerStyle);
+			return div;
+		};
+
 		// Selection & editing
 		auto *selBtn = addToolBtn(mainLayout, "select", "Select (V)", toolSelectAction_);
 		wireToolBtn(selBtn, toolSelectAction_, SvgView::Tool::Select);
 		
-		mainLayout->addSpacing(2);
-		
+		mainLayout->addWidget(makeGroupDivider());
+		mainLayout->addWidget(makeGroupLabel(QStringLiteral("DRAW")));
+
 		// Shapes
 		auto *rectBtn = addToolBtn(mainLayout, "rect", "Rectangle (R)", toolRectAction_);
 		wireToolBtn(rectBtn, toolRectAction_, SvgView::Tool::Rect);
@@ -1724,8 +1738,9 @@ void MainWindow::createDefaultCompartment() {
 		auto *lineBtn = addToolBtn(mainLayout, "line", "Line (L)", toolLineAction_);
 		wireToolBtn(lineBtn, toolLineAction_, SvgView::Tool::Line);
 		
-		mainLayout->addSpacing(2);
-		
+		mainLayout->addWidget(makeGroupDivider());
+		mainLayout->addWidget(makeGroupLabel(QStringLiteral("PATH")));
+
 		// Drawing
 		auto *pencilBtn = addToolBtn(mainLayout, "pencil", "Pencil (P)", toolPencilAction_);
 		wireToolBtn(pencilBtn, toolPencilAction_, SvgView::Tool::Pencil);
@@ -1743,8 +1758,9 @@ void MainWindow::createDefaultCompartment() {
 		auto *textBtn = addToolBtn(mainLayout, "text", "Text (T)", toolTextAction_);
 		wireToolBtn(textBtn, toolTextAction_, SvgView::Tool::Text);
 		
-		mainLayout->addSpacing(2);
-		
+		mainLayout->addWidget(makeGroupDivider());
+		mainLayout->addWidget(makeGroupLabel(QStringLiteral("UTIL")));
+
 		// Measure
 		auto *measBtn = addToolBtn(mainLayout, "measure", "Measure (M)", toolMeasureAction_);
 		connect(measBtn, &QToolButton::clicked, this, [this]() {

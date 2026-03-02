@@ -1,7 +1,7 @@
 # AxisGlam — Architecture Roadmap
 ## From Idea → Design → Manufacturing — A Unified 2D/3D Creative Platform
 
-*Codename: Dakiwu* | *Last updated: Session 2025*
+*Codename: Dakiwu* | *Last updated: Session 2026-02-28*
 
 ---
 
@@ -85,13 +85,22 @@ seamless data flow between them — extrude a 2D laser profile into 3D, or proje
 
 **Goal:** Each 3D tab gets its own Canvas3dWidget instance instead of sharing one.
 
-| Task | Priority | Complexity |
-|------|----------|-----------|
-| Per-tab `Canvas3dWidget` pool (lazy allocation, capped at 4) | High | Medium |
-| GL context sharing between canvas instances | High | High |
-| Tab-local undo stack (currently shared `undoStack_`) | High | Medium |
-| Tab-local 3D scene document (eliminate serialize/deserialize on switch) | Medium | Low |
-| Cross-tab viewer pane (split view: one tab's 2D next to another's 3D) | Low | High |
+| Task | Priority | Complexity | Status |
+|------|----------|-----------|--------|
+| Per-tab `Canvas3dWidget` pool (lazy allocation, capped at 4) | High | Medium | ✅ Implemented (slot pool + tab assignment) |
+| GL context sharing between canvas instances | High | High | ✅ Implemented (uniform canvas format policy + shared context attribute at startup) |
+| Tab-local undo stack (currently shared `undoStack_`) | High | Medium | ✅ Implemented (per-tab undo identity via `QUndoGroup`) |
+| Tab-local 3D scene document (eliminate serialize/deserialize on switch) | Medium | Low | ✅ Implemented (live scene cache per 3D tab) |
+| Cross-tab viewer pane (split view: one tab's 2D next to another's 3D) | Low | High | 🟡 In progress (live companion pane rendering + pairing/jump; full unified split-canvas polish pending) |
+
+**Phase 2 progress snapshot (2026-02-28):**
+- 3D startup preloading and tab compartment UX stabilization completed.
+- 3D tab switching now uses pooled canvas slots instead of a single hard singleton path.
+- 3D undo history is preserved per tab identity (no longer tied to canvas slot reuse).
+- 3D document state is cached in-memory per tab and synchronized to payload snapshots.
+- Cross-tab viewer now supports central workspace side-by-side companion rendering (split-pane) with pairing + quick jump workflow.
+- Split-pane polish added: persistent companion width ratio and live 2D zoom/pan synchronization into the companion view.
+- 3D companion views now mirror live camera changes from the active 3D canvas when they reference that same live 3D tab.
 
 **Technical approach:**
 - Use `QOpenGLWidget::setFormat(...)` with shared `QOpenGLContext` so textures/shaders can be shared across instances

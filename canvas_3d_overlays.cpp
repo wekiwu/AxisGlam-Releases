@@ -5,6 +5,7 @@
 #include <QActionGroup>
 #include <QGraphicsDropShadowEffect>
 #include <QHBoxLayout>
+#include <QMenu>
 #include <QPainter>
 #include <QToolBar>
 #include <QToolButton>
@@ -161,72 +162,26 @@ static QIcon makeStressIcon(const QColor &c) {
 }
 
 void Canvas3dWidget::createOverlayCompartments() {
-    if (viewportCompartment_) return;
+    if (sceneOverlayButton_) return;
 
     const qreal uiScale = qBound<qreal>(1.0, devicePixelRatioF(), 1.45);
     const auto S = [uiScale](int px) { return qMax(1, int(qRound(px * uiScale))); };
 
-    viewportCompartment_ = new QWidget(this);
-    viewportCompartment_->setObjectName(QStringLiteral("Canvas3dViewportCompartment"));
-    viewportCompartment_->setAttribute(Qt::WA_StyledBackground, true);
-    viewportCompartment_->setProperty("compartmentIgnoreDismiss", true);
-    viewportCompartment_->setStyleSheet(QStringLiteral(
-        "QWidget#Canvas3dViewportCompartment {"
-        " background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
-        "   stop:0 rgba(20, 26, 38, 0.92), stop:0.5 rgba(14, 18, 28, 0.90),"
-        "   stop:1 rgba(10, 14, 22, 0.88));"
-        " border: 1px solid rgba(64, 180, 255, 0.16);"
-        " border-top: 1px solid rgba(100, 200, 255, 0.22);"
-        " border-radius: 10px;"
-        "}"
-    ));
-
-    auto *shadow = new QGraphicsDropShadowEffect(viewportCompartment_);
-    shadow->setBlurRadius(14);
-    shadow->setOffset(0, 2);
-    shadow->setColor(QColor(0, 0, 0, 74));
-    viewportCompartment_->setGraphicsEffect(shadow);
-
-    auto *layout = new QHBoxLayout(viewportCompartment_);
-    layout->setContentsMargins(S(6), S(4), S(6), S(4));
-    layout->setSpacing(0);
-
-    viewportToolbar_ = new QToolBar(viewportCompartment_);
-    viewportToolbar_->setMovable(false);
-    viewportToolbar_->setFloatable(false);
-    viewportToolbar_->setIconSize(QSize(S(20), S(20)));
-    viewportToolbar_->setToolButtonStyle(Qt::ToolButtonIconOnly);
-    viewportToolbar_->setStyleSheet(QStringLiteral(
-        "QToolBar { spacing: %1px; padding: %2px; background: transparent; border: none; }"
-        "QToolBar::separator { width: %3px; background: rgba(64,180,255,0.20); margin: %4px %5px; }"
-        "QToolButton {"
-        "  padding: %6px; border-radius: %7px; min-width: %8px; min-height: %9px;"
-        "  border: 1px solid transparent; color: rgba(160, 186, 220, 0.9);"
-        "}"
-        "QToolButton:hover {"
-        "  background: rgba(64,180,255,0.12); border: 1px solid rgba(64,180,255,0.32);"
-        "}"
-        "QToolButton:checked {"
-        "  background: rgba(64,180,255,0.20); border: 1px solid rgba(64,180,255,0.60);"
-        "}"
-    ).arg(S(3)).arg(S(3)).arg(S(10)).arg(S(4)).arg(S(3)).arg(S(4)).arg(S(8)).arg(S(30)).arg(S(30)));
-    layout->addWidget(viewportToolbar_);
-
     const QColor accent(130, 205, 255);
     const QColor soft(150, 165, 188);
 
-    viewAllOverlayAction_ = viewportToolbar_->addAction(makeCubeIcon(accent), QStringLiteral("View All"));
+    viewAllOverlayAction_ = new QAction(makeCubeIcon(accent), QStringLiteral("View All"), this);
     connect(viewAllOverlayAction_, &QAction::triggered, this, &Canvas3dWidget::viewAll);
 
-    focusOverlayAction_ = viewportToolbar_->addAction(makeTargetIcon(accent), QStringLiteral("Focus Selection"));
+    focusOverlayAction_ = new QAction(makeTargetIcon(accent), QStringLiteral("Focus Selection"), this);
     connect(focusOverlayAction_, &QAction::triggered, this, &Canvas3dWidget::focusSelected);
 
-    manufactureOverlayAction_ = viewportToolbar_->addAction(makeManufactureIcon(accent), QStringLiteral("Manufacture"));
+    manufactureOverlayAction_ = new QAction(makeManufactureIcon(accent), QStringLiteral("Manufacture"), this);
     connect(manufactureOverlayAction_, &QAction::triggered, this, [this]() {
         emit manufactureOverlayRequested();
     });
 
-    modeOverlayAction_ = viewportToolbar_->addAction(makeModeIcon(false, accent), QStringLiteral("Toggle Edit Mode"));
+    modeOverlayAction_ = new QAction(makeModeIcon(false, accent), QStringLiteral("Toggle Edit Mode"), this);
     modeOverlayAction_->setCheckable(true);
     connect(modeOverlayAction_, &QAction::triggered, this, [this]() {
         if (faceMode_) {
@@ -241,56 +196,56 @@ void Canvas3dWidget::createOverlayCompartments() {
         }
     });
 
-    viewportToolbar_->addSeparator();
-
-    viewFrontOverlayAction_ = viewportToolbar_->addAction(makeViewAxisIcon(QPointF(0.0, -1.0), accent), QStringLiteral("Front View"));
+    viewFrontOverlayAction_ = new QAction(makeViewAxisIcon(QPointF(0.0, -1.0), accent), QStringLiteral("Front View"), this);
     connect(viewFrontOverlayAction_, &QAction::triggered, this, &Canvas3dWidget::viewFront);
 
-    viewRightOverlayAction_ = viewportToolbar_->addAction(makeViewAxisIcon(QPointF(1.0, 0.0), accent), QStringLiteral("Right View"));
-    connect(viewRightOverlayAction_, &QAction::triggered, this, &Canvas3dWidget::viewRight);
-
-    viewTopOverlayAction_ = viewportToolbar_->addAction(makeViewAxisIcon(QPointF(0.0, -1.0), QColor(170, 220, 255)), QStringLiteral("Top View"));
+    viewTopOverlayAction_ = new QAction(makeViewAxisIcon(QPointF(0.0, -1.0), QColor(170, 220, 255)), QStringLiteral("Top View"), this);
     connect(viewTopOverlayAction_, &QAction::triggered, this, &Canvas3dWidget::viewTop);
 
-    projectionOverlayAction_ = viewportToolbar_->addAction(makeProjectionIcon(false, soft), QStringLiteral("Toggle Perspective / Orthographic"));
+    projectionOverlayAction_ = new QAction(makeProjectionIcon(false, soft), QStringLiteral("Toggle Perspective / Orthographic"), this);
     projectionOverlayAction_->setCheckable(true);
     connect(projectionOverlayAction_, &QAction::triggered, this, &Canvas3dWidget::toggleOrthoPersp);
 
-    viewportToolbar_->addSeparator();
+    viewRightOverlayAction_ = new QAction(makeViewAxisIcon(QPointF(1.0, 0.0), accent), QStringLiteral("Right View"), this);
+    connect(viewRightOverlayAction_, &QAction::triggered, this, &Canvas3dWidget::viewRight);
 
-    auto *shadeGroup = new QActionGroup(viewportToolbar_);
+    auto *shadeGroup = new QActionGroup(this);
     shadeGroup->setExclusive(true);
 
-    wireOverlayAction_ = viewportToolbar_->addAction(makeShadingIcon(ViewportShading::Wireframe, soft), QStringLiteral("Wireframe Shading"));
+    wireOverlayAction_ = new QAction(makeShadingIcon(ViewportShading::Wireframe, soft), QStringLiteral("Wireframe Shading"), this);
     wireOverlayAction_->setCheckable(true);
     shadeGroup->addAction(wireOverlayAction_);
     connect(wireOverlayAction_, &QAction::triggered, this, [this]() { setViewportShading(ViewportShading::Wireframe); });
 
-    solidOverlayAction_ = viewportToolbar_->addAction(makeShadingIcon(ViewportShading::Solid, soft), QStringLiteral("Solid Shading"));
+    solidOverlayAction_ = new QAction(makeShadingIcon(ViewportShading::Solid, soft), QStringLiteral("Solid Shading"), this);
     solidOverlayAction_->setCheckable(true);
     shadeGroup->addAction(solidOverlayAction_);
     connect(solidOverlayAction_, &QAction::triggered, this, [this]() { setViewportShading(ViewportShading::Solid); });
 
-    materialOverlayAction_ = viewportToolbar_->addAction(makeShadingIcon(ViewportShading::Material, soft), QStringLiteral("Material Shading"));
+    materialOverlayAction_ = new QAction(makeShadingIcon(ViewportShading::Material, soft), QStringLiteral("Material Shading"), this);
     materialOverlayAction_->setCheckable(true);
     shadeGroup->addAction(materialOverlayAction_);
     connect(materialOverlayAction_, &QAction::triggered, this, [this]() { setViewportShading(ViewportShading::Material); });
 
-    viewportToolbar_->addSeparator();
-
-    stressOverlayAction_ = viewportToolbar_->addAction(makeStressIcon(soft), QStringLiteral("Stress Overlay"));
+    stressOverlayAction_ = new QAction(makeStressIcon(soft), QStringLiteral("Stress Overlay"), this);
     stressOverlayAction_->setCheckable(true);
     connect(stressOverlayAction_, &QAction::toggled, this, [this](bool checked) {
         setStressOverlayEnabled(checked);
+        if (!checked) {
+            setStressAnimationEnabled(false);
+        } else {
+            emit sceneOverlayRequested();
+        }
+        syncOverlayState();
     });
 
-    stressAnimateAction_ = viewportToolbar_->addAction(makeTargetIcon(soft), QStringLiteral("Animate Stress"));
+    stressAnimateAction_ = new QAction(makeTargetIcon(soft), QStringLiteral("Animate Stress"), this);
     stressAnimateAction_->setCheckable(true);
     connect(stressAnimateAction_, &QAction::toggled, this, [this](bool checked) {
         setStressAnimationEnabled(checked);
     });
 
-    stressPresetAction_ = viewportToolbar_->addAction(makeCubeIcon(soft), QStringLiteral("Stress Preset"));
+    stressPresetAction_ = new QAction(makeCubeIcon(soft), QStringLiteral("Stress Preset"), this);
     connect(stressPresetAction_, &QAction::triggered, this, [this]() {
         StressMaterialPreset next = StressMaterialPreset::Acrylic;
         switch (stressMaterialPreset_) {
@@ -309,39 +264,133 @@ void Canvas3dWidget::createOverlayCompartments() {
 
     syncOverlayState();
 
-    if (!sceneOverlayButton_) {
-        sceneOverlayButton_ = new QToolButton(this);
-        sceneOverlayButton_->setObjectName(QStringLiteral("Canvas3dSceneOverlayButton"));
-        sceneOverlayButton_->setIcon(makeCubeIcon(accent));
-        sceneOverlayButton_->setToolTip(QStringLiteral("Open Scene Panel"));
-        sceneOverlayButton_->setCursor(Qt::PointingHandCursor);
-        sceneOverlayButton_->setToolButtonStyle(Qt::ToolButtonIconOnly);
-        sceneOverlayButton_->setIconSize(QSize(S(14), S(14)));
-        sceneOverlayButton_->setStyleSheet(QStringLiteral(
-            "QToolButton#Canvas3dSceneOverlayButton {"
-            "  color: rgba(188, 210, 236, 0.95);"
-            "  background: rgba(10, 14, 22, 0.80);"
-            "  border: 1px solid rgba(64, 180, 255, 0.26);"
-            "  border-radius: %1px;"
-            "  min-width: %2px;"
-            "  min-height: %3px;"
-            "  padding: %4px;"
-            "}"
-            "QToolButton#Canvas3dSceneOverlayButton:hover {"
-            "  background: rgba(18, 26, 40, 0.88);"
-            "  border: 1px solid rgba(96, 198, 255, 0.40);"
-            "}"
-            "QToolButton#Canvas3dSceneOverlayButton:pressed {"
-            "  background: rgba(24, 34, 52, 0.95);"
-            "}"
-        ).arg(S(8)).arg(S(28)).arg(S(28)).arg(S(4)));
-        connect(sceneOverlayButton_, &QToolButton::clicked, this, [this]() {
-            emit sceneOverlayRequested();
-        });
-    }
+    auto *gizmoMenu = new QMenu(this);
+    auto *generatorsMenu = gizmoMenu->addMenu(makeCubeIcon(accent), QStringLiteral("Parametric Generators"));
+    auto *fastenersMenu = generatorsMenu->addMenu(QStringLiteral("Fasteners"));
+    auto *fixturesMenu = generatorsMenu->addMenu(QStringLiteral("Fixtures"));
+    auto *enclosuresMenu = generatorsMenu->addMenu(QStringLiteral("Enclosures"));
+    generatorsMenu->addSeparator();
 
-    viewportCompartment_->show();
-    viewportCompartment_->raise();
+    fastenersMenu->addAction(QStringLiteral("Tube Spacer…"), this, [this]() {
+        emit parametricGeneratorRequested(QStringLiteral("tube_spacer"));
+    });
+    fastenersMenu->addAction(QStringLiteral("Standoff Pillar…"), this, [this]() {
+        emit parametricGeneratorRequested(QStringLiteral("standoff_pillar"));
+    });
+    fastenersMenu->addAction(QStringLiteral("Pulley Blank…"), this, [this]() {
+        emit parametricGeneratorRequested(QStringLiteral("pulley_blank"));
+    });
+
+    fixturesMenu->addAction(QStringLiteral("Corner Bracket…"), this, [this]() {
+        emit parametricGeneratorRequested(QStringLiteral("corner_bracket"));
+    });
+    fixturesMenu->addAction(QStringLiteral("Cable Clip…"), this, [this]() {
+        emit parametricGeneratorRequested(QStringLiteral("cable_clip"));
+    });
+    fixturesMenu->addAction(QStringLiteral("Knob Grip…"), this, [this]() {
+        emit parametricGeneratorRequested(QStringLiteral("knob_grip"));
+    });
+    fixturesMenu->addAction(QStringLiteral("Camera Riser Block…"), this, [this]() {
+        emit parametricGeneratorRequested(QStringLiteral("camera_riser_block"));
+    });
+
+    auto *mechanicalMenu = generatorsMenu->addMenu(QStringLiteral("Mechanical"));
+    mechanicalMenu->addAction(QStringLiteral("Spur Gear…"), this, [this]() {
+        emit parametricGeneratorRequested(QStringLiteral("spur_gear"));
+    });
+    mechanicalMenu->addAction(QStringLiteral("Helical Gear…"), this, [this]() {
+        emit parametricGeneratorRequested(QStringLiteral("helical_gear"));
+    });
+    mechanicalMenu->addAction(QStringLiteral("Worm Gear…"), this, [this]() {
+        emit parametricGeneratorRequested(QStringLiteral("worm_gear"));
+    });
+    mechanicalMenu->addAction(QStringLiteral("Bevel Gear…"), this, [this]() {
+        emit parametricGeneratorRequested(QStringLiteral("bevel_gear"));
+    });
+
+    enclosuresMenu->addAction(QStringLiteral("Vent Panel…"), this, [this]() {
+        emit parametricGeneratorRequested(QStringLiteral("vent_panel"));
+    });
+    enclosuresMenu->addAction(QStringLiteral("Domed Cap…"), this, [this]() {
+        emit parametricGeneratorRequested(QStringLiteral("domed_cap"));
+    });
+
+    generatorsMenu->addAction(makeManufactureIcon(accent), QStringLiteral("Plate with Center Hole…"), this, [this]() {
+        emit plateWithCenterHoleRequested();
+    });
+    generatorsMenu->addAction(makeStressIcon(accent), QStringLiteral("Mekiwu Idea: Bloom Coaster (Generate + Print)…"), this, [this]() {
+        emit mekiwuParametricIdeaRequested();
+    });
+
+    gizmoMenu->addAction(makeTargetIcon(accent), QStringLiteral("Viewport Sketch Workspace…"), this, [this]() {
+        emit viewportSketchWorkspaceRequested();
+    });
+    gizmoMenu->addSeparator();
+    gizmoMenu->addAction(makeStressIcon(accent), QStringLiteral("Mekiwu Idea: Bloom Coaster (Generate + Print)…"), this, [this]() {
+        emit mekiwuParametricIdeaRequested();
+    });
+    gizmoMenu->addAction(makeManufactureIcon(accent), QStringLiteral("Create Plate with Center Hole…"), this, [this]() {
+        emit plateWithCenterHoleRequested();
+    });
+    gizmoMenu->addSeparator();
+    gizmoMenu->addAction(makeCubeIcon(accent), QStringLiteral("Scene / Properties Panel"), this, [this]() {
+        emit sceneOverlayRequested();
+    });
+    gizmoMenu->addAction(makeTargetIcon(accent), QStringLiteral("Sketch Panel"), this, [this]() {
+        emit sketchOverlayRequested();
+    });
+    gizmoMenu->addSeparator();
+    gizmoMenu->addSection(QStringLiteral("View"));
+    gizmoMenu->addAction(viewAllOverlayAction_);
+    gizmoMenu->addAction(focusOverlayAction_);
+    gizmoMenu->addAction(viewFrontOverlayAction_);
+    gizmoMenu->addAction(viewRightOverlayAction_);
+    gizmoMenu->addAction(viewTopOverlayAction_);
+    gizmoMenu->addAction(projectionOverlayAction_);
+    gizmoMenu->addAction(modeOverlayAction_);
+    gizmoMenu->addSeparator();
+    gizmoMenu->addSection(QStringLiteral("Shading"));
+    gizmoMenu->addAction(wireOverlayAction_);
+    gizmoMenu->addAction(solidOverlayAction_);
+    gizmoMenu->addAction(materialOverlayAction_);
+    gizmoMenu->addSeparator();
+    gizmoMenu->addSection(QStringLiteral("Stress"));
+    gizmoMenu->addAction(stressOverlayAction_);
+    gizmoMenu->addAction(stressAnimateAction_);
+    gizmoMenu->addAction(stressPresetAction_);
+    gizmoMenu->addSeparator();
+    gizmoMenu->addSection(QStringLiteral("Workspace"));
+    gizmoMenu->addAction(manufactureOverlayAction_);
+
+    sceneOverlayButton_ = new QToolButton(this);
+    sceneOverlayButton_->setObjectName(QStringLiteral("Canvas3dSceneOverlayButton"));
+    sceneOverlayButton_->setIcon(makeCubeIcon(accent));
+    sceneOverlayButton_->setToolTip(QStringLiteral("Gizmo Menu"));
+    sceneOverlayButton_->setCursor(Qt::PointingHandCursor);
+    sceneOverlayButton_->setToolButtonStyle(Qt::ToolButtonIconOnly);
+    sceneOverlayButton_->setIconSize(QSize(S(14), S(14)));
+    sceneOverlayButton_->setPopupMode(QToolButton::InstantPopup);
+    sceneOverlayButton_->setMenu(gizmoMenu);
+    sceneOverlayButton_->setStyleSheet(QStringLiteral(
+        "QToolButton#Canvas3dSceneOverlayButton {"
+        "  color: rgba(188, 210, 236, 0.95);"
+        "  background: rgba(10, 14, 22, 0.76);"
+        "  border: 1px solid rgba(64, 180, 255, 0.28);"
+        "  border-radius: %1px;"
+        "  min-width: %2px;"
+        "  min-height: %3px;"
+        "  padding: %4px;"
+        "}"
+        "QToolButton#Canvas3dSceneOverlayButton:hover {"
+        "  background: rgba(18, 26, 40, 0.88);"
+        "  border: 1px solid rgba(96, 198, 255, 0.42);"
+        "}"
+        "QToolButton#Canvas3dSceneOverlayButton:pressed {"
+        "  background: rgba(24, 34, 52, 0.95);"
+        "}"
+    ).arg(S(8)).arg(S(30)).arg(S(30)).arg(S(4)));
+    sceneOverlayButton_->show();
+    sceneOverlayButton_->raise();
 }
 
 void Canvas3dWidget::layoutOverlayCompartments() {
@@ -422,6 +471,9 @@ void Canvas3dWidget::syncOverlayState() {
     if (materialOverlayAction_) materialOverlayAction_->setChecked(viewportShading_ == ViewportShading::Material);
     if (stressOverlayAction_) stressOverlayAction_->setChecked(stressOverlayEnabled_);
     if (stressAnimateAction_) stressAnimateAction_->setChecked(stressAnimationEnabled_);
+    const bool stressDetailsVisible = stressOverlayEnabled_;
+    if (stressAnimateAction_) stressAnimateAction_->setVisible(stressDetailsVisible);
+    if (stressPresetAction_) stressPresetAction_->setVisible(stressDetailsVisible);
     if (stressPresetAction_) {
         QString presetLabel = QStringLiteral("Aluminum");
         switch (stressMaterialPreset_) {

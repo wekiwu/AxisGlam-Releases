@@ -12,6 +12,7 @@
 #include <QColor>
 #include <QPoint>
 #include <QRectF>
+#include <QString>
 #include <QTimer>
 #include <QElapsedTimer>
 #include <QKeyEvent>
@@ -186,6 +187,18 @@ signals:
     /// Emitted when user requests opening the Sketch section from viewport overlay button.
     void sketchOverlayRequested();
 
+    /// Emitted when user requests the guided plate-with-center-hole generator.
+    void plateWithCenterHoleRequested();
+
+    /// Emitted when user requests mekiwu's parametric concept and print flow.
+    void mekiwuParametricIdeaRequested();
+
+    /// Emitted when user requests a specific parametric generator by key.
+    void parametricGeneratorRequested(const QString &generatorKey);
+
+    /// Emitted when user requests viewport-native sketch profile setup.
+    void viewportSketchWorkspaceRequested();
+
 protected:
     void initializeGL() override;
     void resizeGL(int w, int h) override;
@@ -354,6 +367,9 @@ private:
     int sketchDimEntityId_ = -1;
     QRectF sketchLengthBadgeRect_;
     QRectF sketchAngleBadgeRect_;
+    QRectF axisLabelXRect_;
+    QRectF axisLabelYRect_;
+    QRectF axisLabelZRect_;
 
     // Display
     bool showGrid_ = true;

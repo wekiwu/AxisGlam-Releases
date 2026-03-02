@@ -234,6 +234,9 @@ void Canvas3dWidget::drawViewportHud() {
     sketchDimEntityId_ = -1;
     sketchLengthBadgeRect_ = QRectF();
     sketchAngleBadgeRect_ = QRectF();
+    axisLabelXRect_ = QRectF();
+    axisLabelYRect_ = QRectF();
+    axisLabelZRect_ = QRectF();
 
     // ── Header bar background (top, behind tools) ──
     {
@@ -683,6 +686,14 @@ void Canvas3dWidget::drawViewportHud() {
             p.setPen(lbl.color);
             QRectF labelRect(sp.x() - 8, sp.y() - 8, 16, 16);
             p.drawText(labelRect, Qt::AlignCenter, lbl.label);
+
+            if (lbl.label == QStringLiteral("X")) {
+                axisLabelXRect_ = labelRect.adjusted(-4, -4, 4, 4);
+            } else if (lbl.label == QStringLiteral("Y")) {
+                axisLabelYRect_ = labelRect.adjusted(-4, -4, 4, 4);
+            } else if (lbl.label == QStringLiteral("Z")) {
+                axisLabelZRect_ = labelRect.adjusted(-4, -4, 4, 4);
+            }
         }
     }
 

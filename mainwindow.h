@@ -13,6 +13,7 @@
 #include <QTransform>
 #include <QTimer>
 #include <QUndoStack>
+#include <QUndoGroup>
 #include <QElapsedTimer>
 #include <QColor>
 #include <QSharedPointer>
@@ -94,6 +95,7 @@ class QStatusBar;
 class QDir;
 class QFormLayout;
 class QPrinter;
+class QSplitter;
 
 // Qt Multimedia
 #if defined(LASERAPP_USE_QT_MULTIMEDIA)
@@ -281,9 +283,13 @@ public:
 		QString path;
 		bool dirty = false;
 		TabType tabType = TabType::Laser2D;
+		int design3dCanvasSlot = -1; ///< Phase 2: per-tab 3D canvas pool slot
+		int design3dUndoSlot = -1;   ///< Phase 2: per-tab 3D undo stack pool slot
 		int pairedTabIndex = -1;
 		int unifiedWorkspaceMode = 0; ///< 0=Laser2D, 1=Design3D, 2=Manufacture
 		QByteArray payload;           ///< 2D: serialized project; 3D: serialized Scene3dDocument
+		std::optional<laserapp::Scene3dDocument> liveScene3dDoc; ///< Phase 2: in-memory 3D tab document
+		QByteArray liveScene3dSnapshot; ///< Phase 2: in-memory 3D tab snapshot baseline
 		bool payloadIsProject = false;
 		laserapp::GcodeSettings gcodeSettings{};
 		laserapp::MachineType machineType;
@@ -394,6 +400,10 @@ private:
 	int createNewTab(const QString &titleHint = QString());
 	void closeTab(int index, bool forceDiscard = false);
 	void initProjectTabs();
+	void ensureCrossTabViewerDock();
+	void refreshCrossTabViewerPane();
+	void toggleCrossTabViewerPane(bool on);
+	void syncCompanion3dCameraFromActiveCanvas();
 
 	// File operations
 	void openFile();
@@ -446,6 +456,15 @@ private:
 	void switchCanvasForTabType(TabType type);
 	void update3dDockVisibility(bool show3d);
 	void extrudeSelectedShapesTo3d();
+	void createPlateWithCenterHole();
+	void createMekiwuParametricIdeaAndPrint();
+	void run3dParametricGenerator(const QString &generatorKey);
+	void startViewportSketchWorkspace();
+	void wireDesign3dCanvas(laserapp::Canvas3dWidget *canvas);
+	int ensure3dCanvasPoolSlot(ProjectTabState &state);
+	void activate3dCanvasPoolSlot(int slot);
+	QUndoStack *ensure3dUndoStackForSlot(int slot);
+	void activate3dUndoStackForTab(ProjectTabState &state);
 #endif
 
 	// Session management
@@ -1037,6 +1056,10 @@ private:
 #if !defined(__ANDROID__)
 	QWidget *designCanvas3dContainer_ = nullptr;      ///< Container for 3D design viewport
 	laserapp::Canvas3dWidget *designCanvas3d_ = nullptr; ///< 3D design viewport widget
+	QVector<laserapp::Canvas3dWidget*> design3dCanvasPool_; ///< Phase 2: pooled canvases for 3D tabs
+	QVector<QSharedPointer<QUndoStack>> design3dUndoStackPool_; ///< Phase 2: per-tab-key 3D undo stacks
+	int activeDesign3dCanvasSlot_ = -1;
+	int nextDesign3dUndoSlot_ = 0;
 	QWidget *design3dToolsCompartment_ = nullptr;      ///< Floating compartment wrapper for 3D tools
 	laserapp::Design3dDock *design3dToolsDock_ = nullptr; ///< 3D tools panel content
 	bool design3dSceneCompartmentOpen_ = false;        ///< Whether scene compartment is currently toggled open
@@ -1282,6 +1305,7 @@ private:
 	QAction *showExternalPreviewsAction_ = nullptr;
 	QAction *clearExternalPreviewsAction_ = nullptr;
 	QAction *gridSettingsAction_ = nullptr;
+	QAction *toggleCrossTabViewerPaneAction_ = nullptr;
 	QAction *preferencesAction_ = nullptr;
 	QAction *aboutAction_ = nullptr;
 	QAction *resetPanelsLayoutAction_ = nullptr;
@@ -1824,6 +1848,22 @@ private:
 	QDockWidget *main3dControlsDock_ = nullptr;
 	QDockWidget *materialPreviewDock_ = nullptr;
 	QDockWidget *aiToolsDock_ = nullptr;
+	QDockWidget *crossTabViewerDock_ = nullptr;
+	QComboBox *crossTabViewerPrimaryCombo_ = nullptr;
+	QComboBox *crossTabViewerSecondaryCombo_ = nullptr;
+	QLabel *crossTabViewerHintLabel_ = nullptr;
+	QWidget *crossTabViewerRenderHost_ = nullptr;
+	SvgView *crossTabViewer2dView_ = nullptr;
+	laserapp::Canvas3dWidget *crossTabViewer3dView_ = nullptr;
+	std::optional<laserapp::Scene3dDocument> crossTabViewerScene3dDoc_;
+	QSplitter *centralWorkspaceSplitter_ = nullptr;
+	QWidget *centralWorkspaceCompanionPane_ = nullptr;
+	SvgView *centralWorkspaceCompanion2dView_ = nullptr;
+	laserapp::Canvas3dWidget *centralWorkspaceCompanion3dView_ = nullptr;
+	std::optional<laserapp::Scene3dDocument> centralWorkspaceCompanionScene3dDoc_;
+	double centralWorkspaceCompanionRatio_ = 0.32;
+	int crossTabViewer3dSourceTabIndex_ = -1;
+	int centralWorkspaceCompanion3dSourceTabIndex_ = -1;
 
 	// Transport system
 	QDockWidget *transportDock_ = nullptr;
@@ -2064,6 +2104,7 @@ private:
 
 	// Undo/redo
 	QUndoStack undoStack_;
+	QUndoGroup *undoGroup_ = nullptr;
 	std::optional<laserapp::SvgDocument> structuredDoc_;
 	bool applyingText_ = false;
 

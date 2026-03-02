@@ -80,6 +80,7 @@ private:
     QWidget *createGroup_ = nullptr;
     QWidget *editGroup_ = nullptr;
     QWidget *editObjectGroup_ = nullptr;
+    QWidget *editObjectFaceDivider_ = nullptr;
     QWidget *editFaceGroup_ = nullptr;
     QWidget *booleanGroup_ = nullptr;
     QWidget *createEditDivider_ = nullptr;

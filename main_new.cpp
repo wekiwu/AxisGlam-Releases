@@ -76,6 +76,7 @@ int main(int argc, char **argv) {
 
 	try {
 		QCoreApplication::setAttribute(Qt::AA_DontCreateNativeWidgetSiblings);
+		QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
 
 		// Only force software OpenGL when explicitly requested.
 		// Forcing it globally can break QOpenGLWindow (3D view) on some systems.

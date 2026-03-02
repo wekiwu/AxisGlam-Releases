@@ -228,8 +228,12 @@ MainWindow::ProjectTabState MainWindow::buildCurrentTabState() const {
 	if (currentTabIndex_ >= 0 && currentTabIndex_ < projectTabs_.size()) {
 		state.title = projectTabs_[currentTabIndex_].title;
 		state.tabType = projectTabs_[currentTabIndex_].tabType;
+		state.design3dCanvasSlot = projectTabs_[currentTabIndex_].design3dCanvasSlot;
+		state.design3dUndoSlot = projectTabs_[currentTabIndex_].design3dUndoSlot;
 		state.pairedTabIndex = projectTabs_[currentTabIndex_].pairedTabIndex;
 		state.unifiedWorkspaceMode = projectTabs_[currentTabIndex_].unifiedWorkspaceMode;
+		state.liveScene3dDoc = projectTabs_[currentTabIndex_].liveScene3dDoc;
+		state.liveScene3dSnapshot = projectTabs_[currentTabIndex_].liveScene3dSnapshot;
 	}
 
 	state.path = currentPath_;
@@ -255,7 +259,9 @@ MainWindow::ProjectTabState MainWindow::buildCurrentTabState() const {
 				docCopy.setCameraPitch(designCanvas3d_->cameraPitch());
 				docCopy.setCameraTarget(designCanvas3d_->cameraTarget());
 			}
+			state.liveScene3dDoc = docCopy;
 			state.payload = docCopy.serialize();
+			state.liveScene3dSnapshot = state.payload;
 		}
 		if (state.title.isEmpty()) {
 			state.title = QStringLiteral("3D Design");
@@ -439,6 +445,7 @@ int MainWindow::createNewTab(const QString &titleHint) {
 	refreshPreview();
 	liveLaser2dTabIndex_ = currentTabIndex_;
 	storeCurrentTabState();
+	refreshCrossTabViewerPane();
 
 	return currentTabIndex_;
 }
@@ -465,6 +472,7 @@ void MainWindow::switchToTab(int index) {
 	applyTabState(projectTabs_[index]);
 	syncCurrentTabInfo();
 	updateWindowTitleFromTab();
+	refreshCrossTabViewerPane();
 }
 
 void MainWindow::closeTab(int index, bool forceDiscard) {
@@ -530,12 +538,14 @@ void MainWindow::closeTab(int index, bool forceDiscard) {
 	if (projectTabs_.isEmpty()) {
 		currentTabIndex_ = -1;
 		createNewTab();
+		refreshCrossTabViewerPane();
 		return;
 	}
 
 	const int nextIndex = qBound(0, index, projectTabs_.size() - 1);
 	currentTabIndex_ = -1;
 	switchToTab(nextIndex);
+	refreshCrossTabViewerPane();
 }
 
 bool MainWindow::maybeSaveAllTabs() {
@@ -595,6 +605,7 @@ void MainWindow::initProjectTabs() {
 	ensurePlusTab();
 	projectTabsBar_->setCurrentIndex(0);
 	updateWindowTitleFromTab();
+	refreshCrossTabViewerPane();
 
 	switchingTabs_ = false;
 }

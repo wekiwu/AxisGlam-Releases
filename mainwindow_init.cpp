@@ -74,6 +74,7 @@
 #include <QTimer>
 #include <QImage>
 #include <QScrollBar>
+#include <QSplitter>
 
 // Qt Gui
 #include <QtGui/QPainter>
@@ -141,6 +142,7 @@
 #include "gl_3d_preview_window.h"
 #include "gl_3d_preview.h"
 #include "material_preview_3d.h"
+#include "canvas_3d_widget.h"
 #include "svg_structured.h"
 #include "project_serializer.h"
 #include "svg_view.h"
@@ -296,6 +298,7 @@ MainWindow::MainWindow() {
 
 		initialExternalPreviewsVisible_ = s.value("view/externalPreviewsVisible", true).toBool();
 		initialLockAspectEnabled_ = s.value("view/lockAspectEnabled", true).toBool();
+		centralWorkspaceCompanionRatio_ = qBound(0.20, s.value("ui/centralWorkspaceCompanionRatio", 0.32).toDouble(), 0.60);
 
 		// snapDiagnostics is a developer debug feature — always off on startup.
 		snapDiagnosticsEnabled_ = false;
@@ -494,15 +497,35 @@ MainWindow::MainWindow() {
 
 	};
 
+	auto syncCompanion2dFromActiveView = [this]() {
+		if (!toggleCrossTabViewerPaneAction_ || !toggleCrossTabViewerPaneAction_->isChecked()) return;
+		if (!centralWorkspaceCompanionPane_ || !centralWorkspaceCompanionPane_->isVisible()) return;
+		if (!preview_ || !centralWorkspaceCompanion2dView_ || !centralWorkspaceCompanion2dView_->isVisible()) return;
+
+		const QPoint centerPx = preview_->viewport()->rect().center();
+		const QPointF centerScene = preview_->mapToScene(centerPx);
+		centralWorkspaceCompanion2dView_->setTransform(preview_->transform());
+		centralWorkspaceCompanion2dView_->centerOn(centerScene);
+	};
+
 	// Phase 2: direct transform-change callback (wheel/zoom buttons/fit/reset)
 
-	preview_->onViewTransformChanged = [updateRulers]() { updateRulers(); };
+	preview_->onViewTransformChanged = [updateRulers, syncCompanion2dFromActiveView]() {
+		updateRulers();
+		syncCompanion2dFromActiveView();
+	};
 
 	// Connect to zoom/pan/resize events
 
-	connect(preview_->horizontalScrollBar(), &QScrollBar::valueChanged, this, [updateRulers]{ updateRulers(); });
+	connect(preview_->horizontalScrollBar(), &QScrollBar::valueChanged, this, [updateRulers, syncCompanion2dFromActiveView]{
+		updateRulers();
+		syncCompanion2dFromActiveView();
+	});
 
-	connect(preview_->verticalScrollBar(), &QScrollBar::valueChanged, this, [updateRulers]{ updateRulers(); });
+	connect(preview_->verticalScrollBar(), &QScrollBar::valueChanged, this, [updateRulers, syncCompanion2dFromActiveView]{
+		updateRulers();
+		syncCompanion2dFromActiveView();
+	});
 
 	// Use event filter for viewport resize
 
@@ -921,7 +944,57 @@ MainWindow::MainWindow() {
 
 	centralStack_->setCurrentWidget(canvasContainer_);
 
-	setCentralWidget(centralStack_);
+	centralWorkspaceSplitter_ = new QSplitter(Qt::Horizontal, this);
+	centralWorkspaceSplitter_->setObjectName(QStringLiteral("CentralWorkspaceSplitter"));
+	centralWorkspaceSplitter_->setChildrenCollapsible(false);
+	centralWorkspaceSplitter_->addWidget(centralStack_);
+
+	centralWorkspaceCompanionPane_ = new QWidget(centralWorkspaceSplitter_);
+	centralWorkspaceCompanionPane_->setObjectName(QStringLiteral("CentralWorkspaceCompanionPane"));
+	centralWorkspaceCompanionPane_->setMinimumWidth(320);
+
+	auto *companionLayout = new QVBoxLayout(centralWorkspaceCompanionPane_);
+	companionLayout->setContentsMargins(0, 0, 0, 0);
+	companionLayout->setSpacing(0);
+
+	centralWorkspaceCompanion2dView_ = new SvgView(centralWorkspaceCompanionPane_);
+	centralWorkspaceCompanion2dView_->setObjectName(QStringLiteral("CentralWorkspaceCompanion2dView"));
+	centralWorkspaceCompanion2dView_->setInteractive(false);
+	centralWorkspaceCompanion2dView_->setTool(SvgView::Tool::Select);
+	centralWorkspaceCompanion2dView_->setWorkspaceModeButtonsVisible(false);
+	centralWorkspaceCompanion2dView_->setProcessButtonVisible(false);
+	centralWorkspaceCompanion2dView_->hide();
+	companionLayout->addWidget(centralWorkspaceCompanion2dView_);
+
+	centralWorkspaceCompanion3dView_ = new laserapp::Canvas3dWidget(centralWorkspaceCompanionPane_);
+	centralWorkspaceCompanion3dView_->setObjectName(QStringLiteral("CentralWorkspaceCompanion3dView"));
+	centralWorkspaceCompanion3dView_->setHudReservedMargins(0, 0, 0, 0);
+	centralWorkspaceCompanion3dView_->hide();
+	companionLayout->addWidget(centralWorkspaceCompanion3dView_);
+
+	centralWorkspaceSplitter_->addWidget(centralWorkspaceCompanionPane_);
+	centralWorkspaceSplitter_->setStretchFactor(0, 4);
+	centralWorkspaceSplitter_->setStretchFactor(1, 2);
+	centralWorkspaceCompanionPane_->hide();
+	centralWorkspaceSplitter_->setSizes({1, 0});
+	connect(centralWorkspaceSplitter_, &QSplitter::splitterMoved, this, [this](int, int) {
+		if (!centralWorkspaceSplitter_ || !centralWorkspaceCompanionPane_) return;
+		if (!centralWorkspaceCompanionPane_->isVisible()) return;
+
+		const QList<int> sizes = centralWorkspaceSplitter_->sizes();
+		if (sizes.size() < 2) return;
+		const int total = sizes.at(0) + sizes.at(1);
+		if (total <= 0) return;
+
+		double ratio = double(sizes.at(1)) / double(total);
+		ratio = qBound(0.20, ratio, 0.60);
+		centralWorkspaceCompanionRatio_ = ratio;
+
+		QSettings settings(QStringLiteral("AxisGlam"), QStringLiteral("AxisGlam"));
+		settings.setValue(QStringLiteral("ui/centralWorkspaceCompanionRatio"), centralWorkspaceCompanionRatio_);
+	});
+
+	setCentralWidget(centralWorkspaceSplitter_);
 
 	statusBar();
 
