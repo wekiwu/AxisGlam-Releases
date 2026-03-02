@@ -150,7 +150,7 @@ static const char *kMenuStyle =
 MenuCompartment::MenuCompartment(QWidget *parent)
 	: CanvasCompartment(parent)
 {
-	setCompartmentStyle(QStringLiteral(""), QColor(64, 180, 255), 260, 380);
+	setCompartmentStyle(QStringLiteral(""), QColor(64, 180, 255), 260, 440);
 	createContent();
 }
 
@@ -557,8 +557,10 @@ void MenuCompartment::populateLaserSection(
 	addCategoryRow(QStringLiteral("Machine"), makeComputerIcon(a, s), machineMenu);
 }
 
-void MenuCompartment::populateHelpSection(QAction *keyboardShortcutsAct)
+void MenuCompartment::populateHelpSection(QAction *keyboardShortcutsAct, QAction *licenseAct)
 {
 	addSeparator();
 	addRow(keyboardShortcutsAct, QStringLiteral("Keyboard Shortcuts"), QStringLiteral("?"));
+	if (licenseAct)
+		addRow(licenseAct, QStringLiteral("License Activation"), QString());
 }

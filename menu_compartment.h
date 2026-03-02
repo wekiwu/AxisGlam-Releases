@@ -65,7 +65,7 @@ public:
 		QAction *print3dAct = nullptr,
 		QAction *design3dAct = nullptr);
 
-	void populateHelpSection(QAction *keyboardShortcutsAct);
+	void populateHelpSection(QAction *keyboardShortcutsAct, QAction *licenseAct = nullptr);
 
 protected:
 	void createContent() override;

@@ -5,6 +5,7 @@
 #include "auxiliary_dock_widget.h"
 #include "height_map_compartment.h"
 #include "license_manager.h"
+#include "license_dialog.h"
 
 // Icon helpers
 #include "icons_helpers.h"
@@ -3616,6 +3617,16 @@ void MainWindow::createMenus() {
 		about.exec();
 	});
 	helpMenu->addAction(aboutAction);
+
+	// License Activation
+	auto *licenseAction = new QAction(QStringLiteral("&License Activation..."), this);
+	licenseAction->setObjectName(QStringLiteral("licenseAction"));
+	connect(licenseAction, &QAction::triggered, this, [this]() {
+		auto *dlg = new LicenseDialog(this);
+		dlg->setAttribute(Qt::WA_DeleteOnClose);
+		dlg->show();
+	});
+	helpMenu->addAction(licenseAction);
 	helpMenu->addSeparator();
 
 	// Hide menu bar (replaced by MenuCompartment overlay)

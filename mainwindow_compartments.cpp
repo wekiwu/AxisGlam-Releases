@@ -1502,7 +1502,8 @@ void MainWindow::createMenuCompartment() {
 		findChild<QAction*>(QStringLiteral("design3dAction")));
 
 	// Populate HELP section
-	menuCompartment_->populateHelpSection(keyboardShortcutsAction_);
+	menuCompartment_->populateHelpSection(keyboardShortcutsAction_,
+		findChild<QAction*>(QStringLiteral("licenseAction")));
 
 	// Register with compartment manager
 	if (compartmentManager_) {

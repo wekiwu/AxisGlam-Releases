@@ -437,7 +437,7 @@ void LicenseManager::clearLicenseData() {
 //
 // Beta key format: BETA-<payload_hex>-<sig_hex>
 //   payload = JSON: {"type":"beta","tier":"pro","exp":"2026-12-31","flags":"all"}
-//   sig     = first 16 bytes of HMAC-SHA256(payload_hex, BETA_SIGNING_KEY) as hex
+//   sig     = first 16 bytes of SHA256(BETA_SIGNING_KEY + payload_hex) as hex
 //
 // Keys are generated with the companion script tools/generate_beta_key.py
 
@@ -467,9 +467,14 @@ bool LicenseManager::activateBetaKey(const QString& betaKey, QString *errorOut) 
     const QByteArray payloadHex = parts[0].toLatin1();
     const QByteArray sigHex     = parts[1].toLatin1();
 
-    // Verify HMAC signature (first 16 bytes = 32 hex chars)
-    const QByteArray expectedSig = QMessageAuthenticationCode::hash(
-        payloadHex, BETA_SIGNING_KEY, QCryptographicHash::Sha256).toHex().left(32);
+    // Verify keyed hash signature: SHA256(signingKey + payloadHex), first 32 hex chars
+    const QByteArray signingKey =
+        QByteArray::fromHex("4178697347616d5f426574615f5369676e696e675f4b65795f32303236");
+
+    QCryptographicHash hasher(QCryptographicHash::Sha256);
+    hasher.addData(signingKey);
+    hasher.addData(payloadHex);
+    const QByteArray expectedSig = hasher.result().toHex().left(32);
 
     if (sigHex.toLower() != expectedSig.toLower()) {
         return setError(tr("Invalid beta key (signature mismatch)."));

@@ -68,7 +68,7 @@ void LicenseDialog::setupUi() {
 
     licenseKeyEdit_ = new QLineEdit;
     licenseKeyEdit_->setPlaceholderText(tr("XXXX-XXXX-XXXX-XXXX"));
-    licenseKeyEdit_->setMaxLength(50);
+    licenseKeyEdit_->setMaxLength(500);
     formLayout->addRow(tr("License Key:"), licenseKeyEdit_);
 
     emailEdit_ = new QLineEdit;

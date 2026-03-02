@@ -16,7 +16,7 @@ Usage:
 
 Key format: BETA-<payload_hex>-<sig_hex>
   payload = JSON: {"type":"beta","tier":"pro","exp":"2026-06-01","email":"..."}
-  sig     = first 16 bytes of HMAC-SHA256(payload_hex, SIGNING_KEY) as hex (32 chars)
+  sig     = first 16 bytes of SHA256(SIGNING_KEY + payload_hex) as hex (32 chars)
 
 The signing key MUST match the one in license_manager.cpp (BETA_SIGNING_KEY).
 """
@@ -48,8 +48,8 @@ def generate_beta_key(tier: str = "beta", days: int = 90, email: str = "") -> st
     payload_json = json.dumps(payload, separators=(",", ":"), sort_keys=True)
     payload_hex = payload_json.encode("utf-8").hex().upper()
 
-    # Sign: HMAC-SHA256 of the hex string, take first 32 hex chars (16 bytes)
-    sig = hmac.new(SIGNING_KEY, payload_hex.encode("ascii"), hashlib.sha256).hexdigest()[:32].upper()
+    # Sign: SHA256(signingKey + payloadHex), take first 32 hex chars (16 bytes)
+    sig = hashlib.sha256(SIGNING_KEY + payload_hex.encode("ascii")).hexdigest()[:32].upper()
 
     return f"BETA-{payload_hex}-{sig}"
 
