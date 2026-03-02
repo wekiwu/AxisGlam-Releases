@@ -1025,9 +1025,9 @@ void MainWindow::saveGrblQueueCheckpointNow() {
 
 	const QByteArray bytes = QJsonDocument(root).toJson(QJsonDocument::Compact);
 
-	f.write(bytes);
-
-	f.commit();
+	if (f.write(bytes) != bytes.size() || !f.commit()) {
+		qWarning() << "Failed to save GRBL queue checkpoint to" << f.fileName();
+	}
 
 }
 
@@ -1606,7 +1606,7 @@ laserapp::GrblController *MainWindow::activeGrbl() {
 					const int a = qAlpha(px);
 					if (a == 0) continue;
 					const double wgt = hueBandWeight01(px, start, end, overlap, neutralW);
-					const int na = int(std::round(double(a) * wgt));
+					const int na = std::clamp(int(std::round(double(a) * wgt)), 0, 255);
 					row[x] = qRgba(qRed(px), qGreen(px), qBlue(px), na);
 				}
 			}

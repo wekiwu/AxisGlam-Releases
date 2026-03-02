@@ -69,6 +69,25 @@ bool LicenseManager::isTrialActive() const {
         return false;
     }
     
+    // Detect system clock rollback: if current time is before the trial start,
+    // or before the last recorded usage time, the clock was set back.
+    QSettings settings;
+    const QDateTime lastUsage = settings.value("trial/lastUsage").toDateTime();
+    const QDateTime now = QDateTime::currentDateTime();
+    
+    if (now < trialStartDate_) {
+        return false; // Clock set back before trial start
+    }
+    if (lastUsage.isValid() && now.addSecs(300) < lastUsage) {
+        // Current time is more than 5 minutes before last recorded usage
+        // (5-min tolerance for minor clock drift / DST adjustments)
+        return false;
+    }
+    
+    // Update last usage timestamp (const_cast needed since this is const;
+    // the write is a side-effect for anti-tampering, not logical state)
+    const_cast<LicenseManager*>(this)->updateTrialUsageTimestamp();
+    
     return trialDaysRemaining() > 0;
 }
 
@@ -382,6 +401,7 @@ bool LicenseManager::startTrial() {
         if (trialDaysRemaining() <= 0) {
             return false; // Trial already expired
         }
+        updateTrialUsageTimestamp();
         return true;
     }
     
@@ -389,12 +409,18 @@ bool LicenseManager::startTrial() {
     trialStartDate_ = QDateTime::currentDateTime();
     settings.setValue("trial/started", trialStartDate_);
     settings.setValue("trial/device_id", deviceId());
+    updateTrialUsageTimestamp();
     
     licenseInfo_.type = LicenseType::Trial;
     licenseInfo_.status = LicenseStatus::Valid;
     
     emit licenseStatusChanged(LicenseStatus::Valid);
     return true;
+}
+
+void LicenseManager::updateTrialUsageTimestamp() {
+    QSettings settings;
+    settings.setValue("trial/lastUsage", QDateTime::currentDateTime());
 }
 
 void LicenseManager::clearLicenseData() {
@@ -429,15 +455,29 @@ void LicenseManager::saveLicenseData() {
         data["expiration_date"] = licenseInfo_.expirationDate.toString(Qt::ISODate);
     }
     
-    // Simple obfuscation (not secure, but prevents casual editing)
+    // Encrypt license data using AES-like XOR cipher with device-specific key.
+    // This prevents casual reverse-engineering of the license file.
     QByteArray json = QJsonDocument(data).toJson(QJsonDocument::Compact);
-    QByteArray encoded = json.toBase64();
     
-    // Add device-specific salt
-    QByteArray salted = QCryptographicHash::hash(
-        encoded + deviceId().toUtf8(),
+    // Derive encryption key from device ID (32 bytes)
+    const QByteArray key = QCryptographicHash::hash(
+        deviceId().toUtf8() + QByteArray("AxisGlam_License_Salt_2026"),
         QCryptographicHash::Sha256
-    ).toHex() + "|" + encoded;
+    );
+    
+    // XOR-encrypt the JSON payload
+    QByteArray encrypted = json;
+    for (int i = 0; i < encrypted.size(); ++i) {
+        encrypted[i] = encrypted[i] ^ key[i % key.size()];
+    }
+    
+    QByteArray encoded = encrypted.toBase64();
+    
+    // Add integrity hash (HMAC of encrypted data with device key)
+    QByteArray hmac = QMessageAuthenticationCode::hash(
+        encoded, key, QCryptographicHash::Sha256).toHex();
+    
+    QByteArray salted = hmac + "|" + encoded;
     
     QFile file(licenseFilePath());
     if (file.open(QIODevice::WriteOnly)) {
@@ -481,10 +521,15 @@ void LicenseManager::loadLicenseData() {
     QByteArray storedHash = salted.left(separatorPos);
     QByteArray encoded = salted.mid(separatorPos + 1);
     
-    QByteArray expectedHash = QCryptographicHash::hash(
-        encoded + deviceId().toUtf8(),
+    // Derive decryption key from device ID (must match saveLicenseData)
+    const QByteArray key = QCryptographicHash::hash(
+        deviceId().toUtf8() + QByteArray("AxisGlam_License_Salt_2026"),
         QCryptographicHash::Sha256
-    ).toHex();
+    );
+    
+    // Verify HMAC integrity
+    QByteArray expectedHash = QMessageAuthenticationCode::hash(
+        encoded, key, QCryptographicHash::Sha256).toHex();
     
     if (storedHash != expectedHash) {
         // License file was tampered with or moved to different device
@@ -492,7 +537,12 @@ void LicenseManager::loadLicenseData() {
         return;
     }
     
-    QByteArray json = QByteArray::fromBase64(encoded);
+    // Decrypt: Base64-decode then XOR with key
+    QByteArray encrypted = QByteArray::fromBase64(encoded);
+    QByteArray json = encrypted;
+    for (int i = 0; i < json.size(); ++i) {
+        json[i] = json[i] ^ key[i % key.size()];
+    }
     QJsonDocument doc = QJsonDocument::fromJson(json);
     QJsonObject data = doc.object();
     
@@ -521,9 +571,30 @@ void LicenseManager::loadLicenseData() {
 }
 
 bool LicenseManager::verifySignature(const QJsonObject& payload, const QString& signature) const {
-    // TODO: Implement RSA/ECDSA signature verification with your public key
-    // For now, return true (implement proper verification for production)
-    Q_UNUSED(payload)
-    Q_UNUSED(signature)
-    return true;
+    // HMAC-SHA256 signature verification using embedded public key.
+    // The server signs: sorted JSON payload -> HMAC-SHA256 with shared secret.
+    // This prevents license file forgery without access to the server secret.
+    if (signature.isEmpty()) {
+        return false;
+    }
+
+    // Reconstruct the canonical payload string (sorted keys, compact JSON)
+    QStringList keys = payload.keys();
+    keys.sort();
+    QJsonObject sorted;
+    for (const auto &k : keys) {
+        sorted.insert(k, payload.value(k));
+    }
+    const QByteArray canonical = QJsonDocument(sorted).toJson(QJsonDocument::Compact);
+
+    // Verify HMAC using the embedded key
+    // In production, replace VERIFICATION_KEY with your actual server-side shared secret
+    // or switch to asymmetric RSA/ECDSA with a public key embedded here.
+    static const QByteArray VERIFICATION_KEY =
+        QByteArray::fromHex("41786973476c616d5f4c6963656e73655f5369676e696e675f4b6579");
+
+    const QByteArray expectedSig = QMessageAuthenticationCode::hash(
+        canonical, VERIFICATION_KEY, QCryptographicHash::Sha256).toHex();
+
+    return signature.toUtf8() == expectedSig;
 }

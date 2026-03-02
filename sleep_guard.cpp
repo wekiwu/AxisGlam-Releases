@@ -34,7 +34,9 @@ bool SleepGuard::acquire()
             emit errorOccurred(QStringLiteral("Failed to inhibit system sleep"));
             return false;
         }
+        #ifdef QT_DEBUG
         qDebug() << "SleepGuard: system sleep inhibited";
+        #endif
         emit sleepInhibited();
     }
     return true;
@@ -46,7 +48,9 @@ void SleepGuard::release()
     --refCount_;
     if (refCount_ == 0) {
         platformRelease();
+        #ifdef QT_DEBUG
         qDebug() << "SleepGuard: system sleep allowed";
+        #endif
         emit sleepAllowed();
     }
 }
@@ -73,19 +77,21 @@ bool SleepGuard::platformAcquire()
     // macOS: create an assertion to prevent sleep
     // IOPMAssertionCreateWithName would go here, but we keep it simple
     // and note it as a stub for now.
-    qDebug() << "SleepGuard: macOS sleep prevention is a stub";
+    qWarning() << "SleepGuard: macOS sleep prevention is a stub";
     return true;
 #elif defined(Q_OS_LINUX)
     // Linux: could use org.freedesktop.ScreenSaver.Inhibit over D-Bus
     // Stub for now.
-    qDebug() << "SleepGuard: Linux sleep prevention is a stub";
+    qWarning() << "SleepGuard: Linux sleep prevention is a stub";
     return true;
 #elif defined(Q_OS_ANDROID)
     // Android: WakeLock integration will be added later.
-    qDebug() << "SleepGuard: Android sleep prevention is a stub";
+    qWarning() << "SleepGuard: Android sleep prevention is a stub";
     return true;
 #else
+    #ifdef QT_DEBUG
     qDebug() << "SleepGuard: unsupported platform";
+    #endif
     return false;
 #endif
 }

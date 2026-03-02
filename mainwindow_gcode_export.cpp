@@ -91,7 +91,7 @@ void MainWindow::exportGcode() {
 
 	if (file.write(bytes) != bytes.size() || !file.commit()) {
 
-		QMessageBox::critical(this, "Export Failed", "Failed while writing the file.");
+		QMessageBox::critical(this, "Export Failed", QString("Failed while writing the file:\n%1").arg(path));
 
 		return;
 
@@ -316,6 +316,8 @@ void MainWindow::showEstimateLayerDetails() {
 
 
 void MainWindow::exportBatchGcodeCsv() {
+
+	REQUIRE_LICENSE()
 
 	if (!structuredDoc_.has_value()) {
 

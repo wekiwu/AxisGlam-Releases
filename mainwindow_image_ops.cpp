@@ -1594,7 +1594,7 @@ void MainWindow::importImageAtPath(const QString &path) {
 	buffer.open(QIODevice::WriteOnly);
 	// Save as PNG to preserve quality and transparency
 	if (!img.save(&buffer, "PNG")) {
-		qDebug() << "importImageAtPath: failed to encode image to PNG";
+		qWarning() << "importImageAtPath: failed to encode image to PNG";
 		QMessageBox::critical(this, "Import Failed", "Failed to encode image data.");
 		return;
 	}

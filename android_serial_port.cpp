@@ -78,7 +78,9 @@ bool AndroidSerialPort::open()
         return false;
     }
 
+    #ifdef QT_DEBUG
     qDebug() << "AndroidSerialPort: opened" << portName_ << "at" << baudRate_ << "baud, handle =" << handle_;
+    #endif
 
     // Start polling for incoming data
     pollTimer_->start();
@@ -95,7 +97,9 @@ void AndroidSerialPort::close()
     pollTimer_->stop();
 
     AndroidUsbSerialBridge::closeDevice(handle_);
+    #ifdef QT_DEBUG
     qDebug() << "AndroidSerialPort: closed" << portName_;
+    #endif
 
     handle_ = -1;
     clearError();
@@ -148,13 +152,13 @@ void AndroidSerialPort::setDataTerminalReady(bool set)
     // DTR/RTS control would require extending the JNI bridge
     // Most USB-serial libraries support this; stub for now
     Q_UNUSED(set);
-    qDebug() << "AndroidSerialPort: DTR control not yet implemented";
+    qWarning() << "AndroidSerialPort: DTR control not yet implemented";
 }
 
 void AndroidSerialPort::setRequestToSend(bool set)
 {
     Q_UNUSED(set);
-    qDebug() << "AndroidSerialPort: RTS control not yet implemented";
+    qWarning() << "AndroidSerialPort: RTS control not yet implemented";
 }
 
 AndroidSerialPort::SerialPortError AndroidSerialPort::error() const

@@ -441,7 +441,9 @@ QPainterPath AiModelRunner::vectorizeImage(const QImage &input, const VectorizeP
 	if (errorOut) {
 		*errorOut = QStringLiteral("ONNX Runtime not enabled in this build.");
 	}
+	#ifdef QT_DEBUG
 	qDebug() << "Vectorize: ONNX Runtime not enabled";
+	#endif
 	return QPainterPath();
 #else
 	try {
@@ -454,7 +456,7 @@ QPainterPath AiModelRunner::vectorizeImage(const QImage &input, const VectorizeP
 		const QString modelPath = defaultSegmentModelPath();
 		if (!ensureSegmentLoaded(modelPath, errorOut)) {
 			// Fall back to CPU implementation
-			qDebug() << "Vectorize: Falling back to CPU implementation";
+			qWarning() << "Vectorize: Falling back to CPU implementation";
 			return vectorizeFallback(input, params);
 		}
 		if (input.width() <= 1 || input.height() <= 1) {

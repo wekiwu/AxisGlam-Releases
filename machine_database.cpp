@@ -49,19 +49,19 @@ void MachineDatabase::fetchAsync()
 			const QByteArray data = reply->readAll();
 			if (loadFromJson(data)) {
 				saveCache(data);
-				qDebug() << "[MachineDatabase] Fetched" << entries_.size() << "machines from server";
+				qInfo() << "[MachineDatabase] Fetched" << entries_.size() << "machines from server";
 				emit fetchComplete(true);
 				return;
 			}
 		}
 		// Network failed or parse failed — try cache
-		qDebug() << "[MachineDatabase] Network fetch failed:" << reply->errorString()
-		         << "— trying cache";
+		qWarning() << "[MachineDatabase] Network fetch failed:" << reply->errorString()
+		           << "— trying cache";
 		if (loadCache()) {
-			qDebug() << "[MachineDatabase] Loaded" << entries_.size() << "machines from cache";
+			qInfo() << "[MachineDatabase] Loaded" << entries_.size() << "machines from cache";
 			emit fetchComplete(true);
 		} else {
-			qDebug() << "[MachineDatabase] No cache available";
+			qWarning() << "[MachineDatabase] No cache available";
 			emit fetchComplete(false);
 		}
 	});

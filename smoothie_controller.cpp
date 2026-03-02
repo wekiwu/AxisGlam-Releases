@@ -138,7 +138,9 @@ bool SmoothieController::connectSerial(const QString &port, int baudRate, QStrin
     // Wait for the "Smoothie\r\nok\r\n" banner
     if (serial_->waitForReadyRead(3000)) {
         QByteArray banner = serial_->readAll();
+        #ifdef QT_DEBUG
         qDebug() << "[Smoothie] Banner:" << banner.trimmed();
+        #endif
         // H6 fix: warn if banner looks unexpected
         if (banner.trimmed().isEmpty()) {
             emit logMessage(QStringLiteral("[Smoothie] Warning: empty banner received — device may not be a Smoothie controller"));
@@ -188,7 +190,9 @@ bool SmoothieController::connectTcp(const QString &host, quint16 port, QString *
     // Wait for the "Smoothie command shell" banner
     if (telnet_->waitForReadyRead(3000)) {
         QByteArray banner = telnet_->readAll();
+        #ifdef QT_DEBUG
         qDebug() << "[Smoothie] Telnet banner:" << banner.trimmed();
+        #endif
     }
 
     setConnectionState(ConnectionState::Connected);

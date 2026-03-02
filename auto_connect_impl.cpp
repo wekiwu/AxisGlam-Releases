@@ -46,14 +46,18 @@ void MainWindow::triggerStartupAutoDiscovery() {
 // ============================================================================
 
 void MainWindow::onAutoDiscoveredMachineAdded(const QString &machineName) {
+    #ifdef QT_DEBUG
     qDebug() << "[AutoConnect] Machine discovered and added:" << machineName;
+    #endif
 
     // Get the latest machine list after discovery
     const auto machines = ProfilesManager::instance().machines();
     
     if (machines.size() == 1) {
         // First and only machine - auto-select and connect
+        #ifdef QT_DEBUG
         qDebug() << "[AutoConnect] Single machine detected, auto-connecting";
+        #endif
         ProfilesManager::instance().setActiveMachine(machineName);
         connectToActiveMachine();
         
@@ -128,19 +132,23 @@ void MainWindow::connectToActiveMachine() {
     const QString activeName = ProfilesManager::instance().activeMachineName();
     
     if (activeName.trimmed().isEmpty()) {
+        #ifdef QT_DEBUG
         qDebug() << "[AutoConnect] No active machine set, skipping auto-connect";
+        #endif
         updateConnectionStatusPill("No Machine", false);
         return;
     }
 
     const auto activeProfile = ProfilesManager::instance().machineByName(activeName);
     if (activeProfile.name.trimmed().isEmpty()) {
-        qDebug() << "[AutoConnect] Active machine not found in library:" << activeName;
+        qWarning() << "[AutoConnect] Active machine not found in library:" << activeName;
         updateConnectionStatusPill("Invalid Machine", false);
         return;
     }
 
+    #ifdef QT_DEBUG
     qDebug() << "[AutoConnect] Connecting to active machine:" << activeName;
+    #endif
     
     // Get machine type
     const QString machineType = activeProfile.extras.value("machineType").toString("grbl_laser");
@@ -163,7 +171,9 @@ void MainWindow::connectToActiveMachine() {
 // ============================================================================
 
 void MainWindow::connectToSerialMachine(const QString &machineType, const QString &serialPort) {
+    #ifdef QT_DEBUG
     qDebug() << "[AutoConnect] Connecting to serial machine" << machineType << "on" << serialPort;
+    #endif
     
     if (!grbl_ || serialPort.isEmpty()) {
         updateConnectionStatusPill("Connection Failed", false);
@@ -192,7 +202,9 @@ void MainWindow::connectToSerialMachine(const QString &machineType, const QStrin
 // ============================================================================
 
 void MainWindow::connectToNetworkMachine(const QString &machineType, const QString &ipAddr) {
+    #ifdef QT_DEBUG
     qDebug() << "[AutoConnect] Connecting to network machine" << machineType << "at" << ipAddr;
+    #endif
     
     if (machineType == "xtool_wifi") {
         if (!xtoolWifiController_) {

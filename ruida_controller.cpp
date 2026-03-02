@@ -338,7 +338,7 @@ bool RuidaController::performHandshake() {
             }
         }
 #endif
-        qDebug() << "[Ruida] Handshake attempt" << (attempt + 1) << "failed, retrying...";
+        qWarning() << "[Ruida] Handshake attempt" << (attempt + 1) << "failed, retrying...";
     }
     return false;
 }

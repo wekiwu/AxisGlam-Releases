@@ -353,8 +353,10 @@ void RobotUnit::attemptReconnect()
 		return;
 	}
 	++reconnectAttempts_;
+	#ifdef QT_DEBUG
 	qDebug() << "RobotUnit: reconnect attempt" << reconnectAttempts_
 	         << "of" << kMaxReconnectAttempts;
+	#endif
 	connectDevice();
 }
 

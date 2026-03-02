@@ -1786,7 +1786,7 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 #endif
 							// Safety: if we cleared almost everything, revert. This prevents blank canvases.
 							if (frac >= 0.98) {
-								qDebug() << "Flood clear removed nearly all pixels; reverting";
+								qWarning() << "Flood clear removed nearly all pixels; reverting";
 								return false;
 							}
 							img = work;
@@ -1863,7 +1863,7 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 											fout.write(iso);
 											fout.close();
 										} else {
-											qDebug() << "Failed to write isolated SVG" << isoPath;
+											qWarning() << "Failed to write isolated SVG" << isoPath;
 										}
 									} else {
 										// Write a diagnostic note indicating isolated builder returned empty.

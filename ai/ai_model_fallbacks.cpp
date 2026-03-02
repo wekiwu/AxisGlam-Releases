@@ -815,7 +815,9 @@ QPainterPath AiModelRunner::vectorizeFallback(const QImage &input, const Vectori
 	const int h = edges.height();
 	
 	if (w > 8192 || h > 8192 || w * 1LL * h > 8 * 1024 * 1024) {
+		#ifdef QT_DEBUG
 		qDebug() << "VectorizeFallback: Image too large" << w << "x" << h << "=" << (w * 1LL * h) << "pixels";
+		#endif
 		return QPainterPath(); // Too large for CPU vectorization
 	}
 	
@@ -937,7 +939,9 @@ QPainterPath AiModelRunner::vectorizeFallback(const QImage &input, const Vectori
 		for (int x = 0; x < w; ++x) {
 			traceContour(x, y);
 			if (contourCount >= maxContours || totalPoints >= maxTotalPoints) {
+				#ifdef QT_DEBUG
 				qDebug() << "VectorizeFallback: Hit safety limit - contours:" << contourCount << "points:" << totalPoints;
+				#endif
 				break;
 			}
 		}

@@ -1542,7 +1542,10 @@ void MainWindow::importSvgIntoNewLayer() {
 				QByteArray imgData;
 				QBuffer buffer(&imgData);
 				buffer.open(QIODevice::WriteOnly);
-				img.save(&buffer, "PNG");
+				if (!img.save(&buffer, "PNG")) {
+					qWarning() << "Failed to encode image to PNG during import";
+					return;
+				}
 				imgShape.href = QStringLiteral("data:image/png;base64,%1")
 					.arg(QString::fromLatin1(imgData.toBase64()));
 
@@ -1749,7 +1752,7 @@ void MainWindow::importImageIntoNewLayer() {
 	QBuffer buffer(&imgData);
 	buffer.open(QIODevice::WriteOnly);
 	if (!img.save(&buffer, "PNG")) {
-		qDebug() << "importImageIntoNewLayer: failed to encode image to PNG";
+		qWarning() << "importImageIntoNewLayer: failed to encode image to PNG";
 		QMessageBox::critical(this, "Import Failed", "Failed to encode image data.");
 		return;
 	}
@@ -1824,7 +1827,8 @@ void MainWindow::exportSvgTextOutlined(bool forceSavePath) {
 	}
 
 	if (file.write(bytes) != bytes.size() || !file.commit()) {
-		QMessageBox::critical(this, "Export Failed", "Failed while writing the file.");
+		QMessageBox::critical(this, "Export Failed",
+			QStringLiteral("Failed while writing the file:\n%1\n\nCheck disk space and file permissions.").arg(path));
 
 		return;
 

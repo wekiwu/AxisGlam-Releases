@@ -1060,7 +1060,7 @@ void MainWindow::aiGenerateLivePreview(laserapp::ai::AiToolsPanel::Operation op)
 
 				if (!errorMsg.isEmpty()) {
 
-					qDebug() << "YOLO Error:" << errorMsg;
+					qWarning() << "YOLO Error:" << errorMsg;
 
 				}
 
@@ -1068,13 +1068,13 @@ void MainWindow::aiGenerateLivePreview(laserapp::ai::AiToolsPanel::Operation op)
 
 			} catch (const std::exception &e) {
 
-				qDebug() << "YOLO Exception:" << e.what();
+				qWarning() << "YOLO Exception:" << e.what();
 
 				return std::make_pair(QVector<laserapp::ai::DetectedObject>(), QString("Exception: %1").arg(e.what()));
 
 			} catch (...) {
 
-				qDebug() << "YOLO Unknown exception";
+				qWarning() << "YOLO Unknown exception";
 
 				return std::make_pair(QVector<laserapp::ai::DetectedObject>(), QStringLiteral("Unknown exception"));
 

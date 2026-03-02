@@ -493,7 +493,7 @@ void MainWindow::enqueueFrameOutline() {
 						return;
 					}
 					if (!warnings.isEmpty()) {
-						qDebug() << QString("[%1 frame outline warning] %2").arg(ctrl->displayName(), warnings);
+						qWarning() << QString("[%1 frame outline warning] %2").arg(ctrl->displayName(), warnings);
 					}
 					if (ctrl->sendProgram(gcode, 0)) {
 						statusBar()->showMessage(QString("%1: Framing outline...").arg(ctrl->displayName()), 5000);

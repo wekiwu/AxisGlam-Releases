@@ -79,9 +79,6 @@ public:
     // Start trial period
     bool startTrial();
 
-    // Clear license data (for testing/reset)
-    void clearLicenseData();
-
     // License server URL (set before using)
     void setServerUrl(const QString& url) { serverUrl_ = url; }
     QString serverUrl() const { return serverUrl_; }
@@ -104,6 +101,10 @@ private:
     // Cryptographic helpers
     QString hashString(const QString& input) const;
     bool verifySignature(const QJsonObject& payload, const QString& signature) const;
+    void updateTrialUsageTimestamp();
+
+    // Clear license data (called after server-confirmed deactivation)
+    void clearLicenseData();
 
     // Local storage
     void saveLicenseData();

@@ -2909,7 +2909,8 @@ void MainWindow::createGrblDock() {
 
 				if (!grbl_.connectTo(port, baud, &err)) {
 
-					QMessageBox::critical(this, "GRBL Connect Failed", err);
+					QMessageBox::critical(this, "GRBL Connect Failed",
+						err.isEmpty() ? QStringLiteral("Could not open serial port %1. Check that the device is connected and not in use by another application.").arg(port) : err);
 
 				} else {
 
@@ -3089,7 +3090,8 @@ void MainWindow::createGrblDock() {
 
 			if (!grbl_.connectToTcp(host, tcpPort, &err)) {
 
-				QMessageBox::critical(this, "GRBL Connect Failed", err);
+				QMessageBox::critical(this, "GRBL Connect Failed",
+					err.isEmpty() ? QStringLiteral("Could not connect to %1:%2. Check that the device is powered on and reachable.").arg(host).arg(tcpPort) : err);
 
 			} else {
 

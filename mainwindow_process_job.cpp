@@ -6477,7 +6477,8 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 			if (file.write(bytes) != bytes.size() || !file.commit()) {
 
-				QMessageBox::critical(this, "Save Failed", "Failed while writing the file.");
+				QMessageBox::critical(this, "Save Failed",
+					QStringLiteral("Failed while writing the file. Check disk space and permissions."));
 
 				return;
 

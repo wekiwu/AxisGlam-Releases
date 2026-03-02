@@ -76,7 +76,9 @@ int main(int argc, char **argv) {
 		}
 	});
 
+	#ifdef QT_DEBUG
 	qDebug() << "Debug log enabled. Log file:" << debugLogPath;
+	#endif
 
 	autosave_helpers::logAppEvent("AxisGlam starting");
 

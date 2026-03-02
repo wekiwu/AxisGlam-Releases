@@ -13,6 +13,12 @@
 #include "license_dialog.h"
 #include "reorderable_operations_table.h"
 #include "welcome_dialog.h"
+
+#include <QtNetwork/QNetworkAccessManager>
+#include <QtNetwork/QNetworkRequest>
+#include <QtNetwork/QNetworkReply>
+#include <QVersionNumber>
+#include <QDesktopServices>
 #include "apply_futuristic_theme.h"
 #include "controller_registry.h"
 #include <QWizard>
@@ -907,6 +913,87 @@ void MainWindow::showStartupWorkflow(bool forceShow) {
 			});
 		}
 	}
+
+	// Auto-update check (non-blocking, silent on failure)
+	checkForUpdatesOnStartup();
+}
+
+void MainWindow::checkForUpdatesOnStartup() {
+	// Skip if user disabled update checks
+	QSettings s;
+	if (!s.value(QStringLiteral("app/checkForUpdates"), true).toBool()) {
+		return;
+	}
+
+	// Don't check more than once per day
+	const QDateTime lastCheck = s.value(QStringLiteral("app/lastUpdateCheck")).toDateTime();
+	if (lastCheck.isValid() && lastCheck.daysTo(QDateTime::currentDateTime()) < 1) {
+		return;
+	}
+
+	auto *nam = new QNetworkAccessManager(this);
+	const QUrl url(QStringLiteral("https://api.axisglam.com/api/v1/updates/latest?platform=windows&arch=x64"));
+	QNetworkRequest req(url);
+	req.setHeader(QNetworkRequest::UserAgentHeader,
+		QStringLiteral("AxisGlam/%1").arg(QCoreApplication::applicationVersion()));
+	req.setTransferTimeout(10000);
+
+	QNetworkReply *reply = nam->get(req);
+	connect(reply, &QNetworkReply::finished, this, [this, reply, nam]() {
+		reply->deleteLater();
+		nam->deleteLater();
+
+		QSettings s;
+		s.setValue(QStringLiteral("app/lastUpdateCheck"), QDateTime::currentDateTime());
+
+		if (reply->error() != QNetworkReply::NoError) {
+			return; // Silent fail — don't bother user
+		}
+
+		const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+		if (!doc.isObject()) return;
+
+		const QJsonObject obj = doc.object();
+		const QString latestVersion = obj.value(QStringLiteral("version")).toString();
+		const QString downloadUrl = obj.value(QStringLiteral("download_url")).toString();
+		const QString releaseNotes = obj.value(QStringLiteral("release_notes")).toString();
+
+		if (latestVersion.isEmpty() || latestVersion == QCoreApplication::applicationVersion()) {
+			return; // Up to date
+		}
+
+		// Simple version comparison (major.minor.patch)
+		const QVersionNumber current = QVersionNumber::fromString(QCoreApplication::applicationVersion());
+		const QVersionNumber latest = QVersionNumber::fromString(latestVersion);
+		if (latest <= current) {
+			return;
+		}
+
+		// Show non-modal update notification
+		auto *msg = new QMessageBox(this);
+		msg->setWindowTitle(QStringLiteral("Update Available"));
+		msg->setIcon(QMessageBox::Information);
+		msg->setTextFormat(Qt::RichText);
+		msg->setText(QStringLiteral(
+			"<b>AxisGlam %1</b> is available (you have %2)."
+		).arg(latestVersion, QCoreApplication::applicationVersion()));
+		if (!releaseNotes.isEmpty()) {
+			msg->setInformativeText(releaseNotes);
+		}
+		msg->setStandardButtons(QMessageBox::Ok | QMessageBox::Ignore);
+		msg->setDefaultButton(QMessageBox::Ok);
+		msg->button(QMessageBox::Ok)->setText(QStringLiteral("Download"));
+		msg->setAttribute(Qt::WA_DeleteOnClose);
+
+		connect(msg, &QMessageBox::finished, this, [downloadUrl](int result) {
+			if (result == QMessageBox::Ok && !downloadUrl.isEmpty()) {
+				QDesktopServices::openUrl(QUrl(downloadUrl));
+			}
+		});
+
+		// Delay slightly so it doesn't compete with other startup dialogs
+		QTimer::singleShot(5000, msg, [msg]() { msg->show(); });
+	});
 }
 
 

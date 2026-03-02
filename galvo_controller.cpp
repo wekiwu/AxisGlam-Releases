@@ -573,8 +573,10 @@ bool GalvoController::connectUsb(QString *error) {
     status_.job = JobState::Idle;
     emit statusUpdated(status_);
 
+    #ifdef QT_DEBUG
     qDebug() << "GalvoController: Connected — FW" << firmwareVersion_
              << "SN" << serialNumber_;
+    #endif
     return true;
 }
 
@@ -794,7 +796,9 @@ bool GalvoController::sendMarkData(const QByteArray &data) {
 void GalvoController::cancelJob() {
     if (!usb_ || !usb_->valid) return;
 
+    #ifdef QT_DEBUG
     qDebug() << "GalvoController: Cancelling job";
+    #endif
 
     // C6 fix: set cancel flag first so wait loops exit immediately
     cancelRequested_ = true;
@@ -869,8 +873,10 @@ bool GalvoController::testFire(double powerPercent, int durationMs) {
     if (connState_ != ConnectionState::Connected) return false;
     if (!usb_ || !usb_->valid) return false;
 
+    #ifdef QT_DEBUG
     qDebug() << "GalvoController: Test fire" << powerPercent << "% for"
              << durationMs << "ms";
+    #endif
 
     programMode();
 

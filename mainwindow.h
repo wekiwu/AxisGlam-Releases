@@ -548,6 +548,7 @@ private:
 
 	// Workflow and initialization
 	void showStartupWorkflow(bool onLaunch);
+	void checkForUpdatesOnStartup();
 	void syncMaterialsUiFromProfiles();
 
 	// Helper functions
@@ -1533,6 +1534,7 @@ private:
 	// xTool Wi-Fi
 	QNetworkAccessManager *xtoolWifiStatusNam_ = nullptr;
 	QTimer *xtoolWifiStatusTimer_ = nullptr;
+	QTimer *xtoolWifiHealthCheckTimer_ = nullptr;
 	bool xtoolWifiStatusRequestInFlight_ = false;
 	qint64 xtoolWifiLastProgressLine_ = -1;
 	qint64 xtoolWifiLastProgressWorking_ = -1;

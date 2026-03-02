@@ -2538,7 +2538,7 @@ MainWindow::MainWindow() {
 				// Start network scan to find machines
 				QTimer::singleShot(100, discoveredMachinesCompartment_, &DiscoveredMachinesCompartment::startAutoDiscoveryScan);
 			} else {
-				qDebug() << "[AutoDiscovery] ERROR - discoveredMachinesCompartment_ is nullptr!";
+				qWarning() << "[AutoDiscovery] ERROR - discoveredMachinesCompartment_ is nullptr!";
 			}
 		}
 	});
@@ -2587,7 +2587,9 @@ MainWindow::MainWindow() {
 		}
 
 		if (shapeIndex < 0 || shapeIndex >= structuredDoc_->shapes.size()) {
+			#ifdef QT_DEBUG
 			qDebug() << "[onShapeEdited] Invalid shape index, returning";
+			#endif
 			return;
 		}
 

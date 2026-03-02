@@ -30,6 +30,7 @@
 #include <QGroupBox>
 #include <QCheckBox>
 #include <QDialogButtonBox>
+#include <QColorDialog>
 #include <QStyle>
 #include <QProcess>
 #include <QDir>
@@ -2241,7 +2242,75 @@ void MainWindow::createActions() {
 
 		connect(gridSettingsAction_, &QAction::triggered, this, [this] {
 
-			// TODO: Implement grid settings dialog
+			if (!preview_) return;
+
+			QDialog dlg(this);
+			dlg.setWindowTitle(QStringLiteral("Grid Settings"));
+			dlg.setMinimumWidth(320);
+			auto *lay = new QFormLayout(&dlg);
+
+			// Grid spacing
+			auto *stepSpin = new QDoubleSpinBox;
+			stepSpin->setRange(0.1, 100.0);
+			stepSpin->setSuffix(QStringLiteral(" mm"));
+			stepSpin->setDecimals(1);
+			stepSpin->setValue(preview_->gridStep());
+			lay->addRow(QStringLiteral("Spacing:"), stepSpin);
+
+			// Grid style
+			auto *styleCb = new QComboBox;
+			styleCb->addItem(QStringLiteral("Lines"));
+			styleCb->addItem(QStringLiteral("Dots"));
+			styleCb->addItem(QStringLiteral("Crosses"));
+			styleCb->setCurrentIndex(preview_->gridStyle());
+			lay->addRow(QStringLiteral("Style:"), styleCb);
+
+			// Grid opacity
+			auto *opacSpin = new QSpinBox;
+			opacSpin->setRange(5, 100);
+			opacSpin->setSuffix(QStringLiteral("%"));
+			opacSpin->setValue(preview_->gridOpacity());
+			lay->addRow(QStringLiteral("Opacity:"), opacSpin);
+
+			// Glow intensity
+			auto *glowSpin = new QSpinBox;
+			glowSpin->setRange(0, 30);
+			glowSpin->setValue(preview_->gridGlowIntensity());
+			lay->addRow(QStringLiteral("Glow:"), glowSpin);
+
+			// Color
+			auto *colorBtn = new QPushButton;
+			QColor currentColor = preview_->gridColor();
+			colorBtn->setStyleSheet(QStringLiteral("background:%1; border:1px solid #555; min-height:24px;").arg(currentColor.name()));
+			connect(colorBtn, &QPushButton::clicked, &dlg, [&currentColor, colorBtn]() {
+				QColor c = QColorDialog::getColor(currentColor, colorBtn, QStringLiteral("Grid Color"));
+				if (c.isValid()) {
+					currentColor = c;
+					colorBtn->setStyleSheet(QStringLiteral("background:%1; border:1px solid #555; min-height:24px;").arg(c.name()));
+				}
+			});
+			lay->addRow(QStringLiteral("Color:"), colorBtn);
+
+			auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+			connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+			connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+			lay->addRow(buttons);
+
+			if (dlg.exec() == QDialog::Accepted) {
+				preview_->setGridStep(stepSpin->value());
+				preview_->setGridStyle(styleCb->currentIndex());
+				preview_->setGridOpacity(opacSpin->value());
+				preview_->setGridGlowIntensity(glowSpin->value());
+				preview_->setGridColor(currentColor);
+				preview_->viewport()->update();
+
+				QSettings s;
+				s.setValue(QStringLiteral("view/gridStepMm"), stepSpin->value());
+				s.setValue(QStringLiteral("view/gridStyle"), styleCb->currentIndex());
+				s.setValue(QStringLiteral("view/gridOpacity"), opacSpin->value());
+				s.setValue(QStringLiteral("view/gridGlowIntensity"), glowSpin->value());
+				s.setValue(QStringLiteral("view/gridColor"), currentColor.name(QColor::HexArgb));
+			}
 
 		});
 
@@ -3485,6 +3554,54 @@ void MainWindow::createMenus() {
 	helpMenu->addAction(restartTourAction);
 	helpMenu->addSeparator();
 
+	// Documentation & support links
+	auto *docsAction = new QAction(QStringLiteral("&Documentation"), this);
+	connect(docsAction, &QAction::triggered, this, []() {
+		QDesktopServices::openUrl(QUrl(QStringLiteral("https://docs.axisglam.com")));
+	});
+	helpMenu->addAction(docsAction);
+
+	auto *supportAction = new QAction(QStringLiteral("Contact &Support"), this);
+	connect(supportAction, &QAction::triggered, this, []() {
+		QDesktopServices::openUrl(QUrl(QStringLiteral("https://support.axisglam.com")));
+	});
+	helpMenu->addAction(supportAction);
+
+	auto *reportAction = new QAction(QStringLiteral("&Report Issue"), this);
+	connect(reportAction, &QAction::triggered, this, []() {
+		QDesktopServices::openUrl(QUrl(QStringLiteral("https://github.com/wekiwu/Axis/issues")));
+	});
+	helpMenu->addAction(reportAction);
+
+	helpMenu->addSeparator();
+
+	// About dialog
+	auto *aboutAction = new QAction(QStringLiteral("&About AxisGlam"), this);
+	connect(aboutAction, &QAction::triggered, this, [this]() {
+		const QString version = QCoreApplication::applicationVersion();
+		const QString buildDate = QStringLiteral(__DATE__);
+		const QString qtVer = QString::fromLatin1(qVersion());
+		const QString arch = QSysInfo::currentCpuArchitecture();
+
+		QMessageBox about(this);
+		about.setWindowTitle(QStringLiteral("About AxisGlam"));
+		about.setIconPixmap(windowIcon().pixmap(64, 64));
+		about.setTextFormat(Qt::RichText);
+		about.setText(QStringLiteral(
+			"<h2>AxisGlam</h2>"
+			"<p>Version %1<br>"
+			"Built %2 &middot; Qt %3 &middot; %4</p>"
+			"<p>Laser cutter & engraver design studio.<br>"
+			"SVG-based 2D vector editing, raster processing,<br>"
+			"G-code generation, and direct machine control.</p>"
+			"<p>&copy; 2024\u20132026 AxisGlam. All rights reserved.</p>"
+			"<p><a href=\"https://axisglam.com\">axisglam.com</a></p>"
+		).arg(version, buildDate, qtVer, arch));
+		about.exec();
+	});
+	helpMenu->addAction(aboutAction);
+	helpMenu->addSeparator();
+
 	// Hide menu bar (replaced by MenuCompartment overlay)
 	menuBar()->setVisible(false);
 	menuBar()->setMaximumHeight(0);
@@ -3792,16 +3909,16 @@ void MainWindow::toggleRuidaEmulator(bool on) {
 				laserapp::RuidaEmulatorConfig cfg;
 				laserapp::RuidaEmulatorCallbacks cbs;
 				cbs.onHome = [this]() {
-					qDebug() << "RuidaEmulator: Home command received";
+					qInfo() << "RuidaEmulator: Home command received";
 				};
 				cbs.onPause = [this]() {
-					qDebug() << "RuidaEmulator: Pause command received";
+					qInfo() << "RuidaEmulator: Pause command received";
 				};
 				cbs.onStop = [this]() {
-					qDebug() << "RuidaEmulator: Stop command received";
+					qInfo() << "RuidaEmulator: Stop command received";
 				};
 				cbs.onFileReceived = [this](const QByteArray &data) {
-					qDebug() << "RuidaEmulator: File received," << data.size() << "bytes";
+					qInfo() << "RuidaEmulator: File received," << data.size() << "bytes";
 					statusBar()->showMessage(QString("Ruida: received %1 bytes from LightBurn/RDWorks").arg(data.size()), 5000);
 				};
 				ruidaEmulator_ = new laserapp::RuidaEmulator(this);

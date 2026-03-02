@@ -1,5 +1,7 @@
 #include "mainwindow.h"
 
+#include "license_manager.h"
+
 #include <QtNetwork/QNetworkAccessManager>
 #include <QtNetwork/QNetworkRequest>
 #include <QtNetwork/QNetworkReply>
@@ -61,6 +63,14 @@ void MainWindow::startXtoolWifiStatusPolling() {
 		xtoolWifiPositionTimer_->start();
 	}
 
+	// Start periodic health check to detect WiFi device going offline
+	if (!xtoolWifiHealthCheckTimer_) {
+		xtoolWifiHealthCheckTimer_ = new QTimer(this);
+		xtoolWifiHealthCheckTimer_->setInterval(5000);
+		connect(xtoolWifiHealthCheckTimer_, &QTimer::timeout, this, &MainWindow::probeXtoolWifiConnection);
+		xtoolWifiHealthCheckTimer_->start();
+	}
+
 	pollXtoolWifiProgress();
 }
 
@@ -102,12 +112,12 @@ void MainWindow::probeXtoolWifiConnection() {
 					}
 				}
 			} else {
-				qDebug() << "[xTool WiFi] probe" << path << "error:" << reply->errorString();
+				qWarning() << "[xTool WiFi] probe" << path << "error:" << reply->errorString();
 			}
 			threadSafeDeleteLater(reply);
 			if (success) {
 				xtoolWifiConnected_ = true;
-				qDebug() << "[xTool WiFi] probe: CONNECTED via" << path;
+				qInfo() << "[xTool WiFi] probe: CONNECTED via" << path;
 				updateMachineManagerConnectionStatus();
 				updateMachineStatus();
 			} else if (!isFallback) {
@@ -118,7 +128,7 @@ void MainWindow::probeXtoolWifiConnection() {
 				probeXtoolWifiEndpoint(QStringLiteral("/status"), true);
 			} else {
 				xtoolWifiConnected_ = false;
-				qDebug() << "[xTool WiFi] probe: all endpoints failed, NOT CONNECTED";
+				qWarning() << "[xTool WiFi] probe: all endpoints failed, NOT CONNECTED";
 				updateMachineManagerConnectionStatus();
 				updateMachineStatus();
 			}
@@ -154,7 +164,7 @@ void MainWindow::probeXtoolWifiEndpoint(const QString &path, bool isFallback) {
 		}
 		threadSafeDeleteLater(reply);
 		xtoolWifiConnected_ = success;
-		qDebug() << "[xTool WiFi] fallback probe:" << (success ? "CONNECTED" : "NOT CONNECTED");
+		qInfo() << "[xTool WiFi] fallback probe:" << (success ? "CONNECTED" : "NOT CONNECTED");
 		updateMachineManagerConnectionStatus();
 		updateMachineStatus();
 	});
@@ -203,7 +213,7 @@ void MainWindow::pollXtoolWifiProgress() {
 		}
 
 		if (reply->error() != QNetworkReply::NoError) {
-			qDebug() << "xTool Wi-Fi polling error:" << reply->error() << reply->errorString();
+			qWarning() << "xTool Wi-Fi polling error:" << reply->error() << reply->errorString();
 			++xtoolWifiConsecutivePollFailures_;
 			if (xtoolWifiConsecutivePollFailures_ >= 3 && xtoolWifiConnected_) {
 				xtoolWifiConnected_ = false;
@@ -282,7 +292,7 @@ void MainWindow::pollXtoolWifiProgress() {
 						}
 
 						if (sreply->error() != QNetworkReply::NoError) {
-							qDebug() << "xTool Wi-Fi polling error:" << sreply->error() << sreply->errorString();
+							qWarning() << "xTool Wi-Fi polling error:" << sreply->error() << sreply->errorString();
 							const QString dirPath = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
 
 							if (!dirPath.isEmpty()) {
@@ -380,7 +390,7 @@ void MainWindow::pollXtoolWifiPosition() {
 		}
 
 		if (reply->error() != QNetworkReply::NoError) {
-			qDebug() << "xTool Wi-Fi position poll error:" << reply->error() << reply->errorString();
+			qWarning() << "xTool Wi-Fi position poll error:" << reply->error() << reply->errorString();
 			done();
 			return;
 		}
@@ -1351,6 +1361,7 @@ void MainWindow::sendGcodeToXtoolWifi(const QString &gcode, const QString &warni
 }
 
 void MainWindow::sendToXtoolWifi() {
+	REQUIRE_LICENSE()
 	QProgressDialog prepDlg(QStringLiteral("Preparing Wi-Fi job..."), QString(), 0, 0, this);
 	prepDlg.setWindowModality(Qt::ApplicationModal);
 	prepDlg.setCancelButton(nullptr);
