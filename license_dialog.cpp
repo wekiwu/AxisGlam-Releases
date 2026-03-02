@@ -210,10 +210,14 @@ QString LicenseDialog::formatLicenseType(int type) const {
     switch (static_cast<LicenseManager::LicenseType>(type)) {
         case LicenseManager::LicenseType::Trial:
             return tr("Trial");
+        case LicenseManager::LicenseType::Beta:
+            return tr("Beta Tester");
         case LicenseManager::LicenseType::Standard:
             return tr("Standard");
         case LicenseManager::LicenseType::Professional:
             return tr("Professional");
+        case LicenseManager::LicenseType::Enterprise:
+            return tr("Enterprise");
         default:
             return tr("None");
     }
@@ -246,6 +250,29 @@ void LicenseDialog::onActivateClicked() {
         QMessageBox::warning(this, tr("Missing Information"),
             tr("Please enter your license key."));
         licenseKeyEdit_->setFocus();
+        return;
+    }
+
+    // Beta keys are validated offline — no email or server needed
+    if (key.toUpper().startsWith(QStringLiteral("BETA-"))) {
+        activateButton_->setEnabled(false);
+        activateButton_->setText(tr("Activating..."));
+        QString err;
+        bool ok = LicenseManager::instance().activateBetaKey(key, &err);
+        activateButton_->setEnabled(true);
+        activateButton_->setText(tr("Activate"));
+        if (ok) {
+            activationStatusLabel_->setText(
+                tr("<span style='color: #00aa00;'>Beta key activated!</span>"));
+            activationStatusLabel_->setStyleSheet({});
+            QMessageBox::information(this, tr("Beta Key Activated"),
+                tr("Your beta key has been activated.\nThank you for testing AxisGlam!"));
+            setMode(Mode::Status);
+        } else {
+            activationStatusLabel_->setText(
+                tr("<span style='color: #cc0000;'>%1</span>").arg(err));
+            activationStatusLabel_->setStyleSheet({});
+        }
         return;
     }
 

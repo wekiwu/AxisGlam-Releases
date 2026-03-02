@@ -339,6 +339,8 @@ void MainWindow::handleGrblConnectionChanged(int sessionIndex, bool connected, b
 
 	rebuildGrblControllerCombo();
 
+	updateMachineStatus();
+
 	Q_UNUSED(ctrl);
 
 }

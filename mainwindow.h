@@ -808,7 +808,6 @@ private:
 	void openRecentFile(const QString &path);
 
 	// Shape operations
-	void arrayCopySelection();
 	void autoArrangeSelection();
 	void updateArrangeActionsEnabled();
 	void updateSelectionToolbarVisibility();

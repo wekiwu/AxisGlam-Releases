@@ -431,6 +431,113 @@ void LicenseManager::clearLicenseData() {
     QFile::remove(filePath);
 }
 
+// ============================================================================
+// OFFLINE BETA KEY ACTIVATION
+// ============================================================================
+//
+// Beta key format: BETA-<payload_hex>-<sig_hex>
+//   payload = JSON: {"type":"beta","tier":"pro","exp":"2026-12-31","flags":"all"}
+//   sig     = first 16 bytes of HMAC-SHA256(payload_hex, BETA_SIGNING_KEY) as hex
+//
+// Keys are generated with the companion script tools/generate_beta_key.py
+
+// Must match the key used in tools/generate_beta_key.py
+static const QByteArray BETA_SIGNING_KEY =
+    QByteArray::fromHex("4178697347616d5f426574615f5369676e696e675f4b65795f32303236"); // "AxisGam_Beta_Signing_Key_2026"
+
+bool LicenseManager::activateBetaKey(const QString& betaKey, QString *errorOut) {
+    auto setError = [&](const QString &msg) {
+        if (errorOut) *errorOut = msg;
+        return false;
+    };
+
+    // Normalise: strip whitespace, uppercase
+    QString key = betaKey.trimmed().toUpper();
+
+    // Expect BETA-<hex>-<hex>
+    if (!key.startsWith(QStringLiteral("BETA-"))) {
+        return setError(tr("Not a beta key (must start with BETA-)."));
+    }
+
+    const QStringList parts = key.mid(5).split(QLatin1Char('-'));
+    if (parts.size() != 2) {
+        return setError(tr("Invalid beta key format."));
+    }
+
+    const QByteArray payloadHex = parts[0].toLatin1();
+    const QByteArray sigHex     = parts[1].toLatin1();
+
+    // Verify HMAC signature (first 16 bytes = 32 hex chars)
+    const QByteArray expectedSig = QMessageAuthenticationCode::hash(
+        payloadHex, BETA_SIGNING_KEY, QCryptographicHash::Sha256).toHex().left(32);
+
+    if (sigHex.toLower() != expectedSig.toLower()) {
+        return setError(tr("Invalid beta key (signature mismatch)."));
+    }
+
+    // Decode payload
+    const QByteArray payloadJson = QByteArray::fromHex(payloadHex);
+    const QJsonDocument doc = QJsonDocument::fromJson(payloadJson);
+    if (!doc.isObject()) {
+        return setError(tr("Invalid beta key (corrupt payload)."));
+    }
+
+    const QJsonObject obj = doc.object();
+    const QString type = obj.value(QStringLiteral("type")).toString();
+    if (type != QStringLiteral("beta")) {
+        return setError(tr("Invalid beta key (wrong type)."));
+    }
+
+    // Check expiration
+    const QString expStr = obj.value(QStringLiteral("exp")).toString();
+    QDateTime expiration;
+    if (!expStr.isEmpty()) {
+        expiration = QDateTime::fromString(expStr, Qt::ISODate);
+        if (!expiration.isValid()) {
+            // Try date-only format
+            expiration = QDateTime(QDate::fromString(expStr, QStringLiteral("yyyy-MM-dd")),
+                                   QTime(23, 59, 59));
+        }
+        if (expiration.isValid() && QDateTime::currentDateTime() > expiration) {
+            return setError(tr("This beta key has expired (%1).").arg(expStr));
+        }
+    }
+
+    // Determine license tier from key
+    const QString tier = obj.value(QStringLiteral("tier")).toString().toLower();
+    LicenseType licType = LicenseType::Beta;
+    if (tier == QStringLiteral("pro") || tier == QStringLiteral("professional")) {
+        licType = LicenseType::Professional;
+    } else if (tier == QStringLiteral("enterprise")) {
+        licType = LicenseType::Enterprise;
+    } else if (tier == QStringLiteral("standard")) {
+        licType = LicenseType::Standard;
+    }
+    // If tier is "beta" or empty, keep LicenseType::Beta (unlocks everything
+    // except features that explicitly require Pro/Enterprise).
+
+    // Activate locally — no server round-trip needed
+    licenseInfo_.licenseKey = betaKey.trimmed();
+    licenseInfo_.email = obj.value(QStringLiteral("email")).toString();
+    licenseInfo_.deviceId = deviceId();
+    licenseInfo_.isActivated = true;
+    licenseInfo_.status = LicenseStatus::Valid;
+    licenseInfo_.type = licType;
+    licenseInfo_.activationDate = QDateTime::currentDateTime();
+    licenseInfo_.maxDevices = 1;
+    licenseInfo_.activeDevices = 1;
+    if (expiration.isValid()) {
+        licenseInfo_.expirationDate = expiration;
+    }
+
+    saveLicenseData();
+
+    emit activationComplete(true, tr("Beta key activated! Tier: %1").arg(tier.isEmpty() ? QStringLiteral("beta") : tier));
+    emit licenseStatusChanged(LicenseStatus::Valid);
+    return true;
+}
+
+
 QString LicenseManager::licenseFilePath() const {
     QString dataPath = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     QDir().mkpath(dataPath);

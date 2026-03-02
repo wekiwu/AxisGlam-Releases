@@ -33,6 +33,7 @@ public:
     enum class LicenseType {
         None,
         Trial,
+        Beta,
         Standard,
         Professional,
         Enterprise
@@ -79,6 +80,9 @@ public:
 
     // Start trial period
     bool startTrial();
+
+    // Activate an offline-signed beta key (no server needed)
+    bool activateBetaKey(const QString& betaKey, QString *errorOut = nullptr);
 
     // License server URL (set before using)
     void setServerUrl(const QString& url) { serverUrl_ = url; }

@@ -2011,11 +2011,11 @@ void MainWindow::createActions() {
 
 		arrayCopyAction_->setEnabled(false);
 
-		arrayCopyAction_->setToolTip("Duplicate selection in a grid pattern");
+		arrayCopyAction_->setToolTip("Duplicate selection in a grid or circular pattern");
 
 		connect(arrayCopyAction_, &QAction::triggered, this, [this] {
 
-			arrayCopySelection();
+			createTestGridSelection();
 
 		});
 

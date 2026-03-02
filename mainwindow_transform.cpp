@@ -1,4 +1,5 @@
 #include "mainwindow.h"
+#include "array_dialog.h"
 #include <QDialog>
 #include <QSettings>
 #include <QFormLayout>
@@ -873,42 +874,38 @@ void MainWindow::createTestGridSelection() {
 	}
 	const laserapp::SvgLayer baseLayer = structuredDoc_->layers.value(baseLayerIndex);
 
-	QDialog dlg(this);
-	dlg.setWindowTitle("Create Array");
-	auto *outer = new QVBoxLayout(&dlg);
+	ArrayDialog dlg(bounds, baseLayer, this);
 
 	// Live preview for array creation while editing parameters.
 	auto *arrayPreviewOwner = new QObject(&dlg);
 	const laserapp::SvgDocument previewDoc = *structuredDoc_;
 	const QVector<int> previewSel = selected;
 	const QRectF previewBounds = bounds;
-	auto updateArrayPreview = [&](int modeIndex,
-						 int colsCount, int rowsCount, double gapXmm, double gapYmm, double brickOffsetMm, bool brickEveryOther,
-							 int circCount, double circAngleDeg, double circRadiusMm, double circGapMm, bool circRotate,
-							 double circOffsetRadiusMm, double circOffsetAngleDeg, bool circAlternateOffsets) {
+	auto updateArrayPreview = [&]() {
+		const auto ar = dlg.result();
 		if (!preview_ || !preview_->isStructuredMode()) {
 			return;
 		}
 		QPainterPath acc;
-		if (modeIndex == 0) {
+		if (ar.isLinear) {
 			// Linear grid
-			if (colsCount <= 0 || rowsCount <= 0 || (colsCount == 1 && rowsCount == 1)) {
+			if (ar.cols <= 0 || ar.rows <= 0 || (ar.cols == 1 && ar.rows == 1)) {
 				preview_->clearExternalPreview(arrayPreviewOwner, QStringLiteral("array"));
 				return;
 			}
-			const double stepX = previewBounds.width() + gapXmm;
-			const double stepY = previewBounds.height() + gapYmm;
+			const double stepX = previewBounds.width() + ar.gapX;
+			const double stepY = previewBounds.height() + ar.gapY;
 			if (!(stepX > 0.0) || !(stepY > 0.0)) {
 				preview_->clearExternalPreview(arrayPreviewOwner, QStringLiteral("array"));
 				return;
 			}
-			for (int yy = 0; yy < rowsCount; ++yy) {
-				for (int xx = 0; xx < colsCount; ++xx) {
+			for (int yy = 0; yy < ar.rows; ++yy) {
+				for (int xx = 0; xx < ar.cols; ++xx) {
 					if (xx == 0 && yy == 0) continue;
 					double dx = stepX * xx;
 					double dy = stepY * yy;
-					if (brickEveryOther && (yy & 1)) {
-						dx += brickOffsetMm;
+					if (ar.brickEveryOther && (yy & 1)) {
+						dx += ar.brickOffset;
 					}
 					const QTransform xf = QTransform::fromTranslate(dx, dy);
 					for (int idx : previewSel) {
@@ -922,27 +919,27 @@ void MainWindow::createTestGridSelection() {
 			}
 		} else {
 			// Circular / radial
-			if (circCount < 2) {
+			if (ar.circCount < 2) {
 				preview_->clearExternalPreview(arrayPreviewOwner, QStringLiteral("array"));
 				return;
 			}
 			const QPointF selCenter = previewBounds.center();
-			const double angleStep = (circCount > 1) ? (circAngleDeg / (circCount - 1)) : 0.0;
+			const double angleStep = (ar.circCount > 1) ? (ar.circAngle / (ar.circCount - 1)) : 0.0;
 			const double angleStepRad = angleStep * M_PI / 180.0;
 			const double shapeRadius = 0.5 * std::max(previewBounds.width(), previewBounds.height());
-			const double minCenterDist = 2.0 * shapeRadius + circGapMm;
+			const double minCenterDist = 2.0 * shapeRadius + ar.circGap;
 			const double minRadius = (std::abs(angleStepRad) > 1e-12)
 				? (minCenterDist / (2.0 * std::sin(std::abs(angleStepRad) / 2.0)))
-				: circRadiusMm;
-			for (int i = 1; i < circCount; ++i) {
+				: ar.circRadius;
+			for (int i = 1; i < ar.circCount; ++i) {
 				double angleDeg = i * angleStep;
-				double radiusVal = std::max(circRadiusMm, minRadius);
+				double radiusVal = std::max(ar.circRadius, minRadius);
 
-				if (circOffsetAngleDeg != 0.0 && (!circAlternateOffsets || (i % 2 == 1))) {
-					angleDeg += circOffsetAngleDeg * i;
+				if (ar.circOffsetAngle != 0.0 && (!ar.circAlternateOffsets || (i % 2 == 1))) {
+					angleDeg += ar.circOffsetAngle * i;
 				}
-				if (circOffsetRadiusMm != 0.0 && (!circAlternateOffsets || (i % 2 == 1))) {
-					radiusVal += circOffsetRadiusMm * i;
+				if (ar.circOffsetRadius != 0.0 && (!ar.circAlternateOffsets || (i % 2 == 1))) {
+					radiusVal += ar.circOffsetRadius * i;
 				}
 
 				const double angleRad = angleDeg * M_PI / 180.0;
@@ -961,7 +958,7 @@ void MainWindow::createTestGridSelection() {
 						newY + radiusVal * std::sin(angleRad));
 					const QPointF delta = newCenter - origCenter;
 					copy.translate = original.translate + delta;
-					if (circRotate) {
+					if (ar.circRotate) {
 						QTransform rotation;
 						rotation.rotateRadians(angleRad);
 						copy.transform = rotation * original.transform;
@@ -981,222 +978,30 @@ void MainWindow::createTestGridSelection() {
 		preview_->setExternalPreview(arrayPreviewOwner, QStringLiteral("array"), QVector<QPainterPath>{acc}, QVector<QColor>{previewColor}, false);
 	};
 
-	// Mode selector
-	auto *modeCombo = new QComboBox(&dlg);
-	modeCombo->addItem("Linear (Grid)");
-	modeCombo->addItem("Circular (Radial)");
-	auto *modeForm = new QFormLayout();
-	outer->addLayout(modeForm);
-	modeForm->addRow("Array Type:", modeCombo);
-
-	// Stacked widget for linear/circular options
-	auto *stackedWidget = new QStackedWidget(&dlg);
-	outer->addWidget(stackedWidget);
-
-	// LINEAR PAGE
-	auto *linearPage = new QWidget(&dlg);
-	auto *linearWidget = new QWidget(&dlg);
-	auto *form = new QFormLayout(linearPage);
-	stackedWidget->addWidget(linearPage);
-
-	auto *cols = new QSpinBox(&dlg);
-	cols->setRange(1, 50);
-	cols->setValue(5);
-	form->addRow("Columns:", cols);
-
-	auto *rows = new QSpinBox(&dlg);
-	rows->setRange(1, 50);
-	rows->setValue(5);
-	form->addRow("Rows:", rows);
-
-	auto *gapX = new QDoubleSpinBox(&dlg);
-	gapX->setDecimals(3);
-	gapX->setRange(0.0, 100000.0);
-	gapX->setSuffix(" mm");
-	gapX->setValue(5.0);
-	form->addRow("Gap X:", gapX);
-
-	auto *gapY = new QDoubleSpinBox(&dlg);
-	gapY->setDecimals(3);
-	gapY->setRange(0.0, 100000.0);
-	gapY->setSuffix(" mm");
-	gapY->setValue(5.0);
-	form->addRow("Gap Y:", gapY);
-
-	// Brick/offset options for linear grids
-	auto *brickOffset = new QDoubleSpinBox(&dlg);
-	brickOffset->setDecimals(3);
-	brickOffset->setRange(-100000.0, 100000.0);
-	brickOffset->setSuffix(" mm");
-	brickOffset->setValue(0.0);
-	brickOffset->setToolTip("Extra X offset applied to every other row (brick pattern). Negative values offset left.");
-	form->addRow("Row offset (brick):", brickOffset);
-
-	auto *brickEveryOther = new QCheckBox("Apply offset on odd rows (brick)", &dlg);
-	brickEveryOther->setChecked(true);
-	brickEveryOther->setToolTip("When checked, the row offset is applied to rows 1,3,5,... to create a brick pattern.");
-	form->addRow(QString(), brickEveryOther);
-
-	auto *speedStart = new QDoubleSpinBox(&dlg);
-	speedStart->setDecimals(1);
-	speedStart->setRange(1.0, 50000.0);
-	speedStart->setSuffix(" mm/min");
-	speedStart->setValue(std::max(1.0, baseLayer.feedRateMmPerMin));
-	speedStart->setToolTip("Speed varies across columns: start + step * column");
-	form->addRow("Speed start:", speedStart);
-
-	auto *speedStep = new QDoubleSpinBox(&dlg);
-	speedStep->setDecimals(1);
-	speedStep->setRange(-50000.0, 50000.0);
-	speedStep->setSuffix(" mm/min");
-	speedStep->setValue(100.0);
-	form->addRow("Speed step / col:", speedStep);
-
-	auto *powerStart = new QSpinBox(&dlg);
-	powerStart->setRange(0, 100000);
-	powerStart->setValue(std::max(0, baseLayer.powerS));
-	powerStart->setToolTip("Power varies down rows: start + step * row");
-	form->addRow("Power start (S):", powerStart);
-
-	auto *powerStep = new QSpinBox(&dlg);
-	powerStep->setRange(-100000, 100000);
-	powerStep->setValue(10);
-	form->addRow("Power step / row (S):", powerStep);
-
-	auto *simpleCheck = new QCheckBox("Simple mode (all copies on same layer, no power/speed variation)", &dlg);
-	simpleCheck->setChecked(false);
-	outer->addWidget(simpleCheck);
-
-	auto *note = new QLabel("<b>Test Grid Mode:</b> Creates one new layer per position with varying power/speed for material testing.", &dlg);
-	note->setWordWrap(true);
-	outer->addWidget(note);
-
-	// CIRCULAR PAGE
-	auto *circularPage = new QWidget(&dlg);
-	auto *circForm = new QFormLayout(circularPage);
-
-	auto *circCount = new QSpinBox(&dlg);
-	circCount->setRange(2, 100);
-	circCount->setValue(8);
-	circCount->setToolTip("Number of copies including original");
-	circForm->addRow("Count:", circCount);
-
-	auto *circAngle = new QDoubleSpinBox(&dlg);
-	circAngle->setDecimals(1);
-	circAngle->setRange(-720.0, 720.0);
-	circAngle->setSuffix("°");
-	circAngle->setValue(360.0);
-	circAngle->setToolTip("Total angle to sweep (360° for full circle)");
-	circForm->addRow("Angle:", circAngle);
-
-	auto *circRadius = new QDoubleSpinBox(&dlg);
-	circRadius->setDecimals(3);
-	circRadius->setRange(0.0, 10000.0);
-	circRadius->setSuffix(" mm");
-	circRadius->setValue(50.0);
-	circRadius->setToolTip("Radius from selection center");
-	circForm->addRow("Radius:", circRadius);
-
-	auto *circGap = new QDoubleSpinBox(&dlg);
-	circGap->setDecimals(3);
-	circGap->setRange(0.0, 10000.0);
-	circGap->setSuffix(" mm");
-	circGap->setValue(0.0);
-	circGap->setToolTip("Desired gap between adjacent copies along the ring");
-	circForm->addRow("Gap between copies:", circGap);
-
-	auto *circRotate = new QCheckBox("Rotate around center", &dlg);
-	circRotate->setChecked(false);
-	circRotate->setToolTip("If checked, shapes rotate as they orbit");
-	circForm->addRow(circRotate);
-
-	// Offset controls for circular arrays
-	auto *circOffsetRadius = new QDoubleSpinBox(&dlg);
-	circOffsetRadius->setDecimals(3);
-	circOffsetRadius->setRange(-100000.0, 100000.0);
-	circOffsetRadius->setSuffix(" mm");
-	circOffsetRadius->setValue(0.0);
-	circOffsetRadius->setToolTip("Extra radius shift per ring position (radial stagger).");
-	circForm->addRow("Offset Radius / ring:", circOffsetRadius);
-
-	auto *circOffsetAngle = new QDoubleSpinBox(&dlg);
-	circOffsetAngle->setDecimals(1);
-	circOffsetAngle->setRange(-360.0, 360.0);
-	circOffsetAngle->setSuffix(" °");
-	circOffsetAngle->setValue(0.0);
-	circOffsetAngle->setToolTip("Extra angle shift per position (angular stagger).");
-	circForm->addRow("Offset Angle / position:", circOffsetAngle);
-
-	auto *circAlternateOffsets = new QCheckBox("Alternate (zigzag) offsets", &dlg);
-	circAlternateOffsets->setChecked(false);
-	circAlternateOffsets->setToolTip("When enabled, offsets apply only on every other position (zigzag pattern).\nWhen disabled, offsets accumulate each position.");
-	circForm->addRow(QString(), circAlternateOffsets);
-
-	stackedWidget->addWidget(circularPage);
-
-	// Connect mode selector to stacked widget
-	QObject::connect(modeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), stackedWidget, &QStackedWidget::setCurrentIndex);
-	stackedWidget->setCurrentIndex(0);
-
-	auto updateUI = [=]() {
-		const bool simple = simpleCheck->isChecked();
-		speedStart->setEnabled(!simple);
-		speedStep->setEnabled(!simple);
-		powerStart->setEnabled(!simple);
-		powerStep->setEnabled(!simple);
-		note->setVisible(!simple);
-	};
-	QObject::connect(simpleCheck, &QCheckBox::toggled, updateUI);
-	updateUI();
-
-	auto updateLivePreviewFromUi = [=]() {
-		updateArrayPreview(
-			modeCombo->currentIndex(),
-			cols->value(), rows->value(), gapX->value(), gapY->value(), brickOffset->value(), brickEveryOther->isChecked(),
-			circCount->value(), circAngle->value(), circRadius->value(), circGap->value(), circRotate->isChecked(),
-			circOffsetRadius->value(), circOffsetAngle->value(), circAlternateOffsets->isChecked());
-	};
-
-	QObject::connect(modeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), &dlg, updateLivePreviewFromUi);
-	QObject::connect(cols, QOverload<int>::of(&QSpinBox::valueChanged), &dlg, updateLivePreviewFromUi);
-	QObject::connect(rows, QOverload<int>::of(&QSpinBox::valueChanged), &dlg, updateLivePreviewFromUi);
-	QObject::connect(gapX, QOverload<double>::of(&QDoubleSpinBox::valueChanged), &dlg, updateLivePreviewFromUi);
-	QObject::connect(gapY, QOverload<double>::of(&QDoubleSpinBox::valueChanged), &dlg, updateLivePreviewFromUi);
-	QObject::connect(brickOffset, QOverload<double>::of(&QDoubleSpinBox::valueChanged), &dlg, updateLivePreviewFromUi);
-	QObject::connect(brickEveryOther, &QCheckBox::toggled, &dlg, updateLivePreviewFromUi);
-	QObject::connect(circCount, QOverload<int>::of(&QSpinBox::valueChanged), &dlg, updateLivePreviewFromUi);
-	QObject::connect(circAngle, QOverload<double>::of(&QDoubleSpinBox::valueChanged), &dlg, updateLivePreviewFromUi);
-	QObject::connect(circRadius, QOverload<double>::of(&QDoubleSpinBox::valueChanged), &dlg, updateLivePreviewFromUi);
-	QObject::connect(circGap, QOverload<double>::of(&QDoubleSpinBox::valueChanged), &dlg, updateLivePreviewFromUi);
-	QObject::connect(circRotate, &QCheckBox::toggled, &dlg, updateLivePreviewFromUi);
-	QObject::connect(circOffsetRadius, QOverload<double>::of(&QDoubleSpinBox::valueChanged), &dlg, updateLivePreviewFromUi);
-	QObject::connect(circOffsetAngle, QOverload<double>::of(&QDoubleSpinBox::valueChanged), &dlg, updateLivePreviewFromUi);
-	QObject::connect(circAlternateOffsets, &QCheckBox::toggled, &dlg, updateLivePreviewFromUi);
-	QObject::connect(simpleCheck, &QCheckBox::toggled, &dlg, updateLivePreviewFromUi);
-	updateLivePreviewFromUi();
-
-	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
-	outer->addWidget(buttons);
-	QObject::connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
-	QObject::connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+	connect(&dlg, &ArrayDialog::parametersChanged, &dlg, updateArrayPreview);
+	connect(&dlg, &QDialog::finished, &dlg, [this, arrayPreviewOwner, &dlg](int) {
+		preview_->clearExternalPreview(arrayPreviewOwner, QStringLiteral("array"));
+	});
+	updateArrayPreview();
 
 	if (dlg.exec() != QDialog::Accepted) {
 		return;
 	}
 
-	const bool isLinearMode = (modeCombo->currentIndex() == 0);
-	const int c = cols->value();
-	const int r = rows->value();
-	const double brickOffsetVal = brickOffset->value();
-	const bool brickEveryOtherVal = brickEveryOther->isChecked();
-	const int circCountVal = circCount->value();
-	const double circAngleVal = circAngle->value();
-	const double circRadiusVal = circRadius->value();
-	const double circGapVal = circGap->value();
-	const bool circRotateVal = circRotate->isChecked();
-	const double circOffsetRadiusVal = circOffsetRadius->value();
-	const double circOffsetAngleVal = circOffsetAngle->value();
-	const bool circAlternateVal = circAlternateOffsets->isChecked();
+	const auto res = dlg.result();
+	const bool isLinearMode = res.isLinear;
+	const int c = res.cols;
+	const int r = res.rows;
+	const double brickOffsetVal = res.brickOffset;
+	const bool brickEveryOtherVal = res.brickEveryOther;
+	const int circCountVal = res.circCount;
+	const double circAngleVal = res.circAngle;
+	const double circRadiusVal = res.circRadius;
+	const double circGapVal = res.circGap;
+	const bool circRotateVal = res.circRotate;
+	const double circOffsetRadiusVal = res.circOffsetRadius;
+	const double circOffsetAngleVal = res.circOffsetAngle;
+	const bool circAlternateVal = res.circAlternateOffsets;
 
 	if (isLinearMode) {
 		if (c <= 0 || r <= 0) {
@@ -1215,21 +1020,19 @@ void MainWindow::createTestGridSelection() {
 
 	double stepX = 0, stepY = 0;
 	if (isLinearMode) {
-		const double gx = gapX->value();
-		const double gy = gapY->value();
-		stepX = bounds.width() + gx;
-		stepY = bounds.height() + gy;
+		stepX = bounds.width() + res.gapX;
+		stepY = bounds.height() + res.gapY;
 		if (!(stepX > 0.0) || !(stepY > 0.0)) {
 			statusBar()->showMessage("Array: invalid spacing.", 5000);
 			return;
 		}
 	}
 
-	const bool isSimple = simpleCheck->isChecked();
-	const double s0 = speedStart->value();
-	const double ds = speedStep->value();
-	const int p0 = powerStart->value();
-	const int dp = powerStep->value();
+	const bool isSimple = !res.testGrid;
+	const double s0 = res.speedStart;
+	const double ds = res.speedStep;
+	const int p0 = res.powerStart;
+	const int dp = res.powerStep;
 
 	laserapp::SvgDocument before = *structuredDoc_;
 	laserapp::SvgDocument after = *structuredDoc_;

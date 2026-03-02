@@ -212,8 +212,23 @@ void GrblController::installTransportConnections() {
 				return;
 			}
 			log(QString("[serial error] %1").arg(sp->errorString()));
-			// Trigger auto-reconnect for resource errors (disconnection)
+			// Resource error means USB disconnected / machine powered off.
+			// Clean up state and notify the UI, matching what TCP disconnect does.
 			if (err == QSerialPort::ResourceError) {
+				log("[serial] device lost (ResourceError) — closing transport");
+				clearSendState();
+				if (transport_) {
+					transport_->disconnect();
+					transport_.reset();
+				}
+				rxBuffer_.clear();
+				isCheckMode_ = false;
+				if (onSendProgress) {
+					onSendProgress(0, 0);
+				}
+				if (onConnectionChanged) {
+					onConnectionChanged(false);
+				}
 				scheduleAutoReconnect();
 			}
 		});
