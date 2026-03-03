@@ -17,6 +17,7 @@
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QFormLayout>
 #include <QGraphicsDropShadowEffect>
 #include <QGridLayout>
@@ -1198,10 +1199,22 @@ void MainWindow::setup3dCanvasContainer() {
             QMessageBox::warning(this, QStringLiteral("Export"), QStringLiteral("No valid mesh to export."));
             return;
         }
-        QString path = QFileDialog::getSaveFileName(this, QStringLiteral("Export STL"),
-            QString(), QStringLiteral("STL Files (*.stl)"));
+        const QString filter = QStringLiteral("Mesh Files (*.stl *.obj);;STL Files (*.stl);;OBJ Files (*.obj)");
+        QString path = QFileDialog::getSaveFileName(this, QStringLiteral("Export Mesh"),
+            QString(), filter);
         if (path.isEmpty()) return;
-        laserapp::exportStlBinary(path, mesh);
+        const QString ext = QFileInfo(path).suffix().toLower();
+        if (ext == QStringLiteral("obj")) {
+            if (!laserapp::exportObj(path, mesh)) {
+                QMessageBox::warning(this, QStringLiteral("Export"), QStringLiteral("Failed to export OBJ."));
+            }
+        } else {
+            QString stlPath = path;
+            if (ext != QStringLiteral("stl")) stlPath += QStringLiteral(".stl");
+            if (!laserapp::exportStlBinary(stlPath, mesh)) {
+                QMessageBox::warning(this, QStringLiteral("Export"), QStringLiteral("Failed to export STL."));
+            }
+        }
     });
 
     connect(design3dManufactureWidget_, &laserapp::Design3dManufactureWidget::sendToPrinterRequested,
@@ -1238,10 +1251,22 @@ void MainWindow::setup3dCanvasContainer() {
             QMessageBox::warning(this, QStringLiteral("Export"), QStringLiteral("No valid mesh to export."));
             return;
         }
-        QString path = QFileDialog::getSaveFileName(this, QStringLiteral("Export STL"),
-            QString(), QStringLiteral("STL Files (*.stl)"));
+        const QString filter = QStringLiteral("Mesh Files (*.stl *.obj);;STL Files (*.stl);;OBJ Files (*.obj)");
+        QString path = QFileDialog::getSaveFileName(this, QStringLiteral("Export Mesh"),
+            QString(), filter);
         if (path.isEmpty()) return;
-        laserapp::exportStlBinary(path, mesh);
+        const QString ext = QFileInfo(path).suffix().toLower();
+        if (ext == QStringLiteral("obj")) {
+            if (!laserapp::exportObj(path, mesh)) {
+                QMessageBox::warning(this, QStringLiteral("Export"), QStringLiteral("Failed to export OBJ."));
+            }
+        } else {
+            QString stlPath = path;
+            if (ext != QStringLiteral("stl")) stlPath += QStringLiteral(".stl");
+            if (!laserapp::exportStlBinary(stlPath, mesh)) {
+                QMessageBox::warning(this, QStringLiteral("Export"), QStringLiteral("Failed to export STL."));
+            }
+        }
     });
 
     connect(dock, &laserapp::Design3dDock::sendToPrinterRequested, this, [this]() {

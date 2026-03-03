@@ -260,4 +260,28 @@ bool exportStlBinary(const QString &filePath, const TriangleMesh &mesh) {
 	return true;
 }
 
+bool exportObj(const QString &filePath, const TriangleMesh &mesh) {
+	QFile file(filePath);
+	if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) return false;
+
+	QTextStream out(&file);
+	out << "# AxisGlam OBJ export\n";
+	out << "# vertices: " << mesh.vertices.size() << "\n";
+	out << "# triangles: " << mesh.triangleCount() << "\n\n";
+
+	for (const QVector3D &v : mesh.vertices) {
+		out << "v " << v.x() << " " << v.y() << " " << v.z() << "\n";
+	}
+
+	out << "\n";
+	for (int t = 0; t < mesh.triangleCount(); ++t) {
+		const int i0 = mesh.indices[t * 3 + 0] + 1;
+		const int i1 = mesh.indices[t * 3 + 1] + 1;
+		const int i2 = mesh.indices[t * 3 + 2] + 1;
+		out << "f " << i0 << " " << i1 << " " << i2 << "\n";
+	}
+
+	return out.status() == QTextStream::Ok;
+}
+
 } // namespace laserapp

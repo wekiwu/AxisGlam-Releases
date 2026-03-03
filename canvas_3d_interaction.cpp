@@ -103,6 +103,9 @@ int Canvas3dWidget::pickObject(const QPoint &screenPos) const {
 void Canvas3dWidget::drawFaceHighlights(const QMatrix4x4 &vp, const QVector3D &eyePos) {
     if (!faceMode_ || !meshShader_ || faceEditObjectIndex_ < 0 || !scene_) return;
 
+    rebuildFaceBuffers();
+    if (faceIndexCount_ <= 0 || !faceVbo_.isCreated() || !faceIbo_.isCreated()) return;
+
     const auto &obj = scene_->object(faceEditObjectIndex_);
     QMatrix4x4 model;
     model.translate(obj.position);
@@ -120,57 +123,22 @@ void Canvas3dWidget::drawFaceHighlights(const QMatrix4x4 &vp, const QVector3D &e
     meshShader_->setUniformValue("uLightDir", QVector3D(0.5f, 0.3f, 0.8f).normalized());
     meshShader_->setUniformValue("uViewPos", eyePos);
 
-    QVector<float> vData;
-    QVector<unsigned int> iData;
+    QColor c = (hoveredFace_ >= 0 && !editMesh_.isFaceSelected(hoveredFace_))
+                ? faceModeHoverColor_ : faceModeSelectedColor_;
+    meshShader_->setUniformValue("uColor",
+        QVector4D(c.redF(), c.greenF(), c.blueF(), c.alphaF()));
 
-    for (int fi = 0; fi < editMesh_.faceCount(); ++fi) {
-        bool sel = editMesh_.isFaceSelected(fi);
-        bool hov = (fi == hoveredFace_);
-        if (!sel && !hov) continue;
+    faceVbo_.bind();
+    meshShader_->enableAttributeArray("aPos");
+    meshShader_->setAttributeBuffer("aPos", GL_FLOAT, 0, 3, 6 * sizeof(float));
+    meshShader_->enableAttributeArray("aNormal");
+    meshShader_->setAttributeBuffer("aNormal", GL_FLOAT, 3 * sizeof(float), 3, 6 * sizeof(float));
 
-        auto fv = editMesh_.faceVertices(fi);
-        if (fv.size() < 3) continue;
+    faceIbo_.bind();
+    glDrawElements(GL_TRIANGLES, faceIndexCount_, GL_UNSIGNED_INT, nullptr);
 
-        QVector3D n = editMesh_.faceNormal(fi);
-        for (int i = 1; i < fv.size() - 1; ++i) {
-            unsigned int base = static_cast<unsigned int>(vData.size() / 6);
-            auto emitVert = [&](const QVector3D &v) {
-                QVector3D offset = v + n * 0.05f;
-                vData << offset.x() << offset.y() << offset.z()
-                      << n.x() << n.y() << n.z();
-            };
-            emitVert(fv[0]);
-            emitVert(fv[i]);
-            emitVert(fv[i + 1]);
-            iData << base << base + 1 << base + 2;
-        }
-    }
-
-    if (!iData.isEmpty()) {
-        QColor c = (hoveredFace_ >= 0 && !editMesh_.isFaceSelected(hoveredFace_))
-                    ? faceModeHoverColor_ : faceModeSelectedColor_;
-        meshShader_->setUniformValue("uColor",
-            QVector4D(c.redF(), c.greenF(), c.blueF(), c.alphaF()));
-
-        QOpenGLBuffer tmpVbo(QOpenGLBuffer::VertexBuffer);
-        tmpVbo.create();
-        tmpVbo.bind();
-        tmpVbo.allocate(vData.constData(), vData.size() * int(sizeof(float)));
-        meshShader_->enableAttributeArray("aPos");
-        meshShader_->setAttributeBuffer("aPos", GL_FLOAT, 0, 3, 6 * sizeof(float));
-        meshShader_->enableAttributeArray("aNormal");
-        meshShader_->setAttributeBuffer("aNormal", GL_FLOAT, 3 * sizeof(float), 3, 6 * sizeof(float));
-
-        QOpenGLBuffer tmpIbo(QOpenGLBuffer::IndexBuffer);
-        tmpIbo.create();
-        tmpIbo.bind();
-        tmpIbo.allocate(iData.constData(), iData.size() * int(sizeof(unsigned int)));
-
-        glDrawElements(GL_TRIANGLES, iData.size(), GL_UNSIGNED_INT, nullptr);
-
-        tmpVbo.release(); tmpVbo.destroy();
-        tmpIbo.release(); tmpIbo.destroy();
-    }
+    faceIbo_.release();
+    faceVbo_.release();
 
     meshShader_->release();
     glDepthFunc(GL_LESS);
@@ -182,6 +150,58 @@ void Canvas3dWidget::drawFaceHighlights(const QMatrix4x4 &vp, const QVector3D &e
 
 void Canvas3dWidget::rebuildFaceBuffers() {
     faceIndexCount_ = 0;
+    if (!faceMode_ || faceEditObjectIndex_ < 0) {
+        if (faceVbo_.isCreated()) faceVbo_.destroy();
+        if (faceIbo_.isCreated()) faceIbo_.destroy();
+        return;
+    }
+
+    QVector<float> vData;
+    QVector<unsigned int> iData;
+
+    for (int fi = 0; fi < editMesh_.faceCount(); ++fi) {
+        const bool sel = editMesh_.isFaceSelected(fi);
+        const bool hov = (fi == hoveredFace_);
+        if (!sel && !hov) continue;
+
+        auto fv = editMesh_.faceVertices(fi);
+        if (fv.size() < 3) continue;
+
+        const QVector3D n = editMesh_.faceNormal(fi);
+        for (int i = 1; i < fv.size() - 1; ++i) {
+            const unsigned int base = static_cast<unsigned int>(vData.size() / 6);
+            auto emitVert = [&](const QVector3D &v) {
+                const QVector3D offset = v + n * 0.05f;
+                vData << offset.x() << offset.y() << offset.z()
+                      << n.x() << n.y() << n.z();
+            };
+            emitVert(fv[0]);
+            emitVert(fv[i]);
+            emitVert(fv[i + 1]);
+            iData << base << base + 1 << base + 2;
+        }
+    }
+
+    if (iData.isEmpty()) {
+        if (faceVbo_.isCreated()) faceVbo_.destroy();
+        if (faceIbo_.isCreated()) faceIbo_.destroy();
+        return;
+    }
+
+    if (!faceVbo_.isCreated()) faceVbo_.create();
+    if (!faceIbo_.isCreated()) faceIbo_.create();
+
+    faceVbo_.bind();
+    faceVbo_.setUsagePattern(QOpenGLBuffer::DynamicDraw);
+    faceVbo_.allocate(vData.constData(), vData.size() * int(sizeof(float)));
+    faceVbo_.release();
+
+    faceIbo_.bind();
+    faceIbo_.setUsagePattern(QOpenGLBuffer::DynamicDraw);
+    faceIbo_.allocate(iData.constData(), iData.size() * int(sizeof(unsigned int)));
+    faceIbo_.release();
+
+    faceIndexCount_ = iData.size();
 }
 
 // ============================================================================
@@ -553,12 +573,21 @@ void Canvas3dWidget::handleFaceToolMouse(QMouseEvent *e, bool press, bool move, 
                 model.scale(obj.scaleFactors);
                 QMatrix4x4 mvp = projectionMatrix() * viewMatrix() * model;
 
+                // Helper: project position to screen via clip space, rejecting behind-camera
+                auto projectToScreen = [&](const QVector3D &pos, float &sx, float &sy) -> bool {
+                    QVector4D clip = mvp * QVector4D(pos, 1.0f);
+                    if (clip.w() <= 0.0f) return false; // behind camera
+                    float invW = 1.0f / clip.w();
+                    sx = (clip.x() * invW * 0.5f + 0.5f) * width();
+                    sy = (1.0f - (clip.y() * invW * 0.5f + 0.5f)) * height();
+                    return true;
+                };
+
                 if (activeTool_ == Tool3d::VertexSelect) {
                     editMesh_.clearVertexSelection();
                     for (int vi = 0; vi < editMesh_.vertexCount(); ++vi) {
-                        QVector3D wp = mvp.map(editMesh_.vertex(vi).position);
-                        float sx = (wp.x() * 0.5f + 0.5f) * width();
-                        float sy = (1.0f - (wp.y() * 0.5f + 0.5f)) * height();
+                        float sx, sy;
+                        if (!projectToScreen(editMesh_.vertex(vi).position, sx, sy)) continue;
                         if (rect.contains(int(sx), int(sy)))
                             editMesh_.selectVertex(vi, true);
                     }
@@ -571,12 +600,9 @@ void Canvas3dWidget::handleFaceToolMouse(QMouseEvent *e, bool press, bool move, 
                         if (he.twin >= 0 && he.twin < hei) continue;
                         auto [v0, v1] = editMesh_.edgeVertices(hei);
                         if (v0 < 0 || v1 < 0) continue;
-                        QVector3D wp0 = mvp.map(editMesh_.vertex(v0).position);
-                        QVector3D wp1 = mvp.map(editMesh_.vertex(v1).position);
-                        float sx0 = (wp0.x() * 0.5f + 0.5f) * width();
-                        float sy0 = (1.0f - (wp0.y() * 0.5f + 0.5f)) * height();
-                        float sx1 = (wp1.x() * 0.5f + 0.5f) * width();
-                        float sy1 = (1.0f - (wp1.y() * 0.5f + 0.5f)) * height();
+                        float sx0, sy0, sx1, sy1;
+                        if (!projectToScreen(editMesh_.vertex(v0).position, sx0, sy0)) continue;
+                        if (!projectToScreen(editMesh_.vertex(v1).position, sx1, sy1)) continue;
                         if (rect.contains(int(sx0), int(sy0)) && rect.contains(int(sx1), int(sy1)))
                             editMesh_.selectEdge(hei, true);
                     }
@@ -587,9 +613,8 @@ void Canvas3dWidget::handleFaceToolMouse(QMouseEvent *e, bool press, bool move, 
                     editMesh_.clearFaceSelection();
                     for (int fi = 0; fi < editMesh_.faceCount(); ++fi) {
                         QVector3D c = editMesh_.faceCentroid(fi);
-                        QVector3D wp = mvp.map(c);
-                        float sx = (wp.x() * 0.5f + 0.5f) * width();
-                        float sy = (1.0f - (wp.y() * 0.5f + 0.5f)) * height();
+                        float sx, sy;
+                        if (!projectToScreen(c, sx, sy)) continue;
                         if (rect.contains(int(sx), int(sy)))
                             editMesh_.selectFace(fi, true);
                     }
@@ -869,20 +894,7 @@ void Canvas3dWidget::keyPressEvent(QKeyEvent *e) {
             showWireframe_ = !showWireframe_;
             update();
         } else if (ctrl) {
-            // Ctrl+Z = undo
-            if (sculptMode_ && sculptEngine_.undoCount() > 0) {
-                sculptEngine_.undo();
-                updateSculptObjectVbo();
-                update();
-                break;
-            }
-            // Face mode undo
-            if (faceMode_ && !faceUndoStack_.isEmpty()) {
-                faceRedoStack_.append(editMesh_);
-                editMesh_ = faceUndoStack_.takeLast();
-                applyFaceEditsToScene();
-                break;
-            }
+            // Ctrl+Z routed to MainWindow's unified 3D undo stack.
             e->ignore();
             return;
         } else {
@@ -967,16 +979,10 @@ void Canvas3dWidget::keyPressEvent(QKeyEvent *e) {
 
     // ── Ctrl+Y = redo ──
     case Qt::Key_Y:
-        if (ctrl && sculptMode_) {
-            sculptEngine_.redo();
-            updateSculptObjectVbo();
-            update();
-        } else if (ctrl && faceMode_ && !faceRedoStack_.isEmpty()) {
-            faceUndoStack_.append(editMesh_);
-            if (faceUndoStack_.size() > 32)
-                faceUndoStack_.removeFirst();
-            editMesh_ = faceRedoStack_.takeLast();
-            applyFaceEditsToScene();
+        if (ctrl) {
+            // Ctrl+Y routed to MainWindow's unified 3D redo stack.
+            e->ignore();
+            return;
         }
         break;
 
@@ -1466,7 +1472,9 @@ void Canvas3dWidget::viewAll() {
         const auto &obj = scene_->object(i);
         if (!obj.visible) continue;
         for (const auto &v : obj.originalMesh.vertices) {
-            QVector3D w = obj.position + v * obj.scaleFactors.x();
+            QVector3D w = obj.position + QVector3D(v.x() * obj.scaleFactors.x(),
+                                                    v.y() * obj.scaleFactors.y(),
+                                                    v.z() * obj.scaleFactors.z());
             mn.setX(qMin(mn.x(), w.x())); mn.setY(qMin(mn.y(), w.y())); mn.setZ(qMin(mn.z(), w.z()));
             mx.setX(qMax(mx.x(), w.x())); mx.setY(qMax(mx.y(), w.y())); mx.setZ(qMax(mx.z(), w.z()));
         }

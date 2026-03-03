@@ -248,6 +248,8 @@ void Canvas3dWidget::handleSculptMouse(QMouseEvent *e, bool press, bool move, bo
         // Sync final mesh back to scene
         if (sculptObjectIndex_ >= 0 && sculptObjectIndex_ < scene_->objectCount()) {
             scene_->object(sculptObjectIndex_).originalMesh = sculptMesh_;
+            scene_->object(sculptObjectIndex_).transformedMesh = sculptMesh_;
+            emit sceneModified();
         }
         updateSculptObjectVbo();
     }

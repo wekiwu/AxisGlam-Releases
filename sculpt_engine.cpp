@@ -535,9 +535,12 @@ bool SculptEngine::raycastBvh(int nodeIdx, const QVector3D &rayOrig, const QVect
     const auto &node = bvhNodes_[nodeIdx];
 
     const float EPSILON = 1e-7f;
-    QVector3D invDir(1.0f / (qAbs(rayDir.x()) > EPSILON ? rayDir.x() : EPSILON),
-                     1.0f / (qAbs(rayDir.y()) > EPSILON ? rayDir.y() : EPSILON),
-                     1.0f / (qAbs(rayDir.z()) > EPSILON ? rayDir.z() : EPSILON));
+    auto safeInv = [](float v, float eps) {
+        return (std::fabs(v) > eps) ? (1.0f / v) : std::copysign(1.0f / eps, v);
+    };
+    QVector3D invDir(safeInv(rayDir.x(), EPSILON),
+                     safeInv(rayDir.y(), EPSILON),
+                     safeInv(rayDir.z(), EPSILON));
 
     if (!rayAABBIntersect(rayOrig, invDir, node.bmin, node.bmax, closestT))
         return false;
@@ -596,7 +599,7 @@ bool SculptEngine::raycast(const QVector3D &rayOrigin, const QVector3D &rayDir,
     // Use BVH if available
     if (!bvhNodes_.isEmpty()) {
         float closestT = std::numeric_limits<float>::max();
-        bool found = const_cast<SculptEngine*>(this)->raycastBvh(
+        bool found = raycastBvh(
             0, rayOrigin, rayDir, closestT, hitPoint, hitNormal);
         if (found) hitDist = closestT;
         return found;

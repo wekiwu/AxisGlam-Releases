@@ -423,6 +423,9 @@ private:
     QOpenGLBuffer groundVbo_{QOpenGLBuffer::VertexBuffer};
     bool groundVboDirty_ = true;
 
+    // Cached gradient background
+    QOpenGLBuffer gradientVbo_{QOpenGLBuffer::VertexBuffer};
+
     // Viewport options
     ViewportShading viewportShading_ = ViewportShading::Solid;
     bool showWireframe_ = true;

@@ -303,6 +303,10 @@ Canvas3dWidget::~Canvas3dWidget() {
     delete lineShader_;
     delete outlineShader_;
     delete groundShader_;
+    delete matcapShader_;
+    if (matcapTexture_ != 0)
+        glDeleteTextures(1, &matcapTexture_);
+    if (gradientVbo_.isCreated()) gradientVbo_.destroy();
     doneCurrent();
 }
 
@@ -573,31 +577,37 @@ void Canvas3dWidget::resizeGL(int w, int h) {
 void Canvas3dWidget::ensureShaders() {
     if (shadersReady_) return;
 
+    auto linkShader = [](QOpenGLShaderProgram *prog, const char *name) {
+        if (!prog->link())
+            qWarning("[3D] Shader '%s' link failed: %s", name,
+                     qPrintable(prog->log()));
+    };
+
     meshShader_ = new QOpenGLShaderProgram(this);
     meshShader_->addShaderFromSourceCode(QOpenGLShader::Vertex, kMeshVertSrc);
     meshShader_->addShaderFromSourceCode(QOpenGLShader::Fragment, kMeshFragSrc);
-    meshShader_->link();
+    linkShader(meshShader_, "mesh");
 
     lineShader_ = new QOpenGLShaderProgram(this);
     lineShader_->addShaderFromSourceCode(QOpenGLShader::Vertex, kLineVertSrc);
     lineShader_->addShaderFromSourceCode(QOpenGLShader::Fragment, kLineFragSrc);
-    lineShader_->link();
+    linkShader(lineShader_, "line");
 
     outlineShader_ = new QOpenGLShaderProgram(this);
     outlineShader_->addShaderFromSourceCode(QOpenGLShader::Vertex, kOutlineVertSrc);
     outlineShader_->addShaderFromSourceCode(QOpenGLShader::Fragment, kOutlineFragSrc);
-    outlineShader_->link();
+    linkShader(outlineShader_, "outline");
 
     groundShader_ = new QOpenGLShaderProgram(this);
     groundShader_->addShaderFromSourceCode(QOpenGLShader::Vertex, kGroundVertSrc);
     groundShader_->addShaderFromSourceCode(QOpenGLShader::Fragment, kGroundFragSrc);
-    groundShader_->link();
+    linkShader(groundShader_, "ground");
 
     // Matcap shader (defined in canvas_3d_sculpt.cpp)
     matcapShader_ = new QOpenGLShaderProgram(this);
     matcapShader_->addShaderFromSourceCode(QOpenGLShader::Vertex, kMatcapVertSrc_sculpt);
     matcapShader_->addShaderFromSourceCode(QOpenGLShader::Fragment, kMatcapFragSrc_sculpt);
-    matcapShader_->link();
+    linkShader(matcapShader_, "matcap");
 
     shadersReady_ = true;
 }

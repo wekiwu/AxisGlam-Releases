@@ -462,7 +462,6 @@ int HEdgeMesh::pickVertex(const QVector3D &rayOrigin, const QVector3D &rayDir,
 
 int HEdgeMesh::pickEdge(const QVector3D &rayOrigin, const QVector3D &rayDir,
                           float threshold) const {
-    Q_UNUSED(threshold)
     int bestEdge = -1;
     float bestDist = std::numeric_limits<float>::max();
 
@@ -494,7 +493,7 @@ int HEdgeMesh::pickEdge(const QVector3D &rayOrigin, const QVector3D &rayDir,
         }
     }
 
-    return (bestDist < 5.0f) ? bestEdge : -1; // 5mm threshold in world space
+    return (bestDist < threshold) ? bestEdge : -1;
 }
 
 } // namespace laserapp

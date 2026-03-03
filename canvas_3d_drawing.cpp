@@ -21,23 +21,28 @@ void Canvas3dWidget::drawGradientBackground() {
     const float tR = 0.17f, tG = 0.18f, tB = 0.22f;
     const float bR = 0.055f, bG = 0.06f, bB = 0.075f;
 
-    float bg[] = {
-        -1, -1, 0,  bR, bG, bB, 1.0f,
-         1, -1, 0,  bR, bG, bB, 1.0f,
-         1,  1, 0,  tR, tG, tB, 1.0f,
-        -1, -1, 0,  bR, bG, bB, 1.0f,
-         1,  1, 0,  tR, tG, tB, 1.0f,
-        -1,  1, 0,  tR, tG, tB, 1.0f,
-    };
+    if (!gradientVbo_.isCreated()) {
+        float bg[] = {
+            -1, -1, 0,  bR, bG, bB, 1.0f,
+             1, -1, 0,  bR, bG, bB, 1.0f,
+             1,  1, 0,  tR, tG, tB, 1.0f,
+            -1, -1, 0,  bR, bG, bB, 1.0f,
+             1,  1, 0,  tR, tG, tB, 1.0f,
+            -1,  1, 0,  tR, tG, tB, 1.0f,
+        };
+        gradientVbo_.create();
+        gradientVbo_.bind();
+        gradientVbo_.setUsagePattern(QOpenGLBuffer::StaticDraw);
+        gradientVbo_.allocate(bg, sizeof(bg));
+        gradientVbo_.release();
+    }
 
     QMatrix4x4 identity;
     lineShader_->bind();
     lineShader_->setUniformValue("uMVP", identity);
+    lineShader_->setUniformValue("uPointSize", 1.0f);
 
-    QOpenGLBuffer tmpBuf(QOpenGLBuffer::VertexBuffer);
-    tmpBuf.create();
-    tmpBuf.bind();
-    tmpBuf.allocate(bg, sizeof(bg));
+    gradientVbo_.bind();
 
     lineShader_->enableAttributeArray("aPos");
     lineShader_->setAttributeBuffer("aPos", GL_FLOAT, 0, 3, 7 * sizeof(float));
@@ -46,8 +51,7 @@ void Canvas3dWidget::drawGradientBackground() {
 
     glDrawArrays(GL_TRIANGLES, 0, 6);
 
-    tmpBuf.release();
-    tmpBuf.destroy();
+    gradientVbo_.release();
     lineShader_->release();
 }
 

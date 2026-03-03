@@ -112,7 +112,8 @@ GizmoAxis Canvas3dWidget::pickGizmoAxis(const QPoint &screenPos) const {
             }
         }
 
-        return (bestDist <= 20.0f) ? bestAxis : GizmoAxis::None;
+        const float dpr = devicePixelRatioF();
+        return (bestDist <= 20.0f * dpr) ? bestAxis : GizmoAxis::None;
     }
 
     for (GizmoAxis axis : {GizmoAxis::X, GizmoAxis::Y, GizmoAxis::Z}) {
@@ -133,7 +134,8 @@ GizmoAxis Canvas3dWidget::pickGizmoAxis(const QPoint &screenPos) const {
         }
     }
 
-    return (bestDist <= 16.0f) ? bestAxis : GizmoAxis::None;
+    const float dpr = devicePixelRatioF();
+    return (bestDist <= 16.0f * dpr) ? bestAxis : GizmoAxis::None;
 }
 
 } // namespace laserapp

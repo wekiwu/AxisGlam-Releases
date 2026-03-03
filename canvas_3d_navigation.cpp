@@ -864,6 +864,10 @@ void Canvas3dWidget::mouseMoveEvent(QMouseEvent *e) {
                              + right * (totalDelta.x() * worldScale)
                              - up * (totalDelta.y() * worldScale);
             }
+
+            if (snap3dModes_ != 0) {
+                obj.position = snapPosition(obj.position);
+            }
         } else if (activeTool_ == Tool3d::Rotate) {
             if (activeGizmoAxis_ != GizmoAxis::None) {
                 QVector3D axisWorld = transformAxisVector(activeGizmoAxis_).normalized();
@@ -895,6 +899,10 @@ void Canvas3dWidget::mouseMoveEvent(QMouseEvent *e) {
                     t = -t;
                 }
 
+                if (snap3dModes_ & static_cast<int>(Snap3dMode::Grid)) {
+                    t = std::round(t / 5.0f) * 5.0f;
+                }
+
                 // Apply rotation around world axis to avoid Euler-order drift.
                 QQuaternion qStart = QQuaternion::fromEulerAngles(dragStartRotation_);
                 QQuaternion qDelta = QQuaternion::fromAxisAndAngle(axisWorld, t);
@@ -906,6 +914,11 @@ void Canvas3dWidget::mouseMoveEvent(QMouseEvent *e) {
                     totalDelta.x() * 0.3f,
                     0.0f
                 );
+                if (snap3dModes_ & static_cast<int>(Snap3dMode::Grid)) {
+                    obj.rotation.setX(std::round(obj.rotation.x() / 5.0f) * 5.0f);
+                    obj.rotation.setY(std::round(obj.rotation.y() / 5.0f) * 5.0f);
+                    obj.rotation.setZ(std::round(obj.rotation.z() / 5.0f) * 5.0f);
+                }
             }
         } else if (activeTool_ == Tool3d::Scale) {
             if (activeGizmoAxis_ != GizmoAxis::None) {
@@ -918,6 +931,15 @@ void Canvas3dWidget::mouseMoveEvent(QMouseEvent *e) {
                 float s = 1.0f + (totalDelta.x() - totalDelta.y()) * 0.01f;
                 s = qMax(0.01f, s);
                 obj.scaleFactors = dragStartScale_ * s;
+            }
+
+            if (snap3dModes_ & static_cast<int>(Snap3dMode::Grid)) {
+                auto snapScale = [](float v) {
+                    return qMax(0.01f, std::round(v / 0.1f) * 0.1f);
+                };
+                obj.scaleFactors.setX(snapScale(obj.scaleFactors.x()));
+                obj.scaleFactors.setY(snapScale(obj.scaleFactors.y()));
+                obj.scaleFactors.setZ(snapScale(obj.scaleFactors.z()));
             }
         }
 

@@ -62,4 +62,8 @@ inline MeshImportResult importTriangleMesh(const QString &path) { return loadMes
 /// @return true on success.
 bool exportStlBinary(const QString &filePath, const TriangleMesh &mesh);
 
+/// Export a TriangleMesh to Wavefront OBJ format.
+/// @return true on success.
+bool exportObj(const QString &filePath, const TriangleMesh &mesh);
+
 } // namespace laserapp
