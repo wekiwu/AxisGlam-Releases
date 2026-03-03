@@ -6,6 +6,7 @@
 #include "canvas_3d_widget.h"
 #include "mesh_ops.h"
 #include "mesh_import.h"
+#include "primitive_params_dialog.h"
 #include "extrude_ops.h"
 #include <QDoubleSpinBox>
 #include <QFileDialog>
@@ -27,6 +28,8 @@
 #include <QPixmap>
 #include <QSet>
 #include <QTextEdit>
+#include <QTextStream>
+#include <QDataStream>
 #include <QSpinBox>
 #if !defined(__ANDROID__)
 
@@ -154,19 +157,45 @@ void Design3dDock::buildUi() {
         objectLayout->setSpacing(6);
 
         objectTree_ = new QTreeWidget(objectPage);
-        objectTree_->setHeaderLabels({QStringLiteral("Object"), QStringLiteral("Type")});
+        objectTree_->setHeaderLabels({QStringLiteral("Object"), QStringLiteral("Type"), QStringLiteral("\xF0\x9F\x91\x81")});
         objectTree_->setSelectionMode(QAbstractItemView::ExtendedSelection);
         objectTree_->setRootIsDecorated(false);
+        objectTree_->setColumnWidth(2, 30);
         connect(objectTree_, &QTreeWidget::itemSelectionChanged, this, &Design3dDock::onTreeSelectionChanged);
+        connect(objectTree_, &QTreeWidget::itemChanged, this, [this](QTreeWidgetItem *item, int column) {
+            if (!scene_) return;
+            const int idx = item->data(0, Qt::UserRole).toInt();
+            if (idx < 0 || idx >= scene_->objectCount()) return;
+            if (column == 0) {
+                scene_->object(idx).name = item->text(0);
+                emit sceneModified();
+            } else if (column == 2) {
+                // Visibility toggle via checkbox
+                const bool visible = (item->checkState(2) == Qt::Checked);
+                scene_->object(idx).visible = visible;
+                if (!visible)
+                    item->setForeground(0, QColor(90, 90, 100));
+                else
+                    item->setForeground(0, QColor(210, 215, 225));
+                if (canvas_) canvas_->rebuildFromScene();
+                emit sceneModified();
+            }
+        });
         objectLayout->addWidget(objectTree_, 1);
 
         auto *btnRow = new QHBoxLayout();
         auto *delBtn = new QPushButton(QStringLiteral("Delete"));
         auto *dupBtn = new QPushButton(QStringLiteral("Duplicate"));
+        auto *exportBtn = new QPushButton(QStringLiteral("Export STL"));
+        exportBtn->setToolTip(QStringLiteral("Export selected object as binary STL file"));
         connect(delBtn, &QPushButton::clicked, this, &Design3dDock::deleteSelected);
         connect(dupBtn, &QPushButton::clicked, this, &Design3dDock::duplicateSelected);
+        connect(exportBtn, &QPushButton::clicked, this, [this]() {
+            exportSelectedAsStl();
+        });
         btnRow->addWidget(delBtn);
         btnRow->addWidget(dupBtn);
+        btnRow->addWidget(exportBtn);
         btnRow->addStretch();
         objectLayout->addLayout(btnRow);
 
@@ -273,6 +302,28 @@ void Design3dDock::buildUi() {
             connect(s, &QDoubleSpinBox::valueChanged, this, &Design3dDock::onTransformChanged);
         }
 
+        // Apply Transform button — bakes position/rotation/scale into vertices
+        auto *applyTxBtn = new QPushButton(QStringLiteral("Apply Transform"));
+        applyTxBtn->setToolTip(QStringLiteral("Bake position, rotation, and scale into mesh vertices and reset transform to identity"));
+        applyTxBtn->setStyleSheet(QStringLiteral(
+            "QPushButton { padding: 3px 10px; font-size: 10px; }"));
+        connect(applyTxBtn, &QPushButton::clicked, this, [this]() {
+            const int idx = selectedIndex();
+            if (!scene_ || idx < 0 || idx >= scene_->objectCount()) return;
+            auto &obj = scene_->object(idx);
+            // Bake current transform into originalMesh
+            applyTransformToObject(obj);
+            obj.originalMesh = obj.transformedMesh;
+            obj.position = QVector3D(0, 0, 0);
+            obj.rotation = QVector3D(0, 0, 0);
+            obj.scaleFactors = QVector3D(1, 1, 1);
+            applyTransformToObject(obj);
+            updateTransformUi();
+            if (canvas_) canvas_->rebuildFromScene();
+            emit sceneModified();
+        });
+        txForm->addRow(applyTxBtn);
+
         objectLayout->addWidget(txGroup);
 
         // ── Modeling group ──
@@ -320,6 +371,38 @@ void Design3dDock::buildUi() {
         modelForm->addRow(sculptBtn);
 
         objectLayout->addWidget(modelGroup);
+
+        // ── Viewport Settings group ──
+        auto *viewportGroup = new QGroupBox(QStringLiteral("Viewport"), objectPage);
+        auto *viewportForm = new QFormLayout(viewportGroup);
+        viewportForm->setContentsMargins(6, 6, 6, 6);
+        viewportForm->setSpacing(4);
+
+        auto *gridStepSpin = new QDoubleSpinBox(viewportGroup);
+        gridStepSpin->setRange(0.5, 100.0);
+        gridStepSpin->setSingleStep(1.0);
+        gridStepSpin->setDecimals(1);
+        gridStepSpin->setSuffix(QStringLiteral(" mm"));
+        gridStepSpin->setValue(5.0);
+        gridStepSpin->setToolTip(QStringLiteral("Grid snap step size for 3D transform snapping"));
+        connect(gridStepSpin, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this](double val) {
+            if (canvas_) canvas_->setSketchGridSnapStep(val);
+        });
+        viewportForm->addRow(QStringLiteral("Grid Step"), gridStepSpin);
+
+        auto *fovSlider = new QSpinBox(viewportGroup);
+        fovSlider->setRange(10, 120);
+        fovSlider->setSingleStep(5);
+        fovSlider->setSuffix(QStringLiteral("\xC2\xB0"));
+        fovSlider->setValue(45);
+        fovSlider->setToolTip(QStringLiteral("Camera field of view (perspective mode)"));
+        connect(fovSlider, qOverload<int>(&QSpinBox::valueChanged), this, [this](int val) {
+            if (canvas_) canvas_->setCameraFov(float(val));
+        });
+        viewportForm->addRow(QStringLiteral("FOV"), fovSlider);
+
+        objectLayout->addWidget(viewportGroup);
+
         objectLayout->addStretch();
 
         auto *sketchPage = new QWidget(sceneSectionsTabs_);
@@ -594,6 +677,7 @@ void Design3dDock::refreshObjectTree() {
             item->setText(0, obj.name);
             item->setText(1, obj.primitiveType);
             item->setData(0, Qt::UserRole, i);
+            item->setFlags(item->flags() | Qt::ItemIsEditable);
             // Color swatch icon
             QPixmap swatch(12, 12);
             swatch.fill(Qt::transparent);
@@ -604,6 +688,8 @@ void Design3dDock::refreshObjectTree() {
             sp.drawRoundedRect(1, 1, 10, 10, 2, 2);
             sp.end();
             item->setIcon(0, QIcon(swatch));
+            // Visibility checkbox in column 2
+            item->setCheckState(2, obj.visible ? Qt::Checked : Qt::Unchecked);
             if (!obj.visible)
                 item->setForeground(0, QColor(90, 90, 100));
             if (scene_->isSelected(i)) {
@@ -984,15 +1070,50 @@ void Design3dDock::applyTransformToObject(SceneObject3d &obj) {
 }
 
 void Design3dDock::createPrimitive(Primitive3dKind primitive) {
-    switch (primitive) {
-    case Primitive3dKind::Box: addBox(); break;
-    case Primitive3dKind::Cylinder: addCylinder(); break;
-    case Primitive3dKind::Sphere: addSphere(); break;
-    case Primitive3dKind::Cone: addCone(); break;
-    case Primitive3dKind::Torus: addTorus(); break;
-    case Primitive3dKind::Plane: addPlane(); break;
-    }
+    PrimitiveParamsDialog dlg(primitive, this);
+    if (dlg.exec() != QDialog::Accepted) return;
 
+    SceneObject3d obj;
+    switch (primitive) {
+    case Primitive3dKind::Box:
+        obj.name = QStringLiteral("Box %1").arg(++nameCounter_);
+        obj.primitiveType = QStringLiteral("box");
+        obj.paramA = dlg.paramA(); obj.paramB = dlg.paramB(); obj.paramC = dlg.paramC();
+        obj.originalMesh = mesh_ops::createBox(QVector3D(obj.paramA, obj.paramB, obj.paramC));
+        break;
+    case Primitive3dKind::Cylinder:
+        obj.name = QStringLiteral("Cylinder %1").arg(++nameCounter_);
+        obj.primitiveType = QStringLiteral("cylinder");
+        obj.paramA = dlg.paramA(); obj.paramB = dlg.paramB(); obj.segments = dlg.segments();
+        obj.originalMesh = mesh_ops::createCylinder(obj.paramA, obj.paramB, obj.segments);
+        break;
+    case Primitive3dKind::Sphere:
+        obj.name = QStringLiteral("Sphere %1").arg(++nameCounter_);
+        obj.primitiveType = QStringLiteral("sphere");
+        obj.paramA = dlg.paramA(); obj.segments = dlg.segments();
+        obj.originalMesh = mesh_ops::createSphere(obj.paramA, obj.segments);
+        break;
+    case Primitive3dKind::Cone:
+        obj.name = QStringLiteral("Cone %1").arg(++nameCounter_);
+        obj.primitiveType = QStringLiteral("cone");
+        obj.paramA = dlg.paramA(); obj.paramB = dlg.paramB(); obj.paramC = dlg.paramC();
+        obj.segments = dlg.segments();
+        obj.originalMesh = mesh_ops::createCone(obj.paramA, obj.paramB, obj.paramC, obj.segments);
+        break;
+    case Primitive3dKind::Torus:
+        obj.name = QStringLiteral("Torus %1").arg(++nameCounter_);
+        obj.primitiveType = QStringLiteral("torus");
+        obj.paramA = dlg.paramA(); obj.paramB = dlg.paramB(); obj.segments = dlg.segments();
+        obj.originalMesh = mesh_ops::createTorus(obj.paramA, obj.paramB, obj.segments, obj.segments / 2);
+        break;
+    case Primitive3dKind::Plane:
+        obj.name = QStringLiteral("Plane %1").arg(++nameCounter_);
+        obj.primitiveType = QStringLiteral("plane");
+        obj.paramA = dlg.paramA(); obj.paramB = dlg.paramB();
+        obj.originalMesh = mesh_ops::createPlane(obj.paramA, obj.paramB);
+        break;
+    }
+    addObject(std::move(obj));
     showPropertiesTab();
 }
 
@@ -1129,6 +1250,16 @@ void Design3dDock::deleteSelected() {
     if (!scene_) return;
     auto sel = selectedIndices();
     if (sel.isEmpty()) return;
+
+    const int count = sel.size();
+    const QString msg = count == 1
+        ? QStringLiteral("Delete \"%1\"?").arg(scene_->object(sel.first()).name)
+        : QStringLiteral("Delete %1 objects?").arg(count);
+    if (QMessageBox::question(this, QStringLiteral("Delete"), msg,
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
+        return;
+    }
+
     const int removedCount = sel.size();
     scene_->removeObjects(sel);
     logFeature(QStringLiteral("delete"), QStringLiteral("Delete %1 object(s)").arg(removedCount));
@@ -1212,6 +1343,83 @@ void Design3dDock::boolDifference() {
 
 void Design3dDock::boolIntersection() {
     performBoolean(scene_, canvas_, this, mesh_ops::meshIntersection, QStringLiteral("Intersection"));
+}
+
+void Design3dDock::exportSelectedAsStl() {
+    if (!scene_) return;
+    const int idx = selectedIndex();
+    if (idx < 0 || idx >= scene_->objectCount()) {
+        QMessageBox::information(this, QStringLiteral("Export STL"),
+            QStringLiteral("Please select an object to export."));
+        return;
+    }
+    const auto &obj = scene_->object(idx);
+    const auto &mesh = obj.transformedMesh;
+    if (!mesh.isValid()) {
+        QMessageBox::warning(this, QStringLiteral("Export STL"),
+            QStringLiteral("Selected object has no valid mesh."));
+        return;
+    }
+
+    const QString defaultName = obj.name.isEmpty() ? QStringLiteral("mesh") : obj.name;
+    const QString filePath = QFileDialog::getSaveFileName(this,
+        QStringLiteral("Export STL"),
+        defaultName + QStringLiteral(".stl"),
+        QStringLiteral("STL Files (*.stl);;OBJ Files (*.obj)"));
+    if (filePath.isEmpty()) return;
+
+    QFile file(filePath);
+    if (!file.open(QIODevice::WriteOnly)) {
+        QMessageBox::critical(this, QStringLiteral("Export"),
+            QStringLiteral("Could not open file for writing."));
+        return;
+    }
+
+    if (filePath.endsWith(QStringLiteral(".obj"), Qt::CaseInsensitive)) {
+        // OBJ export (text)
+        QTextStream ts(&file);
+        ts << "# Exported from AxisGlam\n";
+        ts << "# Object: " << obj.name << "\n";
+        for (const auto &v : mesh.vertices)
+            ts << "v " << v.x() << ' ' << v.y() << ' ' << v.z() << '\n';
+        for (int i = 0; i < mesh.indices.size(); i += 3)
+            ts << "f " << (mesh.indices[i] + 1) << ' ' << (mesh.indices[i+1] + 1)
+               << ' ' << (mesh.indices[i+2] + 1) << '\n';
+    } else {
+        // Binary STL export
+        QDataStream ds(&file);
+        ds.setByteOrder(QDataStream::LittleEndian);
+        ds.setFloatingPointPrecision(QDataStream::SinglePrecision);
+
+        // 80-byte header
+        QByteArray header(80, '\0');
+        const QByteArray title = QStringLiteral("AxisGlam Export").toLatin1();
+        memcpy(header.data(), title.constData(), qMin(title.size(), 80));
+        file.write(header);
+
+        // Triangle count
+        quint32 triCount = quint32(mesh.triangleCount());
+        ds << triCount;
+
+        // Triangles
+        for (int i = 0; i < mesh.indices.size(); i += 3) {
+            const QVector3D &a = mesh.vertices[mesh.indices[i]];
+            const QVector3D &b = mesh.vertices[mesh.indices[i+1]];
+            const QVector3D &c = mesh.vertices[mesh.indices[i+2]];
+            // Compute face normal
+            QVector3D n = QVector3D::crossProduct(b - a, c - a).normalized();
+            ds << n.x() << n.y() << n.z();
+            ds << a.x() << a.y() << a.z();
+            ds << b.x() << b.y() << b.z();
+            ds << c.x() << c.y() << c.z();
+            quint16 attrByteCount = 0;
+            ds << attrByteCount;
+        }
+    }
+
+    file.close();
+    QMessageBox::information(this, QStringLiteral("Export Complete"),
+        QStringLiteral("Exported %1 triangles to:\n%2").arg(mesh.triangleCount()).arg(filePath));
 }
 
 } // namespace laserapp

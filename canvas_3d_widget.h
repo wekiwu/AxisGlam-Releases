@@ -97,6 +97,7 @@ public:
 
     /// Commit face edits back to the scene object's TriangleMesh.
     void commitFaceEdits();
+    void applyFaceEditsToScene();
 
     // ── Sculpt Mode ──
     /// Enter sculpt mode for the currently selected object.
@@ -113,9 +114,16 @@ public:
 
     /// Sculpt brush parameters.
     float sculptBrushRadius() const { return sculptBrushRadius_; }
-    void setSculptBrushRadius(float r) { sculptBrushRadius_ = qBound(0.5f, r, 200.0f); update(); }
+    void setSculptBrushRadius(float r) {
+        sculptBrushRadius_ = qBound(0.5f, r, 200.0f);
+        if (toolCompartment_) toolCompartment_->setSculptBrushRadius(sculptBrushRadius_);
+        update();
+    }
     float sculptBrushStrength() const { return sculptBrushStrength_; }
-    void setSculptBrushStrength(float s) { sculptBrushStrength_ = qBound(0.01f, s, 1.0f); }
+    void setSculptBrushStrength(float s) {
+        sculptBrushStrength_ = qBound(0.01f, s, 1.0f);
+        if (toolCompartment_) toolCompartment_->setSculptBrushStrength(sculptBrushStrength_);
+    }
     bool sculptMirrorX() const { return sculptMirrorX_; }
     void setSculptMirrorX(bool on) { sculptMirrorX_ = on; }
     bool sculptMirrorY() const { return sculptMirrorY_; }
@@ -163,6 +171,10 @@ public:
         update();
     }
     double sketchGridSnapStep() const { return sketchGridSnapStepMm_; }
+
+    // ── Camera FOV ──
+    float cameraFov() const { return cameraFov_; }
+    void setCameraFov(float fov) { cameraFov_ = qBound(10.0f, fov, 120.0f); update(); }
 
     // ── Camera presets (like Blender numpad) ──
     void viewFront();
@@ -254,8 +266,6 @@ private:
     QMatrix4x4 viewMatrix() const;
     QMatrix4x4 projectionMatrix() const;
 
-    void drawMesh(const QMatrix4x4 &mvp, const QMatrix4x4 &model,
-                  const QVector4D &color, bool wireframe = false);
     void drawGrid(const QMatrix4x4 &vp);
     void drawAxes(const QMatrix4x4 &vp);
     void drawBuildPlate(const QMatrix4x4 &vp);
@@ -311,6 +321,7 @@ private:
     QOpenGLBuffer faceIbo_{QOpenGLBuffer::IndexBuffer};
     int faceIndexCount_ = 0;
     int hoveredFace_ = -1;
+    int hoveredVertex_ = -1; // Vertex under cursor (for hover highlight)
     int hoveredObjectIndex_ = -1; // Object under cursor (for hover outline)
     bool extruding_ = false;
     QPoint extrudeStartPos_;
@@ -323,6 +334,14 @@ private:
     float insetAccum_ = 0.0f;
     int insetBaseFace_ = -1;
     HEdgeMesh insetBaseMesh_;
+    // Interactive bevel state
+    bool beveling_ = false;
+    QPoint bevelStartPos_;
+    float bevelAccum_ = 0.0f;
+    QList<int> bevelBaseSelection_;
+    HEdgeMesh bevelBaseMesh_;
+    // Numeric input during interactive operations (type exact distance)
+    QString numericInputBuffer_;
     // Face mode undo stack
     QVector<HEdgeMesh> faceUndoStack_;
     QVector<HEdgeMesh> faceRedoStack_;
@@ -335,6 +354,19 @@ private:
     // Snap system
     int snap3dModes_ = 0;  ///< Bitmask of Snap3dMode
     float snapGridStep_ = 5.0f;  ///< Grid snap step in mm
+
+    // Measurement tool state
+    bool measurePointASet_ = false;
+    bool measurePointBSet_ = false;
+    QVector3D measurePointA_;
+    QVector3D measurePointB_;
+
+    // Loop cut preview state
+    bool loopCutPreviewing_ = false;
+    int loopCutEdge_ = -1;
+    float loopCutPosition_ = 0.5f;
+    int loopCutCount_ = 1;
+    HEdgeMesh loopCutBaseMesh_;
 
     // Tool compartment overlay
     Tool3dCompartment *toolCompartment_ = nullptr;
@@ -406,6 +438,7 @@ private:
     float cameraDist_ = 300.0f;
     float cameraYaw_ = 45.0f;
     float cameraPitch_ = 30.0f;
+    float cameraFov_ = 45.0f;  ///< Perspective field of view in degrees
     QVector3D cameraTarget_{0, 0, 0};
 
     // Mouse interaction
@@ -476,6 +509,12 @@ private:
     bool sculptMirrorY_ = false;
     bool sculptMirrorZ_ = false;
     float tabletPressure_ = 1.0f;  ///< Tablet pen pressure (1.0 for mouse)
+
+    // ── Mode change toast ──
+    QString modeToastText_;
+    QColor modeToastColor_;
+    float modeToastOpacity_ = 0.0f;
+    QTimer *modeToastTimer_ = nullptr;
 
     // ── Matcap Texture ──
     unsigned int matcapTexture_ = 0;

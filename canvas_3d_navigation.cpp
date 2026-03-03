@@ -174,6 +174,8 @@ void Canvas3dWidget::mousePressEvent(QMouseEvent *e) {
                     enterSculptMode();
                 } else {
                     setActiveTool(Tool3d::Select);
+                    if (scene_ && scene_->selectedIndices().size() > 1)
+                        emit statusMessage(QStringLiteral("Select exactly 1 object for Sculpt Mode"));
                 }
             } else {
                 // Object mode — enter face mode if an object is selected
@@ -543,6 +545,74 @@ void Canvas3dWidget::mousePressEvent(QMouseEvent *e) {
         return;
     }
 
+    // ── Measure tool (two-point distance) ──
+    if (activeTool_ == Tool3d::Measure && e->button() == Qt::LeftButton && scene_) {
+        QVector3D rayOrigin;
+        QVector3D rayDir = screenToRay(e->pos(), rayOrigin);
+
+        // Try to hit a mesh surface
+        float bestT = 1e9f;
+        bool hitSurface = false;
+        QVector3D hitPoint;
+
+        for (int i = 0; i < scene_->objectCount(); ++i) {
+            const auto &obj = scene_->object(i);
+            if (!obj.visible || !obj.transformedMesh.isValid()) continue;
+
+            QMatrix4x4 model;
+            model.translate(obj.position);
+            model.rotate(obj.rotation.x(), 1, 0, 0);
+            model.rotate(obj.rotation.y(), 0, 1, 0);
+            model.rotate(obj.rotation.z(), 0, 0, 1);
+            model.scale(obj.scaleFactors);
+            QMatrix4x4 inv = model.inverted();
+            QVector3D localOrig = inv.map(rayOrigin);
+            QVector3D localDir = (inv.mapVector(rayDir)).normalized();
+
+            const auto &mesh = obj.transformedMesh;
+            for (int t = 0; t < mesh.indices.size(); t += 3) {
+                const QVector3D &v0 = mesh.vertices[mesh.indices[t]];
+                const QVector3D &v1 = mesh.vertices[mesh.indices[t+1]];
+                const QVector3D &v2 = mesh.vertices[mesh.indices[t+2]];
+
+                // Moller-Trumbore intersection
+                QVector3D edge1 = v1 - v0, edge2 = v2 - v0;
+                QVector3D h = QVector3D::crossProduct(localDir, edge2);
+                float a = QVector3D::dotProduct(edge1, h);
+                if (qAbs(a) < 1e-7f) continue;
+                float f = 1.0f / a;
+                QVector3D s = localOrig - v0;
+                float u = f * QVector3D::dotProduct(s, h);
+                if (u < 0.0f || u > 1.0f) continue;
+                QVector3D q = QVector3D::crossProduct(s, edge1);
+                float v = f * QVector3D::dotProduct(localDir, q);
+                if (v < 0.0f || u + v > 1.0f) continue;
+                float tt = f * QVector3D::dotProduct(edge2, q);
+                if (tt > 0.001f && tt < bestT) {
+                    bestT = tt;
+                    hitPoint = model.map(localOrig + localDir * tt);
+                    hitSurface = true;
+                }
+            }
+        }
+
+        if (hitSurface) {
+            if (!measurePointASet_) {
+                measurePointA_ = hitPoint;
+                measurePointASet_ = true;
+                measurePointBSet_ = false;
+                emit statusMessage(QStringLiteral("Measure: first point set. Click second point."));
+            } else {
+                measurePointB_ = hitPoint;
+                measurePointBSet_ = true;
+                float dist = (measurePointB_ - measurePointA_).length();
+                emit statusMessage(QStringLiteral("Distance: %1 mm").arg(dist, 0, 'f', 2));
+            }
+            update();
+        }
+        return;
+    }
+
     if (e->button() == Qt::LeftButton) {
         if (scene_ && (activeTool_ == Tool3d::Move || activeTool_ == Tool3d::Rotate || activeTool_ == Tool3d::Scale)
             && !scene_->selectedIndices().isEmpty()) {
@@ -605,6 +675,18 @@ void Canvas3dWidget::mousePressEvent(QMouseEvent *e) {
 void Canvas3dWidget::mouseMoveEvent(QMouseEvent *e) {
     QPoint delta = e->pos() - lastMousePos_;
     lastMousePos_ = e->pos();
+
+    // Mode pill hover cursor
+    if (!modePillRect_.isNull() && modePillRect_.contains(e->pos())) {
+        setCursor(Qt::PointingHandCursor);
+        QToolTip::showText(e->globalPosition().toPoint(),
+            QStringLiteral("Click to cycle modes (Object → Edit → Sculpt)"), this);
+    } else if (cursor().shape() == Qt::PointingHandCursor && !dragging_ && !orbiting_ && !panning_) {
+        // Only reset if we set it for the mode pill (avoid overriding tool cursors)
+        // Check if we're not hovering other interactive elements
+        if (!sketchLengthBadgeRect_.contains(e->pos()) && !sketchAngleBadgeRect_.contains(e->pos()))
+            unsetCursor();
+    }
 
     // Sculpt mode stroke
     if (sculptMode_) {
@@ -942,11 +1024,42 @@ void Canvas3dWidget::mouseReleaseEvent(QMouseEvent *e) {
     dragObjectIndex_ = -1;
     activeGizmoAxis_ = GizmoAxis::None;
 
-    if (activeTool_ == Tool3d::Extrude) setCursor(Qt::SizeVerCursor);
+    if (activeTool_ == Tool3d::Extrude || activeTool_ == Tool3d::Bevel) setCursor(Qt::SizeVerCursor);
+    else if (activeTool_ == Tool3d::Knife || activeTool_ == Tool3d::LoopCut) setCursor(Qt::CrossCursor);
     else setCursor(Qt::ArrowCursor);
 }
 
 void Canvas3dWidget::wheelEvent(QWheelEvent *e) {
+    // Interactive loop cut: scroll to adjust position, Ctrl+scroll for cut count
+    if (loopCutPreviewing_ && faceMode_) {
+        const float delta = (e->angleDelta().y() > 0) ? 0.05f : -0.05f;
+        if (e->modifiers() & Qt::ControlModifier) {
+            // Ctrl+scroll: add/remove cuts
+            loopCutCount_ = qBound(1, loopCutCount_ + (delta > 0 ? 1 : -1), 10);
+        } else {
+            // Scroll: slide position
+            loopCutPosition_ = qBound(0.05f, loopCutPosition_ + delta, 0.95f);
+        }
+        // Re-apply preview
+        editMesh_ = loopCutBaseMesh_;
+        if (loopCutCount_ == 1) {
+            editMesh_.loopCut(loopCutEdge_, loopCutPosition_);
+        } else {
+            // Multiple evenly-spaced cuts (apply in reverse so edge indices stay valid)
+            editMesh_ = loopCutBaseMesh_;
+            for (int i = loopCutCount_ - 1; i >= 0; --i) {
+                float t = float(i + 1) / float(loopCutCount_ + 1);
+                editMesh_.loopCut(loopCutEdge_, t);
+            }
+        }
+        emit statusMessage(QStringLiteral("Loop Cut: pos=%1  cuts=%2")
+            .arg(QString::number(loopCutPosition_, 'f', 2))
+            .arg(loopCutCount_));
+        update();
+        e->accept();
+        return;
+    }
+
     float factor = e->angleDelta().y() > 0 ? 0.9f : 1.1f;
     cameraDist_ = qBound(1.0f, cameraDist_ * factor, 5000.0f);
     emit cameraChanged();

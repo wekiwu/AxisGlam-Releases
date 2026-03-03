@@ -113,6 +113,12 @@ void Canvas3dWidget::enterSculptMode() {
     sculptMode_ = true;
     sculptStrokeActive_ = false;
 
+    // Show mode toast
+    modeToastText_ = QStringLiteral("Sculpt Mode");
+    modeToastColor_ = QColor(180, 130, 255);
+    modeToastOpacity_ = 1.0f;
+    if (modeToastTimer_) modeToastTimer_->start();
+
     refreshToolCompartmentContext();
     update();
 }
@@ -132,6 +138,12 @@ void Canvas3dWidget::exitSculptMode() {
     sculptMode_ = false;
     sculptObjectIndex_ = -1;
     sculptStrokeActive_ = false;
+
+    // Show mode toast
+    modeToastText_ = QStringLiteral("Object Mode");
+    modeToastColor_ = QColor(112, 186, 255);
+    modeToastOpacity_ = 1.0f;
+    if (modeToastTimer_) modeToastTimer_->start();
 
     refreshToolCompartmentContext();
     rebuildFromScene();
@@ -195,6 +207,9 @@ void Canvas3dWidget::handleSculptMouse(QMouseEvent *e, bool press, bool move, bo
         // Scale strength by tablet pressure (1.0 for mouse)
         params.strength = sculptBrushStrength_ * tabletPressure_;
         params.invert = (e->modifiers() & Qt::ControlModifier);
+        // Shift temporarily switches to Smooth brush (Blender convention)
+        if (e->modifiers() & Qt::ShiftModifier)
+            params.brush = SculptBrush::Smooth;
         params.mirrorX = sculptMirrorX_;
         params.mirrorY = sculptMirrorY_;
         params.mirrorZ = sculptMirrorZ_;
@@ -320,8 +335,9 @@ void Canvas3dWidget::drawSculptBrushCursor(const QMatrix4x4 &vp) {
         QVector3D p0 = center + tangent * (radius * qCos(a0)) + bitangent * (radius * qSin(a0));
         QVector3D p1 = center + tangent * (radius * qCos(a1)) + bitangent * (radius * qSin(a1));
 
-        // Neon cyan color with alpha
-        float r = 0.3f, g = 0.85f, b = 1.0f, a = 0.9f;
+        // Neon cyan color — alpha scales with brush strength for visual feedback
+        float r = 0.3f, g = 0.85f, b = 1.0f;
+        float a = 0.4f + 0.55f * sculptBrushStrength_; // dim at low strength, bright at high
         circleData << p0.x() << p0.y() << p0.z() << r << g << b << a;
         circleData << p1.x() << p1.y() << p1.z() << r << g << b << a;
     }
@@ -353,14 +369,14 @@ void Canvas3dWidget::drawSculptBrushCursor(const QMatrix4x4 &vp) {
     lineShader_->enableAttributeArray("aColor");
     lineShader_->setAttributeBuffer("aColor", GL_FLOAT, 3 * sizeof(float), 4, 7 * sizeof(float));
 
-    glLineWidth(2.0f);
+    glLineWidth(2.0f + sculptBrushStrength_ * 1.5f);
     // Use depth test with polygon offset so the cursor sits on the surface
     // instead of drawing through the back of the mesh
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
     glEnable(GL_POLYGON_OFFSET_LINE);
     glPolygonOffset(-1.0f, -1.0f);
-    glDrawArrays(GL_LINES, 0, segments * 2);
+    glDrawArrays(GL_LINES, 0, segments * 2); // 1 ring × 2 verts per segment
     glDisable(GL_POLYGON_OFFSET_LINE);
     glDepthFunc(GL_LESS);
 

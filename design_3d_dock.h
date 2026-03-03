@@ -126,6 +126,7 @@ private:
     void logFeature(const QString &kind, const QString &label, int objectIndex = -1);
     int selectedIndex() const;
     QList<int> selectedIndices() const;
+    void exportSelectedAsStl();
 
     // ── References ──
     Scene3dDocument *scene_ = nullptr;

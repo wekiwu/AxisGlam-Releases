@@ -94,17 +94,7 @@ int Canvas3dWidget::pickObject(const QPoint &screenPos) const {
 
 // Mouse navigation handlers are implemented in canvas_3d_navigation.cpp.
 
-// ============================================================================
-// Mesh Drawing (stub — handled in paintGL per-object loop)
-// ============================================================================
 
-void Canvas3dWidget::drawMesh(const QMatrix4x4 &mvp, const QMatrix4x4 &model,
-                               const QVector4D &color, bool wireframe) {
-    Q_UNUSED(mvp)
-    Q_UNUSED(model)
-    Q_UNUSED(color)
-    Q_UNUSED(wireframe)
-}
 
 // ============================================================================
 // Face Highlighting (overlay for face mode)
@@ -297,6 +287,7 @@ void Canvas3dWidget::handleFaceToolMouse(QMouseEvent *e, bool press, bool move, 
                     extruding_ = true;
                     extrudeStartPos_ = e->pos();
                     extrudeAccum_ = 0.0f;
+                    numericInputBuffer_.clear();
                 }
 
                 // Interactive inset: begin drag
@@ -306,6 +297,7 @@ void Canvas3dWidget::handleFaceToolMouse(QMouseEvent *e, bool press, bool move, 
                     insetting_ = true;
                     insetStartPos_ = e->pos();
                     insetAccum_ = 0.0f;
+                    numericInputBuffer_.clear();
                 }
             } else if (!e->modifiers().testFlag(Qt::ControlModifier)
                     && !e->modifiers().testFlag(Qt::ShiftModifier)) {
@@ -367,7 +359,7 @@ void Canvas3dWidget::handleFaceToolMouse(QMouseEvent *e, bool press, bool move, 
         }
     }
 
-    // ── Knife Tool ──
+    // ── Subdivide Tool ──
     if (activeTool_ == Tool3d::Knife) {
         if (move) {
             int face = pickFaceAtScreen(e->pos());
@@ -380,52 +372,105 @@ void Canvas3dWidget::handleFaceToolMouse(QMouseEvent *e, bool press, bool move, 
         if (press && e->button() == Qt::LeftButton) {
             int face = pickFaceAtScreen(e->pos());
             if (face >= 0) {
-                // Knife: subdivide the clicked face from its centroid
                 editMesh_.subdivideFace(face);
                 commitFaceEdits();
+                emit statusMessage(QStringLiteral("Face subdivided"));
+            } else {
+                emit statusMessage(QStringLiteral("No face under cursor"));
             }
         }
     }
 
     if (activeTool_ == Tool3d::LoopCut && press && e->button() == Qt::LeftButton) {
-        QVector3D rayOrig;
-        QVector3D rayDir = screenToRay(e->pos(), rayOrig);
-
-        const auto &obj = scene_->object(faceEditObjectIndex_);
-        QMatrix4x4 model;
-        model.translate(obj.position);
-        model.rotate(obj.rotation.x(), 1, 0, 0);
-        model.rotate(obj.rotation.y(), 0, 1, 0);
-        model.rotate(obj.rotation.z(), 0, 0, 1);
-        model.scale(obj.scaleFactors);
-        QMatrix4x4 invModel = model.inverted();
-
-        QVector3D localOrig = invModel.map(rayOrig);
-        QVector4D dirW = invModel * QVector4D(rayDir, 0.0f);
-        QVector3D localDir = QVector3D(dirW.x(), dirW.y(), dirW.z()).normalized();
-
-        int edge = editMesh_.pickEdge(localOrig, localDir);
-        if (edge >= 0) {
-            editMesh_.loopCut(edge, 0.5f);
+        if (loopCutPreviewing_) {
+            // Confirm the loop cut
             commitFaceEdits();
-            emit statusMessage(QStringLiteral("Loop cut inserted"));
+            loopCutPreviewing_ = false;
+            loopCutEdge_ = -1;
+            emit statusMessage(QStringLiteral("Loop cut confirmed"));
+        } else {
+            // Pick edge and enter preview mode
+            QVector3D rayOrig;
+            QVector3D rayDir = screenToRay(e->pos(), rayOrig);
+
+            const auto &obj = scene_->object(faceEditObjectIndex_);
+            QMatrix4x4 model;
+            model.translate(obj.position);
+            model.rotate(obj.rotation.x(), 1, 0, 0);
+            model.rotate(obj.rotation.y(), 0, 1, 0);
+            model.rotate(obj.rotation.z(), 0, 0, 1);
+            model.scale(obj.scaleFactors);
+            QMatrix4x4 invModel = model.inverted();
+
+            QVector3D localOrig = invModel.map(rayOrig);
+            QVector4D dirW = invModel * QVector4D(rayDir, 0.0f);
+            QVector3D localDir = QVector3D(dirW.x(), dirW.y(), dirW.z()).normalized();
+
+            int edge = editMesh_.pickEdge(localOrig, localDir);
+            if (edge >= 0) {
+                loopCutBaseMesh_ = editMesh_;
+                loopCutEdge_ = edge;
+                loopCutPosition_ = 0.5f;
+                loopCutCount_ = 1;
+                loopCutPreviewing_ = true;
+                // Apply initial preview
+                editMesh_ = loopCutBaseMesh_;
+                editMesh_.loopCut(loopCutEdge_, loopCutPosition_);
+                emit statusMessage(QStringLiteral("Loop Cut: Scroll to slide, Scroll+Ctrl for count, LMB to confirm, Esc to cancel"));
+                update();
+            }
         }
     }
 
-    // ── Bevel Tool ──
-    if (activeTool_ == Tool3d::Bevel && press && e->button() == Qt::LeftButton) {
-        QList<int> sel = editMesh_.selectedFaces();
-        if (!sel.isEmpty()) {
-            editMesh_.bevelFaces(sel, 1.0f);
-            commitFaceEdits();
-            emit statusMessage(QString::fromUtf8("Beveled %1 face(s)").arg(sel.size()));
+    // ── Bevel Tool (interactive drag) ──
+    if (activeTool_ == Tool3d::Bevel) {
+        if (press && e->button() == Qt::LeftButton) {
+            QList<int> sel = editMesh_.selectedFaces();
+            if (!sel.isEmpty()) {
+                bevelBaseSelection_ = sel;
+                bevelBaseMesh_ = editMesh_;
+                beveling_ = true;
+                bevelStartPos_ = e->pos();
+                bevelAccum_ = 0.0f;
+                numericInputBuffer_.clear();
+            } else {
+                emit statusMessage(QStringLiteral("No faces selected for bevel"));
+            }
+        }
+        if (move && beveling_) {
+            float dy = (bevelStartPos_.y() - e->pos().y()) * 0.05f;
+            float newAccum = qMax(0.0f, dy);
+            if (std::fabs(newAccum - bevelAccum_) > 0.005f) {
+                editMesh_ = bevelBaseMesh_;
+                if (newAccum > 0.01f) {
+                    editMesh_.bevelFaces(bevelBaseSelection_, newAccum);
+                }
+                bevelAccum_ = newAccum;
+                update();
+            }
+        }
+        if (release && e->button() == Qt::LeftButton && beveling_) {
+            beveling_ = false;
+            if (bevelAccum_ > 0.01f) {
+                commitFaceEdits();
+                emit statusMessage(QString::fromUtf8("Beveled %1 face(s) by %2")
+                                   .arg(bevelBaseSelection_.size())
+                                   .arg(bevelAccum_, 0, 'f', 2));
+            } else {
+                editMesh_ = bevelBaseMesh_;
+            }
+            bevelBaseSelection_.clear();
         }
     }
 
     // ── Vertex Select ──
     if (activeTool_ == Tool3d::VertexSelect) {
         if (move) {
-            // Could highlight hovered vertex here in future
+            int vert = pickVertexAtScreen(e->pos());
+            if (vert != hoveredVertex_) {
+                hoveredVertex_ = vert;
+                update();
+            }
         }
         if (press && e->button() == Qt::LeftButton) {
             // Start box select or pick single vertex
@@ -459,14 +504,27 @@ void Canvas3dWidget::handleFaceToolMouse(QMouseEvent *e, bool press, bool move, 
             if (edge >= 0) {
                 bool ctrl = e->modifiers() & Qt::ControlModifier;
                 bool shift = e->modifiers() & Qt::ShiftModifier;
-                if (ctrl || shift) {
+                bool alt = e->modifiers() & Qt::AltModifier;
+
+                if (alt) {
+                    // Alt+Click: select entire edge loop
+                    QVector<int> loop = editMesh_.traceEdgeLoop(edge);
+                    if (!ctrl && !shift)
+                        editMesh_.clearEdgeSelection();
+                    for (int he : loop)
+                        editMesh_.selectEdge(he, true);
+                    emit statusMessage(QStringLiteral("Edge loop: %1 edge(s) selected")
+                                       .arg(editMesh_.selectedEdges().size()));
+                } else if (ctrl || shift) {
                     editMesh_.selectEdge(edge, !editMesh_.isEdgeSelected(edge));
+                    emit statusMessage(QString::fromUtf8("%1 edge(s) selected")
+                                       .arg(editMesh_.selectedEdges().size()));
                 } else {
                     editMesh_.clearEdgeSelection();
                     editMesh_.selectEdge(edge, true);
+                    emit statusMessage(QString::fromUtf8("%1 edge(s) selected")
+                                       .arg(editMesh_.selectedEdges().size()));
                 }
-                emit statusMessage(QString::fromUtf8("%1 edge(s) selected")
-                                   .arg(editMesh_.selectedEdges().size()));
                 update();
             } else if (!e->modifiers().testFlag(Qt::ControlModifier)
                     && !e->modifiers().testFlag(Qt::ShiftModifier)) {
@@ -585,6 +643,15 @@ void Canvas3dWidget::keyPressEvent(QKeyEvent *e) {
         break;
     case Qt::Key_K:
         setActiveTool(Tool3d::Knife);
+        break;
+    case Qt::Key_M:
+        if (!faceMode_ && !sculptMode_) {
+            setActiveTool(Tool3d::Measure);
+            measurePointASet_ = false;
+            measurePointBSet_ = false;
+            emit statusMessage(QStringLiteral("Measure tool: click two points on mesh surfaces"));
+            update();
+        }
         break;
     case Qt::Key_B:
         if (faceMode_ && !boxSelecting_) {
@@ -709,6 +776,14 @@ void Canvas3dWidget::keyPressEvent(QKeyEvent *e) {
 
     case Qt::Key_Escape:
         // Cancel in-progress face operations
+        if (loopCutPreviewing_) {
+            loopCutPreviewing_ = false;
+            editMesh_ = loopCutBaseMesh_;
+            loopCutEdge_ = -1;
+            emit statusMessage(QStringLiteral("Loop cut cancelled"));
+            update();
+            break;
+        }
         if (extruding_) {
             extruding_ = false;
             editMesh_ = extrudeBaseMesh_;
@@ -721,6 +796,16 @@ void Canvas3dWidget::keyPressEvent(QKeyEvent *e) {
             insetting_ = false;
             editMesh_ = insetBaseMesh_;
             insetAccum_ = 0.0f;
+            numericInputBuffer_.clear();
+            update();
+            break;
+        }
+        if (beveling_) {
+            beveling_ = false;
+            editMesh_ = bevelBaseMesh_;
+            bevelAccum_ = 0.0f;
+            bevelBaseSelection_.clear();
+            numericInputBuffer_.clear();
             update();
             break;
         }
@@ -795,7 +880,7 @@ void Canvas3dWidget::keyPressEvent(QKeyEvent *e) {
             if (faceMode_ && !faceUndoStack_.isEmpty()) {
                 faceRedoStack_.append(editMesh_);
                 editMesh_ = faceUndoStack_.takeLast();
-                commitFaceEdits();
+                applyFaceEditsToScene();
                 break;
             }
             e->ignore();
@@ -888,8 +973,10 @@ void Canvas3dWidget::keyPressEvent(QKeyEvent *e) {
             update();
         } else if (ctrl && faceMode_ && !faceRedoStack_.isEmpty()) {
             faceUndoStack_.append(editMesh_);
+            if (faceUndoStack_.size() > 32)
+                faceUndoStack_.removeFirst();
             editMesh_ = faceRedoStack_.takeLast();
-            commitFaceEdits();
+            applyFaceEditsToScene();
         }
         break;
 
@@ -906,6 +993,78 @@ void Canvas3dWidget::keyPressEvent(QKeyEvent *e) {
         break;
 
     default:
+        // ── Numeric input during interactive extrude/inset/bevel ──
+        if (extruding_ || insetting_ || beveling_) {
+            const int key = e->key();
+            if (key >= Qt::Key_0 && key <= Qt::Key_9) {
+                numericInputBuffer_.append(QChar('0' + (key - Qt::Key_0)));
+            } else if (key == Qt::Key_Period && !numericInputBuffer_.contains(QLatin1Char('.'))) {
+                numericInputBuffer_.append(QLatin1Char('.'));
+            } else if (key == Qt::Key_Minus && numericInputBuffer_.isEmpty()) {
+                numericInputBuffer_.append(QLatin1Char('-'));
+            } else if (key == Qt::Key_Backspace && !numericInputBuffer_.isEmpty()) {
+                numericInputBuffer_.chop(1);
+            } else if (key == Qt::Key_Return || key == Qt::Key_Enter) {
+                // Confirm numeric value and commit
+                bool ok = false;
+                const float val = numericInputBuffer_.toFloat(&ok);
+                if (ok) {
+                    if (extruding_) {
+                        editMesh_ = extrudeBaseMesh_;
+                        editMesh_.extrudeFaces(extrudeBaseSelection_, val);
+                        extrudeAccum_ = val;
+                        extruding_ = false;
+                        commitFaceEdits();
+                        emit statusMessage(QString::fromUtf8("Extruded %1 face(s) by %2")
+                                           .arg(extrudeBaseSelection_.size()).arg(val, 0, 'f', 2));
+                        extrudeBaseSelection_.clear();
+                    } else if (insetting_) {
+                        editMesh_ = insetBaseMesh_;
+                        if (val > 0.01f) editMesh_.insetFace(insetBaseFace_, val);
+                        insetAccum_ = val;
+                        insetting_ = false;
+                        commitFaceEdits();
+                        emit statusMessage(QString::fromUtf8("Inset by %1").arg(val, 0, 'f', 2));
+                    } else if (beveling_) {
+                        editMesh_ = bevelBaseMesh_;
+                        if (val > 0.01f) editMesh_.bevelFaces(bevelBaseSelection_, val);
+                        bevelAccum_ = val;
+                        beveling_ = false;
+                        commitFaceEdits();
+                        emit statusMessage(QString::fromUtf8("Beveled %1 face(s) by %2")
+                                           .arg(bevelBaseSelection_.size()).arg(val, 0, 'f', 2));
+                        bevelBaseSelection_.clear();
+                    }
+                }
+                numericInputBuffer_.clear();
+            } else {
+                break;
+            }
+
+            // Live preview from typed value
+            if (extruding_ || insetting_ || beveling_) {
+                bool ok = false;
+                const float val = numericInputBuffer_.toFloat(&ok);
+                if (ok && std::fabs(val) > 0.001f) {
+                    if (extruding_) {
+                        editMesh_ = extrudeBaseMesh_;
+                        editMesh_.extrudeFaces(extrudeBaseSelection_, val);
+                        extrudeAccum_ = val;
+                    } else if (insetting_) {
+                        editMesh_ = insetBaseMesh_;
+                        if (val > 0.01f) editMesh_.insetFace(insetBaseFace_, val);
+                        insetAccum_ = val;
+                    } else if (beveling_) {
+                        editMesh_ = bevelBaseMesh_;
+                        if (val > 0.01f) editMesh_.bevelFaces(bevelBaseSelection_, val);
+                        bevelAccum_ = val;
+                    }
+                }
+                update();
+            }
+            e->accept();
+            return;
+        }
         QOpenGLWidget::keyPressEvent(e);
         return;
     }
@@ -1034,6 +1193,13 @@ void Canvas3dWidget::showContextMenu(const QPoint &pos) {
 
         auto *actLoopCut = menu.addAction(QStringLiteral("Loop Cut  (Ctrl+R)"));
         connect(actLoopCut, &QAction::triggered, this, [this]() { setActiveTool(Tool3d::LoopCut); });
+
+        auto *actKnife = menu.addAction(QStringLiteral("Subdivide  (K)"));
+        connect(actKnife, &QAction::triggered, this, [this]() { setActiveTool(Tool3d::Knife); });
+
+        auto *actBevel = menu.addAction(QStringLiteral("Bevel  (B)"));
+        connect(actBevel, &QAction::triggered, this, [this]() { setActiveTool(Tool3d::Bevel); });
+        actBevel->setEnabled(editMesh_.selectedFaces().size() > 0);
 
         menu.addSeparator();
 

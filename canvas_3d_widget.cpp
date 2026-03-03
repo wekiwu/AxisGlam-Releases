@@ -13,6 +13,7 @@
 #include <QPainter>
 #include <QToolTip>
 #include <QCursor>
+#include <QSettings>
 
 #if !defined(__ANDROID__)
 
@@ -112,9 +113,11 @@ static const char *kLineVertSrc = R"(
     attribute vec3 aPos;
     attribute vec4 aColor;
     uniform mat4 uMVP;
+    uniform float uPointSize;
     varying vec4 vColor;
     void main() {
         gl_Position = uMVP * vec4(aPos, 1.0);
+        gl_PointSize = uPointSize;
         vColor = aColor;
     }
 )";
@@ -242,10 +245,48 @@ Canvas3dWidget::Canvas3dWidget(QWidget *parent)
         update();
     });
 
+    // Mode-change toast timer (fades out over ~0.6s)
+    modeToastTimer_ = new QTimer(this);
+    modeToastTimer_->setInterval(30);
+    connect(modeToastTimer_, &QTimer::timeout, this, [this]() {
+        modeToastOpacity_ -= 0.04f;
+        if (modeToastOpacity_ <= 0.0f) {
+            modeToastOpacity_ = 0.0f;
+            modeToastTimer_->stop();
+        }
+        update();
+    });
+
+    // Load persisted sculpt preferences
+    {
+        QSettings s;
+        s.beginGroup(QStringLiteral("Canvas3d"));
+        sculptBrushRadius_ = s.value(QStringLiteral("sculptBrushRadius"), 10.0f).toFloat();
+        sculptBrushStrength_ = s.value(QStringLiteral("sculptBrushStrength"), 0.3f).toFloat();
+        sculptMirrorX_ = s.value(QStringLiteral("sculptMirrorX"), false).toBool();
+        sculptMirrorY_ = s.value(QStringLiteral("sculptMirrorY"), false).toBool();
+        sculptMirrorZ_ = s.value(QStringLiteral("sculptMirrorZ"), false).toBool();
+        showWireframe_ = s.value(QStringLiteral("showWireframe"), true).toBool();
+        s.endGroup();
+    }
+
     refreshToolCompartmentContext();
 }
 
 Canvas3dWidget::~Canvas3dWidget() {
+    // Save sculpt preferences
+    {
+        QSettings s;
+        s.beginGroup(QStringLiteral("Canvas3d"));
+        s.setValue(QStringLiteral("sculptBrushRadius"), sculptBrushRadius_);
+        s.setValue(QStringLiteral("sculptBrushStrength"), sculptBrushStrength_);
+        s.setValue(QStringLiteral("sculptMirrorX"), sculptMirrorX_);
+        s.setValue(QStringLiteral("sculptMirrorY"), sculptMirrorY_);
+        s.setValue(QStringLiteral("sculptMirrorZ"), sculptMirrorZ_);
+        s.setValue(QStringLiteral("showWireframe"), showWireframe_);
+        s.endGroup();
+    }
+
     if (stressAnimTimer_) stressAnimTimer_->stop();
     makeCurrent();
     for (auto &gpu : objectGpu_) {
@@ -332,7 +373,10 @@ void Canvas3dWidget::setActiveTool(Tool3d tool) {
     if (toolCompartment_) toolCompartment_->setActiveTool(tool);
 
     setCursor(tool == Tool3d::Knife ? Qt::CrossCursor :
+              tool == Tool3d::LoopCut ? Qt::CrossCursor :
+              tool == Tool3d::Bevel ? Qt::SizeVerCursor :
               tool == Tool3d::Extrude ? Qt::SizeVerCursor :
+              tool == Tool3d::Measure ? Qt::CrossCursor :
               isSculptTool ? Qt::CrossCursor : Qt::ArrowCursor);
     emit toolChanged(tool);
     syncOverlayState();
@@ -353,6 +397,12 @@ void Canvas3dWidget::enterFaceMode(int objectIndex) {
     faceUndoStack_.clear();
     faceRedoStack_.clear();
 
+    // Show mode toast
+    modeToastText_ = QStringLiteral("Edit Mode");
+    modeToastColor_ = QColor(255, 150, 58);
+    modeToastOpacity_ = 1.0f;
+    if (modeToastTimer_) modeToastTimer_->start();
+
     makeCurrent();
     rebuildFaceBuffers();
     doneCurrent();
@@ -370,6 +420,12 @@ void Canvas3dWidget::exitFaceMode() {
     hoveredFace_ = -1;
     faceUndoStack_.clear();
     faceRedoStack_.clear();
+
+    // Show mode toast
+    modeToastText_ = QStringLiteral("Object Mode");
+    modeToastColor_ = QColor(112, 186, 255);
+    modeToastOpacity_ = 1.0f;
+    if (modeToastTimer_) modeToastTimer_->start();
 
     makeCurrent();
     if (faceVbo_.isCreated()) faceVbo_.destroy();
@@ -396,6 +452,12 @@ void Canvas3dWidget::commitFaceEdits() {
     if (faceUndoStack_.size() > 32)
         faceUndoStack_.removeFirst();
     faceRedoStack_.clear();
+
+    applyFaceEditsToScene();
+}
+
+void Canvas3dWidget::applyFaceEditsToScene() {
+    if (!faceMode_ || !scene_ || faceEditObjectIndex_ < 0) return;
 
     auto &obj = scene_->object(faceEditObjectIndex_);
     obj.originalMesh = editMesh_.toTriangleMesh();
@@ -484,7 +546,7 @@ QMatrix4x4 Canvas3dWidget::projectionMatrix() const {
         proj.ortho(-orthoHalf * aspect, orthoHalf * aspect,
                    -orthoHalf, orthoHalf, 0.1f, 10000.0f);
     } else {
-        proj.perspective(45.0f, aspect, 0.1f, 10000.0f);
+        proj.perspective(cameraFov_, aspect, 0.1f, 10000.0f);
     }
     return proj;
 }

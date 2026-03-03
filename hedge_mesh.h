@@ -105,6 +105,15 @@ public:
     /// Insert a loop cut along the edge ring containing `edgeIdx` at `position` (0..1).
     void loopCut(int edgeIdx, float position = 0.5f);
 
+    /// Trace the edge ring starting from `edgeIdx` and return the list of half-edge indices.
+    /// Used for loop cut preview (visualize where the cut will go before committing).
+    QVector<int> traceEdgeRing(int edgeIdx) const;
+
+    /// Trace the edge loop starting from `edgeIdx` (follows edges sharing faces).
+    /// Unlike traceEdgeRing (which crosses faces), this follows edges around a loop
+    /// of connected edges — useful for Alt+Click edge loop selection.
+    QVector<int> traceEdgeLoop(int edgeIdx) const;
+
     /// Bevel selected faces outward by `amount`, creating chamfered transition faces.
     void bevelFaces(const QList<int> &faceIndices, float amount);
 

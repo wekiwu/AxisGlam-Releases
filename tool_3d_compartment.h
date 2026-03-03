@@ -41,7 +41,7 @@ enum class Tool3d {
     Inset,         ///< Inset selected faces
     Bevel,         ///< Bevel selected faces
     LoopCut,       ///< Insert edge loop
-    Knife,         ///< Knife/cut tool
+    Knife,         ///< Subdivide/split face tool
     // ── Sculpt tools ──
     SculptGrab,    ///< Pull/push vertices under brush
     SculptSmooth,  ///< Average vertex positions
@@ -51,6 +51,8 @@ enum class Tool3d {
     SculptPinch,   ///< Pinch vertices toward center
     SculptClay,    ///< Add material along normal
     SculptScrape,  ///< Scrape surface flat
+    // ── Utility tools ──
+    Measure,       ///< Two-point distance measurement
 };
 
 /// Floating left-side tool compartment for the 3D canvas, visually matching
@@ -66,6 +68,10 @@ public:
 
     /// Returns true if the active tool is a sculpt brush.
     bool isSculptTool() const;
+
+    /// Update sculpt slider positions (called from canvas when bracket keys change radius/strength)
+    void setSculptBrushRadius(float radius);
+    void setSculptBrushStrength(float strength);
 
 signals:
     void toolChanged(Tool3d tool);
@@ -116,6 +122,10 @@ private:
     QMenu *primitiveMenu_ = nullptr;
     QToolButton *booleanButton_ = nullptr;
     QMenu *booleanMenu_ = nullptr;
+    QSlider *radiusSlider_ = nullptr;
+    QLabel *radiusValueLabel_ = nullptr;
+    QSlider *strengthSlider_ = nullptr;
+    QLabel *strengthValueLabel_ = nullptr;
 };
 
 } // namespace laserapp

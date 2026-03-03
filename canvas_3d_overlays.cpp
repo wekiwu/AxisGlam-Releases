@@ -265,9 +265,12 @@ void Canvas3dWidget::createOverlayCompartments() {
     syncOverlayState();
 
     auto *gizmoMenu = new QMenu(this);
-    auto *generatorsMenu = gizmoMenu->addMenu(makeCubeIcon(accent), QStringLiteral("Parametric Generators"));
+
+    // ── Generators Section ──
+    auto *generatorsMenu = gizmoMenu->addMenu(makeCubeIcon(accent), QStringLiteral("Generators"));
     auto *fastenersMenu = generatorsMenu->addMenu(QStringLiteral("Fasteners"));
     auto *fixturesMenu = generatorsMenu->addMenu(QStringLiteral("Fixtures"));
+    auto *mechanicalMenu = generatorsMenu->addMenu(QStringLiteral("Mechanical"));
     auto *enclosuresMenu = generatorsMenu->addMenu(QStringLiteral("Enclosures"));
     generatorsMenu->addSeparator();
 
@@ -294,7 +297,6 @@ void Canvas3dWidget::createOverlayCompartments() {
         emit parametricGeneratorRequested(QStringLiteral("camera_riser_block"));
     });
 
-    auto *mechanicalMenu = generatorsMenu->addMenu(QStringLiteral("Mechanical"));
     mechanicalMenu->addAction(QStringLiteral("Spur Gear…"), this, [this]() {
         emit parametricGeneratorRequested(QStringLiteral("spur_gear"));
     });
@@ -318,28 +320,11 @@ void Canvas3dWidget::createOverlayCompartments() {
     generatorsMenu->addAction(makeManufactureIcon(accent), QStringLiteral("Plate with Center Hole…"), this, [this]() {
         emit plateWithCenterHoleRequested();
     });
-    generatorsMenu->addAction(makeStressIcon(accent), QStringLiteral("Mekiwu Idea: Bloom Coaster (Generate + Print)…"), this, [this]() {
+    generatorsMenu->addAction(makeStressIcon(accent), QStringLiteral("Bloom Coaster…"), this, [this]() {
         emit mekiwuParametricIdeaRequested();
     });
 
-    gizmoMenu->addAction(makeTargetIcon(accent), QStringLiteral("Viewport Sketch Workspace…"), this, [this]() {
-        emit viewportSketchWorkspaceRequested();
-    });
-    gizmoMenu->addSeparator();
-    gizmoMenu->addAction(makeStressIcon(accent), QStringLiteral("Mekiwu Idea: Bloom Coaster (Generate + Print)…"), this, [this]() {
-        emit mekiwuParametricIdeaRequested();
-    });
-    gizmoMenu->addAction(makeManufactureIcon(accent), QStringLiteral("Create Plate with Center Hole…"), this, [this]() {
-        emit plateWithCenterHoleRequested();
-    });
-    gizmoMenu->addSeparator();
-    gizmoMenu->addAction(makeCubeIcon(accent), QStringLiteral("Scene / Properties Panel"), this, [this]() {
-        emit sceneOverlayRequested();
-    });
-    gizmoMenu->addAction(makeTargetIcon(accent), QStringLiteral("Sketch Panel"), this, [this]() {
-        emit sketchOverlayRequested();
-    });
-    gizmoMenu->addSeparator();
+    // ── View Section ──
     gizmoMenu->addSection(QStringLiteral("View"));
     gizmoMenu->addAction(viewAllOverlayAction_);
     gizmoMenu->addAction(focusOverlayAction_);
@@ -348,18 +333,30 @@ void Canvas3dWidget::createOverlayCompartments() {
     gizmoMenu->addAction(viewTopOverlayAction_);
     gizmoMenu->addAction(projectionOverlayAction_);
     gizmoMenu->addAction(modeOverlayAction_);
-    gizmoMenu->addSeparator();
+
+    // ── Shading Section ──
     gizmoMenu->addSection(QStringLiteral("Shading"));
     gizmoMenu->addAction(wireOverlayAction_);
     gizmoMenu->addAction(solidOverlayAction_);
     gizmoMenu->addAction(materialOverlayAction_);
-    gizmoMenu->addSeparator();
-    gizmoMenu->addSection(QStringLiteral("Stress"));
+
+    // ── Analysis Section ──
+    gizmoMenu->addSection(QStringLiteral("Analysis"));
     gizmoMenu->addAction(stressOverlayAction_);
     gizmoMenu->addAction(stressAnimateAction_);
     gizmoMenu->addAction(stressPresetAction_);
-    gizmoMenu->addSeparator();
-    gizmoMenu->addSection(QStringLiteral("Workspace"));
+
+    // ── Panels Section ──
+    gizmoMenu->addSection(QStringLiteral("Panels"));
+    gizmoMenu->addAction(makeCubeIcon(accent), QStringLiteral("Scene / Properties"), this, [this]() {
+        emit sceneOverlayRequested();
+    });
+    gizmoMenu->addAction(makeTargetIcon(accent), QStringLiteral("Sketch"), this, [this]() {
+        emit sketchOverlayRequested();
+    });
+    gizmoMenu->addAction(makeTargetIcon(accent), QStringLiteral("Sketch Workspace"), this, [this]() {
+        emit viewportSketchWorkspaceRequested();
+    });
     gizmoMenu->addAction(manufactureOverlayAction_);
 
     sceneOverlayButton_ = new QToolButton(this);

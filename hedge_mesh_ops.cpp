@@ -263,6 +263,39 @@ void HEdgeMesh::subdivideFace(int faceIdx) {
 }
 
 // ============================================================================
+// Trace Edge Ring — returns half-edge indices forming the loop (for preview)
+// ============================================================================
+
+QVector<int> HEdgeMesh::traceEdgeRing(int edgeIdx) const {
+    if (edgeIdx < 0 || edgeIdx >= halfEdges_.size()) return {};
+
+    QVector<int> loopEdges;
+    QSet<int> visitedFaces;
+    int curEdge = edgeIdx;
+    int safety = 0;
+
+    do {
+        loopEdges.append(curEdge);
+
+        int twin = halfEdges_[curEdge].twin;
+        if (twin < 0) break;
+
+        int nextFace = halfEdges_[twin].face;
+        if (nextFace < 0 || visitedFaces.contains(nextFace)) break;
+        visitedFaces.insert(nextFace);
+
+        // In a quad face: the continuing edge is "across" from twin
+        int cont = halfEdges_[halfEdges_[twin].next].next;
+        if (cont < 0) break;
+
+        curEdge = cont;
+        if (++safety > 10000) break;
+    } while (curEdge != edgeIdx);
+
+    return loopEdges;
+}
+
+// ============================================================================
 // Loop Cut — splits faces along an edge loop
 // ============================================================================
 
@@ -500,6 +533,146 @@ void HEdgeMesh::buildTwins() {
             halfEdges_[twinIdx].twin = hei;
         }
     }
+}
+
+// ============================================================================
+// Edge Loop Traversal — follows connected edges sharing vertices
+// ============================================================================
+
+QVector<int> HEdgeMesh::traceEdgeLoop(int edgeIdx) const {
+    if (edgeIdx < 0 || edgeIdx >= halfEdges_.size()) return {};
+
+    // An edge loop follows edges that share vertices by picking the "straightest"
+    // continuation at each vertex. For quads, follow prev→twin at each end.
+    // This walks along edges rather than across faces (which is traceEdgeRing).
+
+    QVector<int> result;
+    QSet<int> visited;
+
+    // Normalize to canonical half-edge (lower index of pair)
+    auto canonical = [this](int he) -> int {
+        int tw = halfEdges_[he].twin;
+        if (tw >= 0 && tw < he) return tw;
+        return he;
+    };
+
+    // Walk in one direction from the starting edge
+    auto walkLoop = [&](int startHe, bool forward) -> QVector<int> {
+        QVector<int> path;
+        int cur = startHe;
+        int safety = 0;
+
+        while (++safety < 10000) {
+            int canon = canonical(cur);
+            if (visited.contains(canon)) break;
+            visited.insert(canon);
+            path.append(cur);
+
+            // Get the vertex we're walking toward
+            const auto &he = halfEdges_[cur];
+            int targetVertex = forward ? he.vertex : halfEdges_[he.prev >= 0 ? he.prev : cur].vertex;
+            if (forward && he.prev >= 0) {
+                // Target vertex = he.vertex (where the current half-edge points TO)
+                targetVertex = he.vertex;
+            } else if (!forward) {
+                // We're walking backward: target vertex is the origin vertex
+                // Origin = the vertex that the prev half-edge points TO... which is
+                // the vertex that twin points FROM.
+                if (he.twin >= 0) targetVertex = halfEdges_[he.twin].vertex;
+                else if (he.prev >= 0) targetVertex = halfEdges_[he.prev].vertex;
+                else break;
+            }
+
+            // At this vertex, find the best continuation edge.
+            // For quad meshes, the continuation is: next→next→twin (the "across" edge at the vertex).
+            // For general meshes, pick the edge most collinear with the current edge.
+
+            int bestNext = -1;
+
+            if (forward) {
+                // Try quad continuation: he→next→twin gives the edge across, then next
+                // Actually for edge loop: at the target vertex, continue via next->twin->next
+                // which is: the edge on the opposite side of the face from where we came in
+                int n = he.next;
+                if (n >= 0) {
+                    int nn = halfEdges_[n].next;
+                    // Check if face is a quad (count edges)
+                    int faceEdgeCount = 0;
+                    int iter = he.next;
+                    if (iter >= 0) {
+                        int start = iter;
+                        do {
+                            faceEdgeCount++;
+                            iter = halfEdges_[iter].next;
+                        } while (iter != start && iter >= 0 && faceEdgeCount < 100);
+                    }
+
+                    if (faceEdgeCount == 3 && nn >= 0) {
+                        // Triangle: take the exit edge (next→next)
+                        int exitTwin = halfEdges_[nn].twin;
+                        if (exitTwin >= 0) bestNext = exitTwin;
+                    } else if (faceEdgeCount == 4 && nn >= 0) {
+                        // Quad: skip one more to get the opposite edge
+                        int nnn = halfEdges_[nn].next;
+                        if (nnn >= 0) {
+                            int exitTwin = halfEdges_[nnn].twin;
+                            if (exitTwin >= 0 && !visited.contains(canonical(exitTwin)))
+                                bestNext = exitTwin;
+                        }
+                    }
+                }
+            } else {
+                // Walking backward: use twin→prev→prev→twin pattern
+                int tw = he.twin;
+                if (tw >= 0) {
+                    int p = halfEdges_[tw].prev;
+                    if (p >= 0) {
+                        int faceEdgeCount = 0;
+                        int iter = halfEdges_[tw].next;
+                        if (iter >= 0) {
+                            int start = iter;
+                            do {
+                                faceEdgeCount++;
+                                iter = halfEdges_[iter].next;
+                            } while (iter != start && iter >= 0 && faceEdgeCount < 100);
+                        }
+
+                        if (faceEdgeCount == 3) {
+                            int pp = halfEdges_[p].prev;
+                            if (pp >= 0 && !visited.contains(canonical(pp)))
+                                bestNext = pp;
+                        } else if (faceEdgeCount == 4) {
+                            int pp = halfEdges_[p].prev;
+                            if (pp >= 0) {
+                                int ppp = halfEdges_[pp].prev;
+                                if (ppp >= 0 && !visited.contains(canonical(ppp)))
+                                    bestNext = ppp;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (bestNext < 0) break;
+            cur = bestNext;
+        }
+
+        return path;
+    };
+
+    // Walk forward from the starting edge
+    QVector<int> forward = walkLoop(edgeIdx, true);
+
+    // Walk backward
+    QVector<int> backward = walkLoop(edgeIdx, false);
+
+    // Combine: backward (reversed, excluding first which is edgeIdx) + forward
+    result.reserve(forward.size() + backward.size());
+    for (int i = backward.size() - 1; i > 0; --i)
+        result.append(backward[i]);
+    result.append(forward);
+
+    return result;
 }
 
 } // namespace laserapp

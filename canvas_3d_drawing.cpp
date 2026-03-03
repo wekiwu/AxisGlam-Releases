@@ -304,6 +304,58 @@ void Canvas3dWidget::drawViewportHud() {
         p.setPen(modeColor);
         p.drawText(pillX + 18, pillY + fm.ascent() + 4, modeText);
 
+        // Active brush name sub-label (sculpt mode only)
+        if (sculptMode_) {
+            auto brushName = [](Tool3d tool) -> QString {
+                switch (tool) {
+                case Tool3d::SculptGrab:    return QStringLiteral("Grab");
+                case Tool3d::SculptSmooth:  return QStringLiteral("Smooth");
+                case Tool3d::SculptInflate: return QStringLiteral("Inflate");
+                case Tool3d::SculptFlatten: return QStringLiteral("Flatten");
+                case Tool3d::SculptCrease:  return QStringLiteral("Crease");
+                case Tool3d::SculptPinch:   return QStringLiteral("Pinch");
+                case Tool3d::SculptClay:    return QStringLiteral("Clay");
+                case Tool3d::SculptScrape:  return QStringLiteral("Scrape");
+                default:                     return QStringLiteral("Brush");
+                }
+            };
+            QFont brushFont(QStringLiteral("Segoe UI"), 7);
+            p.setFont(brushFont);
+            QFontMetrics bfm(brushFont);
+            const QString bname = brushName(activeTool_);
+            p.setPen(QColor(modeColor.red(), modeColor.green(), modeColor.blue(), 170));
+            p.drawText(pillX + pillW + 8, pillY + bfm.ascent() + 4, bname);
+        }
+
+        // ── Snap indicator badge (next to mode pill) ──
+        int badgeEndX = pillX + pillW;
+        if (snap3dModes_ != 0) {
+            QStringList activeSnaps;
+            if (snap3dModes_ & int(Snap3dMode::Vertex)) activeSnaps << QStringLiteral("Vtx");
+            if (snap3dModes_ & int(Snap3dMode::Edge))   activeSnaps << QStringLiteral("Edge");
+            if (snap3dModes_ & int(Snap3dMode::Grid))   activeSnaps << QStringLiteral("Grid");
+            const QString snapText = QStringLiteral("\u2A2F SNAP: ") + activeSnaps.join(QStringLiteral("+"));
+            QFont snapFont(QStringLiteral("Segoe UI"), 7, QFont::DemiBold);
+            p.setFont(snapFont);
+            QFontMetrics snapFm(snapFont);
+            const int snapX = badgeEndX + 8;
+            const int snapY = pillY + (pillH - snapFm.height() - 6) / 2;
+            const int snapW = snapFm.horizontalAdvance(snapText) + 14;
+            const int snapH = snapFm.height() + 6;
+
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor(60, 200, 120, 35));
+            p.drawRoundedRect(snapX, snapY, snapW, snapH, snapH / 2, snapH / 2);
+            p.setPen(QPen(QColor(60, 200, 120, 160), 1));
+            p.setBrush(Qt::NoBrush);
+            p.drawRoundedRect(snapX, snapY, snapW, snapH, snapH / 2, snapH / 2);
+            p.setPen(QColor(100, 230, 150));
+            p.drawText(snapX + 7, snapY + snapFm.ascent() + 3, snapText);
+            badgeEndX = snapX + snapW;
+        }
+
+
+
         if (sketchCanvasTool_ != SketchCanvasTool::None) {
             const QString sketchToolText = (sketchCanvasTool_ == SketchCanvasTool::Point)
                 ? QStringLiteral("• Sketch Tool: Point")
@@ -327,6 +379,30 @@ void Canvas3dWidget::drawViewportHud() {
             p.setPen(textColor);
             p.drawText(x + 6, y + sketchFm.ascent() + 2, sketchToolText);
         }
+    }
+
+    // ── Mode-change toast (fading center notification) ──
+    if (modeToastOpacity_ > 0.01f) {
+        QFont toastFont(QStringLiteral("Segoe UI"), 16, QFont::Bold);
+        p.setFont(toastFont);
+        QFontMetrics tfm(toastFont);
+
+        const int tw = tfm.horizontalAdvance(modeToastText_) + 40;
+        const int th = tfm.height() + 20;
+        const int tx = (W - tw) / 2;
+        const int ty = H / 3 - th / 2;
+        const int alpha = int(modeToastOpacity_ * 200);
+
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(10, 14, 22, int(modeToastOpacity_ * 180)));
+        p.drawRoundedRect(tx, ty, tw, th, th / 2, th / 2);
+        p.setPen(QPen(QColor(modeToastColor_.red(), modeToastColor_.green(), modeToastColor_.blue(),
+                             int(modeToastOpacity_ * 120)), 1));
+        p.setBrush(Qt::NoBrush);
+        p.drawRoundedRect(tx, ty, tw, th, th / 2, th / 2);
+
+        p.setPen(QColor(modeToastColor_.red(), modeToastColor_.green(), modeToastColor_.blue(), alpha));
+        p.drawText(QRect(tx, ty, tw, th), Qt::AlignCenter, modeToastText_);
     }
 
     // ── Stats bar (bottom-left) ──
@@ -434,12 +510,20 @@ void Canvas3dWidget::drawViewportHud() {
         }
     }
 
-    // ── Interactive operation readout (extrude/inset distance) ──
-    if (extruding_ || insetting_) {
-        const float value = extruding_ ? extrudeAccum_ : insetAccum_;
-        const QString label = extruding_
-            ? QStringLiteral("Extrude: %1 mm").arg(value, 0, 'f', 2)
-            : QStringLiteral("Inset: %1 mm").arg(value, 0, 'f', 2);
+    // ── Interactive operation readout (extrude/inset/bevel distance) ──
+    if (extruding_ || insetting_ || beveling_) {
+        const float value = extruding_ ? extrudeAccum_ : (insetting_ ? insetAccum_ : bevelAccum_);
+        const QString opName = extruding_
+            ? QStringLiteral("Extrude")
+            : (insetting_ ? QStringLiteral("Inset") : QStringLiteral("Bevel"));
+
+        // Show typed numeric input if active, otherwise show drag value
+        QString label;
+        if (!numericInputBuffer_.isEmpty()) {
+            label = QStringLiteral("%1: %2_ mm  (Enter to confirm)").arg(opName, numericInputBuffer_);
+        } else {
+            label = QStringLiteral("%1: %2 mm").arg(opName).arg(value, 0, 'f', 2);
+        }
 
         QFont readoutFont(QStringLiteral("Segoe UI"), 11, QFont::Bold);
         p.setFont(readoutFont);
@@ -459,6 +543,115 @@ void Canvas3dWidget::drawViewportHud() {
 
         p.setPen(QColor(200, 230, 255));
         p.drawText(QRect(rX, rY, rW, rH), Qt::AlignCenter, label);
+    }
+
+    // ── Gizmo drag delta readout (move/rotate/scale) ──
+    if (dragging_ && dragObjectIndex_ >= 0 && scene_ && dragObjectIndex_ < scene_->objectCount()) {
+        const auto &obj = scene_->object(dragObjectIndex_);
+        QString deltaLabel;
+        if (activeTool_ == Tool3d::Move) {
+            QVector3D delta = obj.position - dragStartPosition_;
+            deltaLabel = QStringLiteral("\u0394 X:%1  Y:%2  Z:%3 mm")
+                .arg(delta.x(), 0, 'f', 1).arg(delta.y(), 0, 'f', 1).arg(delta.z(), 0, 'f', 1);
+        } else if (activeTool_ == Tool3d::Rotate) {
+            QVector3D delta = obj.rotation - dragStartRotation_;
+            deltaLabel = QStringLiteral("\u0394 X:%1\u00B0  Y:%2\u00B0  Z:%3\u00B0")
+                .arg(delta.x(), 0, 'f', 1).arg(delta.y(), 0, 'f', 1).arg(delta.z(), 0, 'f', 1);
+        } else if (activeTool_ == Tool3d::Scale) {
+            QVector3D ratio(obj.scaleFactors.x() / qMax(0.001f, dragStartScale_.x()),
+                            obj.scaleFactors.y() / qMax(0.001f, dragStartScale_.y()),
+                            obj.scaleFactors.z() / qMax(0.001f, dragStartScale_.z()));
+            deltaLabel = QStringLiteral("Scale X:%1  Y:%2  Z:%3")
+                .arg(ratio.x(), 0, 'f', 2).arg(ratio.y(), 0, 'f', 2).arg(ratio.z(), 0, 'f', 2);
+        }
+
+        if (!deltaLabel.isEmpty()) {
+            QFont readoutFont(QStringLiteral("Segoe UI"), 10, QFont::Bold);
+            p.setFont(readoutFont);
+            QFontMetrics dfm(readoutFont);
+            const int dW = dfm.horizontalAdvance(deltaLabel) + 28;
+            const int dH = dfm.height() + 12;
+            const int dX = (W - dW) / 2;
+            const int dY = 50;
+
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor(10, 14, 22, 210));
+            p.drawRoundedRect(dX, dY, dW, dH, dH / 2, dH / 2);
+            p.setPen(QPen(QColor(64, 180, 255, 180), 1));
+            p.setBrush(Qt::NoBrush);
+            p.drawRoundedRect(dX, dY, dW, dH, dH / 2, dH / 2);
+            p.setPen(QColor(200, 230, 255));
+            p.drawText(QRect(dX, dY, dW, dH), Qt::AlignCenter, deltaLabel);
+        }
+    }
+
+    // ── Measurement tool overlay ──
+    if (activeTool_ == Tool3d::Measure && measurePointASet_) {
+        bool okA = false;
+        QPointF screenA = projectWorldToScreen(measurePointA_, &okA);
+
+        if (okA) {
+            // Draw point A marker
+            p.setPen(QPen(QColor(255, 200, 60), 2));
+            p.setBrush(QColor(255, 200, 60, 120));
+            p.drawEllipse(screenA, 5, 5);
+        }
+
+        if (measurePointBSet_) {
+            bool okB = false;
+            QPointF screenB = projectWorldToScreen(measurePointB_, &okB);
+
+            if (okB) {
+                // Draw point B marker
+                p.setPen(QPen(QColor(255, 200, 60), 2));
+                p.setBrush(QColor(255, 200, 60, 120));
+                p.drawEllipse(screenB, 5, 5);
+            }
+
+            if (okA && okB) {
+                // Draw measurement line
+                QPen linePen(QColor(255, 200, 60, 200), 2, Qt::DashLine);
+                p.setPen(linePen);
+                p.setBrush(Qt::NoBrush);
+                p.drawLine(screenA, screenB);
+
+                // Draw distance label at midpoint
+                float dist = (measurePointB_ - measurePointA_).length();
+                QVector3D delta = measurePointB_ - measurePointA_;
+                QString distLabel = QStringLiteral("%1 mm").arg(dist, 0, 'f', 2);
+                QString detailLabel = QStringLiteral("\u0394X:%1  \u0394Y:%2  \u0394Z:%3")
+                    .arg(qAbs(delta.x()), 0, 'f', 1)
+                    .arg(qAbs(delta.y()), 0, 'f', 1)
+                    .arg(qAbs(delta.z()), 0, 'f', 1);
+
+                QFont measFont(QStringLiteral("Segoe UI"), 11, QFont::Bold);
+                p.setFont(measFont);
+                QFontMetrics mfm(measFont);
+                QFont detailFont(QStringLiteral("Segoe UI"), 8);
+                QFontMetrics dfm(detailFont);
+
+                const int totalW = qMax(mfm.horizontalAdvance(distLabel), dfm.horizontalAdvance(detailLabel)) + 24;
+                const int totalH = mfm.height() + dfm.height() + 16;
+                QPointF mid = (screenA + screenB) * 0.5;
+                const int mX = int(mid.x()) - totalW / 2;
+                const int mY = int(mid.y()) - totalH - 10;
+
+                p.setPen(Qt::NoPen);
+                p.setBrush(QColor(10, 14, 22, 220));
+                p.drawRoundedRect(mX, mY, totalW, totalH, 8, 8);
+                p.setPen(QPen(QColor(255, 200, 60, 160), 1));
+                p.setBrush(Qt::NoBrush);
+                p.drawRoundedRect(mX, mY, totalW, totalH, 8, 8);
+
+                p.setFont(measFont);
+                p.setPen(QColor(255, 220, 100));
+                p.drawText(QRect(mX, mY + 4, totalW, mfm.height() + 4), Qt::AlignCenter, distLabel);
+
+                p.setFont(detailFont);
+                p.setPen(QColor(180, 190, 210));
+                p.drawText(QRect(mX, mY + mfm.height() + 6, totalW, dfm.height() + 4), Qt::AlignCenter, detailLabel);
+            }
+        }
     }
 
     // ── Context shortcut hints (bottom bar — show all hints as key tags) ──

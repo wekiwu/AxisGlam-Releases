@@ -5,6 +5,7 @@
 #include <limits>
 #include <QPainter>
 #include <QOpenGLBuffer>
+#include <QMessageBox>
 
 #if !defined(__ANDROID__)
 
@@ -59,6 +60,15 @@ void Canvas3dWidget::deselectAll() {
 void Canvas3dWidget::deleteSelected() {
     if (!scene_ || scene_->selectedIndices().isEmpty()) return;
 
+    const int count = scene_->selectedIndices().size();
+    const QString msg = count == 1
+        ? QStringLiteral("Delete \"%1\"?").arg(scene_->object(scene_->selectedIndices().first()).name)
+        : QStringLiteral("Delete %1 objects?").arg(count);
+    if (QMessageBox::question(this, QStringLiteral("Delete"), msg,
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
+        return;
+    }
+
     QList<int> indices = scene_->selectedIndices();
     std::sort(indices.begin(), indices.end(), std::greater<int>());
     for (int idx : indices) {
@@ -93,7 +103,7 @@ void Canvas3dWidget::duplicateSelected() {
 
 QString Canvas3dWidget::contextHintText() const {
     if (sculptMode_) {
-        return QStringLiteral("1-8: Brushes  |  [/]: Size  |  LMB: Paint  |  Shift: Smooth  |  Ctrl+Z: Undo  |  Esc: Exit Sculpt");
+        return QStringLiteral("1-8: Brushes  |  [/]: Size  |  LMB: Paint  |  Shift: Smooth  |  Ctrl: Invert  |  Ctrl+Z/Y: Undo/Redo  |  Esc: Exit");
     }
 
     if (faceMode_) {
@@ -103,19 +113,21 @@ QString Canvas3dWidget::contextHintText() const {
         case Tool3d::Inset:
             return QStringLiteral("LMB Drag: Inset  |  Esc: Cancel  |  Tab: Object Mode  |  A: Select All");
         case Tool3d::LoopCut:
-            return QStringLiteral("LMB: Loop Cut  |  Tab: Object Mode  |  F: Face Select");
+            if (loopCutPreviewing_)
+                return QStringLiteral("Scroll: Slide  |  Ctrl+Scroll: Cuts  |  LMB: Confirm  |  Esc: Cancel");
+            return QStringLiteral("LMB: Pick Edge  |  Tab: Object Mode  |  F: Face Select");
         case Tool3d::Knife:
-            return QStringLiteral("LMB: Subdivide  |  Tab: Object Mode  |  F: Face Select");
+            return QStringLiteral("LMB: Subdivide Face  |  Tab: Object Mode  |  F: Face Select");
         case Tool3d::Bevel:
-            return QStringLiteral("LMB: Bevel  |  Tab: Object Mode  |  F: Face Select");
+            return QStringLiteral("LMB Drag: Bevel  |  Esc: Cancel  |  Tab: Object Mode  |  F: Face Select");
         case Tool3d::FaceSelect:
             return QStringLiteral("LMB: Select  |  Ctrl+LMB: Multi  |  E: Extrude  |  I: Inset  |  B: Box Select  |  A: Select All");
         case Tool3d::VertexSelect:
             return QStringLiteral("LMB: Select  |  Ctrl+LMB: Multi  |  B: Box Select  |  F: Face  |  2: Edge");
         case Tool3d::EdgeSelect:
-            return QStringLiteral("LMB: Select  |  Ctrl+LMB: Multi  |  B: Box Select  |  F: Face  |  4: Vertex");
+            return QStringLiteral("LMB: Select  |  Alt+LMB: Loop  |  Ctrl+LMB: Multi  |  B: Box Select  |  F: Face  |  4: Vertex");
         default:
-            return QStringLiteral("Tab: Object Mode  |  E: Extrude  |  I: Inset  |  Ctrl+R: Loop Cut  |  K: Knife  |  4: Vertex  |  2: Edge");
+            return QStringLiteral("Tab: Object Mode  |  E: Extrude  |  I: Inset  |  Ctrl+R: Loop Cut  |  K: Subdivide  |  4: Vertex  |  2: Edge");
         }
     }
 
@@ -128,6 +140,8 @@ QString Canvas3dWidget::contextHintText() const {
         return QStringLiteral("Gizmo: Drag Ring  |  R: Rotate  |  G: Move  |  S: Scale  |  V: Select");
     case Tool3d::Scale:
         return QStringLiteral("Gizmo: Drag Axis  |  S: Scale  |  G: Move  |  R: Rotate  |  V: Select");
+    case Tool3d::Measure:
+        return QStringLiteral("LMB: Set Point  |  M: Measure  |  V: Select  |  ESC: Cancel");
     default:
         return QStringLiteral("MMB: Orbit  |  Shift+MMB: Pan  |  Scroll: Zoom  |  1/3/7: Views  |  5: Ortho  |  Tab: Face Mode");
     }
@@ -208,25 +222,37 @@ void Canvas3dWidget::drawVertexHighlights(const QMatrix4x4 &vp) {
     for (int vi = 0; vi < editMesh_.vertexCount(); ++vi) {
         if (!editMesh_.isVertexSelected(vi)) continue;
         const QVector3D &p = editMesh_.vertex(vi).position;
-        vData << p.x() << p.y() << p.z();
+        // 7-float stride: pos(3) + color(4) matching lineShader layout
+        vData << p.x() << p.y() << p.z() << 1.0f << 0.5f << 0.15f << 1.0f;
+    }
+
+    // Also add hovered vertex (if any) in a different color
+    if (hoveredVertex_ >= 0 && hoveredVertex_ < editMesh_.vertexCount()
+        && !editMesh_.isVertexSelected(hoveredVertex_)) {
+        const QVector3D &p = editMesh_.vertex(hoveredVertex_).position;
+        vData << p.x() << p.y() << p.z() << 0.4f << 0.8f << 1.0f << 0.9f; // cyan hover
     }
 
     if (vData.isEmpty()) return;
 
     glDepthFunc(GL_LEQUAL);
+    glEnable(0x8642); // GL_PROGRAM_POINT_SIZE
 
     lineShader_->bind();
     lineShader_->setUniformValue("uMVP", mvp);
-    lineShader_->setUniformValue("uColor", QVector4D(1.0f, 0.5f, 0.15f, 1.0f));
+    lineShader_->setUniformValue("uPointSize", 7.0f);
 
     QOpenGLBuffer tmpVbo(QOpenGLBuffer::VertexBuffer);
     tmpVbo.create();
     tmpVbo.bind();
     tmpVbo.allocate(vData.constData(), vData.size() * int(sizeof(float)));
     lineShader_->enableAttributeArray("aPos");
-    lineShader_->setAttributeBuffer("aPos", GL_FLOAT, 0, 3, 3 * sizeof(float));
+    lineShader_->setAttributeBuffer("aPos", GL_FLOAT, 0, 3, 7 * sizeof(float));
+    lineShader_->enableAttributeArray("aColor");
+    lineShader_->setAttributeBuffer("aColor", GL_FLOAT, 3 * sizeof(float), 4, 7 * sizeof(float));
 
-    glDrawArrays(GL_POINTS, 0, vData.size() / 3);
+    glDrawArrays(GL_POINTS, 0, vData.size() / 7);
+    glDisable(0x8642); // GL_PROGRAM_POINT_SIZE
 
     tmpVbo.release();
     tmpVbo.destroy();
@@ -261,8 +287,9 @@ void Canvas3dWidget::drawEdgeHighlights(const QMatrix4x4 &vp) {
 
         const QVector3D &p0 = editMesh_.vertex(v0).position;
         const QVector3D &p1 = editMesh_.vertex(v1).position;
-        vData << p0.x() << p0.y() << p0.z();
-        vData << p1.x() << p1.y() << p1.z();
+        // 7-float stride: pos(3) + color(4) matching lineShader layout
+        vData << p0.x() << p0.y() << p0.z() << 0.3f << 0.8f << 1.0f << 1.0f;
+        vData << p1.x() << p1.y() << p1.z() << 0.3f << 0.8f << 1.0f << 1.0f;
     }
 
     if (vData.isEmpty()) return;
@@ -272,16 +299,17 @@ void Canvas3dWidget::drawEdgeHighlights(const QMatrix4x4 &vp) {
 
     lineShader_->bind();
     lineShader_->setUniformValue("uMVP", mvp);
-    lineShader_->setUniformValue("uColor", QVector4D(0.3f, 0.8f, 1.0f, 1.0f));
 
     QOpenGLBuffer tmpVbo(QOpenGLBuffer::VertexBuffer);
     tmpVbo.create();
     tmpVbo.bind();
     tmpVbo.allocate(vData.constData(), vData.size() * int(sizeof(float)));
     lineShader_->enableAttributeArray("aPos");
-    lineShader_->setAttributeBuffer("aPos", GL_FLOAT, 0, 3, 3 * sizeof(float));
+    lineShader_->setAttributeBuffer("aPos", GL_FLOAT, 0, 3, 7 * sizeof(float));
+    lineShader_->enableAttributeArray("aColor");
+    lineShader_->setAttributeBuffer("aColor", GL_FLOAT, 3 * sizeof(float), 4, 7 * sizeof(float));
 
-    glDrawArrays(GL_LINES, 0, vData.size() / 3);
+    glDrawArrays(GL_LINES, 0, vData.size() / 7);
 
     tmpVbo.release();
     tmpVbo.destroy();
@@ -369,6 +397,47 @@ QVector3D Canvas3dWidget::snapPosition(const QVector3D &pos) const {
         }
         // Only accept if within snap threshold (10mm world space)
         if (bestDist < 100.0f) return best; // 100 = 10^2
+    }
+
+    // Edge snap — snap to nearest point on any visible edge
+    if (snap3dModes_ & static_cast<int>(Snap3dMode::Edge)) {
+        if (scene_) {
+            for (int oi = 0; oi < scene_->objectCount(); ++oi) {
+                const auto &obj = scene_->object(oi);
+                if (!obj.visible) continue;
+                QMatrix4x4 model;
+                model.translate(obj.position);
+                model.rotate(obj.rotation.x(), 1, 0, 0);
+                model.rotate(obj.rotation.y(), 0, 1, 0);
+                model.rotate(obj.rotation.z(), 0, 0, 1);
+                model.scale(obj.scaleFactors);
+                const auto &verts = obj.originalMesh.vertices;
+                const auto &idxs = obj.originalMesh.indices;
+                // Walk triangles, test each edge
+                for (int t = 0; t + 2 < idxs.size(); t += 3) {
+                    for (int e = 0; e < 3; ++e) {
+                        // Only test each edge once (lower index first)
+                        int i0 = idxs[t + e];
+                        int i1 = idxs[t + (e + 1) % 3];
+                        if (i0 > i1) continue;
+                        QVector3D a = model.map(verts[i0]);
+                        QVector3D b = model.map(verts[i1]);
+                        QVector3D ab = b - a;
+                        float len2 = ab.lengthSquared();
+                        if (len2 < 1e-12f) continue;
+                        float t_param = QVector3D::dotProduct(pos - a, ab) / len2;
+                        t_param = qBound(0.0f, t_param, 1.0f);
+                        QVector3D closest = a + ab * t_param;
+                        float d = (closest - pos).lengthSquared();
+                        if (d < bestDist) {
+                            bestDist = d;
+                            best = closest;
+                        }
+                    }
+                }
+            }
+        }
+        if (bestDist < 100.0f) return best;
     }
 
     // Grid snap

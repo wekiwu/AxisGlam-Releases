@@ -156,7 +156,8 @@ void Tool3dCompartment::buildUi() {
         "  background: rgba(64, 180, 255, 0.18);"
         "}"
         "QToolButton::menu-arrow {"
-        "  image: none;"
+        "  subcontrol-origin: padding;"
+        "  subcontrol-position: center;"
         "  width: 8px; height: 8px;"
         "}"
     ).arg(S(8)).arg(S(2)).arg(S(14)));
@@ -235,7 +236,7 @@ void Tool3dCompartment::buildUi() {
 
     QVector<ToolDef> topoTools = {
         {Tool3d::LoopCut,    QStringLiteral("loopcut"),      QStringLiteral("Loop Cut"),            QStringLiteral("Ctrl+R")},
-        {Tool3d::Knife,      QStringLiteral("knife"),        QStringLiteral("Knife"),               QStringLiteral("K")},
+        {Tool3d::Knife,      QStringLiteral("knife"),        QStringLiteral("Subdivide"),           QStringLiteral("K")},
         {Tool3d::Bevel,      QStringLiteral("bevel"),        QStringLiteral("Bevel"),               QStringLiteral("B")},
     };
 
@@ -264,6 +265,23 @@ void Tool3dCompartment::buildUi() {
         QStringLiteral("Boolean Operations"));
 
     booleanMenu_ = new QMenu(booleanButton_);
+    booleanMenu_->setStyleSheet(QStringLiteral(
+        "QMenu {"
+        "  background: rgba(12, 18, 28, 0.95);"
+        "  border: 1px solid rgba(64, 180, 255, 0.25);"
+        "  border-radius: 6px;"
+        "  padding: 4px 0;"
+        "  color: #e2e8f0;"
+        "}"
+        "QMenu::item {"
+        "  padding: 6px 20px;"
+        "  font-size: 13px;"
+        "}"
+        "QMenu::item:selected {"
+        "  background: rgba(64, 180, 255, 0.18);"
+        "  color: #38bdf8;"
+        "}"
+    ));
     auto addBooleanAction = [this](const QString &label, Boolean3dOp op) {
         QAction *action = booleanMenu_->addAction(label);
         connect(action, &QAction::triggered, this, [this, op]() {
@@ -316,7 +334,7 @@ void Tool3dCompartment::buildUi() {
         auto *lbl = new QLabel(text, sculptParamsGroup_);
         lbl->setStyleSheet(QStringLiteral(
             "QLabel { color: rgba(180, 200, 220, 0.7); font-size: %1px; }"
-        ).arg(S(8)));
+        ).arg(S(9)));
         return lbl;
     };
 
@@ -336,38 +354,38 @@ void Tool3dCompartment::buildUi() {
     auto *radiusRow = new QHBoxLayout();
     radiusRow->setContentsMargins(0, 0, 0, 0);
     radiusRow->setSpacing(S(2));
-    auto *radiusSlider = makeSlider(5, 1000, 100); // 0.5 to 100.0 mapped
-    auto *radiusValue = new QLabel(QStringLiteral("10.0"), sculptParamsGroup_);
-    radiusValue->setStyleSheet(QStringLiteral(
+    radiusSlider_ = makeSlider(5, 2000, 100); // 0.5 to 200.0 mapped
+    radiusValueLabel_ = new QLabel(QStringLiteral("10.0"), sculptParamsGroup_);
+    radiusValueLabel_->setStyleSheet(QStringLiteral(
         "QLabel { color: rgba(130,200,245,0.9); font-size: %1px; min-width: %2px; }"
     ).arg(S(8)).arg(S(24)));
-    radiusValue->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    connect(radiusSlider, &QSlider::valueChanged, this, [this, radiusValue](int v) {
+    radiusValueLabel_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    connect(radiusSlider_, &QSlider::valueChanged, this, [this](int v) {
         const float radius = float(v) * 0.1f;
-        radiusValue->setText(QString::number(radius, 'f', 1));
+        radiusValueLabel_->setText(QString::number(radius, 'f', 1));
         emit sculptBrushRadiusChanged(radius);
     });
-    radiusRow->addWidget(radiusSlider, 1);
-    radiusRow->addWidget(radiusValue);
+    radiusRow->addWidget(radiusSlider_, 1);
+    radiusRow->addWidget(radiusValueLabel_);
     sculptParamsLayout->addLayout(radiusRow);
 
     sculptParamsLayout->addWidget(makeMiniLabel(QStringLiteral("Strength")));
     auto *strengthRow = new QHBoxLayout();
     strengthRow->setContentsMargins(0, 0, 0, 0);
     strengthRow->setSpacing(S(2));
-    auto *strengthSlider = makeSlider(1, 100, 30); // 0.01 to 1.0 mapped
-    auto *strengthValue = new QLabel(QStringLiteral("0.30"), sculptParamsGroup_);
-    strengthValue->setStyleSheet(QStringLiteral(
+    strengthSlider_ = makeSlider(1, 100, 30); // 0.01 to 1.0 mapped
+    strengthValueLabel_ = new QLabel(QStringLiteral("0.30"), sculptParamsGroup_);
+    strengthValueLabel_->setStyleSheet(QStringLiteral(
         "QLabel { color: rgba(130,200,245,0.9); font-size: %1px; min-width: %2px; }"
     ).arg(S(8)).arg(S(24)));
-    strengthValue->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    connect(strengthSlider, &QSlider::valueChanged, this, [this, strengthValue](int v) {
+    strengthValueLabel_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    connect(strengthSlider_, &QSlider::valueChanged, this, [this](int v) {
         const float strength = float(v) * 0.01f;
-        strengthValue->setText(QString::number(strength, 'f', 2));
+        strengthValueLabel_->setText(QString::number(strength, 'f', 2));
         emit sculptBrushStrengthChanged(strength);
     });
-    strengthRow->addWidget(strengthSlider, 1);
-    strengthRow->addWidget(strengthValue);
+    strengthRow->addWidget(strengthSlider_, 1);
+    strengthRow->addWidget(strengthValueLabel_);
     sculptParamsLayout->addLayout(strengthRow);
 
     // Symmetry checkboxes
@@ -653,7 +671,7 @@ void Tool3dCompartment::updateContextStates() {
             }
             break;
         case Tool3d::Knife:
-            baseTooltip = QStringLiteral("Knife (K)");
+            baseTooltip = QStringLiteral("Subdivide (K)");
             enabled = inFaceMode_;
             if (!enabled) {
                 lockReason = singleSelection
@@ -697,11 +715,9 @@ void Tool3dCompartment::updateContextStates() {
         case Tool3d::SculptClay:
         case Tool3d::SculptScrape:
             baseTooltip = entry.button->toolTip();
-            enabled = !inFaceMode_ && singleSelection;
+            enabled = inSculptMode_;
             if (!enabled) {
-                lockReason = inFaceMode_
-                    ? QStringLiteral("Exit Face Mode to use sculpt tools")
-                    : QStringLiteral("Select exactly 1 object to sculpt");
+                lockReason = QStringLiteral("Enter Sculpt Mode first (Ctrl+Tab)");
             }
             break;
         }
@@ -715,6 +731,28 @@ void Tool3dCompartment::updateContextStates() {
     if (!activeToolStillValid) {
         setActiveTool(inFaceMode_ ? Tool3d::FaceSelect : Tool3d::Select);
     }
+}
+
+// ============================================================================
+// Sculpt Slider Sync (from canvas bracket keys / external changes)
+// ============================================================================
+
+void Tool3dCompartment::setSculptBrushRadius(float radius) {
+    if (!radiusSlider_) return;
+    const int val = qBound(radiusSlider_->minimum(), int(radius * 10.0f), radiusSlider_->maximum());
+    QSignalBlocker blocker(radiusSlider_);
+    radiusSlider_->setValue(val);
+    if (radiusValueLabel_)
+        radiusValueLabel_->setText(QString::number(radius, 'f', 1));
+}
+
+void Tool3dCompartment::setSculptBrushStrength(float strength) {
+    if (!strengthSlider_) return;
+    const int val = qBound(strengthSlider_->minimum(), int(strength * 100.0f), strengthSlider_->maximum());
+    QSignalBlocker blocker(strengthSlider_);
+    strengthSlider_->setValue(val);
+    if (strengthValueLabel_)
+        strengthValueLabel_->setText(QString::number(strength, 'f', 2));
 }
 
 } // namespace laserapp
