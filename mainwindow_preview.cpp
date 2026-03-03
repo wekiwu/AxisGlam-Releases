@@ -118,33 +118,6 @@ void MainWindow::showStructuredDoc(const laserapp::SvgDocument &doc) {
 
 	structuredDoc_ = doc;
 
-	// Convert colors based on canvas mode for visibility
-	if (preview_->isCanvasBackgroundLight() && structuredDoc_.has_value()) {
-		// Light mode: white → black
-		for (auto &layer : structuredDoc_->layers) {
-			if (layer.color == QColor(Qt::white)) {
-				layer.color = QColor(Qt::black);
-			}
-		}
-		for (auto &shape : structuredDoc_->shapes) {
-			if (shape.style.stroke == QColor(Qt::white)) {
-				shape.style.stroke = QColor(Qt::black);
-			}
-		}
-	} else if (!preview_->isCanvasBackgroundLight() && structuredDoc_.has_value()) {
-		// Dark mode: black → white
-		for (auto &layer : structuredDoc_->layers) {
-			if (layer.color == QColor(Qt::black)) {
-				layer.color = QColor(Qt::white);
-			}
-		}
-		for (auto &shape : structuredDoc_->shapes) {
-			if (shape.style.stroke == QColor(Qt::black)) {
-				shape.style.stroke = QColor(Qt::white);
-			}
-		}
-	}
-
 	setLayersUiEnabled(true);
 	setOperationsUiEnabled(true);
 	syncLayersUiFromDoc();

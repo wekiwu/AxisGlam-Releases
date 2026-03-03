@@ -574,7 +574,7 @@ QString MainWindow::defaultSvgTemplate() {
 
 	return QString::fromUtf8(
 
-		"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"400mm\" height=\"400mm\" viewBox=\"0 0 400 400\">\n"
+		"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"400mm\" height=\"400mm\" viewBox=\"0 0 400 400\" data-laserapp-layers=\"Engrave|#ffffff|engrave;Cut|#ff0000|cut\">\n"
 
 		"</svg>\n");
 

@@ -160,23 +160,75 @@ void MainWindow::alignSelection(AlignOp op) {
 		return;
 	}
 
-	struct Info {
-		int idx;
+	struct AlignUnit {
+		QVector<int> memberIndices;
 		QRectF bounds;
 	};
-	QVector<Info> infos;
-	infos.reserve(indices.size());
+	QVector<AlignUnit> units;
 	QRectF selectionBounds;
 	bool any = false;
+
+	QSet<int> selectedGroupIds;
 	for (int idx : indices) {
-		if (idx < 0 || idx >= structuredDoc_->shapes.size()) continue;
-		const QRectF b = shapeToScenePath(structuredDoc_->shapes[idx]).boundingRect();
-		if (!b.isValid() || b.isEmpty()) continue;
-		infos.push_back({idx, b});
-		selectionBounds = any ? selectionBounds.united(b) : b;
+		if (idx < 0 || idx >= structuredDoc_->shapes.size()) {
+			continue;
+		}
+		const int gid = structuredDoc_->shapes[idx].groupId;
+		if (gid > 0) {
+			selectedGroupIds.insert(gid);
+		}
+	}
+
+	QHash<int, QVector<int>> groupMembers;
+	if (!selectedGroupIds.isEmpty()) {
+		for (int i = 0; i < structuredDoc_->shapes.size(); ++i) {
+			const int gid = structuredDoc_->shapes[i].groupId;
+			if (gid > 0 && selectedGroupIds.contains(gid)) {
+				groupMembers[gid].push_back(i);
+			}
+		}
+	}
+
+	QSet<int> consumedGroups;
+	for (int idx : indices) {
+		if (idx < 0 || idx >= structuredDoc_->shapes.size()) {
+			continue;
+		}
+
+		const int gid = structuredDoc_->shapes[idx].groupId;
+		QVector<int> members;
+		if (gid > 0) {
+			if (consumedGroups.contains(gid)) {
+				continue;
+			}
+			consumedGroups.insert(gid);
+			members = groupMembers.value(gid);
+		} else {
+			members.push_back(idx);
+		}
+
+		QRectF unitBounds;
+		bool unitAny = false;
+		for (int memberIdx : members) {
+			if (memberIdx < 0 || memberIdx >= structuredDoc_->shapes.size()) {
+				continue;
+			}
+			const QRectF b = shapeToScenePath(structuredDoc_->shapes[memberIdx]).boundingRect();
+			if (!b.isValid() || b.isEmpty()) {
+				continue;
+			}
+			unitBounds = unitAny ? unitBounds.united(b) : b;
+			unitAny = true;
+		}
+		if (!unitAny || !unitBounds.isValid() || unitBounds.isEmpty()) {
+			continue;
+		}
+
+		units.push_back({members, unitBounds});
+		selectionBounds = any ? selectionBounds.united(unitBounds) : unitBounds;
 		any = true;
 	}
-	if (!any || infos.size() < 2 || !selectionBounds.isValid() || selectionBounds.isEmpty()) {
+	if (!any || units.size() < 2 || !selectionBounds.isValid() || selectionBounds.isEmpty()) {
 		return;
 	}
 
@@ -184,37 +236,67 @@ void MainWindow::alignSelection(AlignOp op) {
 	laserapp::SvgDocument after = *structuredDoc_;
 
 	bool movedAny = false;
-	for (const Info &info : infos) {
+	for (const AlignUnit &unit : units) {
 		QPointF delta(0, 0);
 		switch (op) {
 			case AlignOp::Left:
-				delta.setX(selectionBounds.left() - info.bounds.left());
+				delta.setX(selectionBounds.left() - unit.bounds.left());
 				break;
 			case AlignOp::HCenter:
-				delta.setX(selectionBounds.center().x() - info.bounds.center().x());
+				delta.setX(selectionBounds.center().x() - unit.bounds.center().x());
 				break;
 			case AlignOp::Right:
-				delta.setX(selectionBounds.right() - info.bounds.right());
+				delta.setX(selectionBounds.right() - unit.bounds.right());
 				break;
 			case AlignOp::Top:
-				delta.setY(selectionBounds.top() - info.bounds.top());
+				delta.setY(selectionBounds.top() - unit.bounds.top());
 				break;
 			case AlignOp::VCenter:
-				delta.setY(selectionBounds.center().y() - info.bounds.center().y());
+				delta.setY(selectionBounds.center().y() - unit.bounds.center().y());
 				break;
 			case AlignOp::Bottom:
-				delta.setY(selectionBounds.bottom() - info.bounds.bottom());
+				delta.setY(selectionBounds.bottom() - unit.bounds.bottom());
 				break;
 		}
 		if (qFuzzyIsNull(delta.x()) && qFuzzyIsNull(delta.y())) {
 			continue;
 		}
-		const QPointF desired = after.shapes[info.idx].translate + delta;
-		const QPointF clamped = clampTranslateToWorkspace(info.idx, desired);
-		if (QLineF(after.shapes[info.idx].translate, clamped).length() < 1e-9) {
+
+		QPointF adjustedDelta = delta;
+		const QRectF target = workAreaRect();
+		const QRectF movedBounds = unit.bounds.translated(delta);
+		if (movedBounds.isValid() && !movedBounds.isEmpty()) {
+			if (movedBounds.left() < target.left()) {
+				adjustedDelta.rx() += (target.left() - movedBounds.left());
+			} else if (movedBounds.right() > target.right()) {
+				adjustedDelta.rx() += (target.right() - movedBounds.right());
+			}
+			if (movedBounds.top() < target.top()) {
+				adjustedDelta.ry() += (target.top() - movedBounds.top());
+			} else if (movedBounds.bottom() > target.bottom()) {
+				adjustedDelta.ry() += (target.bottom() - movedBounds.bottom());
+			}
+		}
+
+		if (qFuzzyIsNull(adjustedDelta.x()) && qFuzzyIsNull(adjustedDelta.y())) {
 			continue;
 		}
-		after.shapes[info.idx].translate = clamped;
+
+		bool movedUnit = false;
+		for (int memberIdx : unit.memberIndices) {
+			if (memberIdx < 0 || memberIdx >= after.shapes.size()) {
+				continue;
+			}
+			const QPointF nextTranslate = after.shapes[memberIdx].translate + adjustedDelta;
+			if (QLineF(after.shapes[memberIdx].translate, nextTranslate).length() < 1e-9) {
+				continue;
+			}
+			after.shapes[memberIdx].translate = nextTranslate;
+			movedUnit = true;
+		}
+		if (!movedUnit) {
+			continue;
+		}
 		movedAny = true;
 	}
 	if (!movedAny) {
@@ -265,19 +347,73 @@ void MainWindow::distributeSelection(DistributeOp op) {
 		return;
 	}
 
-	struct Info {
-		int idx;
+	struct DistributeUnit {
+		QVector<int> memberIndices;
 		QRectF bounds;
 	};
-	QVector<Info> infos;
-	infos.reserve(indices.size());
+	QVector<DistributeUnit> units;
+
+	QSet<int> selectedGroupIds;
 	for (int idx : indices) {
-		if (idx < 0 || idx >= structuredDoc_->shapes.size()) continue;
-		const QRectF b = shapeToScenePath(structuredDoc_->shapes[idx]).boundingRect();
-		if (!b.isValid() || b.isEmpty()) continue;
-		infos.push_back({idx, b});
+		if (idx < 0 || idx >= structuredDoc_->shapes.size()) {
+			continue;
+		}
+		const int gid = structuredDoc_->shapes[idx].groupId;
+		if (gid > 0) {
+			selectedGroupIds.insert(gid);
+		}
 	}
-	if (infos.size() < 3) {
+
+	QHash<int, QVector<int>> groupMembers;
+	if (!selectedGroupIds.isEmpty()) {
+		for (int i = 0; i < structuredDoc_->shapes.size(); ++i) {
+			const int gid = structuredDoc_->shapes[i].groupId;
+			if (gid > 0 && selectedGroupIds.contains(gid)) {
+				groupMembers[gid].push_back(i);
+			}
+		}
+	}
+
+	QSet<int> consumedGroups;
+	for (int idx : indices) {
+		if (idx < 0 || idx >= structuredDoc_->shapes.size()) {
+			continue;
+		}
+
+		const int gid = structuredDoc_->shapes[idx].groupId;
+		QVector<int> members;
+		if (gid > 0) {
+			if (consumedGroups.contains(gid)) {
+				continue;
+			}
+			consumedGroups.insert(gid);
+			members = groupMembers.value(gid);
+		} else {
+			members.push_back(idx);
+		}
+
+		QRectF unitBounds;
+		bool unitAny = false;
+		for (int memberIdx : members) {
+			if (memberIdx < 0 || memberIdx >= structuredDoc_->shapes.size()) {
+				continue;
+			}
+			const QRectF b = shapeToScenePath(structuredDoc_->shapes[memberIdx]).boundingRect();
+			if (!b.isValid() || b.isEmpty()) {
+				continue;
+			}
+			unitBounds = unitAny ? unitBounds.united(b) : b;
+			unitAny = true;
+		}
+
+		if (!unitAny || !unitBounds.isValid() || unitBounds.isEmpty()) {
+			continue;
+		}
+
+		units.push_back({members, unitBounds});
+	}
+
+	if (units.size() < 3) {
 		return;
 	}
 
@@ -285,18 +421,20 @@ void MainWindow::distributeSelection(DistributeOp op) {
 	const bool byGaps = (op == DistributeOp::HGaps) || (op == DistributeOp::VGaps) || (op == DistributeOp::HGapsAll) || (op == DistributeOp::VGapsAll);
 	const bool moveAll = (op == DistributeOp::HGapsAll) || (op == DistributeOp::VGapsAll);
 
-	auto orderCoordFor = [&](const Info &i) -> double {
+	auto orderCoordFor = [&](const DistributeUnit &u) -> double {
 		// Sort by leading edge for gap distribution, or center for center distribution.
 		if (byGaps) {
-			return isHorizontal ? i.bounds.left() : i.bounds.top();
+			return isHorizontal ? u.bounds.left() : u.bounds.top();
 		}
-		return isHorizontal ? i.bounds.center().x() : i.bounds.center().y();
+		return isHorizontal ? u.bounds.center().x() : u.bounds.center().y();
 	};
 
-	std::sort(infos.begin(), infos.end(), [&](const Info &a, const Info &b) {
+	std::sort(units.begin(), units.end(), [&](const DistributeUnit &a, const DistributeUnit &b) {
 		const double ca = orderCoordFor(a);
 		const double cb = orderCoordFor(b);
-		if (ca == cb) return a.idx < b.idx;
+		const int aIdx = a.memberIndices.isEmpty() ? -1 : a.memberIndices.front();
+		const int bIdx = b.memberIndices.isEmpty() ? -1 : b.memberIndices.front();
+		if (ca == cb) return aIdx < bIdx;
 		return ca < cb;
 	});
 
@@ -304,13 +442,49 @@ void MainWindow::distributeSelection(DistributeOp op) {
 	laserapp::SvgDocument after = *structuredDoc_;
 
 	bool movedAny = false;
-	const int n = infos.size();
+	const int n = units.size();
+
+	auto applyDeltaToUnit = [&](const DistributeUnit &unit, const QPointF &delta) -> bool {
+		QPointF adjustedDelta = delta;
+		const QRectF target = workAreaRect();
+		const QRectF movedBounds = unit.bounds.translated(delta);
+		if (movedBounds.isValid() && !movedBounds.isEmpty()) {
+			if (movedBounds.left() < target.left()) {
+				adjustedDelta.rx() += (target.left() - movedBounds.left());
+			} else if (movedBounds.right() > target.right()) {
+				adjustedDelta.rx() += (target.right() - movedBounds.right());
+			}
+			if (movedBounds.top() < target.top()) {
+				adjustedDelta.ry() += (target.top() - movedBounds.top());
+			} else if (movedBounds.bottom() > target.bottom()) {
+				adjustedDelta.ry() += (target.bottom() - movedBounds.bottom());
+			}
+		}
+		if (qFuzzyIsNull(adjustedDelta.x()) && qFuzzyIsNull(adjustedDelta.y())) {
+			return false;
+		}
+
+		bool moved = false;
+		for (int idx : unit.memberIndices) {
+			if (idx < 0 || idx >= after.shapes.size()) {
+				continue;
+			}
+			const QPointF nextTranslate = after.shapes[idx].translate + adjustedDelta;
+			if (QLineF(after.shapes[idx].translate, nextTranslate).length() < 1e-9) {
+				continue;
+			}
+			after.shapes[idx].translate = nextTranslate;
+			moved = true;
+		}
+		return moved;
+	};
+
 	if (!byGaps) {
-		auto centerCoordFor = [&](const Info &i) -> double {
-			return isHorizontal ? i.bounds.center().x() : i.bounds.center().y();
+		auto centerCoordFor = [&](const DistributeUnit &u) -> double {
+			return isHorizontal ? u.bounds.center().x() : u.bounds.center().y();
 		};
-		const double first = centerCoordFor(infos.front());
-		const double last = centerCoordFor(infos.back());
+		const double first = centerCoordFor(units.front());
+		const double last = centerCoordFor(units.back());
 		const double span = last - first;
 		if (std::abs(span) < 1e-9) {
 			return;
@@ -318,7 +492,7 @@ void MainWindow::distributeSelection(DistributeOp op) {
 		for (int k = 1; k < n - 1; ++k) {
 			const double t = double(k) / double(n - 1);
 			const double target = first + span * t;
-			const double current = centerCoordFor(infos[k]);
+			const double current = centerCoordFor(units[k]);
 			double d = target - current;
 			if (std::abs(d) < 1e-9) continue;
 			QPointF delta(0, 0);
@@ -327,31 +501,26 @@ void MainWindow::distributeSelection(DistributeOp op) {
 			} else {
 				delta.setY(d);
 			}
-			const int idx = infos[k].idx;
-			const QPointF desired = after.shapes[idx].translate + delta;
-			const QPointF clamped = clampTranslateToWorkspace(idx, desired);
-			if (QLineF(after.shapes[idx].translate, clamped).length() < 1e-9) {
-				continue;
+			if (applyDeltaToUnit(units[k], delta)) {
+				movedAny = true;
 			}
-			after.shapes[idx].translate = clamped;
-			movedAny = true;
 		}
 	} else {
 		// Equalize edge-to-edge gaps.
-		const double firstStart = isHorizontal ? infos.front().bounds.left() : infos.front().bounds.top();
-		const double lastEnd = isHorizontal ? infos.back().bounds.right() : infos.back().bounds.bottom();
+		const double firstStart = isHorizontal ? units.front().bounds.left() : units.front().bounds.top();
+		const double lastEnd = isHorizontal ? units.back().bounds.right() : units.back().bounds.bottom();
 		const double span = lastEnd - firstStart;
 		if (std::abs(span) < 1e-9) {
 			return;
 		}
 		double totalSize = 0.0;
-		for (const auto &info : infos) {
-			totalSize += isHorizontal ? info.bounds.width() : info.bounds.height();
+		for (const auto &unit : units) {
+			totalSize += isHorizontal ? unit.bounds.width() : unit.bounds.height();
 		}
 		const double gap = (span - totalSize) / double(n - 1);
 
-		const double oldCenter = isHorizontal ? (infos.front().bounds.left() + infos.back().bounds.right()) * 0.5
-			: (infos.front().bounds.top() + infos.back().bounds.bottom()) * 0.5;
+		const double oldCenter = isHorizontal ? (units.front().bounds.left() + units.back().bounds.right()) * 0.5
+			: (units.front().bounds.top() + units.back().bounds.bottom()) * 0.5;
 		const double totalSpan = totalSize + gap * double(n - 1);
 		// If moving all items, anchor by overall center; otherwise keep first and last fixed (legacy behavior).
 		double start = firstStart;
@@ -361,8 +530,8 @@ void MainWindow::distributeSelection(DistributeOp op) {
 
 		double cursor = start;
 		for (int k = 0; k < n; ++k) {
-			const Info &info = infos[k];
-			const double currentStart = isHorizontal ? info.bounds.left() : info.bounds.top();
+			const DistributeUnit &unit = units[k];
+			const double currentStart = isHorizontal ? unit.bounds.left() : unit.bounds.top();
 			double d = cursor - currentStart;
 			// For keep-ends mode, skip first+last so they stay fixed.
 			const bool movable = moveAll || (k != 0 && k != n - 1);
@@ -373,15 +542,11 @@ void MainWindow::distributeSelection(DistributeOp op) {
 				} else {
 					delta.setY(d);
 				}
-				const int idx = info.idx;
-				const QPointF desired = after.shapes[idx].translate + delta;
-				const QPointF clamped = clampTranslateToWorkspace(idx, desired);
-				if (QLineF(after.shapes[idx].translate, clamped).length() >= 1e-9) {
-					after.shapes[idx].translate = clamped;
+				if (applyDeltaToUnit(unit, delta)) {
 					movedAny = true;
 				}
 			}
-			cursor += (isHorizontal ? info.bounds.width() : info.bounds.height()) + gap;
+			cursor += (isHorizontal ? unit.bounds.width() : unit.bounds.height()) + gap;
 		}
 	}
 	if (!movedAny) {
