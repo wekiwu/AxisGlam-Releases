@@ -50,7 +50,8 @@ The MainWindow class is split across 28 `.cpp` files. All are part of the same c
 | File | Responsibility |
 |------|---------------|
 | `mainwindow_init.cpp` | Constructor, initialization, startup logic |
-| `mainwindow_menus.cpp` | Menu bar creation (`createActions()`) |
+| `mainwindow_menus.cpp` | Action creation (`createActions()`) + minimal hidden menu bar (`createMenus()`) |
+| `mainwindow_compartments.cpp` | Burger menu (the only visible menu) — all menu items go here |
 | `mainwindow_toolbars.cpp` | Toolbar creation and toolbar-related UI |
 | `mainwindow_events.cpp` | Event handlers (key, close, resize, drag-drop) |
 | `mainwindow_document.cpp` | File I/O (open, save, export, import SVG/DXF/etc.) |

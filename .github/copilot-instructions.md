@@ -9,6 +9,12 @@
 - **MainWindow splits** follow the existing `mainwindow_*.cpp` pattern (one file per responsibility). New MainWindow functionality should go in a new `mainwindow_*.cpp` file.
 - **Reusable widgets** should be standalone classes in their own files (e.g., `machine_profile_editor.h/.cpp`), not inline code inside large functions.
 
+## Menu System
+
+- **The traditional `QMenuBar` is hidden.** The only visible menu is the burger `MenuCompartment` overlay, populated in `mainwindow_compartments.cpp`.
+- **When adding a new menu item**, add it in `mainwindow_compartments.cpp` (the `populateXxxSection()` calls). Do NOT add items to the hidden menu bar layout in `mainwindow_menus.cpp`.
+- **`mainwindow_menus.cpp`** contains `createActions()` (action creation + signal connections) and a minimal `createMenus()` (hidden menu bar for `recentFilesMenu_` + keyboard shortcut registration). The actual menu structure is in `mainwindow_compartments.cpp`.
+
 ## Naming Conventions
 
 - **Files**: `snake_case.cpp`, `snake_case.h`

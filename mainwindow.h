@@ -438,6 +438,9 @@ private:
 	// 3D Printing
 	void show3dPrintDialog();
 
+	// UV Subsurface Laser Engraving (SSLE)
+	void showSsleDialog();
+
 	// 3D Design (CSG modelling)
 #if !defined(__ANDROID__)
 	void show3dDesignDialog();
@@ -1220,6 +1223,7 @@ private:
 	QAction *generateOrnamentAction_ = nullptr;
 	QAction *generateKerfTestAction_ = nullptr;
 	QAction *generate3dSlicesAction_ = nullptr;
+	QAction *ssleLaserAction_ = nullptr;
 	QAction *generateQrCodeAction_ = nullptr;
 	QAction *generateBarcodeAction_ = nullptr;
 	QAction *generateDataMatrixAction_ = nullptr;

@@ -1465,6 +1465,8 @@ void MainWindow::createMenuCompartment() {
 		{QStringLiteral("Testing && Calibration"), {
 			generateKerfTestAction_, generateMaterialTestAction_,
 			generateRulerScaleAction_, generate3dSlicesAction_}},
+		{QStringLiteral("3D / UV Laser"), {
+			ssleLaserAction_}},
 	});
 
 	// Populate VIEW section

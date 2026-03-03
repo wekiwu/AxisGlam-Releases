@@ -775,6 +775,28 @@ bool GalvoController::sendMarkData(const QByteArray &data) {
             }
             break;
         }
+        case 'L': case 'l': {
+            // Laser-on-point: fire at current position for duration (10µs ticks)
+            // Used by SSLE subsurface engraving for single-point pulses
+            if (!parts.isEmpty()) {
+                uint16_t ticks = static_cast<uint16_t>(parts[0].toInt());
+                listWrite(ListLaserOnPoint, ticks, 0, 0, 0, 0);
+            }
+            break;
+        }
+        case 'Z': case 'z': {
+            // Set Z focus depth (mm) — for SSLE subsurface engraving
+            if (!parts.isEmpty()) {
+                double zMm = parts[0].toDouble();
+                // Convert mm to 16-bit DAC value
+                // DAC range 0-65535 maps to ±fieldSizeMm/2 by convention
+                // For Z-axis, scale relative to field size
+                uint16_t zDac = static_cast<uint16_t>(
+                    qBound(0.0, (zMm / fieldMm + 0.5) * 65535.0, 65535.0));
+                listWrite(ListSetDaZWord, zDac, 0, 0, 0, 0);
+            }
+            break;
+        }
         default:
             // Unknown command — skip
             break;
