@@ -113,6 +113,7 @@ void Canvas3dWidget::enterSculptMode() {
     sculptMode_ = true;
     sculptStrokeActive_ = false;
 
+    refreshToolCompartmentContext();
     update();
 }
 
@@ -132,6 +133,7 @@ void Canvas3dWidget::exitSculptMode() {
     sculptObjectIndex_ = -1;
     sculptStrokeActive_ = false;
 
+    refreshToolCompartmentContext();
     rebuildFromScene();
 }
 
