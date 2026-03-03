@@ -598,13 +598,19 @@ void Canvas3dWidget::keyPressEvent(QKeyEvent *e) {
         }
         break;
     case Qt::Key_2:
-        if (faceMode_) {
+        if (sculptMode_) {
+            setActiveTool(Tool3d::SculptSmooth);
+            emit statusMessage(QStringLiteral("Smooth Brush"));
+        } else if (faceMode_) {
             setActiveTool(Tool3d::EdgeSelect);
             emit statusMessage(QStringLiteral("Edge select mode"));
         }
         break;
     case Qt::Key_4:
-        if (faceMode_) {
+        if (sculptMode_) {
+            setActiveTool(Tool3d::SculptFlatten);
+            emit statusMessage(QStringLiteral("Flatten Brush"));
+        } else if (faceMode_) {
             setActiveTool(Tool3d::VertexSelect);
             emit statusMessage(QStringLiteral("Vertex select mode"));
         }
@@ -795,18 +801,50 @@ void Canvas3dWidget::keyPressEvent(QKeyEvent *e) {
         }
         break;
 
-    // ── Numpad camera presets ──
+    // ── Numpad camera presets (sculpt mode overrides for 1-8) ──
     case Qt::Key_1:
-        if (!ctrl) viewFront();
+        if (sculptMode_ && !ctrl) {
+            setActiveTool(Tool3d::SculptGrab);
+            emit statusMessage(QStringLiteral("Grab Brush"));
+        } else if (!ctrl) {
+            viewFront();
+        }
         break;
     case Qt::Key_3:
-        if (!ctrl) viewRight();
-        break;
-    case Qt::Key_7:
-        if (!ctrl) viewTop();
+        if (sculptMode_ && !ctrl) {
+            setActiveTool(Tool3d::SculptInflate);
+            emit statusMessage(QStringLiteral("Inflate Brush"));
+        } else if (!ctrl) {
+            viewRight();
+        }
         break;
     case Qt::Key_5:
-        toggleOrthoPersp();
+        if (sculptMode_ && !ctrl) {
+            setActiveTool(Tool3d::SculptCrease);
+            emit statusMessage(QStringLiteral("Crease Brush"));
+        } else {
+            toggleOrthoPersp();
+        }
+        break;
+    case Qt::Key_6:
+        if (sculptMode_) {
+            setActiveTool(Tool3d::SculptPinch);
+            emit statusMessage(QStringLiteral("Pinch Brush"));
+        }
+        break;
+    case Qt::Key_7:
+        if (sculptMode_ && !ctrl) {
+            setActiveTool(Tool3d::SculptClay);
+            emit statusMessage(QStringLiteral("Clay Brush"));
+        } else if (!ctrl) {
+            viewTop();
+        }
+        break;
+    case Qt::Key_8:
+        if (sculptMode_) {
+            setActiveTool(Tool3d::SculptScrape);
+            emit statusMessage(QStringLiteral("Scrape Brush"));
+        }
         break;
     case Qt::Key_Period:
         focusSelected();
@@ -902,7 +940,69 @@ void Canvas3dWidget::showContextMenu(const QPoint &pos) {
 
     bool hasSel = scene_ && !scene_->selectedIndices().isEmpty();
 
-    if (faceMode_) {
+    if (sculptMode_) {
+        // ── Sculpt mode context menu ──
+        auto *brushMenu = menu.addMenu(QStringLiteral("Brush"));
+        brushMenu->setStyleSheet(menu.styleSheet());
+        struct BrushEntry { Tool3d tool; QString name; QString key; };
+        const BrushEntry brushes[] = {
+            {Tool3d::SculptGrab,    QStringLiteral("Grab"),    QStringLiteral("1")},
+            {Tool3d::SculptSmooth,  QStringLiteral("Smooth"),  QStringLiteral("2")},
+            {Tool3d::SculptInflate, QStringLiteral("Inflate"), QStringLiteral("3")},
+            {Tool3d::SculptFlatten, QStringLiteral("Flatten"), QStringLiteral("4")},
+            {Tool3d::SculptCrease,  QStringLiteral("Crease"),  QStringLiteral("5")},
+            {Tool3d::SculptPinch,   QStringLiteral("Pinch"),   QStringLiteral("6")},
+            {Tool3d::SculptClay,    QStringLiteral("Clay"),    QStringLiteral("7")},
+            {Tool3d::SculptScrape,  QStringLiteral("Scrape"),  QStringLiteral("8")},
+        };
+        for (auto &b : brushes) {
+            auto *act = brushMenu->addAction(b.name + QStringLiteral("  (") + b.key + QStringLiteral(")"));
+            act->setCheckable(true);
+            act->setChecked(activeTool_ == b.tool);
+            connect(act, &QAction::triggered, this, [this, t = b.tool]() { setActiveTool(t); });
+        }
+
+        menu.addSeparator();
+
+        auto *actSymmetry = menu.addAction(QStringLiteral("Mirror X Symmetry"));
+        actSymmetry->setCheckable(true);
+        actSymmetry->setChecked(sculptMirrorX_);
+        connect(actSymmetry, &QAction::triggered, this, [this](bool on) {
+            setSculptMirrorX(on);
+            update();
+        });
+
+        auto *actDynTopo = menu.addAction(QStringLiteral("Dynamic Topology"));
+        actDynTopo->setCheckable(true);
+        actDynTopo->setChecked(sculptEngine_.dyntopoEnabled());
+        connect(actDynTopo, &QAction::triggered, this, [this](bool on) {
+            sculptEngine_.setDyntopoEnabled(on);
+        });
+
+        menu.addSeparator();
+
+        auto *actUndo = menu.addAction(QStringLiteral("Undo  (Ctrl+Z)"));
+        connect(actUndo, &QAction::triggered, this, [this]() {
+            sculptEngine_.undo();
+            updateSculptObjectVbo();
+            update();
+        });
+
+        auto *actRedo = menu.addAction(QStringLiteral("Redo  (Ctrl+Y)"));
+        connect(actRedo, &QAction::triggered, this, [this]() {
+            sculptEngine_.redo();
+            updateSculptObjectVbo();
+            update();
+        });
+
+        menu.addSeparator();
+
+        auto *actExit = menu.addAction(QStringLiteral("Exit Sculpt Mode  (Esc)"));
+        connect(actExit, &QAction::triggered, this, [this]() {
+            exitSculptMode();
+            setActiveTool(Tool3d::Select);
+        });
+    } else if (faceMode_) {
         // Face mode context menu
         auto *actSelectAll = menu.addAction(QStringLiteral("Select All Faces  (A)"));
         connect(actSelectAll, &QAction::triggered, this, &Canvas3dWidget::selectAll);
@@ -1058,41 +1158,6 @@ void Canvas3dWidget::setStressMaterialPreset(StressMaterialPreset preset) {
 // Camera Preset Views — smooth animated transitions
 // ============================================================================
 
-static void startCameraAnim(Canvas3dWidget *self) {
-    if (!self->property("_camAnimTimer").isValid()) {
-        auto *timer = new QTimer(self);
-        timer->setInterval(16); // ~60fps
-        QObject::connect(timer, &QTimer::timeout, self, [self, timer]() {
-            // Access private members via public API
-            float tYaw = self->property("_targetYaw").toFloat();
-            float tPitch = self->property("_targetPitch").toFloat();
-            float tDist = self->property("_targetDist").toFloat();
-            float lerpFactor = 0.18f;
-
-            float newYaw = self->cameraYaw() + (tYaw - self->cameraYaw()) * lerpFactor;
-            float newPitch = self->cameraPitch() + (tPitch - self->cameraPitch()) * lerpFactor;
-            float newDist = self->cameraDistance() + (tDist - self->cameraDistance()) * lerpFactor;
-
-            bool done = (qAbs(tYaw - newYaw) < 0.1f &&
-                         qAbs(tPitch - newPitch) < 0.1f &&
-                         qAbs(tDist - newDist) < 0.5f);
-
-            if (done) {
-                self->setCameraYaw(tYaw);
-                self->setCameraPitch(tPitch);
-                self->setCameraDistance(tDist);
-                timer->stop();
-                self->setProperty("_animating", false);
-            } else {
-                self->setCameraYaw(newYaw);
-                self->setCameraPitch(newPitch);
-                self->setCameraDistance(newDist);
-            }
-        });
-        self->setProperty("_camAnimTimer", QVariant::fromValue(timer));
-    }
-}
-
 void Canvas3dWidget::viewFront() {
     targetYaw_ = 0.0f;
     targetPitch_ = 0.0f;
@@ -1102,7 +1167,14 @@ void Canvas3dWidget::viewFront() {
         cameraAnimTimer_ = new QTimer(this);
         cameraAnimTimer_->setInterval(16);
         connect(cameraAnimTimer_, &QTimer::timeout, this, [this]() {
-            float lf = 0.18f;
+            // Smooth ease-out: faster start, soft deceleration at the end
+            float rawT = 0.18f;  // base lerp rate
+            // Compute remaining fraction for adaptive easing
+            float remainYaw = qAbs(targetYaw_ - cameraYaw_);
+            float remainPitch = qAbs(targetPitch_ - cameraPitch_);
+            float maxRemain = qMax(remainYaw, remainPitch);
+            // When close to target, use softer factor to avoid jitter
+            float lf = (maxRemain < 5.0f) ? qMin(rawT * 1.6f, 0.35f) : rawT;
             cameraYaw_ += (targetYaw_ - cameraYaw_) * lf;
             cameraPitch_ += (targetPitch_ - cameraPitch_) * lf;
             cameraDist_ += (targetDist_ - cameraDist_) * lf;

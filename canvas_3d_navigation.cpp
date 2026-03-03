@@ -712,6 +712,15 @@ void Canvas3dWidget::mouseMoveEvent(QMouseEvent *e) {
         update();
     }
 
+    // Object hover tracking for hover outline (object mode only)
+    if (!faceMode_ && !sculptMode_ && !dragging_ && !orbiting_ && !panning_) {
+        int newHover = pickObject(e->pos());
+        if (newHover != hoveredObjectIndex_) {
+            hoveredObjectIndex_ = newHover;
+            update();
+        }
+    }
+
     if (dragging_ && dragObjectIndex_ >= 0 && scene_) {
         auto &obj = scene_->object(dragObjectIndex_);
         QPoint totalDelta = e->pos() - dragStartMouse_;

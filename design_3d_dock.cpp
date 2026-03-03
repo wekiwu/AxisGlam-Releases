@@ -23,6 +23,8 @@
 #include <QVBoxLayout>
 #include <QFormLayout>
 #include <QMatrix4x4>
+#include <QPainter>
+#include <QPixmap>
 #include <QSet>
 #include <QTextEdit>
 #include <QSpinBox>
@@ -181,15 +183,28 @@ void Design3dDock::buildUi() {
             return s;
         };
 
+        auto makeAxisLabel = [](const QString &axis, const QColor &color) {
+            auto *lbl = new QLabel(axis);
+            lbl->setStyleSheet(QStringLiteral(
+                "QLabel { color: %1; font-weight: bold; font-size: 11px; min-width: 12px; }"
+            ).arg(color.name()));
+            lbl->setAlignment(Qt::AlignCenter);
+            return lbl;
+        };
+
+        const QColor axisRed(220, 80, 80);
+        const QColor axisGreen(80, 200, 80);
+        const QColor axisBlue(90, 140, 245);
+
         auto *posRow = new QHBoxLayout();
         posX_ = makeSpin(-9999, 9999, 0);
         posY_ = makeSpin(-9999, 9999, 0);
         posZ_ = makeSpin(-9999, 9999, 0);
-        posRow->addWidget(new QLabel(QStringLiteral("X")));
+        posRow->addWidget(makeAxisLabel(QStringLiteral("X"), axisRed));
         posRow->addWidget(posX_);
-        posRow->addWidget(new QLabel(QStringLiteral("Y")));
+        posRow->addWidget(makeAxisLabel(QStringLiteral("Y"), axisGreen));
         posRow->addWidget(posY_);
-        posRow->addWidget(new QLabel(QStringLiteral("Z")));
+        posRow->addWidget(makeAxisLabel(QStringLiteral("Z"), axisBlue));
         posRow->addWidget(posZ_);
         txForm->addRow(QStringLiteral("Position"), posRow);
 
@@ -197,11 +212,11 @@ void Design3dDock::buildUi() {
         rotX_ = makeSpin(-360, 360, 0, 1);
         rotY_ = makeSpin(-360, 360, 0, 1);
         rotZ_ = makeSpin(-360, 360, 0, 1);
-        rotRow->addWidget(new QLabel(QStringLiteral("X")));
+        rotRow->addWidget(makeAxisLabel(QStringLiteral("X"), axisRed));
         rotRow->addWidget(rotX_);
-        rotRow->addWidget(new QLabel(QStringLiteral("Y")));
+        rotRow->addWidget(makeAxisLabel(QStringLiteral("Y"), axisGreen));
         rotRow->addWidget(rotY_);
-        rotRow->addWidget(new QLabel(QStringLiteral("Z")));
+        rotRow->addWidget(makeAxisLabel(QStringLiteral("Z"), axisBlue));
         rotRow->addWidget(rotZ_);
         txForm->addRow(QStringLiteral("Rotation"), rotRow);
 
@@ -209,11 +224,11 @@ void Design3dDock::buildUi() {
         sclX_ = makeSpin(0.01, 100, 1, 3);
         sclY_ = makeSpin(0.01, 100, 1, 3);
         sclZ_ = makeSpin(0.01, 100, 1, 3);
-        sclRow->addWidget(new QLabel(QStringLiteral("X")));
+        sclRow->addWidget(makeAxisLabel(QStringLiteral("X"), axisRed));
         sclRow->addWidget(sclX_);
-        sclRow->addWidget(new QLabel(QStringLiteral("Y")));
+        sclRow->addWidget(makeAxisLabel(QStringLiteral("Y"), axisGreen));
         sclRow->addWidget(sclY_);
-        sclRow->addWidget(new QLabel(QStringLiteral("Z")));
+        sclRow->addWidget(makeAxisLabel(QStringLiteral("Z"), axisBlue));
         sclRow->addWidget(sclZ_);
         txForm->addRow(QStringLiteral("Scale"), sclRow);
 
@@ -221,11 +236,11 @@ void Design3dDock::buildUi() {
         sizeX_ = makeSpin(0.01, 99999, 1, 3);
         sizeY_ = makeSpin(0.01, 99999, 1, 3);
         sizeZ_ = makeSpin(0.01, 99999, 1, 3);
-        sizeRow->addWidget(new QLabel(QStringLiteral("X")));
+        sizeRow->addWidget(makeAxisLabel(QStringLiteral("X"), axisRed));
         sizeRow->addWidget(sizeX_);
-        sizeRow->addWidget(new QLabel(QStringLiteral("Y")));
+        sizeRow->addWidget(makeAxisLabel(QStringLiteral("Y"), axisGreen));
         sizeRow->addWidget(sizeY_);
-        sizeRow->addWidget(new QLabel(QStringLiteral("Z")));
+        sizeRow->addWidget(makeAxisLabel(QStringLiteral("Z"), axisBlue));
         sizeRow->addWidget(sizeZ_);
         txForm->addRow(QStringLiteral("Size (mm)"), sizeRow);
 
@@ -579,6 +594,18 @@ void Design3dDock::refreshObjectTree() {
             item->setText(0, obj.name);
             item->setText(1, obj.primitiveType);
             item->setData(0, Qt::UserRole, i);
+            // Color swatch icon
+            QPixmap swatch(12, 12);
+            swatch.fill(Qt::transparent);
+            QPainter sp(&swatch);
+            sp.setRenderHint(QPainter::Antialiasing);
+            sp.setPen(Qt::NoPen);
+            sp.setBrush(obj.color);
+            sp.drawRoundedRect(1, 1, 10, 10, 2, 2);
+            sp.end();
+            item->setIcon(0, QIcon(swatch));
+            if (!obj.visible)
+                item->setForeground(0, QColor(90, 90, 100));
             if (scene_->isSelected(i)) {
                 item->setSelected(true);
             }

@@ -92,40 +92,44 @@ void Canvas3dWidget::duplicateSelected() {
 // ============================================================================
 
 QString Canvas3dWidget::contextHintText() const {
+    if (sculptMode_) {
+        return QStringLiteral("1-8: Brushes  |  [/]: Size  |  LMB: Paint  |  Shift: Smooth  |  Ctrl+Z: Undo  |  Esc: Exit Sculpt");
+    }
+
     if (faceMode_) {
         switch (activeTool_) {
         case Tool3d::Extrude:
-            return QStringLiteral("Face Mode  |  LMB Drag: Extrude  |  Tab: Object Mode  |  A: Select All");
+            return QStringLiteral("LMB Drag: Extrude  |  Esc: Cancel  |  Tab: Object Mode  |  A: Select All");
         case Tool3d::Inset:
-            return QStringLiteral("Face Mode  |  LMB: Inset Face  |  Tab: Object Mode  |  A: Select All");
+            return QStringLiteral("LMB Drag: Inset  |  Esc: Cancel  |  Tab: Object Mode  |  A: Select All");
         case Tool3d::LoopCut:
-            return QStringLiteral("Face Mode  |  LMB: Loop Cut  |  Tab: Object Mode");
+            return QStringLiteral("LMB: Loop Cut  |  Tab: Object Mode  |  F: Face Select");
         case Tool3d::Knife:
-            return QStringLiteral("Face Mode  |  LMB: Subdivide Face  |  Tab: Object Mode");
+            return QStringLiteral("LMB: Subdivide  |  Tab: Object Mode  |  F: Face Select");
         case Tool3d::Bevel:
-            return QStringLiteral("Face Mode  |  LMB: Bevel Selected  |  Tab: Object Mode");
+            return QStringLiteral("LMB: Bevel  |  Tab: Object Mode  |  F: Face Select");
         case Tool3d::FaceSelect:
-            return QStringLiteral("Face Mode  |  LMB: Select Face  |  Ctrl+LMB: Multi  |  E: Extrude  |  I: Inset  |  B: Box Select");
+            return QStringLiteral("LMB: Select  |  Ctrl+LMB: Multi  |  E: Extrude  |  I: Inset  |  B: Box Select  |  A: Select All");
         case Tool3d::VertexSelect:
-            return QStringLiteral("Vertex Mode  |  LMB: Select Vertex  |  Ctrl+LMB: Multi  |  B: Box Select  |  F: Face Select");
+            return QStringLiteral("LMB: Select  |  Ctrl+LMB: Multi  |  B: Box Select  |  F: Face  |  2: Edge");
         case Tool3d::EdgeSelect:
-            return QStringLiteral("Edge Mode  |  LMB: Select Edge  |  Ctrl+LMB: Multi  |  B: Box Select  |  F: Face Select");
+            return QStringLiteral("LMB: Select  |  Ctrl+LMB: Multi  |  B: Box Select  |  F: Face  |  4: Vertex");
         default:
-            return QStringLiteral("Face Mode  |  Tab: Object Mode  |  E: Extrude  |  I: Inset  |  Ctrl+R: Loop Cut  |  4: Vertex  |  2: Edge");
+            return QStringLiteral("Tab: Object Mode  |  E: Extrude  |  I: Inset  |  Ctrl+R: Loop Cut  |  K: Knife  |  4: Vertex  |  2: Edge");
         }
     }
 
     switch (activeTool_) {
     case Tool3d::Select:
-        return QStringLiteral("Object Mode  |  LMB: Select  |  Shift+LMB: Multi  |  Ctrl+LMB: Pick/Drag Sketch Point/Line Endpoint  |  Delete: Remove Selected Sketch Entity  |  P: Toggle Live Point Tool  |  L: Toggle Live Line Tool (chain)  |  LMB: Place on Plane  |  Esc: Cancel Sketch Tool  |  \\: Toggle Sketch Axis Snap  |  Tab: Face Mode  |  G/R/S: Transform  |  Q: Cycle Sketch Plane");
+        return QStringLiteral("LMB: Select  |  Shift+LMB: Multi  |  Tab: Face Mode  |  G: Move  |  R: Rotate  |  S: Scale  |  P: Sketch Point  |  L: Sketch Line");
     case Tool3d::Move:
-        return QStringLiteral("Object Mode  |  Gizmo: Drag X/Y/Z  |  G: Move  |  R: Rotate  |  S: Scale  |  V: Select");
+        return QStringLiteral("Gizmo: Drag Axis  |  G: Move  |  R: Rotate  |  S: Scale  |  V: Select");
     case Tool3d::Rotate:
-        return QStringLiteral("Object Mode  |  Gizmo: Drag Ring Axis  |  R: Rotate  |  G: Move  |  S: Scale  |  V: Select");
+        return QStringLiteral("Gizmo: Drag Ring  |  R: Rotate  |  G: Move  |  S: Scale  |  V: Select");
     case Tool3d::Scale:
-        return QStringLiteral("Object Mode  |  Gizmo: Drag Axis  |  S: Scale  |  G: Move  |  R: Rotate  |  V: Select  |  Ctrl+LMB: Pick/Drag Sketch Point/Line Endpoint  |  Delete: Remove Selected Sketch Entity  |  P: Toggle Live Point Tool  |  L: Toggle Live Line Tool (chain)  |  LMB: Place on Plane  |  Esc: Cancel Sketch Tool  |  \\: Toggle Sketch Axis Snap  |  Q: Cycle Sketch Plane");
+        return QStringLiteral("Gizmo: Drag Axis  |  S: Scale  |  G: Move  |  R: Rotate  |  V: Select");
     default:
-        return QStringLiteral("MMB: Orbit  |  Shift+MMB: Pan  |  Scroll: Zoom  |  1/3/7: Views  |  5: Ortho/Persp  |  Ctrl+LMB: Pick/Drag Sketch Point/Line Endpoint  |  Delete: Remove Selected Sketch Entity  |  P: Toggle Live Point Tool  |  L: Toggle Live Line Tool (chain)  |  LMB: Place on Plane  |  Esc: Cancel Sketch Tool  |  \\: Toggle Sketch Axis Snap  |  Q: Cycle Sketch Plane");
+        return QStringLiteral("MMB: Orbit  |  Shift+MMB: Pan  |  Scroll: Zoom  |  1/3/7: Views  |  5: Ortho  |  Tab: Face Mode");
     }
 }
 

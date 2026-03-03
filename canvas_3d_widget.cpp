@@ -385,7 +385,7 @@ void Canvas3dWidget::exitFaceMode() {
 void Canvas3dWidget::refreshToolCompartmentContext() {
     if (!toolCompartment_) return;
     const int selectedCount = scene_ ? scene_->selectedIndices().size() : 0;
-    toolCompartment_->setContext(selectedCount, faceMode_);
+    toolCompartment_->setContext(selectedCount, faceMode_, sculptMode_);
 }
 
 void Canvas3dWidget::commitFaceEdits() {
@@ -679,6 +679,12 @@ void Canvas3dWidget::paintGL() {
             if (scene_->isSelected(i)) {
                 drawSelectionOutline(vp, i);
             }
+        }
+        // Hover outline (dimmer) for non-selected object under cursor
+        if (!faceMode_ && !sculptMode_ && hoveredObjectIndex_ >= 0
+            && hoveredObjectIndex_ < scene_->objectCount()
+            && !scene_->isSelected(hoveredObjectIndex_)) {
+            drawHoverOutline(vp, hoveredObjectIndex_);
         }
 
         // â”€â”€ 5. Wireframe edge overlay â”€â”€
@@ -1115,6 +1121,50 @@ void Canvas3dWidget::drawSelectionOutline(const QMatrix4x4 &vp, int objectIndex)
     gpu.ibo.bind();
 
     // Cull front faces so only the inflated back faces show as an outline
+    glEnable(GL_CULL_FACE);
+    glCullFace(GL_FRONT);
+    glDrawElements(GL_TRIANGLES, gpu.indexCount, GL_UNSIGNED_INT, nullptr);
+    glCullFace(GL_BACK);
+    glDisable(GL_CULL_FACE);
+
+    gpu.vbo.release();
+    gpu.ibo.release();
+    outlineShader_->release();
+}
+
+void Canvas3dWidget::drawHoverOutline(const QMatrix4x4 &vp, int objectIndex) {
+    if (!outlineShader_ || !scene_ || objectIndex < 0 || objectIndex >= objectGpu_.size())
+        return;
+    if (!objectGpu_[objectIndex].valid) return;
+
+    const auto &obj = scene_->object(objectIndex);
+    if (!obj.visible) return;
+
+    QMatrix4x4 model;
+    model.translate(obj.position);
+    model.rotate(obj.rotation.x(), 1, 0, 0);
+    model.rotate(obj.rotation.y(), 0, 1, 0);
+    model.rotate(obj.rotation.z(), 0, 0, 1);
+    model.scale(obj.scaleFactors);
+
+    float avgScale = (obj.scaleFactors.x() + obj.scaleFactors.y() + obj.scaleFactors.z()) / 3.0f;
+    float outlineWidth = 0.25f * avgScale; // thinner than selection outline
+
+    outlineShader_->bind();
+    outlineShader_->setUniformValue("uMVP", vp * model);
+    outlineShader_->setUniformValue("uOutlineWidth", outlineWidth);
+    // Dimmer, more transparent outline for hover
+    outlineShader_->setUniformValue("uOutlineColor", QVector4D(0.35f, 0.55f, 0.85f, 0.35f));
+
+    auto &gpu = objectGpu_[objectIndex];
+    gpu.vbo.bind();
+    outlineShader_->enableAttributeArray("aPos");
+    outlineShader_->setAttributeBuffer("aPos", GL_FLOAT, 0, 3, 6 * sizeof(float));
+    outlineShader_->enableAttributeArray("aNormal");
+    outlineShader_->setAttributeBuffer("aNormal", GL_FLOAT, 3 * sizeof(float), 3, 6 * sizeof(float));
+
+    gpu.ibo.bind();
+
     glEnable(GL_CULL_FACE);
     glCullFace(GL_FRONT);
     glDrawElements(GL_TRIANGLES, gpu.indexCount, GL_UNSIGNED_INT, nullptr);

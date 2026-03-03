@@ -290,14 +290,14 @@ void Tool3dCompartment::buildUi() {
     sculptLayout->addSpacing(S(2));
 
     QVector<ToolDef> sculptTools = {
-        {Tool3d::SculptGrab,    QStringLiteral("move"),      QStringLiteral("Grab Brush"),          QStringLiteral("")},
-        {Tool3d::SculptSmooth,  QStringLiteral("smooth"),    QStringLiteral("Smooth Brush"),        QStringLiteral("")},
-        {Tool3d::SculptInflate, QStringLiteral("inflate"),   QStringLiteral("Inflate Brush"),       QStringLiteral("")},
-        {Tool3d::SculptFlatten, QStringLiteral("flatten"),   QStringLiteral("Flatten Brush"),       QStringLiteral("")},
-        {Tool3d::SculptCrease,  QStringLiteral("crease"),    QStringLiteral("Crease Brush"),        QStringLiteral("")},
-        {Tool3d::SculptPinch,   QStringLiteral("pinch"),     QStringLiteral("Pinch Brush"),         QStringLiteral("")},
-        {Tool3d::SculptClay,    QStringLiteral("clay"),      QStringLiteral("Clay Brush"),          QStringLiteral("")},
-        {Tool3d::SculptScrape,  QStringLiteral("scrape"),    QStringLiteral("Scrape Brush"),        QStringLiteral("")},
+        {Tool3d::SculptGrab,    QStringLiteral("move"),      QStringLiteral("Grab Brush (1)"),     QStringLiteral("1")},
+        {Tool3d::SculptSmooth,  QStringLiteral("smooth"),    QStringLiteral("Smooth Brush (2)"),   QStringLiteral("2")},
+        {Tool3d::SculptInflate, QStringLiteral("inflate"),   QStringLiteral("Inflate Brush (3)"),  QStringLiteral("3")},
+        {Tool3d::SculptFlatten, QStringLiteral("flatten"),   QStringLiteral("Flatten Brush (4)"),  QStringLiteral("4")},
+        {Tool3d::SculptCrease,  QStringLiteral("crease"),    QStringLiteral("Crease Brush (5)"),   QStringLiteral("5")},
+        {Tool3d::SculptPinch,   QStringLiteral("pinch"),     QStringLiteral("Pinch Brush (6)"),    QStringLiteral("6")},
+        {Tool3d::SculptClay,    QStringLiteral("clay"),      QStringLiteral("Clay Brush (7)"),     QStringLiteral("7")},
+        {Tool3d::SculptScrape,  QStringLiteral("scrape"),    QStringLiteral("Scrape Brush (8)"),   QStringLiteral("8")},
     };
 
     for (const auto &td : sculptTools) {
@@ -324,7 +324,6 @@ void Tool3dCompartment::buildUi() {
         auto *slider = new QSlider(Qt::Horizontal, sculptParamsGroup_);
         slider->setRange(min, max);
         slider->setValue(value);
-        slider->setFixedWidth(S(38));
         slider->setFixedHeight(S(16));
         slider->setStyleSheet(QStringLiteral(
             "QSlider::groove:horizontal { background: rgba(40,60,80,0.6); height: %1px; border-radius: %2px; }"
@@ -334,18 +333,42 @@ void Tool3dCompartment::buildUi() {
     };
 
     sculptParamsLayout->addWidget(makeMiniLabel(QStringLiteral("Radius")));
+    auto *radiusRow = new QHBoxLayout();
+    radiusRow->setContentsMargins(0, 0, 0, 0);
+    radiusRow->setSpacing(S(2));
     auto *radiusSlider = makeSlider(5, 1000, 100); // 0.5 to 100.0 mapped
-    connect(radiusSlider, &QSlider::valueChanged, this, [this](int v) {
-        emit sculptBrushRadiusChanged(float(v) * 0.1f);
+    auto *radiusValue = new QLabel(QStringLiteral("10.0"), sculptParamsGroup_);
+    radiusValue->setStyleSheet(QStringLiteral(
+        "QLabel { color: rgba(130,200,245,0.9); font-size: %1px; min-width: %2px; }"
+    ).arg(S(8)).arg(S(24)));
+    radiusValue->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    connect(radiusSlider, &QSlider::valueChanged, this, [this, radiusValue](int v) {
+        const float radius = float(v) * 0.1f;
+        radiusValue->setText(QString::number(radius, 'f', 1));
+        emit sculptBrushRadiusChanged(radius);
     });
-    sculptParamsLayout->addWidget(radiusSlider);
+    radiusRow->addWidget(radiusSlider, 1);
+    radiusRow->addWidget(radiusValue);
+    sculptParamsLayout->addLayout(radiusRow);
 
     sculptParamsLayout->addWidget(makeMiniLabel(QStringLiteral("Strength")));
+    auto *strengthRow = new QHBoxLayout();
+    strengthRow->setContentsMargins(0, 0, 0, 0);
+    strengthRow->setSpacing(S(2));
     auto *strengthSlider = makeSlider(1, 100, 30); // 0.01 to 1.0 mapped
-    connect(strengthSlider, &QSlider::valueChanged, this, [this](int v) {
-        emit sculptBrushStrengthChanged(float(v) * 0.01f);
+    auto *strengthValue = new QLabel(QStringLiteral("0.30"), sculptParamsGroup_);
+    strengthValue->setStyleSheet(QStringLiteral(
+        "QLabel { color: rgba(130,200,245,0.9); font-size: %1px; min-width: %2px; }"
+    ).arg(S(8)).arg(S(24)));
+    strengthValue->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    connect(strengthSlider, &QSlider::valueChanged, this, [this, strengthValue](int v) {
+        const float strength = float(v) * 0.01f;
+        strengthValue->setText(QString::number(strength, 'f', 2));
+        emit sculptBrushStrengthChanged(strength);
     });
-    sculptParamsLayout->addWidget(strengthSlider);
+    strengthRow->addWidget(strengthSlider, 1);
+    strengthRow->addWidget(strengthValue);
+    sculptParamsLayout->addLayout(strengthRow);
 
     // Symmetry checkboxes
     sculptParamsLayout->addWidget(makeMiniLabel(QStringLiteral("Mirror")));
@@ -483,9 +506,10 @@ void Tool3dCompartment::setActiveTool(Tool3d tool) {
     emit toolChanged(tool);
 }
 
-void Tool3dCompartment::setContext(int selectedCount, bool inFaceMode) {
+void Tool3dCompartment::setContext(int selectedCount, bool inFaceMode, bool inSculptMode) {
     selectedCount_ = qMax(0, selectedCount);
     inFaceMode_ = inFaceMode;
+    inSculptMode_ = inSculptMode;
     updateContextStates();
 }
 
@@ -511,24 +535,32 @@ void Tool3dCompartment::updateContextStates() {
     const bool multiSelection = selectedCount_ >= 2;
     const bool singleSelection = selectedCount_ == 1;
 
-    const bool showCreate = !inFaceMode_;
-    const bool showEdit = true;
-    const bool showBoolean = true;
+    // ── Mode-based group visibility ──
+    // No object: CREATE only
+    // Object mode (has selection): CREATE + EDIT(object) + BOOLEAN + SCULPT entry
+    // Face mode: EDIT(face) only
+    // Sculpt mode: SCULPT tools + params only
+    const bool showCreate = !inFaceMode_ && !inSculptMode_;
+    const bool showEditObject = !inFaceMode_ && !inSculptMode_ && hasSelection;
+    const bool showEditFace = inFaceMode_ && !inSculptMode_;
+    const bool showEdit = showEditObject || showEditFace;
+    const bool showBoolean = !inFaceMode_ && !inSculptMode_ && multiSelection;
+    const bool showSculpt = !inFaceMode_;
 
     if (createGroup_) createGroup_->setVisible(showCreate);
     if (editGroup_) editGroup_->setVisible(showEdit);
-    if (editObjectGroup_) editObjectGroup_->setVisible(true);
-    if (editObjectFaceDivider_) editObjectFaceDivider_->setVisible(inFaceMode_);
-    if (editFaceGroup_) editFaceGroup_->setVisible(inFaceMode_);
+    if (editObjectGroup_) editObjectGroup_->setVisible(showEditObject);
+    if (editObjectFaceDivider_) editObjectFaceDivider_->setVisible(showEditObject && showEditFace);
+    if (editFaceGroup_) editFaceGroup_->setVisible(showEditFace);
     if (booleanGroup_) booleanGroup_->setVisible(showBoolean);
-    if (sculptGroup_) sculptGroup_->setVisible(!inFaceMode_);
+    if (sculptGroup_) sculptGroup_->setVisible(showSculpt);
     if (createEditDivider_) createEditDivider_->setVisible(showCreate && showEdit);
     if (editBooleanDivider_) editBooleanDivider_->setVisible(showEdit && showBoolean);
-    if (booleanSculptDivider_) booleanSculptDivider_->setVisible(showBoolean && !inFaceMode_);
+    if (booleanSculptDivider_) booleanSculptDivider_->setVisible((showBoolean || showEdit) && showSculpt);
 
-    // Show sculpt parameters when a sculpt tool is active
+    // Show sculpt parameters when in sculpt mode or a sculpt tool is active
     if (sculptParamsGroup_) {
-        sculptParamsGroup_->setVisible(isSculptTool());
+        sculptParamsGroup_->setVisible(inSculptMode_ || isSculptTool());
     }
 
     if (primitiveButton_) {

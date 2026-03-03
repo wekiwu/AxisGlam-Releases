@@ -261,6 +261,7 @@ private:
     void drawBuildPlate(const QMatrix4x4 &vp);
     void drawGroundPlane(const QMatrix4x4 &vp);
     void drawSelectionOutline(const QMatrix4x4 &vp, int objectIndex);
+    void drawHoverOutline(const QMatrix4x4 &vp, int objectIndex);
     void drawGradientBackground();
     void drawWireframeOverlay(const QMatrix4x4 &vp);
     void drawOrientationGizmo();
@@ -310,6 +311,7 @@ private:
     QOpenGLBuffer faceIbo_{QOpenGLBuffer::IndexBuffer};
     int faceIndexCount_ = 0;
     int hoveredFace_ = -1;
+    int hoveredObjectIndex_ = -1; // Object under cursor (for hover outline)
     bool extruding_ = false;
     QPoint extrudeStartPos_;
     float extrudeAccum_ = 0.0f;

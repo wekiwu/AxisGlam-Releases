@@ -250,11 +250,22 @@ void Canvas3dWidget::drawViewportHud() {
 
     // ── Mode pill (top-left, after tool compartment) ──
     {
-        QString modeText = faceMode_
-            ? QStringLiteral("EDIT MODE")
-            : QStringLiteral("OBJECT MODE");
-        QColor modeColor = faceMode_ ? QColor(255, 150, 58) : QColor(112, 186, 255);
-        QColor modeBg = faceMode_ ? QColor(255, 150, 58, 34) : QColor(112, 186, 255, 30);
+        QString modeText;
+        QColor modeColor;
+        QColor modeBg;
+        if (sculptMode_) {
+            modeText = QStringLiteral("SCULPT MODE");
+            modeColor = QColor(180, 130, 255);
+            modeBg = QColor(180, 130, 255, 30);
+        } else if (faceMode_) {
+            modeText = QStringLiteral("EDIT MODE");
+            modeColor = QColor(255, 150, 58);
+            modeBg = QColor(255, 150, 58, 34);
+        } else {
+            modeText = QStringLiteral("OBJECT MODE");
+            modeColor = QColor(112, 186, 255);
+            modeBg = QColor(112, 186, 255, 30);
+        }
 
         QFont modeFont(QStringLiteral("Segoe UI"), 9, QFont::DemiBold);
         p.setFont(modeFont);
@@ -420,47 +431,104 @@ void Canvas3dWidget::drawViewportHud() {
         }
     }
 
-    // ── Context shortcut hints (bottom, compact) ──
+    // ── Interactive operation readout (extrude/inset distance) ──
+    if (extruding_ || insetting_) {
+        const float value = extruding_ ? extrudeAccum_ : insetAccum_;
+        const QString label = extruding_
+            ? QStringLiteral("Extrude: %1 mm").arg(value, 0, 'f', 2)
+            : QStringLiteral("Inset: %1 mm").arg(value, 0, 'f', 2);
+
+        QFont readoutFont(QStringLiteral("Segoe UI"), 11, QFont::Bold);
+        p.setFont(readoutFont);
+        QFontMetrics rfm(readoutFont);
+
+        const int rW = rfm.horizontalAdvance(label) + 28;
+        const int rH = rfm.height() + 12;
+        const int rX = (W - rW) / 2;
+        const int rY = 50;
+
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(10, 14, 22, 210));
+        p.drawRoundedRect(rX, rY, rW, rH, rH / 2, rH / 2);
+        p.setPen(QPen(QColor(64, 180, 255, 180), 1));
+        p.setBrush(Qt::NoBrush);
+        p.drawRoundedRect(rX, rY, rW, rH, rH / 2, rH / 2);
+
+        p.setPen(QColor(200, 230, 255));
+        p.drawText(QRect(rX, rY, rW, rH), Qt::AlignCenter, label);
+    }
+
+    // ── Context shortcut hints (bottom bar — show all hints as key tags) ──
     {
         QString hints = contextHintText();
         const QStringList parts = hints.split(QStringLiteral("  |  "));
-        QString primaryHint;
+
+        // Parse hint pairs: each "Key: Description" or just a mode label
+        struct HintTag { QString key; QString desc; };
+        QVector<HintTag> tags;
         for (const QString &part : parts) {
-            if (part.contains(QLatin1Char(':'))) {
-                primaryHint = part;
-                break;
+            const QString trimmed = part.trimmed();
+            if (trimmed.isEmpty()) continue;
+            const int colonIdx = trimmed.indexOf(QLatin1Char(':'));
+            if (colonIdx > 0) {
+                tags.append({trimmed.left(colonIdx).trimmed(),
+                             trimmed.mid(colonIdx + 1).trimmed()});
             }
         }
-        if (!primaryHint.isEmpty()) {
-            QFont hintFont(QStringLiteral("Segoe UI"), 8);
-            hintFont.setWeight(QFont::Medium);
-            p.setFont(hintFont);
-            QFontMetrics hfm(hintFont);
 
-            const int hH = hfm.height() + 8;
-            const int hW = qMin(W - 20, hfm.horizontalAdvance(primaryHint) + 20);
-            const int hX = 10;
-            const int hY = H - hH - 3;
+        if (!tags.isEmpty()) {
+            QFont keyFont(QStringLiteral("Segoe UI"), 7, QFont::Bold);
+            QFont descFont(QStringLiteral("Segoe UI"), 7);
+            descFont.setWeight(QFont::Medium);
 
+            // Measure total width
+            QFontMetrics kfm(keyFont);
+            QFontMetrics dfm(descFont);
+            const int tagPadX = 5, tagPadY = 3, tagGap = 6, tagH = kfm.height() + tagPadY * 2;
+            const int barPadX = 8;
+            int totalW = barPadX * 2;
+            for (const auto &tag : tags) {
+                totalW += kfm.horizontalAdvance(tag.key) + tagPadX * 2 + 3
+                        + dfm.horizontalAdvance(tag.desc) + tagGap;
+            }
+            totalW = qMin(totalW, W - 16);
+
+            const int barH = tagH + 8;
+            const int barX = 8;
+            const int barY = H - barH - 2;
+
+            // Background bar
             p.setPen(Qt::NoPen);
-            p.setBrush(QColor(10, 12, 18, 184));
-            p.drawRoundedRect(hX, hY, hW, hH, 5, 5);
+            p.setBrush(QColor(8, 10, 16, 195));
+            p.drawRoundedRect(barX, barY, totalW, barH, 6, 6);
 
-            int textX = hX + 10;
-            const int hintTextY = hY + ((hH - hfm.height()) / 2) + hfm.ascent();
-            const int colonIdx = primaryHint.indexOf(QLatin1Char(':'));
-            if (colonIdx > 0) {
-                const QString key = primaryHint.left(colonIdx);
-                const QString desc = primaryHint.mid(colonIdx);
-                p.setPen(QColor(124, 194, 240));
-                p.drawText(textX, hintTextY, key);
-                textX += hfm.horizontalAdvance(key);
+            // Draw tags left-to-right
+            int x = barX + barPadX;
+            const int tagY = barY + (barH - tagH) / 2;
+            const int maxX = barX + totalW - barPadX;
 
-                p.setPen(QColor(142, 152, 172));
-                p.drawText(textX, hintTextY, desc);
-            } else {
-                p.setPen(QColor(146, 156, 176));
-                p.drawText(textX, hintTextY, primaryHint);
+            for (const auto &tag : tags) {
+                const int kw = kfm.horizontalAdvance(tag.key) + tagPadX * 2;
+                const int dw = dfm.horizontalAdvance(tag.desc);
+                if (x + kw + 3 + dw > maxX) break;  // clip if overflow
+
+                // Key badge
+                p.setPen(Qt::NoPen);
+                p.setBrush(QColor(40, 65, 100, 200));
+                p.drawRoundedRect(x, tagY, kw, tagH, 3, 3);
+
+                p.setFont(keyFont);
+                p.setPen(QColor(130, 200, 245));
+                p.drawText(x + tagPadX, tagY + tagPadY + kfm.ascent(), tag.key);
+
+                x += kw + 3;
+
+                // Description
+                p.setFont(descFont);
+                p.setPen(QColor(140, 150, 170));
+                p.drawText(x, tagY + tagPadY + dfm.ascent(), tag.desc);
+
+                x += dw + tagGap;
             }
         }
     }

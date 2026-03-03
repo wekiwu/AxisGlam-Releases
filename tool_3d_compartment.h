@@ -62,7 +62,7 @@ public:
 
     void setActiveTool(Tool3d tool);
     Tool3d activeTool() const { return activeTool_; }
-    void setContext(int selectedCount, bool inFaceMode);
+    void setContext(int selectedCount, bool inFaceMode, bool inSculptMode = false);
 
     /// Returns true if the active tool is a sculpt brush.
     bool isSculptTool() const;
@@ -93,6 +93,7 @@ private:
     Tool3d activeTool_ = Tool3d::Select;
     int selectedCount_ = 0;
     bool inFaceMode_ = false;
+    bool inSculptMode_ = false;
     qreal uiScale_ = 1.0;
 
     struct ToolEntry {

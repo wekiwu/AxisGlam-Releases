@@ -94,6 +94,33 @@ void Design3dDock::applyNoiseDisplacement() {
     QDialog dlg(this);
     dlg.setWindowTitle(QStringLiteral("Procedural Noise Displacement"));
     dlg.setMinimumWidth(350);
+    dlg.setStyleSheet(QStringLiteral(
+        "QDialog { background: #1e2028; color: #c8cdd8; }"
+        "QLabel { color: #c8cdd8; font-size: 12px; }"
+        "QComboBox, QDoubleSpinBox, QSpinBox {"
+        "  background: #282c34; color: #e0e4ec; border: 1px solid #3a3f4b;"
+        "  border-radius: 4px; padding: 4px 8px; font-size: 12px;"
+        "}"
+        "QComboBox:hover, QDoubleSpinBox:hover, QSpinBox:hover {"
+        "  border-color: rgba(64, 180, 255, 0.5);"
+        "}"
+        "QComboBox::drop-down { border: none; }"
+        "QComboBox QAbstractItemView {"
+        "  background: #1e2028; color: #c8cdd8; border: 1px solid rgba(64,180,255,0.3);"
+        "  selection-background-color: rgba(64,180,255,0.2);"
+        "}"
+        "QCheckBox { color: #c8cdd8; font-size: 12px; spacing: 6px; }"
+        "QCheckBox::indicator { width: 14px; height: 14px; border-radius: 3px;"
+        "  border: 1px solid #3a3f4b; background: #282c34;"
+        "}"
+        "QCheckBox::indicator:checked { background: rgba(64,180,255,0.6); border-color: rgba(64,180,255,0.8); }"
+        "QPushButton {"
+        "  background: #282c34; color: #c8cdd8; border: 1px solid #3a3f4b;"
+        "  border-radius: 4px; padding: 6px 16px; font-size: 12px;"
+        "}"
+        "QPushButton:hover { background: rgba(64,180,255,0.15); border-color: rgba(64,180,255,0.4); }"
+        "QPushButton:pressed { background: rgba(64,180,255,0.25); }"
+    ));
 
     auto *layout = new QVBoxLayout(&dlg);
     auto *form = new QFormLayout();
