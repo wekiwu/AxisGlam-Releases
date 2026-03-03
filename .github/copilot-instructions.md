@@ -51,6 +51,105 @@
 | `wekiwu/AxisGlam-Server` | Private | License server + website. Local path: `D:\Github\LaserApp\server\AxisGlam-Server` (separate git repo) |
 | `wekiwu/AxisGlam-Releases` | Public | Release ZIPs only — no source code. All download URLs point here: `https://github.com/wekiwu/AxisGlam-Releases/releases/...` |
 
+## Packaging & Release Workflow
+
+When the user asks to "package", "release", "push a release", or "update the download", follow these steps **exactly**.
+
+### Step 1: Build
+
+```powershell
+cmake --build build --config Release --target LaserApp
+```
+
+Run as a background process (`isBackground: true`). Wait for completion.
+
+### Step 2: Package
+
+```powershell
+.\tools\package_beta.ps1 -Version "<VERSION>" -SkipBuild
+```
+
+- `<VERSION>` must match the version the website download URL expects. Currently: **`1.0.0`**.
+- The script reads from `build/Release/`, stages files (excluding `.pdb`, `.ilk`, etc.), and creates `dist/AxisGlam-<VERSION>-<YYYYMMDD>-win64.zip`.
+- **Important:** The website download URL uses a **dateless** filename: `AxisGlam-<VERSION>-win64.zip`. After packaging, create a copy:
+
+```powershell
+Copy-Item "dist\AxisGlam-<VERSION>-<DATE>-win64.zip" "dist\AxisGlam-<VERSION>-win64.zip" -Force
+```
+
+### Step 3: Create GitHub Release on `wekiwu/AxisGlam-Releases`
+
+**Critical rules:**
+- **NEVER push source code to `wekiwu/AxisGlam-Releases`.** It is a public repo. Only release ZIPs go there as GitHub Release assets.
+- **NEVER create a pre-release** (`--prerelease` flag). GitHub's `/releases/latest/download/` URL skips pre-releases, which breaks the website download link.
+- **Use `gh` CLI** (already installed, authenticated as `wekiwu`):
+
+```powershell
+# Delete old release for the same tag if it exists
+gh release delete v<VERSION> --repo wekiwu/AxisGlam-Releases --yes --cleanup-tag 2>$null
+
+# Create new release with the ZIP as an asset
+gh release create v<VERSION> --repo wekiwu/AxisGlam-Releases --title "AxisGlam v<VERSION>" --notes "<Release notes>" --latest "dist\AxisGlam-<VERSION>-win64.zip"
+```
+
+- The asset filename **must** be `AxisGlam-<VERSION>-win64.zip` to match the website URL: `https://github.com/wekiwu/AxisGlam-Releases/releases/latest/download/AxisGlam-<VERSION>-win64.zip`
+- Verify after creation:
+
+```powershell
+gh release view v<VERSION> --repo wekiwu/AxisGlam-Releases --json assets
+```
+
+### Step 4: Git Push Source Code to `wekiwu/Axis`
+
+```powershell
+Push-Location D:\Github\LaserApp
+git add -A
+git commit -m "<commit message>"
+git push
+Pop-Location
+```
+
+### Step 5: Git Push Website/Server Changes (if any)
+
+The server repo is a **separate git repo** nested inside the source tree. Always `Push-Location` first:
+
+```powershell
+Push-Location D:\Github\LaserApp\server\AxisGlam-Server
+git add -A
+git commit -m "<commit message>"
+git push
+Pop-Location
+```
+
+**CWD warning:** If you run `git commit` from the wrong directory, the commit goes to the wrong repo. Always verify CWD before committing.
+
+### Download URL Convention
+
+The website (`download.html`) uses these URLs — keep them in sync:
+
+| Link | URL | Asset filename |
+|------|-----|---------------|
+| Beta ZIP | `https://github.com/wekiwu/AxisGlam-Releases/releases/latest/download/AxisGlam-<VERSION>-win64.zip` | `AxisGlam-<VERSION>-win64.zip` |
+| Installer | `https://github.com/wekiwu/AxisGlam-Releases/releases/latest/download/AxisGlamSetup.exe` | `AxisGlamSetup.exe` (not yet created) |
+
+When changing the version number, update **both** the website download URL in `server/AxisGlam-Server/static/download.html` **and** the release asset filename.
+
+### Version String
+
+Currently **`1.0.0`** — hardcoded in:
+- `main_new.cpp` (app version display)
+- `CMakeLists.txt` (project version)
+- `AxisGlamInstaller.iss` (installer metadata)
+- `download.html` (download URL filename)
+
+When bumping version, update all four locations.
+
+## Git Safety Rules
+
+- **NEVER push source code to `wekiwu/AxisGlam-Releases`.** That repo is public. It must contain only `README.md` and GitHub Release assets (ZIPs/installers).
+- **NEVER commit to the wrong repo.** The server repo (`wekiwu/AxisGlam-Server`) lives at `D:\Github\LaserApp\server\AxisGlam-Server` — it is a separate git repo nested inside the source repo. Always `Push-Location` to the correct directory before `git add/commit/push`.
+- **Always verify `git remote -v`** if unsure which repo you're in.
+
 ## Terminal Rules
 
 - **Build command policy (strict):** Do not ask "Do you want to build the CMake project with the CMake Tools extension?" and do not use any alternative build invocation. When building `LaserApp`, run only: `cmake --build build --config Release --target LaserApp`.
@@ -60,3 +159,4 @@
 - **Do not poll `get_terminal_output` repeatedly.** Check once or twice, then move on to other work (research, edits, planning) while waiting. Come back to check later. Never loop-poll — it wastes tokens and produces no value.
 - **Maximum 2 calls to `get_terminal_output` per build.** Call once after ~15 seconds, and if still empty, do other useful work (verify edits, plan next steps, review code) before checking a second time. If still empty after the second check, tell the user the build is still running and ask them to confirm when it finishes. Never make a third consecutive check.
 - **`await_terminal` counts the same as `get_terminal_output`.** The 2-call limit applies to both tools combined. Do not use `await_terminal` to circumvent the polling limit. Violating this rule wastes money.
+- **PowerShell encoding warning:** Never use `Set-Content -Encoding UTF8` on files containing non-ASCII characters (e.g., Unicode symbols, accented chars). It corrupts them. Use `replace_string_in_file` tool or `[System.IO.File]::WriteAllBytes()` instead.
