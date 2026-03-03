@@ -37,6 +37,13 @@
 - Build command: `cmake --build build --config Release --target LaserApp`
 - Entry point: `main_new.cpp` (NOT `main.cpp`)
 
+## Website / Server
+
+- **Website location**: `D:\Github\LaserApp\server\AxisGlam-Server\static\` — HTML files served by the Python license server.
+- **License server**: `D:\Github\LaserApp\server\AxisGlam-Server\license_server.py` — Flask app handling license activation, Stripe checkout, and static file serving.
+- **GitHub repository**: `wekiwu/Axis` (branch: `main`). All release download URLs should point to `https://github.com/wekiwu/Axis/releases/...`.
+- **Deployment**: Railway (see `railway.json`, `Procfile`, `nixpacks.toml`).
+
 ## Terminal Rules
 
 - **Build command policy (strict):** Do not ask "Do you want to build the CMake project with the CMake Tools extension?" and do not use any alternative build invocation. When building `LaserApp`, run only: `cmake --build build --config Release --target LaserApp`.
