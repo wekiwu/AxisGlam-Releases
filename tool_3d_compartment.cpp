@@ -94,9 +94,26 @@ void Tool3dCompartment::buildUi() {
     createLayout->addSpacing(S(2));
 
     primitiveButton_ = addCommandButton(createLayout, QStringLiteral("rect"),
-        QStringLiteral("Add Primitive (Box default)"));
+        QStringLiteral("Add Primitive (click = Box, arrow = choose)"));
 
     primitiveMenu_ = new QMenu(primitiveButton_);
+    primitiveMenu_->setStyleSheet(QStringLiteral(
+        "QMenu {"
+        "  background: rgba(12, 18, 28, 0.95);"
+        "  border: 1px solid rgba(64, 180, 255, 0.25);"
+        "  border-radius: 6px;"
+        "  padding: 4px 0;"
+        "  color: #e2e8f0;"
+        "}"
+        "QMenu::item {"
+        "  padding: 6px 20px;"
+        "  font-size: 13px;"
+        "}"
+        "QMenu::item:selected {"
+        "  background: rgba(64, 180, 255, 0.18);"
+        "  color: #38bdf8;"
+        "}"
+    ));
     auto addPrimitiveAction = [this](const QString &label, Primitive3dKind kind) {
         QAction *action = primitiveMenu_->addAction(label);
         connect(action, &QAction::triggered, this, [this, kind]() {
@@ -110,7 +127,38 @@ void Tool3dCompartment::buildUi() {
     addPrimitiveAction(QStringLiteral("Torus"), Primitive3dKind::Torus);
 
     primitiveButton_->setMenu(primitiveMenu_);
-    primitiveButton_->setPopupMode(QToolButton::DelayedPopup);
+    primitiveButton_->setPopupMode(QToolButton::MenuButtonPopup);
+    // Override the style to make the dropdown arrow visible and the split clear
+    primitiveButton_->setStyleSheet(QStringLiteral(
+        "QToolButton {"
+        "  background: rgba(12, 18, 28, 0.45);"
+        "  border: 1px solid rgba(64, 180, 255, 0.14);"
+        "  border-radius: %1px;"
+        "  padding: %2px;"
+        "}"
+        "QToolButton:hover {"
+        "  background: rgba(64, 180, 255, 0.12);"
+        "  border: 1px solid rgba(64, 180, 255, 0.30);"
+        "}"
+        "QToolButton:pressed {"
+        "  background: rgba(64, 180, 255, 0.26);"
+        "}"
+        "QToolButton::menu-button {"
+        "  border-left: 1px solid rgba(64, 180, 255, 0.20);"
+        "  width: %3px;"
+        "  border-top-right-radius: %1px;"
+        "  border-bottom-right-radius: %1px;"
+        "}"
+        "QToolButton::menu-button:hover {"
+        "  background: rgba(64, 180, 255, 0.18);"
+        "}"
+        "QToolButton::menu-arrow {"
+        "  image: none;"
+        "  width: 8px; height: 8px;"
+        "}"
+    ).arg(S(8)).arg(S(2)).arg(S(14)));
+    // Widen the button slightly to accommodate the dropdown arrow area
+    primitiveButton_->setFixedSize(S(52), S(40));
     connect(primitiveButton_, &QToolButton::clicked, this, [this]() {
         emitPrimitive(Primitive3dKind::Box);
     });

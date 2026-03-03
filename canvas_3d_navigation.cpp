@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "canvas_3d_widget.h"
+#include "design_3d_timeline_helpers.h"
 
 #include <QMouseEvent>
 #include <QWheelEvent>
@@ -832,7 +833,15 @@ void Canvas3dWidget::mouseReleaseEvent(QMouseEvent *e) {
     }
 
     if (dragging_ && dragObjectIndex_ >= 0 && scene_) {
-        emit objectMoved(dragObjectIndex_, scene_->object(dragObjectIndex_).position);
+        // Record a transform feature so applyTimelineToScene() preserves
+        // the new position instead of snapping back to the creation origin.
+        const auto &obj = scene_->object(dragObjectIndex_);
+        const QString detailJson =
+            design_3d_timeline_helpers::transformFeatureDetailJson(obj);
+        scene_->addFeature(QStringLiteral("transform"),
+                           QStringLiteral("Move %1").arg(obj.name),
+                           dragObjectIndex_, detailJson, obj.objectId, {});
+        emit objectMoved(dragObjectIndex_, obj.position);
         emit sceneModified();
     }
 
