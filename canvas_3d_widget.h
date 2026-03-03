@@ -441,6 +441,7 @@ private:
     QRectF axisLabelXRect_;
     QRectF axisLabelYRect_;
     QRectF axisLabelZRect_;
+    QRect modePillRect_;  ///< Hit-test rect for the mode pill (click to cycle modes)
 
     // Display
     bool showGrid_ = true;

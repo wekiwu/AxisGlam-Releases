@@ -669,12 +669,27 @@ void Canvas3dWidget::keyPressEvent(QKeyEvent *e) {
 
     // ── Mode toggle ──
     case Qt::Key_Tab:
-        if (faceMode_) {
-            exitFaceMode();
-            setActiveTool(Tool3d::Select);
-        } else if (scene_ && !scene_->selectedIndices().isEmpty()) {
-            enterFaceMode(scene_->selectedIndices().first());
-            setActiveTool(Tool3d::FaceSelect);
+        if (ctrl) {
+            // Ctrl+Tab: toggle sculpt mode
+            if (sculptMode_) {
+                exitSculptMode();
+                setActiveTool(Tool3d::Select);
+            } else if (scene_ && scene_->selectedIndices().size() == 1) {
+                if (faceMode_) exitFaceMode();
+                enterSculptMode();
+            }
+        } else {
+            // Tab: toggle object/face mode
+            if (sculptMode_) {
+                exitSculptMode();
+                setActiveTool(Tool3d::Select);
+            } else if (faceMode_) {
+                exitFaceMode();
+                setActiveTool(Tool3d::Select);
+            } else if (scene_ && !scene_->selectedIndices().isEmpty()) {
+                enterFaceMode(scene_->selectedIndices().first());
+                setActiveTool(Tool3d::FaceSelect);
+            }
         }
         break;
 

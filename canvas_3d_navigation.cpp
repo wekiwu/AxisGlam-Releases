@@ -162,6 +162,29 @@ void Canvas3dWidget::mousePressEvent(QMouseEvent *e) {
     }
 
     if (e->button() == Qt::LeftButton) {
+        // Mode pill click — cycle through modes
+        if (modePillRect_.contains(e->pos())) {
+            if (sculptMode_) {
+                exitSculptMode();
+                setActiveTool(Tool3d::Select);
+            } else if (faceMode_) {
+                exitFaceMode();
+                // Enter sculpt mode if a single object is selected
+                if (scene_ && scene_->selectedIndices().size() == 1) {
+                    enterSculptMode();
+                } else {
+                    setActiveTool(Tool3d::Select);
+                }
+            } else {
+                // Object mode — enter face mode if an object is selected
+                if (scene_ && !scene_->selectedIndices().isEmpty()) {
+                    enterFaceMode(scene_->selectedIndices().first());
+                    setActiveTool(Tool3d::FaceSelect);
+                }
+            }
+            e->accept();
+            return;
+        }
         const bool reverse = (e->modifiers() & Qt::ShiftModifier);
         if (axisLabelXRect_.contains(e->pos())) {
             if (reverse) {

@@ -297,6 +297,9 @@ void Canvas3dWidget::drawViewportHud() {
         p.setBrush(modeColor);
         p.drawEllipse(QPointF(pillX + 10, pillY + pillH / 2.0), 3, 3);
 
+        // Store pill rect for click hit-testing
+        modePillRect_ = QRect(pillX, pillY, pillW, pillH);
+
         // Pill text
         p.setPen(modeColor);
         p.drawText(pillX + 18, pillY + fm.ascent() + 4, modeText);

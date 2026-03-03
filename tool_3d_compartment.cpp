@@ -545,7 +545,7 @@ void Tool3dCompartment::updateContextStates() {
     const bool showEditFace = inFaceMode_ && !inSculptMode_;
     const bool showEdit = showEditObject || showEditFace;
     const bool showBoolean = !inFaceMode_ && !inSculptMode_ && multiSelection;
-    const bool showSculpt = !inFaceMode_;
+    const bool showSculpt = inSculptMode_;
 
     if (createGroup_) createGroup_->setVisible(showCreate);
     if (editGroup_) editGroup_->setVisible(showEdit);
