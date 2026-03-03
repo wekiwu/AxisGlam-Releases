@@ -48,9 +48,9 @@ Root: HKCR; Subkey: ".laserapp"; ValueType: string; ValueName: ""; ValueData: "A
 
 Root: HKCR; Subkey: "AxisGlam.Project"; ValueType: string; ValueName: ""; ValueData: "AxisGlam Project"; Flags: uninsdeletekey
 Root: HKCR; Subkey: "AxisGlam.Project\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\\{#MyAppExeName},0"
-Root: HKCR; Subkey: "AxisGlam.Project\shell\open\command"; ValueType: string; ValueName: ""; ValueData: '"{app}\\{#MyAppExeName}" "%1"'
-Root: HKCR; Subkey: "AxisGlam.Project\shellex\{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueName: ""; ValueData: "{2F45117C-8E78-4A78-BF67-2A2C7ABAF001}"
+Root: HKCR; Subkey: "AxisGlam.Project\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\\{#MyAppExeName}"" ""%1"""
+Root: HKCR; Subkey: "AxisGlam.Project\shellex\{{e357fccd-a995-4576-b01f-234630154e96}}"; ValueType: string; ValueName: ""; ValueData: "{{2F45117C-8E78-4A78-BF67-2A2C7ABAF001}}"
 
-Root: HKCR; Subkey: "CLSID\{2F45117C-8E78-4A78-BF67-2A2C7ABAF001}"; ValueType: string; ValueName: ""; ValueData: "AxisGlam Thumbnail Provider"; Flags: uninsdeletekey
-Root: HKCR; Subkey: "CLSID\{2F45117C-8E78-4A78-BF67-2A2C7ABAF001}\InprocServer32"; ValueType: string; ValueName: ""; ValueData: "{app}\\AxisGlamThumbnailProvider.dll"
-Root: HKCR; Subkey: "CLSID\{2F45117C-8E78-4A78-BF67-2A2C7ABAF001}\InprocServer32"; ValueType: string; ValueName: "ThreadingModel"; ValueData: "Apartment"
+Root: HKCR; Subkey: "CLSID\{{2F45117C-8E78-4A78-BF67-2A2C7ABAF001}}"; ValueType: string; ValueName: ""; ValueData: "AxisGlam Thumbnail Provider"; Flags: uninsdeletekey
+Root: HKCR; Subkey: "CLSID\{{2F45117C-8E78-4A78-BF67-2A2C7ABAF001}}\InprocServer32"; ValueType: string; ValueName: ""; ValueData: "{app}\\AxisGlamThumbnailProvider.dll"
+Root: HKCR; Subkey: "CLSID\{{2F45117C-8E78-4A78-BF67-2A2C7ABAF001}}\InprocServer32"; ValueType: string; ValueName: "ThreadingModel"; ValueData: "Apartment"
