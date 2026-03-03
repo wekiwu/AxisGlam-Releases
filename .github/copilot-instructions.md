@@ -41,8 +41,15 @@
 
 - **Website location**: `D:\Github\LaserApp\server\AxisGlam-Server\static\` — HTML files served by the Python license server.
 - **License server**: `D:\Github\LaserApp\server\AxisGlam-Server\license_server.py` — Flask app handling license activation, Stripe checkout, and static file serving.
-- **GitHub repository**: `wekiwu/Axis` (branch: `main`). All release download URLs should point to `https://github.com/wekiwu/Axis/releases/...`.
 - **Deployment**: Railway (see `railway.json`, `Procfile`, `nixpacks.toml`).
+
+## GitHub Repositories
+
+| Repo | Visibility | Purpose |
+|------|-----------|---------|
+| `wekiwu/Axis` | Private | Source code (this repo). Local path: `D:\Github\LaserApp` |
+| `wekiwu/AxisGlam-Server` | Private | License server + website. Local path: `D:\Github\LaserApp\server\AxisGlam-Server` (separate git repo) |
+| `wekiwu/AxisGlam-Releases` | Public | Release ZIPs only — no source code. All download URLs point here: `https://github.com/wekiwu/AxisGlam-Releases/releases/...` |
 
 ## Terminal Rules
 
