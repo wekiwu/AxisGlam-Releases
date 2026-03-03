@@ -113,7 +113,6 @@ QString Canvas3dWidget::contextHintText() const {
         default:
             return QStringLiteral("Face Mode  |  Tab: Object Mode  |  E: Extrude  |  I: Inset  |  Ctrl+R: Loop Cut  |  4: Vertex  |  2: Edge");
         }
-        }
     }
 
     switch (activeTool_) {
