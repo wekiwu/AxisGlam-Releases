@@ -527,7 +527,13 @@ void Canvas3dWidget::keyPressEvent(QKeyEvent *e) {
             showWireframe_ = !showWireframe_;
             update();
         } else if (ctrl) {
-            // Ctrl+Z = undo (pass to parent)
+            // Ctrl+Z = undo
+            if (sculptMode_ && sculptEngine_.undoCount() > 0) {
+                sculptEngine_.undo();
+                updateSculptObjectVbo();
+                update();
+                break;
+            }
             e->ignore();
             return;
         } else {
@@ -575,6 +581,27 @@ void Canvas3dWidget::keyPressEvent(QKeyEvent *e) {
                 obj.visible = !obj.visible;
             }
             rebuildFromScene();
+        }
+        break;
+
+    // ── Ctrl+Y = redo ──
+    case Qt::Key_Y:
+        if (ctrl && sculptMode_) {
+            sculptEngine_.redo();
+            updateSculptObjectVbo();
+            update();
+        }
+        break;
+
+    // ── Brush size / strength shortcuts ──
+    case Qt::Key_BracketLeft:
+        if (sculptMode_) {
+            setSculptBrushRadius(sculptBrushRadius_ * 0.85f);
+        }
+        break;
+    case Qt::Key_BracketRight:
+        if (sculptMode_) {
+            setSculptBrushRadius(sculptBrushRadius_ * 1.18f);
         }
         break;
 

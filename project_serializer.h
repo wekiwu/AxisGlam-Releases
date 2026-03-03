@@ -70,7 +70,9 @@ struct UndoHistoryEntry {
 };
 
 // Serializes a complete project (document + metadata) to JSON bytes
-QByteArray serializeProject(const SvgDocument &doc, const ProjectMetadata &metadata);
+// scene3dData is optional serialized Scene3dDocument bytes
+QByteArray serializeProject(const SvgDocument &doc, const ProjectMetadata &metadata,
+							const QByteArray &scene3dData = QByteArray());
 
 // Deserializes a project from JSON bytes
 // Returns doc and metadata if successful
@@ -79,6 +81,7 @@ struct ProjectDeserializeResult {
 	ProjectMetadata metadata;
 	QVector<UndoHistoryEntry> undoHistory;
 	int undoIndex = 0;
+	QByteArray scene3dData;  // Optional serialized Scene3dDocument
 	QString error;
 	bool success() const { return doc.has_value() && error.isEmpty(); }
 };

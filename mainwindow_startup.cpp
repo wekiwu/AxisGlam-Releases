@@ -289,7 +289,7 @@ void MainWindow::showStartupWorkflow(bool forceShow) {
 
 	auto *cardOpenProject = makeGoalCard("open", "Open Project",
 
-		"Resume a saved .laserapp project", "#2d2d3d");
+		"Resume a saved .axisglam project", "#2d2d3d");
 
 	auto *cardBlankCanvas = makeGoalCard("blank", "Blank Canvas",
 
@@ -682,7 +682,7 @@ void MainWindow::showStartupWorkflow(bool forceShow) {
 
 			this, "Open Project", QString(),
 
-			"AxisGlam Project (*.laserapp);;SVG Files (*.svg);;All Files (*.*)");
+			"AxisGlam Project (*.axisglam *.laserapp);;SVG Files (*.svg);;All Files (*.*)");
 
 		if (path.isEmpty()) return;
 

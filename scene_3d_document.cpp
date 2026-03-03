@@ -745,6 +745,8 @@ QByteArray Scene3dDocument::serialize() const {
         o[QStringLiteral("stressPreset")] = obj.stressMaterialPreset;
         o[QStringLiteral("infillPercent")] = obj.infillPercent;
         o[QStringLiteral("infillPattern")] = obj.infillPattern;
+        o[QStringLiteral("subdivisionLevel")] = obj.subdivisionLevel;
+        o[QStringLiteral("smoothShading")] = obj.smoothShading;
         o[QStringLiteral("mesh")] = meshToJson(obj.originalMesh);
         objArray.append(o);
     }
@@ -821,6 +823,8 @@ Scene3dDocument Scene3dDocument::deserialize(const QByteArray &data) {
         obj.stressMaterialPreset = o[QStringLiteral("stressPreset")].toInt(1);
         obj.infillPercent = o[QStringLiteral("infillPercent")].toInt(20);
         obj.infillPattern = o[QStringLiteral("infillPattern")].toInt(0);
+        obj.subdivisionLevel = o[QStringLiteral("subdivisionLevel")].toInt(0);
+        obj.smoothShading = o[QStringLiteral("smoothShading")].toBool(false);
         if (o.contains(QStringLiteral("mesh")))
             obj.originalMesh = jsonToMesh(o[QStringLiteral("mesh")].toArray());
 

@@ -112,7 +112,7 @@ void MainWindow::openFile() {
 		this,
 		"Open File",
 		QString(),
-		"AxisGlam / SVG / Images / LightBurn / XCS / DXF / HPGL / PDF/AI/EPS (*.laserapp *.svg *.png *.jpg *.jpeg *.bmp *.lbrn *.lbrn2 *.xcs *.dxf *.plt *.hpgl *.pdf *.ai *.eps);;AxisGlam Project (*.laserapp);;DXF Files (*.dxf);;LightBurn Files (*.lbrn *.lbrn2);;XCS Files (*.xcs);;HPGL/PLT Files (*.plt *.hpgl);;PDF/AI/EPS Files (*.pdf *.ai *.eps);;SVG Files (*.svg);;Image Files (*.png *.jpg *.jpeg *.bmp);;All Files (*.*)");
+		"AxisGlam / SVG / Images / LightBurn / XCS / DXF / HPGL / PDF/AI/EPS (*.axisglam *.laserapp *.svg *.png *.jpg *.jpeg *.bmp *.lbrn *.lbrn2 *.xcs *.dxf *.plt *.hpgl *.pdf *.ai *.eps);;AxisGlam Project (*.axisglam *.laserapp);;DXF Files (*.dxf);;LightBurn Files (*.lbrn *.lbrn2);;XCS Files (*.xcs);;HPGL/PLT Files (*.plt *.hpgl);;PDF/AI/EPS Files (*.pdf *.ai *.eps);;SVG Files (*.svg);;Image Files (*.png *.jpg *.jpeg *.bmp);;All Files (*.*)");
 
 	if (path.isEmpty()) {
 		return;
@@ -133,7 +133,7 @@ bool MainWindow::openFilePath(const QString &path) {
 
 	QString ext = QFileInfo(resolvedPath).suffix().trimmed().toLower();
 
-	bool isSvg = (ext == "svg" || ext == "laserapp");
+	bool isSvg = (ext == "svg" || ext == "laserapp" || ext == "axisglam");
 
 	const bool isRaster = (ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "bmp");
 
@@ -602,7 +602,7 @@ bool MainWindow::openFilePath(const QString &path) {
 		const QByteArray bytes = file.readAll();
 
 		// Detect JSON project format (.laserapp files saved as structured projects)
-		if (ext == QStringLiteral("laserapp") && bytes.trimmed().startsWith('{')) {
+		if ((ext == QStringLiteral("laserapp") || ext == QStringLiteral("axisglam")) && bytes.trimmed().startsWith('{')) {
 			auto deserializeResult = laserapp::deserializeProject(bytes);
 
 			if (!deserializeResult.error.isEmpty()) {
@@ -643,6 +643,25 @@ bool MainWindow::openFilePath(const QString &path) {
 
 			// Restore viewport and UI state from metadata
 			applyProjectMetadataToCurrent(metadata);
+
+			// If the project contains 3D scene data, create a companion 3D tab
+#if !defined(__ANDROID__)
+			if (!deserializeResult.scene3dData.isEmpty()) {
+				auto scene3dDoc = laserapp::Scene3dDocument::deserialize(deserializeResult.scene3dData);
+				if (scene3dDoc.objectCount() > 0) {
+					const QString title3d = QFileInfo(resolvedPath).completeBaseName() + QStringLiteral(" (3D)");
+					const int idx3d = createNew3dTab(title3d);
+					if (idx3d >= 0 && idx3d < projectTabs_.size()) {
+						projectTabs_[idx3d].payload = deserializeResult.scene3dData;
+						projectTabs_[idx3d].liveScene3dDoc = scene3dDoc;
+						projectTabs_[idx3d].liveScene3dSnapshot = deserializeResult.scene3dData;
+						scene3dDoc_ = scene3dDoc;
+						lastScene3dSnapshot_ = deserializeResult.scene3dData;
+						update3dCanvasFromScene();
+					}
+				}
+			}
+#endif
 
 			statusBar()->showMessage(QString("Opened %1").arg(QFileInfo(resolvedPath).fileName()), 3000);
 			addToRecentFiles(resolvedPath);
@@ -930,7 +949,7 @@ bool MainWindow::save() {
 
 	const QString ext = QFileInfo(currentPath_).suffix().trimmed().toLower();
 
-	if (ext == "laserapp") {
+	if (ext == "laserapp" || ext == "axisglam") {
 
 		// Save as enhanced project format with metadata
 		if (structuredDoc_.has_value()) {
@@ -1025,7 +1044,24 @@ bool MainWindow::save() {
 
 			if (operationsDock_) metadata.operationsDockVisible = operationsDock_->isVisible();
 
-			bytes = laserapp::serializeProject(doc, metadata);
+			// Gather optional 3D scene data from companion 3D tab
+			QByteArray scene3dData;
+#if !defined(__ANDROID__)
+			if (scene3dDoc_.has_value() && scene3dDoc_->objectCount() > 0) {
+				scene3dData = scene3dDoc_->serialize();
+			} else {
+				// Check if any 3D tab has scene data
+				for (const auto &tab : projectTabs_) {
+					if (tab.tabType == TabType::Design3D && tab.liveScene3dDoc.has_value()
+						&& tab.liveScene3dDoc->objectCount() > 0) {
+						scene3dData = tab.liveScene3dDoc->serialize();
+						break;
+					}
+				}
+			}
+#endif
+
+			bytes = laserapp::serializeProject(doc, metadata, scene3dData);
 
 		} else {
 			// Fallback: save as plain SVG if not structured
@@ -1115,7 +1151,7 @@ bool MainWindow::saveAs() {
 	QString suggested = currentPath_;
 
 	if (suggested.trimmed().isEmpty()) {
-		suggested = QStringLiteral("drawing.laserapp");
+		suggested = QStringLiteral("drawing.axisglam");
 	}
 
 	QString selectedFilter;
@@ -1124,7 +1160,7 @@ bool MainWindow::saveAs() {
 		this,
 		"Save Project As",
 		suggested,
-		"AxisGlam Project (*.laserapp);;SVG Files (*.svg);;All Files (*.*)",
+		"AxisGlam Project (*.axisglam *.laserapp);;SVG Files (*.svg);;All Files (*.*)",
 		&selectedFilter);
 
 	if (path.isEmpty()) {
@@ -1132,7 +1168,7 @@ bool MainWindow::saveAs() {
 	}
 
 	if (QFileInfo(path).suffix().trimmed().isEmpty()) {
-		path += QStringLiteral(".laserapp");
+		path += QStringLiteral(".axisglam");
 	}
 
 	currentPath_ = path;

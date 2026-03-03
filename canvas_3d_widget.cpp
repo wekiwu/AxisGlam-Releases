@@ -2,6 +2,7 @@
 #include "canvas_3d_widget.h"
 #include "tool_3d_compartment.h"
 #include "stress_overlay_simulator.h"
+#include "subdivision.h"
 
 #include <QMouseEvent>
 #include <QWheelEvent>
@@ -16,6 +17,10 @@
 #if !defined(__ANDROID__)
 
 namespace laserapp {
+
+// Forward declarations for matcap shader sources (defined in canvas_3d_sculpt.cpp)
+extern const char *kMatcapVertSrc_sculpt;
+extern const char *kMatcapFragSrc_sculpt;
 
 // ============================================================================
 // Shader sources â€” enhanced lighting with two lights, hemisphere ambient,
@@ -197,6 +202,23 @@ Canvas3dWidget::Canvas3dWidget(QWidget *parent)
         emit booleanRequested(op);
     });
 
+    // Sculpt brush parameter signals
+    connect(toolCompartment_, &Tool3dCompartment::sculptBrushRadiusChanged, this, [this](float r) {
+        setSculptBrushRadius(r);
+    });
+    connect(toolCompartment_, &Tool3dCompartment::sculptBrushStrengthChanged, this, [this](float s) {
+        setSculptBrushStrength(s);
+    });
+    connect(toolCompartment_, &Tool3dCompartment::sculptMirrorXChanged, this, [this](bool on) {
+        setSculptMirrorX(on);
+    });
+    connect(toolCompartment_, &Tool3dCompartment::sculptMirrorYChanged, this, [this](bool on) {
+        setSculptMirrorY(on);
+    });
+    connect(toolCompartment_, &Tool3dCompartment::sculptMirrorZChanged, this, [this](bool on) {
+        setSculptMirrorZ(on);
+    });
+
     connect(this, &Canvas3dWidget::selectionChanged, this, [this](const QList<int> &) {
         refreshToolCompartmentContext();
     });
@@ -275,6 +297,10 @@ void Canvas3dWidget::setActiveTool(Tool3d tool) {
 
     const bool isFaceTool = (tool == Tool3d::FaceSelect || tool == Tool3d::Extrude ||
                              tool == Tool3d::Inset || tool == Tool3d::LoopCut || tool == Tool3d::Knife);
+    const bool isSculptTool = (tool == Tool3d::SculptGrab || tool == Tool3d::SculptSmooth ||
+                               tool == Tool3d::SculptInflate || tool == Tool3d::SculptFlatten ||
+                               tool == Tool3d::SculptCrease || tool == Tool3d::SculptPinch ||
+                               tool == Tool3d::SculptClay || tool == Tool3d::SculptScrape);
 
     if (isFaceTool && !faceMode_) {
         if (!scene_ || scene_->selectedIndices().isEmpty()) {
@@ -287,11 +313,24 @@ void Canvas3dWidget::setActiveTool(Tool3d tool) {
         exitFaceMode();
     }
 
+    // Auto-enter/exit sculpt mode
+    if (isSculptTool && !sculptMode_) {
+        if (!scene_ || scene_->selectedIndices().isEmpty()) {
+            QToolTip::showText(QCursor::pos(), QStringLiteral("Select an object first to enter Sculpt Mode."), this);
+            if (toolCompartment_) toolCompartment_->setActiveTool(activeTool_);
+            return;
+        }
+        enterSculptMode();
+    } else if (!isSculptTool && sculptMode_) {
+        exitSculptMode();
+    }
+
     activeTool_ = tool;
     if (toolCompartment_) toolCompartment_->setActiveTool(tool);
 
     setCursor(tool == Tool3d::Knife ? Qt::CrossCursor :
-              tool == Tool3d::Extrude ? Qt::SizeVerCursor : Qt::ArrowCursor);
+              tool == Tool3d::Extrude ? Qt::SizeVerCursor :
+              isSculptTool ? Qt::CrossCursor : Qt::ArrowCursor);
     emit toolChanged(tool);
     syncOverlayState();
     refreshToolCompartmentContext();
@@ -477,6 +516,12 @@ void Canvas3dWidget::ensureShaders() {
     groundShader_->addShaderFromSourceCode(QOpenGLShader::Fragment, kGroundFragSrc);
     groundShader_->link();
 
+    // Matcap shader (defined in canvas_3d_sculpt.cpp)
+    matcapShader_ = new QOpenGLShaderProgram(this);
+    matcapShader_->addShaderFromSourceCode(QOpenGLShader::Vertex, kMatcapVertSrc_sculpt);
+    matcapShader_->addShaderFromSourceCode(QOpenGLShader::Fragment, kMatcapFragSrc_sculpt);
+    matcapShader_->link();
+
     shadersReady_ = true;
 }
 
@@ -522,7 +567,53 @@ void Canvas3dWidget::paintGL() {
 
     if (scene_ && meshShader_) {
         bool drawSolid = (viewportShading_ != ViewportShading::Wireframe);
+        bool useMatcap = (viewportShading_ == ViewportShading::Material) && matcapShader_;
         if (drawSolid) {
+
+        if (useMatcap) {
+            // ── Matcap rendering path ──
+            ensureMatcapTexture();
+            matcapShader_->bind();
+
+            QMatrix4x4 modelView;
+            glActiveTexture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_2D, matcapTexture_);
+            matcapShader_->setUniformValue("uMatcap", 0);
+
+            for (int i = 0; i < scene_->objectCount(); ++i) {
+                if (i >= objectGpu_.size() || !objectGpu_[i].valid) continue;
+                const auto &obj = scene_->object(i);
+                if (!obj.visible) continue;
+
+                QMatrix4x4 model;
+                model.translate(obj.position);
+                model.rotate(obj.rotation.x(), 1, 0, 0);
+                model.rotate(obj.rotation.y(), 0, 1, 0);
+                model.rotate(obj.rotation.z(), 0, 0, 1);
+                model.scale(obj.scaleFactors);
+
+                QMatrix4x4 mvp = vp * model;
+                modelView = view * model;
+                matcapShader_->setUniformValue("uMVP", mvp);
+                matcapShader_->setUniformValue("uModelView", modelView);
+                matcapShader_->setUniformValue("uSelected", scene_->isSelected(i) ? 1.0f : 0.0f);
+
+                auto &gpu = objectGpu_[i];
+                gpu.vbo.bind();
+                matcapShader_->enableAttributeArray("aPos");
+                matcapShader_->setAttributeBuffer("aPos", GL_FLOAT, 0, 3, 6 * sizeof(float));
+                matcapShader_->enableAttributeArray("aNormal");
+                matcapShader_->setAttributeBuffer("aNormal", GL_FLOAT, 3 * sizeof(float), 3, 6 * sizeof(float));
+
+                gpu.ibo.bind();
+                glDrawElements(GL_TRIANGLES, gpu.indexCount, GL_UNSIGNED_INT, nullptr);
+
+                gpu.vbo.release();
+                gpu.ibo.release();
+            }
+            matcapShader_->release();
+        } else {
+            // ── Standard PBR-ish rendering path ──
         meshShader_->bind();
         meshShader_->setUniformValue("uLightDir", lightDir1);
         meshShader_->setUniformValue("uLightDir2", lightDir2);
@@ -566,6 +657,7 @@ void Canvas3dWidget::paintGL() {
             gpu.ibo.release();
         }
         meshShader_->release();
+        } // end else (standard rendering path)
         } // end drawSolid
         // â”€â”€ 4. Selection outlines (inflated mesh, front-face culled) â”€â”€
         for (int i = 0; i < scene_->objectCount(); ++i) {
@@ -588,6 +680,11 @@ void Canvas3dWidget::paintGL() {
     // â”€â”€ 6. Face highlights in face mode â”€â”€
     if (faceMode_) {
         drawFaceHighlights(vp, eyePos);
+    }
+
+    // Sculpt brush cursor
+    if (sculptMode_) {
+        drawSculptBrushCursor(vp);
     }
 
     // â”€â”€ 7. Orientation gizmo (corner widget) â”€â”€
@@ -1025,13 +1122,22 @@ void Canvas3dWidget::rebuildObjectBuffers() {
         if (gpu.wireVbo.isCreated()) gpu.wireVbo.destroy();
     }
     objectGpu_.clear();
+    objectSmoothShading_.clear();
 
     if (!scene_) return;
 
     for (int i = 0; i < scene_->objectCount(); ++i) {
         ObjectGpuData gpu;
         const auto &obj = scene_->object(i);
-        const auto &mesh = obj.originalMesh;
+
+        // Apply subdivision if requested
+        TriangleMesh mesh = obj.originalMesh;
+        if (obj.subdivisionLevel > 0 && mesh.isValid()) {
+            mesh = subdivision::subdivideLoop(mesh, obj.subdivisionLevel);
+        }
+
+        bool useSmooth = obj.smoothShading || obj.subdivisionLevel > 0;
+        objectSmoothShading_.append(useSmooth);
 
         if (!mesh.isValid()) {
             objectGpu_.append(gpu);
@@ -1039,23 +1145,39 @@ void Canvas3dWidget::rebuildObjectBuffers() {
         }
 
         // Build interleaved vertex data: pos(3) + normal(3)
-        // Compute per-face normals and duplicate vertices for flat shading
         QVector<float> vData;
         QVector<unsigned int> iData;
-        vData.reserve(mesh.indices.size() * 6);
-        iData.reserve(mesh.indices.size());
 
-        for (int t = 0; t < mesh.indices.size(); t += 3) {
-            const QVector3D &va = mesh.vertices[mesh.indices[t]];
-            const QVector3D &vb = mesh.vertices[mesh.indices[t + 1]];
-            const QVector3D &vc = mesh.vertices[mesh.indices[t + 2]];
-            QVector3D n = computeNormal(va, vb, vc);
+        if (useSmooth) {
+            // Smooth shading: shared vertices, per-vertex normals
+            QVector<QVector3D> normals = subdivision::computeAreaWeightedNormals(mesh);
+            vData.reserve(mesh.vertices.size() * 6);
+            for (int v = 0; v < mesh.vertices.size(); ++v) {
+                const QVector3D &pos = mesh.vertices[v];
+                const QVector3D &n = (v < normals.size()) ? normals[v] : QVector3D(0, 0, 1);
+                vData << pos.x() << pos.y() << pos.z() << n.x() << n.y() << n.z();
+            }
+            iData.reserve(mesh.indices.size());
+            for (int idx : mesh.indices) {
+                iData << static_cast<unsigned int>(idx);
+            }
+        } else {
+            // Flat shading: duplicated vertices, per-face normals
+            vData.reserve(mesh.indices.size() * 6);
+            iData.reserve(mesh.indices.size());
 
-            unsigned int base = static_cast<unsigned int>(vData.size() / 6);
-            vData << va.x() << va.y() << va.z() << n.x() << n.y() << n.z();
-            vData << vb.x() << vb.y() << vb.z() << n.x() << n.y() << n.z();
-            vData << vc.x() << vc.y() << vc.z() << n.x() << n.y() << n.z();
-            iData << base << base + 1 << base + 2;
+            for (int t = 0; t < mesh.indices.size(); t += 3) {
+                const QVector3D &va = mesh.vertices[mesh.indices[t]];
+                const QVector3D &vb = mesh.vertices[mesh.indices[t + 1]];
+                const QVector3D &vc = mesh.vertices[mesh.indices[t + 2]];
+                QVector3D n = computeNormal(va, vb, vc);
+
+                unsigned int base = static_cast<unsigned int>(vData.size() / 6);
+                vData << va.x() << va.y() << va.z() << n.x() << n.y() << n.z();
+                vData << vb.x() << vb.y() << vb.z() << n.x() << n.y() << n.z();
+                vData << vc.x() << vc.y() << vc.z() << n.x() << n.y() << n.z();
+                iData << base << base + 1 << base + 2;
+            }
         }
 
         gpu.vbo.create();

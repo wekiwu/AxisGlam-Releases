@@ -590,6 +590,150 @@ QIcon toolIconFor(const QString &tool, const QPalette &pal) {
         p.setPen(QPen(QColor(150, 90, 50), 1.6));
         p.setBrush(QColor(160, 100, 60));
         p.drawRoundedRect(QRectF(14, 48, 12, 7), 2, 2);
+    } else if (t == "smooth") {
+        // Smooth brush: Three wavy lines converging (smoothing effect)
+        QColor c = QColor(100, 220, 255);
+        QPainterPath wave1;
+        wave1.moveTo(12, 20);
+        wave1.cubicTo(22, 14, 30, 26, 40, 18);
+        wave1.cubicTo(46, 14, 50, 20, 52, 18);
+        QPainterPath wave2;
+        wave2.moveTo(12, 32);
+        wave2.cubicTo(22, 30, 30, 34, 40, 32);
+        wave2.cubicTo(46, 30, 50, 34, 52, 32);
+        QPainterPath wave3;
+        wave3.moveTo(12, 44);
+        wave3.cubicTo(22, 50, 30, 38, 40, 46);
+        wave3.cubicTo(46, 50, 50, 44, 52, 46);
+        addGlowEffect(p, wave2, c, 4);
+        p.setPen(QPen(c.darker(130), 2.0, Qt::SolidLine, Qt::RoundCap));
+        p.setBrush(Qt::NoBrush);
+        p.drawPath(wave1);
+        p.setPen(QPen(c, 2.6, Qt::SolidLine, Qt::RoundCap));
+        p.drawPath(wave2);
+        p.setPen(QPen(c.darker(130), 2.0, Qt::SolidLine, Qt::RoundCap));
+        p.drawPath(wave3);
+    } else if (t == "inflate") {
+        // Inflate brush: Circle with outward arrows
+        QColor c = QColor(255, 160, 60);
+        QPainterPath sphere;
+        sphere.addEllipse(QRectF(16, 16, 32, 32));
+        addGlowEffect(p, sphere, c, 4);
+        p.setPen(QPen(c, 2.2));
+        p.setBrush(QColor(c.red(), c.green(), c.blue(), 50));
+        p.drawEllipse(QRectF(16, 16, 32, 32));
+        // Outward arrows
+        p.setPen(QPen(QColor(255, 220, 180), 2.4, Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(QPointF(32, 16), QPointF(32, 8));
+        p.drawLine(QPointF(32, 48), QPointF(32, 56));
+        p.drawLine(QPointF(16, 32), QPointF(8, 32));
+        p.drawLine(QPointF(48, 32), QPointF(56, 32));
+        // Arrow tips
+        p.setBrush(QColor(255, 220, 180));
+        p.setPen(Qt::NoPen);
+        p.drawPolygon(QPolygonF() << QPointF(32, 6) << QPointF(29, 11) << QPointF(35, 11));
+        p.drawPolygon(QPolygonF() << QPointF(32, 58) << QPointF(29, 53) << QPointF(35, 53));
+    } else if (t == "flatten") {
+        // Flatten brush: Horizontal bar pressing down on bumpy surface
+        QColor c = QColor(120, 200, 255);
+        // Bumpy surface below
+        QPainterPath bumps;
+        bumps.moveTo(10, 40);
+        bumps.cubicTo(18, 30, 24, 44, 32, 34);
+        bumps.cubicTo(40, 28, 46, 42, 54, 38);
+        addGlowEffect(p, bumps, c, 3);
+        p.setPen(QPen(c.darker(120), 2.0, Qt::SolidLine, Qt::RoundCap));
+        p.setBrush(Qt::NoBrush);
+        p.drawPath(bumps);
+        // Flat bar on top
+        QPainterPath bar;
+        bar.addRect(QRectF(8, 18, 48, 6));
+        addGlowEffect(p, bar, c, 4);
+        p.setPen(QPen(c, 2.0));
+        p.setBrush(QColor(c.red(), c.green(), c.blue(), 80));
+        p.drawRect(QRectF(8, 18, 48, 6));
+        // Down arrows
+        p.setPen(QPen(QColor(200, 235, 255), 2.0, Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(QPointF(22, 26), QPointF(22, 32));
+        p.drawLine(QPointF(42, 26), QPointF(42, 32));
+    } else if (t == "crease") {
+        // Crease brush: V-shaped valley/crease
+        QColor c = neonPurple();
+        QPainterPath crease;
+        crease.moveTo(10, 18);
+        crease.lineTo(32, 50);
+        crease.lineTo(54, 18);
+        addGlowEffect(p, crease, c, 4);
+        p.setPen(QPen(c, 2.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
+        p.drawPath(crease);
+        // Side ridges
+        p.setPen(QPen(c.lighter(140), 1.6, Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(QPointF(10, 18), QPointF(6, 12));
+        p.drawLine(QPointF(54, 18), QPointF(58, 12));
+    } else if (t == "pinch") {
+        // Pinch brush: Converging arrows toward center
+        QColor c = neonPink();
+        // Center point
+        QPainterPath center;
+        center.addEllipse(QRectF(28, 28, 8, 8));
+        addGlowEffect(p, center, c, 5);
+        p.setPen(Qt::NoPen);
+        p.setBrush(c);
+        p.drawEllipse(QRectF(29, 29, 6, 6));
+        // Inward arrows from four corners
+        p.setPen(QPen(c, 2.2, Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(QPointF(10, 10), QPointF(24, 24));
+        p.drawLine(QPointF(54, 10), QPointF(40, 24));
+        p.drawLine(QPointF(10, 54), QPointF(24, 40));
+        p.drawLine(QPointF(54, 54), QPointF(40, 40));
+        // Arrow tips
+        p.setBrush(c);
+        p.setPen(Qt::NoPen);
+        p.drawPolygon(QPolygonF() << QPointF(24, 24) << QPointF(18, 20) << QPointF(20, 26));
+        p.drawPolygon(QPolygonF() << QPointF(40, 24) << QPointF(44, 20) << QPointF(44, 26));
+    } else if (t == "clay") {
+        // Clay brush: Rounded mound being built up
+        QColor c = QColor(200, 140, 80);
+        // Mound shape
+        QPainterPath mound;
+        mound.moveTo(8, 48);
+        mound.cubicTo(16, 48, 20, 20, 32, 16);
+        mound.cubicTo(44, 20, 48, 48, 56, 48);
+        mound.lineTo(8, 48);
+        addGlowEffect(p, mound, c, 4);
+        p.setPen(QPen(c, 2.2));
+        p.setBrush(QColor(c.red(), c.green(), c.blue(), 70));
+        p.drawPath(mound);
+        // Plus sign on top
+        p.setPen(QPen(QColor(255, 230, 200), 2.6, Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(QPointF(32, 8), QPointF(32, 16));
+        p.drawLine(QPointF(28, 12), QPointF(36, 12));
+    } else if (t == "scrape") {
+        // Scrape brush: Blade scraping off top of surface
+        QColor c = QColor(180, 200, 220);
+        // Surface with bump being scraped
+        QPainterPath surface;
+        surface.moveTo(8, 40);
+        surface.cubicTo(20, 40, 26, 24, 38, 24);
+        surface.cubicTo(44, 24, 50, 40, 56, 40);
+        surface.lineTo(56, 52);
+        surface.lineTo(8, 52);
+        surface.closeSubpath();
+        addGlowEffect(p, surface, c, 3);
+        p.setPen(QPen(c.darker(120), 1.6));
+        p.setBrush(QColor(c.red(), c.green(), c.blue(), 50));
+        p.drawPath(surface);
+        // Scraping blade (angled line on top)
+        QPainterPath blade;
+        blade.moveTo(14, 28);
+        blade.lineTo(50, 22);
+        blade.lineTo(52, 26);
+        blade.lineTo(16, 32);
+        blade.closeSubpath();
+        p.setPen(QPen(electricBlue(), 1.8));
+        p.setBrush(QColor(125, 249, 255, 120));
+        p.drawPath(blade);
     } else {
         // Default: futuristic cursor arrow
         QColor defaultColor = neonBlue();

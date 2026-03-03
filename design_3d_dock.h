@@ -103,6 +103,14 @@ private slots:
     void onSketchSnapSettingsChanged();
     void onSketchLineParametersChanged();
     void onSketchEntityEditingFinished();
+    void onSubdivisionLevelChanged(int value);
+    void onSmoothShadingChanged(bool checked);
+    void onMatcapPresetChanged(int index);
+
+    /// Apply noise displacement to selected object.
+    void applyNoiseDisplacement();
+    /// Enter sculpt mode for selected object.
+    void enterSculptMode();
 
 private:
     void buildUi();
@@ -145,6 +153,12 @@ private:
     QLabel *sketchUndoHintLabel_ = nullptr;
     QCheckBox *sketchGridSnapCheck_ = nullptr;
     QDoubleSpinBox *sketchGridSnapStep_ = nullptr;
+
+    // Subdivision & shading controls
+    QSpinBox *subdivisionLevel_ = nullptr;
+    QCheckBox *smoothShading_ = nullptr;
+    QComboBox *matcapPreset_ = nullptr;
+
     QDoubleSpinBox *sketchAX_ = nullptr, *sketchAY_ = nullptr, *sketchAZ_ = nullptr;
     QDoubleSpinBox *sketchBX_ = nullptr, *sketchBY_ = nullptr, *sketchBZ_ = nullptr;
     QDoubleSpinBox *sketchLineLength_ = nullptr;

@@ -53,9 +53,10 @@ ProjectMetadata createDefaultMetadata() {
 	return meta;
 }
 
-QByteArray serializeProject(const SvgDocument &doc, const ProjectMetadata &metadata) {
+QByteArray serializeProject(const SvgDocument &doc, const ProjectMetadata &metadata,
+							const QByteArray &scene3dData) {
 	QJsonObject root;
-	root["format"] = "laserapp-project";
+	root["format"] = "axisglam-project";
 	root["version"] = 1;
 	
 	// Serialize metadata
@@ -184,7 +185,12 @@ QByteArray serializeProject(const SvgDocument &doc, const ProjectMetadata &metad
 	docObj["svgContent"] = svgText;
 	
 	root["document"] = docObj;
-	
+
+	// Embed optional 3D scene data
+	if (!scene3dData.isEmpty()) {
+		root["scene3d"] = QString::fromUtf8(scene3dData);
+	}
+
 	QJsonDocument jsonDoc(root);
 	return jsonDoc.toJson(QJsonDocument::Compact);
 }
@@ -209,8 +215,9 @@ ProjectDeserializeResult deserializeProject(const QByteArray &bytes) {
 	QJsonObject root = jsonDoc.object();
 	
 	// Check format and version
-	if (root.value("format").toString() != "laserapp-project") {
-		result.error = "Not a LaserApp project file";
+	const QString fmt = root.value("format").toString();
+	if (fmt != "axisglam-project" && fmt != "laserapp-project") {
+		result.error = "Not an AxisGlam project file";
 		return result;
 	}
 	
@@ -341,6 +348,11 @@ ProjectDeserializeResult deserializeProject(const QByteArray &bytes) {
 			layer.fillCrossAngle2 = layerObj.value("fillCrossAngle2").toDouble(layer.fillCrossAngle2);
 			layer.penboxName = layerObj.value("penboxName").toString(layer.penboxName);
 		}
+	}
+	
+	// Extract optional 3D scene data
+	if (root.contains("scene3d")) {
+		result.scene3dData = root.value("scene3d").toString().toUtf8();
 	}
 	
 	// Convert white layers to black when not in dark mode for better visibility

@@ -1,4 +1,5 @@
 #include "mainwindow.h"
+#include "menu_compartment.h"
 #include "shortcut_overlay.h"
 #include "autosave_helpers.h"
 #include "generator_overlay.h"
@@ -52,6 +53,29 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
 		const QEvent::Type t = event->type();
 		if (t == QEvent::Move || t == QEvent::Resize || t == QEvent::Show || t == QEvent::Hide) {
 			sync3dHudReservedMargins();
+		}
+	}
+
+	// Dismiss the burger menu when clicking on the 3D canvas background.
+	// The compartment manager only watches canvasContainer_ (2D), so we
+	// need to handle the 3D container click-to-dismiss here.
+	if (obj == designCanvas3dContainer_ && event &&
+		(event->type() == QEvent::MouseButtonPress)) {
+		auto *me = static_cast<QMouseEvent *>(event);
+		if (me->button() == Qt::LeftButton && menuCompartment_ && menuCompartment_->isVisible()) {
+			// Check if the click landed on the menu itself — if so, don't dismiss.
+			QWidget *child = designCanvas3dContainer_->childAt(me->pos());
+			bool hitMenu = false;
+			for (QWidget *w = child; w && w != designCanvas3dContainer_; w = w->parentWidget()) {
+				if (w == menuCompartment_) { hitMenu = true; break; }
+			}
+			if (!hitMenu) {
+				menuCompartment_->setVisible(false);
+				if (menuHamburgerBtn_) {
+					QSignalBlocker blocker(menuHamburgerBtn_);
+					menuHamburgerBtn_->setChecked(false);
+				}
+			}
 		}
 	}
 
@@ -870,7 +894,7 @@ void MainWindow::dropEvent(QDropEvent *event) {
 			const QString ext = QFileInfo(filePath).suffix().trimmed().toLower();
 
 			// Route by file type
-			if (ext == QStringLiteral("laserapp") || ext == QStringLiteral("svg")
+			if (ext == QStringLiteral("laserapp") || ext == QStringLiteral("axisglam") || ext == QStringLiteral("svg")
 				|| ext == QStringLiteral("dxf") || ext == QStringLiteral("lbrn")
 				|| ext == QStringLiteral("lbrn2") || ext == QStringLiteral("xcs")
 				|| ext == QStringLiteral("plt") || ext == QStringLiteral("hpgl")

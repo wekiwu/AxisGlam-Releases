@@ -154,6 +154,13 @@ bool resolveSketchPlaneAxesForEntity(const Scene3dDocument *scene,
 void Canvas3dWidget::mousePressEvent(QMouseEvent *e) {
     lastMousePos_ = e->pos();
 
+    // Sculpt mode intercept — LMB without Alt
+    if (sculptMode_ && e->button() == Qt::LeftButton
+        && !(e->modifiers() & Qt::AltModifier)) {
+        handleSculptMouse(e, true, false, false);
+        return;
+    }
+
     if (e->button() == Qt::LeftButton) {
         const bool reverse = (e->modifiers() & Qt::ShiftModifier);
         if (axisLabelXRect_.contains(e->pos())) {
@@ -576,6 +583,13 @@ void Canvas3dWidget::mouseMoveEvent(QMouseEvent *e) {
     QPoint delta = e->pos() - lastMousePos_;
     lastMousePos_ = e->pos();
 
+    // Sculpt mode stroke
+    if (sculptMode_) {
+        // Always track mouse for brush cursor preview; also handle active stroke
+        handleSculptMouse(e, false, sculptStrokeActive_, false);
+        if (sculptStrokeActive_) return;
+    }
+
     if (!dragging_ && !orbiting_ && !panning_ && !sketchEntityDragging_ && !faceMode_ && scene_ && sketchDimEntityId_ >= 0) {
         const bool hoverLength = sketchLengthBadgeRect_.contains(e->pos());
         const bool hoverAngle = sketchAngleBadgeRect_.contains(e->pos());
@@ -823,6 +837,11 @@ void Canvas3dWidget::mouseMoveEvent(QMouseEvent *e) {
 }
 
 void Canvas3dWidget::mouseReleaseEvent(QMouseEvent *e) {
+    // Sculpt mode end stroke
+    if (sculptMode_ && e->button() == Qt::LeftButton) {
+        handleSculptMouse(e, false, false, true);
+    }
+
     if (e->button() == Qt::MiddleButton || e->button() == Qt::LeftButton) {
         orbiting_ = false;
         panning_ = false;

@@ -38,6 +38,15 @@ enum class Tool3d {
     Inset,         ///< Inset selected faces
     LoopCut,       ///< Insert edge loop
     Knife,         ///< Knife/cut tool
+    // ── Sculpt tools ──
+    SculptGrab,    ///< Pull/push vertices under brush
+    SculptSmooth,  ///< Average vertex positions
+    SculptInflate, ///< Push vertices along normals
+    SculptFlatten, ///< Flatten vertices to plane
+    SculptCrease,  ///< Crease/fold surface
+    SculptPinch,   ///< Pinch vertices toward center
+    SculptClay,    ///< Add material along normal
+    SculptScrape,  ///< Scrape surface flat
 };
 
 /// Floating left-side tool compartment for the 3D canvas, visually matching
@@ -51,10 +60,19 @@ public:
     Tool3d activeTool() const { return activeTool_; }
     void setContext(int selectedCount, bool inFaceMode);
 
+    /// Returns true if the active tool is a sculpt brush.
+    bool isSculptTool() const;
+
 signals:
     void toolChanged(Tool3d tool);
     void primitiveRequested(Primitive3dKind primitive);
     void booleanRequested(Boolean3dOp op);
+    void sculptModeEntered();     ///< Emitted when user selects a sculpt tool
+    void sculptBrushRadiusChanged(float radius);
+    void sculptBrushStrengthChanged(float strength);
+    void sculptMirrorXChanged(bool on);
+    void sculptMirrorYChanged(bool on);
+    void sculptMirrorZChanged(bool on);
 
 private:
     void buildUi();
@@ -85,6 +103,9 @@ private:
     QWidget *booleanGroup_ = nullptr;
     QWidget *createEditDivider_ = nullptr;
     QWidget *editBooleanDivider_ = nullptr;
+    QWidget *sculptGroup_ = nullptr;
+    QWidget *booleanSculptDivider_ = nullptr;
+    QWidget *sculptParamsGroup_ = nullptr;
     QToolButton *primitiveButton_ = nullptr;
     QMenu *primitiveMenu_ = nullptr;
     QToolButton *booleanButton_ = nullptr;

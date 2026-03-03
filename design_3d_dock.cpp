@@ -248,6 +248,52 @@ void Design3dDock::buildUi() {
         }
 
         objectLayout->addWidget(txGroup);
+
+        // ── Modeling group ──
+        auto *modelGroup = new QGroupBox(QStringLiteral("Modeling"), objectPage);
+        auto *modelForm = new QFormLayout(modelGroup);
+        modelForm->setContentsMargins(6, 6, 6, 6);
+        modelForm->setSpacing(4);
+
+        subdivisionLevel_ = new QSpinBox(modelGroup);
+        subdivisionLevel_->setRange(0, 5);
+        subdivisionLevel_->setValue(0);
+        subdivisionLevel_->setToolTip(QStringLiteral("Loop subdivision level (0 = none)"));
+        connect(subdivisionLevel_, qOverload<int>(&QSpinBox::valueChanged),
+            this, &Design3dDock::onSubdivisionLevelChanged);
+        modelForm->addRow(QStringLiteral("Subdivision"), subdivisionLevel_);
+
+        smoothShading_ = new QCheckBox(QStringLiteral("Smooth Shading"), modelGroup);
+        connect(smoothShading_, &QCheckBox::toggled,
+            this, &Design3dDock::onSmoothShadingChanged);
+        modelForm->addRow(smoothShading_);
+
+        matcapPreset_ = new QComboBox(modelGroup);
+        matcapPreset_->addItem(QStringLiteral("Clay"));
+        matcapPreset_->addItem(QStringLiteral("Silver"));
+        matcapPreset_->addItem(QStringLiteral("Gold"));
+        matcapPreset_->addItem(QStringLiteral("Jade"));
+        matcapPreset_->addItem(QStringLiteral("Red Wax"));
+        matcapPreset_->addItem(QStringLiteral("Blue Metal"));
+        matcapPreset_->addItem(QStringLiteral("Pearl"));
+        matcapPreset_->addItem(QStringLiteral("Dark Steel"));
+        matcapPreset_->addItem(QStringLiteral("Copper"));
+        matcapPreset_->addItem(QStringLiteral("Matte White"));
+        connect(matcapPreset_, qOverload<int>(&QComboBox::currentIndexChanged),
+            this, &Design3dDock::onMatcapPresetChanged);
+        modelForm->addRow(QStringLiteral("Matcap"), matcapPreset_);
+
+        auto *noiseBtn = new QPushButton(QStringLiteral("Noise Displacement…"), modelGroup);
+        noiseBtn->setToolTip(QStringLiteral("Apply procedural noise displacement to selected object"));
+        connect(noiseBtn, &QPushButton::clicked, this, &Design3dDock::applyNoiseDisplacement);
+        modelForm->addRow(noiseBtn);
+
+        auto *sculptBtn = new QPushButton(QStringLiteral("Enter Sculpt Mode"), modelGroup);
+        sculptBtn->setToolTip(QStringLiteral("Enter interactive sculpt mode on selected object"));
+        connect(sculptBtn, &QPushButton::clicked, this, &Design3dDock::enterSculptMode);
+        modelForm->addRow(sculptBtn);
+
+        objectLayout->addWidget(modelGroup);
         objectLayout->addStretch();
 
         auto *sketchPage = new QWidget(sceneSectionsTabs_);
@@ -687,6 +733,12 @@ void Design3dDock::updateTransformUi() {
     if (infillPattern_) {
         infillPattern_->setEnabled(hasSelection);
     }
+    if (subdivisionLevel_) {
+        subdivisionLevel_->setEnabled(hasSelection);
+    }
+    if (smoothShading_) {
+        smoothShading_->setEnabled(hasSelection);
+    }
 
     if (hasSelection) {
         const auto &obj = scene_->object(idx);
@@ -713,6 +765,12 @@ void Design3dDock::updateTransformUi() {
         }
         if (infillPattern_) {
             infillPattern_->setCurrentIndex(qBound(0, obj.infillPattern, 2));
+        }
+        if (subdivisionLevel_) {
+            subdivisionLevel_->setValue(qBound(0, obj.subdivisionLevel, 5));
+        }
+        if (smoothShading_) {
+            smoothShading_->setChecked(obj.smoothShading);
         }
     }
     blockTransformSignals_ = false;

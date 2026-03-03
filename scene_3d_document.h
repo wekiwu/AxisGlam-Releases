@@ -40,6 +40,10 @@ struct SceneObject3d {
     int stressMaterialPreset = 1; ///< 0=Acrylic, 1=Aluminum, 2=Steel
     int infillPercent = 20; ///< 0..100
     int infillPattern = 0;  ///< 0=Grid, 1=Triangles, 2=Gyroid-like
+
+    // Subdivision & shading
+    int subdivisionLevel = 0;   ///< Loop subdivision iterations (0=none, 1-5)
+    bool smoothShading = false; ///< Use smooth (per-vertex) normals instead of flat
 };
 
 struct SceneFeature3d {

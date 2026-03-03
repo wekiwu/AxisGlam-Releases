@@ -21,6 +21,7 @@
 #include "mesh_import.h"
 #include "scene_3d_document.h"
 #include "hedge_mesh.h"
+#include "sculpt_engine.h"
 #include "tool_3d_compartment.h"
 
 class QMenu;
@@ -88,6 +89,31 @@ public:
 
     /// Commit face edits back to the scene object's TriangleMesh.
     void commitFaceEdits();
+
+    // ── Sculpt Mode ──
+    /// Enter sculpt mode for the currently selected object.
+    void enterSculptMode();
+    /// Exit sculpt mode and commit sculpted mesh back to scene.
+    void exitSculptMode();
+    /// Check if in sculpt mode.
+    bool inSculptMode() const { return sculptMode_; }
+    /// Get the sculpt engine.
+    SculptEngine *sculptEngine() { return &sculptEngine_; }
+    /// Set the matcap preset index (for Material viewport shading).
+    void setMatcapPreset(int index);
+    int matcapPreset() const { return matcapPresetIndex_; }
+
+    /// Sculpt brush parameters.
+    float sculptBrushRadius() const { return sculptBrushRadius_; }
+    void setSculptBrushRadius(float r) { sculptBrushRadius_ = qBound(0.5f, r, 200.0f); update(); }
+    float sculptBrushStrength() const { return sculptBrushStrength_; }
+    void setSculptBrushStrength(float s) { sculptBrushStrength_ = qBound(0.01f, s, 1.0f); }
+    bool sculptMirrorX() const { return sculptMirrorX_; }
+    void setSculptMirrorX(bool on) { sculptMirrorX_ = on; }
+    bool sculptMirrorY() const { return sculptMirrorY_; }
+    void setSculptMirrorY(bool on) { sculptMirrorY_ = on; }
+    bool sculptMirrorZ() const { return sculptMirrorZ_; }
+    void setSculptMirrorZ(bool on) { sculptMirrorZ_ = on; }
 
     // ── Camera ──
     float cameraDistance() const { return cameraDist_; }
@@ -246,6 +272,10 @@ private:
     int pickFaceAtScreen(const QPoint &screenPos) const;
     void drawFaceHighlights(const QMatrix4x4 &vp, const QVector3D &eyePos);
     void handleFaceToolMouse(QMouseEvent *e, bool press, bool move, bool release);
+    void handleSculptMouse(QMouseEvent *e, bool press, bool move, bool release);
+    void ensureMatcapTexture();
+    void drawSculptBrushCursor(const QMatrix4x4 &vp);
+    void updateSculptObjectVbo();
     QVector3D screenToRay(const QPoint &screenPos, QVector3D &outOrigin) const;
 
     // ── Data ──
@@ -310,6 +340,7 @@ private:
     QOpenGLShaderProgram *lineShader_ = nullptr;
     QOpenGLShaderProgram *outlineShader_ = nullptr;
     QOpenGLShaderProgram *groundShader_ = nullptr;
+    QOpenGLShaderProgram *matcapShader_ = nullptr;
     bool shadersReady_ = false;
 
     // Cached grid state
@@ -389,6 +420,28 @@ private:
     QVector3D targetCameraTarget_{0, 0, 0};
     bool animatingCamera_ = false;
     QTimer *cameraAnimTimer_ = nullptr;
+
+    // ── Sculpt Engine ──
+    SculptEngine sculptEngine_;
+    bool sculptMode_ = false;
+    int sculptObjectIndex_ = -1;
+    TriangleMesh sculptMesh_;      ///< Working copy of mesh being sculpted
+    QVector3D lastSculptHit_;
+    QVector3D lastSculptNormal_;   ///< Normal at last hit for brush cursor
+    bool sculptStrokeActive_ = false;
+    float sculptBrushRadius_ = 10.0f;
+    float sculptBrushStrength_ = 0.3f;
+    bool sculptMirrorX_ = false;
+    bool sculptMirrorY_ = false;
+    bool sculptMirrorZ_ = false;
+
+    // ── Matcap Texture ──
+    unsigned int matcapTexture_ = 0;
+    bool matcapTextureDirty_ = true;
+    int matcapPresetIndex_ = 0;
+
+    // ── Smooth normals per object ──
+    QVector<bool> objectSmoothShading_;
 };
 
 } // namespace laserapp

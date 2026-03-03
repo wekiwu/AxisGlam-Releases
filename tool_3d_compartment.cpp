@@ -11,6 +11,8 @@
 #include <QAction>
 #include <QGraphicsDropShadowEffect>
 #include <QApplication>
+#include <QSlider>
+#include <QCheckBox>
 
 #if !defined(__ANDROID__)
 
@@ -272,6 +274,103 @@ void Tool3dCompartment::buildUi() {
     booleanButton_->setPopupMode(QToolButton::InstantPopup);
     mainLayout->addWidget(booleanGroup_);
 
+    booleanSculptDivider_ = makeDivider(this, S(4), S(7));
+    mainLayout->addWidget(booleanSculptDivider_);
+
+    // --- Sculpt group ---
+    sculptGroup_ = new QWidget(this);
+    auto *sculptLayout = new QVBoxLayout(sculptGroup_);
+    sculptLayout->setContentsMargins(0, 0, 0, 0);
+    sculptLayout->setSpacing(S(2));
+    sculptLayout->addWidget(makeGroupLabel(QStringLiteral("SCULPT"), this, S(9), S(3)));
+    sculptLayout->addSpacing(S(2));
+
+    QVector<ToolDef> sculptTools = {
+        {Tool3d::SculptGrab,    QStringLiteral("move"),      QStringLiteral("Grab Brush"),          QStringLiteral("")},
+        {Tool3d::SculptSmooth,  QStringLiteral("smooth"),    QStringLiteral("Smooth Brush"),        QStringLiteral("")},
+        {Tool3d::SculptInflate, QStringLiteral("inflate"),   QStringLiteral("Inflate Brush"),       QStringLiteral("")},
+        {Tool3d::SculptFlatten, QStringLiteral("flatten"),   QStringLiteral("Flatten Brush"),       QStringLiteral("")},
+        {Tool3d::SculptCrease,  QStringLiteral("crease"),    QStringLiteral("Crease Brush"),        QStringLiteral("")},
+        {Tool3d::SculptPinch,   QStringLiteral("pinch"),     QStringLiteral("Pinch Brush"),         QStringLiteral("")},
+        {Tool3d::SculptClay,    QStringLiteral("clay"),      QStringLiteral("Clay Brush"),          QStringLiteral("")},
+        {Tool3d::SculptScrape,  QStringLiteral("scrape"),    QStringLiteral("Scrape Brush"),        QStringLiteral("")},
+    };
+
+    for (const auto &td : sculptTools) {
+        auto *btn = addToolButton(sculptLayout, td.icon,
+            td.tooltip, td.shortcut);
+        toolButtons_.append({btn, td.tool});
+    }
+
+    // --- Sculpt brush parameters (visible when sculpt tool is active) ---
+    sculptParamsGroup_ = new QWidget(this);
+    auto *sculptParamsLayout = new QVBoxLayout(sculptParamsGroup_);
+    sculptParamsLayout->setContentsMargins(0, S(4), 0, 0);
+    sculptParamsLayout->setSpacing(S(2));
+
+    auto makeMiniLabel = [&](const QString &text) {
+        auto *lbl = new QLabel(text, sculptParamsGroup_);
+        lbl->setStyleSheet(QStringLiteral(
+            "QLabel { color: rgba(180, 200, 220, 0.7); font-size: %1px; }"
+        ).arg(S(8)));
+        return lbl;
+    };
+
+    auto makeSlider = [&](int min, int max, int value) {
+        auto *slider = new QSlider(Qt::Horizontal, sculptParamsGroup_);
+        slider->setRange(min, max);
+        slider->setValue(value);
+        slider->setFixedWidth(S(38));
+        slider->setFixedHeight(S(16));
+        slider->setStyleSheet(QStringLiteral(
+            "QSlider::groove:horizontal { background: rgba(40,60,80,0.6); height: %1px; border-radius: %2px; }"
+            "QSlider::handle:horizontal { background: rgba(64,180,255,0.8); width: %3px; margin: -%4px 0; border-radius: %5px; }"
+        ).arg(S(4)).arg(S(2)).arg(S(10)).arg(S(2)).arg(S(5)));
+        return slider;
+    };
+
+    sculptParamsLayout->addWidget(makeMiniLabel(QStringLiteral("Radius")));
+    auto *radiusSlider = makeSlider(5, 1000, 100); // 0.5 to 100.0 mapped
+    connect(radiusSlider, &QSlider::valueChanged, this, [this](int v) {
+        emit sculptBrushRadiusChanged(float(v) * 0.1f);
+    });
+    sculptParamsLayout->addWidget(radiusSlider);
+
+    sculptParamsLayout->addWidget(makeMiniLabel(QStringLiteral("Strength")));
+    auto *strengthSlider = makeSlider(1, 100, 30); // 0.01 to 1.0 mapped
+    connect(strengthSlider, &QSlider::valueChanged, this, [this](int v) {
+        emit sculptBrushStrengthChanged(float(v) * 0.01f);
+    });
+    sculptParamsLayout->addWidget(strengthSlider);
+
+    // Symmetry checkboxes
+    sculptParamsLayout->addWidget(makeMiniLabel(QStringLiteral("Mirror")));
+    auto *mirrorRow = new QHBoxLayout();
+    mirrorRow->setContentsMargins(0, 0, 0, 0);
+    mirrorRow->setSpacing(S(2));
+    auto cbStyle = QStringLiteral(
+        "QCheckBox { color: rgba(180,200,220,0.8); font-size: %1px; spacing: %2px; }"
+        "QCheckBox::indicator { width: %3px; height: %3px; }"
+    ).arg(S(8)).arg(S(1)).arg(S(12));
+    auto *mirrorX = new QCheckBox(QStringLiteral("X"), sculptParamsGroup_);
+    auto *mirrorY = new QCheckBox(QStringLiteral("Y"), sculptParamsGroup_);
+    auto *mirrorZ = new QCheckBox(QStringLiteral("Z"), sculptParamsGroup_);
+    mirrorX->setStyleSheet(cbStyle);
+    mirrorY->setStyleSheet(cbStyle);
+    mirrorZ->setStyleSheet(cbStyle);
+    connect(mirrorX, &QCheckBox::toggled, this, &Tool3dCompartment::sculptMirrorXChanged);
+    connect(mirrorY, &QCheckBox::toggled, this, &Tool3dCompartment::sculptMirrorYChanged);
+    connect(mirrorZ, &QCheckBox::toggled, this, &Tool3dCompartment::sculptMirrorZChanged);
+    mirrorRow->addWidget(mirrorX);
+    mirrorRow->addWidget(mirrorY);
+    mirrorRow->addWidget(mirrorZ);
+    sculptParamsLayout->addLayout(mirrorRow);
+
+    sculptParamsGroup_->setVisible(false);
+    sculptLayout->addWidget(sculptParamsGroup_);
+
+    mainLayout->addWidget(sculptGroup_);
+
     mainLayout->addStretch(1);
     updateButtonStates();
     updateContextStates();
@@ -411,8 +510,15 @@ void Tool3dCompartment::updateContextStates() {
     if (editObjectFaceDivider_) editObjectFaceDivider_->setVisible(inFaceMode_);
     if (editFaceGroup_) editFaceGroup_->setVisible(inFaceMode_);
     if (booleanGroup_) booleanGroup_->setVisible(showBoolean);
+    if (sculptGroup_) sculptGroup_->setVisible(!inFaceMode_);
     if (createEditDivider_) createEditDivider_->setVisible(showCreate && showEdit);
     if (editBooleanDivider_) editBooleanDivider_->setVisible(showEdit && showBoolean);
+    if (booleanSculptDivider_) booleanSculptDivider_->setVisible(showBoolean && !inFaceMode_);
+
+    // Show sculpt parameters when a sculpt tool is active
+    if (sculptParamsGroup_) {
+        sculptParamsGroup_->setVisible(isSculptTool());
+    }
 
     if (primitiveButton_) {
         primitiveButton_->setEnabled(!inFaceMode_);
@@ -510,6 +616,22 @@ void Tool3dCompartment::updateContextStates() {
                 lockReason = singleSelection
                     ? QStringLiteral("Enter Face Mode first (press F)")
                     : QStringLiteral("Select exactly 1 object, then enter Face Mode (F)");
+            }
+            break;
+        case Tool3d::SculptGrab:
+        case Tool3d::SculptSmooth:
+        case Tool3d::SculptInflate:
+        case Tool3d::SculptFlatten:
+        case Tool3d::SculptCrease:
+        case Tool3d::SculptPinch:
+        case Tool3d::SculptClay:
+        case Tool3d::SculptScrape:
+            baseTooltip = entry.button->toolTip();
+            enabled = !inFaceMode_ && singleSelection;
+            if (!enabled) {
+                lockReason = inFaceMode_
+                    ? QStringLiteral("Exit Face Mode to use sculpt tools")
+                    : QStringLiteral("Select exactly 1 object to sculpt");
             }
             break;
         }
