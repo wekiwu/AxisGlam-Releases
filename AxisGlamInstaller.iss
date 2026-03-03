@@ -31,7 +31,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "Create a &desktop icon"; GroupDescription: "Additional icons:"; Flags: unchecked
 
 [Files]
-Source: "{#MyBuildDir}\\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion; Excludes: "*.pdb,*.ilk,*.exp,*.lib,Addr2Sym.exe,DumpAnalyze.exe,GcodeParserTests.exe,GrblControllerTests.exe,SanityExport.exe,LaserApp.exe"
+Source: "{#MyBuildDir}\\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion; Excludes: "*.pdb,*.ilk,*.exp,*.lib,*.obj,Addr2Sym.exe,DumpAnalyze.exe,GcodeParserTests.exe,GrblControllerTests.exe,SanityExport.exe,_package_staging"
 Source: "licenses\\THIRD_PARTY_LICENSES.txt"; DestDir: "{app}\\licenses"; Flags: ignoreversion
 
 [Icons]

@@ -148,6 +148,60 @@ void ProfilesManager::ensureBuiltinMachinesPresent() {
             {QStringLiteral("machineType"), QStringLiteral("grbl_laser")},
             {QStringLiteral("xtoolWifiFirstClass"), true},
         });
+
+    // Elegoo Phecda 20W — GRBL 1.1f, MKS controller, CH340 USB, 115200 baud.
+    // Work area: 400×400 mm. S-value max: 1000. WiFi via built-in AP (IP-based).
+    addBuiltin(
+        QStringLiteral("Elegoo Phecda 20W (400×400)"),
+        400.0,
+        400.0,
+        QJsonObject{
+            {QStringLiteral("beamWidthMm"), 0.08},
+            {QStringLiteral("invertY"), true},
+            {QStringLiteral("defaultPowerS"), 1000},
+            {QStringLiteral("defaultFeedMmPerMin"), 6000.0},
+            {QStringLiteral("rapidMmPerMin"), 6000.0},
+            {QStringLiteral("laserWatts"), 20},
+            {QStringLiteral("machineType"), QStringLiteral("grbl_laser")},
+            {QStringLiteral("laserType"), QStringLiteral("diode")},
+            {QStringLiteral("firmwareFamily"), QStringLiteral("grbl")},
+        });
+
+    // Tyvok Spider S1 4'×4' — GRBL, LightBurn/LaserGRBL compatible, 60W diode.
+    // Work area: 1200×1220 mm. S-value max: 1000. USB serial.
+    addBuiltin(
+        QStringLiteral("Tyvok Spider S1 4×4 (1200×1220)"),
+        1200.0,
+        1220.0,
+        QJsonObject{
+            {QStringLiteral("beamWidthMm"), 0.06},
+            {QStringLiteral("invertY"), true},
+            {QStringLiteral("defaultPowerS"), 1000},
+            {QStringLiteral("defaultFeedMmPerMin"), 6000.0},
+            {QStringLiteral("rapidMmPerMin"), 10000.0},
+            {QStringLiteral("laserWatts"), 60},
+            {QStringLiteral("machineType"), QStringLiteral("grbl_laser")},
+            {QStringLiteral("laserType"), QStringLiteral("diode")},
+            {QStringLiteral("firmwareFamily"), QStringLiteral("grbl")},
+        });
+
+    // Tyvok Spider S1 4'×8' — GRBL, LightBurn/LaserGRBL compatible, 60W diode.
+    // Work area: 1200×2440 mm. S-value max: 1000. USB serial. Fully enclosed.
+    addBuiltin(
+        QStringLiteral("Tyvok Spider S1 4×8 (1200×2440)"),
+        1200.0,
+        2440.0,
+        QJsonObject{
+            {QStringLiteral("beamWidthMm"), 0.06},
+            {QStringLiteral("invertY"), true},
+            {QStringLiteral("defaultPowerS"), 1000},
+            {QStringLiteral("defaultFeedMmPerMin"), 6000.0},
+            {QStringLiteral("rapidMmPerMin"), 10000.0},
+            {QStringLiteral("laserWatts"), 60},
+            {QStringLiteral("machineType"), QStringLiteral("grbl_laser")},
+            {QStringLiteral("laserType"), QStringLiteral("diode")},
+            {QStringLiteral("firmwareFamily"), QStringLiteral("grbl")},
+        });
 }
 
 void ProfilesManager::ensurePbrMaterialsPresent() {
