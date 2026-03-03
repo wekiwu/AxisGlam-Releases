@@ -58,6 +58,14 @@ enum class SketchCanvasTool {
     Line,
 };
 
+/// Snap targets for 3D transform operations.
+enum class Snap3dMode {
+    None     = 0,
+    Vertex   = 1,
+    Edge     = 2,
+    Grid     = 4,
+};
+
 /// Interactive 3D viewport for the design canvas (used as a tab canvas).
 /// Supports multi-object rendering, click-to-select, orbit camera,
 /// build plate grid, and axis indicator.
@@ -198,6 +206,9 @@ signals:
     /// Emitted when objects are deleted/duplicated from the canvas.
     void sceneModified();
 
+    /// Emitted with a brief status/feedback message (e.g. "Extruded 3 faces").
+    void statusMessage(const QString &msg);
+
     /// Emitted when a primitive should be created from the left tool rail.
     void primitiveRequested(Primitive3dKind primitive);
 
@@ -236,6 +247,7 @@ protected:
     void wheelEvent(QWheelEvent *e) override;
     void keyPressEvent(QKeyEvent *e) override;
     void contextMenuEvent(QContextMenuEvent *e) override;
+    void tabletEvent(QTabletEvent *e) override;
 
 private:
     void ensureShaders();
@@ -270,8 +282,16 @@ private:
     QVector3D transformGizmoOrigin() const;
     QVector3D transformAxisVector(GizmoAxis axis) const;
     int pickFaceAtScreen(const QPoint &screenPos) const;
+    int pickVertexAtScreen(const QPoint &screenPos) const;
+    int pickEdgeAtScreen(const QPoint &screenPos) const;
     void drawFaceHighlights(const QMatrix4x4 &vp, const QVector3D &eyePos);
+    void drawVertexHighlights(const QMatrix4x4 &vp);
+    void drawEdgeHighlights(const QMatrix4x4 &vp);
+    void drawBoxSelectRect();
     void handleFaceToolMouse(QMouseEvent *e, bool press, bool move, bool release);
+
+    /// Snap a world-space position to nearest vertex/edge/grid based on snap modes.
+    QVector3D snapPosition(const QVector3D &pos) const;
     void handleSculptMouse(QMouseEvent *e, bool press, bool move, bool release);
     void ensureMatcapTexture();
     void drawSculptBrushCursor(const QMatrix4x4 &vp);
@@ -295,6 +315,24 @@ private:
     float extrudeAccum_ = 0.0f;
     HEdgeMesh extrudeBaseMesh_;
     QList<int> extrudeBaseSelection_;
+    // Interactive inset state
+    bool insetting_ = false;
+    QPoint insetStartPos_;
+    float insetAccum_ = 0.0f;
+    int insetBaseFace_ = -1;
+    HEdgeMesh insetBaseMesh_;
+    // Face mode undo stack
+    QVector<HEdgeMesh> faceUndoStack_;
+    QVector<HEdgeMesh> faceRedoStack_;
+
+    // Box select state
+    bool boxSelecting_ = false;
+    QPoint boxSelectStart_;
+    QPoint boxSelectEnd_;
+
+    // Snap system
+    int snap3dModes_ = 0;  ///< Bitmask of Snap3dMode
+    float snapGridStep_ = 5.0f;  ///< Grid snap step in mm
 
     // Tool compartment overlay
     Tool3dCompartment *toolCompartment_ = nullptr;
@@ -434,6 +472,7 @@ private:
     bool sculptMirrorX_ = false;
     bool sculptMirrorY_ = false;
     bool sculptMirrorZ_ = false;
+    float tabletPressure_ = 1.0f;  ///< Tablet pen pressure (1.0 for mouse)
 
     // ── Matcap Texture ──
     unsigned int matcapTexture_ = 0;

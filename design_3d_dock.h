@@ -76,6 +76,7 @@ private slots:
     void addSphere();
     void addCone();
     void addTorus();
+    void addPlane();
     void importMesh();
     void deleteSelected();
     void duplicateSelected();
@@ -167,6 +168,7 @@ private:
 
     // Info
     QLabel *infoLabel_ = nullptr;
+    QLabel *statusLabel_ = nullptr;
 
     bool blockTransformSignals_ = false;
     bool blockSketchSignals_ = false;

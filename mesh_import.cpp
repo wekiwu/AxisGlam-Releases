@@ -179,18 +179,27 @@ static MeshImportResult loadObj(const QString &filePath) {
 		size_t index_offset = 0;
 		for (size_t f = 0; f < shape.mesh.num_face_vertices.size(); f++) {
 			const int fv = shape.mesh.num_face_vertices[f];
-			if (fv != 3) {
+			if (fv < 3) {
 				index_offset += size_t(fv);
 				continue;
 			}
-			for (int v = 0; v < 3; v++) {
+			// Fan-triangulate: works for tris, quads, and N-gons
+			int v0idx = -1;
+			int prevIdx = -1;
+			for (int v = 0; v < fv; v++) {
 				tinyobj::index_t idx = shape.mesh.indices[index_offset + size_t(v)];
-				if (idx.vertex_index < 0) {
-					continue;
+				if (idx.vertex_index < 0) continue;
+				int vi = idx.vertex_index;
+				if (v == 0) {
+					v0idx = vi;
+				} else if (v >= 2 && v0idx >= 0 && prevIdx >= 0) {
+					indices.push_back(v0idx);
+					indices.push_back(prevIdx);
+					indices.push_back(vi);
 				}
-				indices.push_back(idx.vertex_index);
+				prevIdx = vi;
 			}
-			index_offset += 3;
+			index_offset += size_t(fv);
 		}
 	}
 	out.mesh.indices = std::move(indices);

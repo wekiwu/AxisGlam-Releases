@@ -39,6 +39,9 @@ TriangleMesh createCone(double height, double radiusBottom, double radiusTop = 0
 TriangleMesh createTorus(double majorRadius, double minorRadius,
                          int majorSegments = 32, int minorSegments = 16);
 
+/// Subdivided plane in XY, centred at origin.
+TriangleMesh createPlane(double width, double depth, int subdivisionsX = 1, int subdivisionsY = 1);
+
 // ── Boolean operations ──────────────────────────────────────────
 
 /// Union (A + B).

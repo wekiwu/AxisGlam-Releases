@@ -245,7 +245,7 @@ void Canvas3dWidget::handleFaceToolMouse(QMouseEvent *e, bool press, bool move, 
     if (activeTool_ == Tool3d::FaceSelect || activeTool_ == Tool3d::Extrude ||
         activeTool_ == Tool3d::Inset) {
 
-        if (move && !extruding_) {
+        if (move && !extruding_ && !insetting_) {
             int face = pickFaceAtScreen(e->pos());
             if (face != hoveredFace_) {
                 hoveredFace_ = face;
@@ -262,10 +262,10 @@ void Canvas3dWidget::handleFaceToolMouse(QMouseEvent *e, bool press, bool move, 
                 if (additive) {
                     editMesh_.selectFace(face, !editMesh_.isFaceSelected(face));
                 } else {
-                    if (activeTool_ == Tool3d::Extrude &&
+                    if ((activeTool_ == Tool3d::Extrude || activeTool_ == Tool3d::Inset) &&
                         editMesh_.isFaceSelected(face) &&
                         editMesh_.selectedFaces().size() > 1) {
-                        // Keep current multi-selection when starting an extrude drag
+                        // Keep current multi-selection when starting a drag
                         // from an already selected face.
                     } else {
                         editMesh_.clearFaceSelection();
@@ -298,6 +298,15 @@ void Canvas3dWidget::handleFaceToolMouse(QMouseEvent *e, bool press, bool move, 
                     extrudeStartPos_ = e->pos();
                     extrudeAccum_ = 0.0f;
                 }
+
+                // Interactive inset: begin drag
+                if (activeTool_ == Tool3d::Inset && editMesh_.isFaceSelected(face)) {
+                    insetBaseFace_ = face;
+                    insetBaseMesh_ = editMesh_;
+                    insetting_ = true;
+                    insetStartPos_ = e->pos();
+                    insetAccum_ = 0.0f;
+                }
             } else if (!e->modifiers().testFlag(Qt::ControlModifier)
                     && !e->modifiers().testFlag(Qt::ShiftModifier)) {
                 editMesh_.clearFaceSelection();
@@ -319,18 +328,60 @@ void Canvas3dWidget::handleFaceToolMouse(QMouseEvent *e, bool press, bool move, 
             }
         }
 
+        // Interactive inset: drag to adjust amount
+        if (move && insetting_) {
+            float dy = (e->pos().y() - insetStartPos_.y()) * 0.05f;
+            float newAccum = qMax(0.0f, dy);
+            if (std::fabs(newAccum - insetAccum_) > 0.01f) {
+                editMesh_ = insetBaseMesh_;
+                if (newAccum > 0.01f) {
+                    editMesh_.insetFace(insetBaseFace_, newAccum);
+                }
+                insetAccum_ = newAccum;
+                update();
+            }
+        }
+
         if (release && e->button() == Qt::LeftButton && extruding_) {
             extruding_ = false;
             if (std::fabs(extrudeAccum_) > 0.01f) {
                 commitFaceEdits();
+                emit statusMessage(QString::fromUtf8("Extruded %1 face(s) by %2")
+                                   .arg(extrudeBaseSelection_.size())
+                                   .arg(extrudeAccum_, 0, 'f', 2));
+            } else {
+                editMesh_ = extrudeBaseMesh_;
             }
             extrudeBaseSelection_.clear();
         }
 
-        if (press && e->button() == Qt::LeftButton && activeTool_ == Tool3d::Inset) {
+        // Interactive inset: release
+        if (release && e->button() == Qt::LeftButton && insetting_) {
+            insetting_ = false;
+            if (insetAccum_ > 0.01f) {
+                commitFaceEdits();
+                emit statusMessage(QString::fromUtf8("Inset by %1").arg(insetAccum_, 0, 'f', 2));
+            } else {
+                editMesh_ = insetBaseMesh_;
+            }
+        }
+    }
+
+    // ── Knife Tool ──
+    if (activeTool_ == Tool3d::Knife) {
+        if (move) {
             int face = pickFaceAtScreen(e->pos());
-            if (face >= 0 && editMesh_.isFaceSelected(face)) {
-                editMesh_.insetFace(face, 2.0f);
+            if (face != hoveredFace_) {
+                hoveredFace_ = face;
+                update();
+            }
+        }
+
+        if (press && e->button() == Qt::LeftButton) {
+            int face = pickFaceAtScreen(e->pos());
+            if (face >= 0) {
+                // Knife: subdivide the clicked face from its centroid
+                editMesh_.subdivideFace(face);
                 commitFaceEdits();
             }
         }
@@ -357,6 +408,140 @@ void Canvas3dWidget::handleFaceToolMouse(QMouseEvent *e, bool press, bool move, 
         if (edge >= 0) {
             editMesh_.loopCut(edge, 0.5f);
             commitFaceEdits();
+            emit statusMessage(QStringLiteral("Loop cut inserted"));
+        }
+    }
+
+    // ── Bevel Tool ──
+    if (activeTool_ == Tool3d::Bevel && press && e->button() == Qt::LeftButton) {
+        QList<int> sel = editMesh_.selectedFaces();
+        if (!sel.isEmpty()) {
+            editMesh_.bevelFaces(sel, 1.0f);
+            commitFaceEdits();
+            emit statusMessage(QString::fromUtf8("Beveled %1 face(s)").arg(sel.size()));
+        }
+    }
+
+    // ── Vertex Select ──
+    if (activeTool_ == Tool3d::VertexSelect) {
+        if (move) {
+            // Could highlight hovered vertex here in future
+        }
+        if (press && e->button() == Qt::LeftButton) {
+            // Start box select or pick single vertex
+            if (!boxSelecting_) {
+                int vert = pickVertexAtScreen(e->pos());
+                if (vert >= 0) {
+                    bool ctrl = e->modifiers() & Qt::ControlModifier;
+                    bool shift = e->modifiers() & Qt::ShiftModifier;
+                    if (ctrl || shift) {
+                        editMesh_.selectVertex(vert, !editMesh_.isVertexSelected(vert));
+                    } else {
+                        editMesh_.clearVertexSelection();
+                        editMesh_.selectVertex(vert, true);
+                    }
+                    emit statusMessage(QString::fromUtf8("%1 vertex(es) selected")
+                                       .arg(editMesh_.selectedVertices().size()));
+                    update();
+                } else if (!e->modifiers().testFlag(Qt::ControlModifier)
+                        && !e->modifiers().testFlag(Qt::ShiftModifier)) {
+                    editMesh_.clearVertexSelection();
+                    update();
+                }
+            }
+        }
+    }
+
+    // ── Edge Select ──
+    if (activeTool_ == Tool3d::EdgeSelect) {
+        if (press && e->button() == Qt::LeftButton) {
+            int edge = pickEdgeAtScreen(e->pos());
+            if (edge >= 0) {
+                bool ctrl = e->modifiers() & Qt::ControlModifier;
+                bool shift = e->modifiers() & Qt::ShiftModifier;
+                if (ctrl || shift) {
+                    editMesh_.selectEdge(edge, !editMesh_.isEdgeSelected(edge));
+                } else {
+                    editMesh_.clearEdgeSelection();
+                    editMesh_.selectEdge(edge, true);
+                }
+                emit statusMessage(QString::fromUtf8("%1 edge(s) selected")
+                                   .arg(editMesh_.selectedEdges().size()));
+                update();
+            } else if (!e->modifiers().testFlag(Qt::ControlModifier)
+                    && !e->modifiers().testFlag(Qt::ShiftModifier)) {
+                editMesh_.clearEdgeSelection();
+                update();
+            }
+        }
+    }
+
+    // ── Box Select (B key activates, then drag) ──
+    if (boxSelecting_) {
+        if (move) {
+            boxSelectEnd_ = e->pos();
+            update();
+        }
+        if (release && e->button() == Qt::LeftButton) {
+            // Finalize box select — select all elements in the rectangle
+            QRect rect = QRect(boxSelectStart_, boxSelectEnd_).normalized();
+            if (rect.width() > 4 && rect.height() > 4) {
+                const auto &obj = scene_->object(faceEditObjectIndex_);
+                QMatrix4x4 model;
+                model.translate(obj.position);
+                model.rotate(obj.rotation.x(), 1, 0, 0);
+                model.rotate(obj.rotation.y(), 0, 1, 0);
+                model.rotate(obj.rotation.z(), 0, 0, 1);
+                model.scale(obj.scaleFactors);
+                QMatrix4x4 mvp = projectionMatrix() * viewMatrix() * model;
+
+                if (activeTool_ == Tool3d::VertexSelect) {
+                    editMesh_.clearVertexSelection();
+                    for (int vi = 0; vi < editMesh_.vertexCount(); ++vi) {
+                        QVector3D wp = mvp.map(editMesh_.vertex(vi).position);
+                        float sx = (wp.x() * 0.5f + 0.5f) * width();
+                        float sy = (1.0f - (wp.y() * 0.5f + 0.5f)) * height();
+                        if (rect.contains(int(sx), int(sy)))
+                            editMesh_.selectVertex(vi, true);
+                    }
+                    emit statusMessage(QString::fromUtf8("%1 vertex(es) selected")
+                                       .arg(editMesh_.selectedVertices().size()));
+                } else if (activeTool_ == Tool3d::EdgeSelect) {
+                    editMesh_.clearEdgeSelection();
+                    for (int hei = 0; hei < editMesh_.halfEdgeCount(); ++hei) {
+                        const auto &he = editMesh_.halfEdge(hei);
+                        if (he.twin >= 0 && he.twin < hei) continue;
+                        auto [v0, v1] = editMesh_.edgeVertices(hei);
+                        if (v0 < 0 || v1 < 0) continue;
+                        QVector3D wp0 = mvp.map(editMesh_.vertex(v0).position);
+                        QVector3D wp1 = mvp.map(editMesh_.vertex(v1).position);
+                        float sx0 = (wp0.x() * 0.5f + 0.5f) * width();
+                        float sy0 = (1.0f - (wp0.y() * 0.5f + 0.5f)) * height();
+                        float sx1 = (wp1.x() * 0.5f + 0.5f) * width();
+                        float sy1 = (1.0f - (wp1.y() * 0.5f + 0.5f)) * height();
+                        if (rect.contains(int(sx0), int(sy0)) && rect.contains(int(sx1), int(sy1)))
+                            editMesh_.selectEdge(hei, true);
+                    }
+                    emit statusMessage(QString::fromUtf8("%1 edge(s) selected")
+                                       .arg(editMesh_.selectedEdges().size()));
+                } else {
+                    // Face box select
+                    editMesh_.clearFaceSelection();
+                    for (int fi = 0; fi < editMesh_.faceCount(); ++fi) {
+                        QVector3D c = editMesh_.faceCentroid(fi);
+                        QVector3D wp = mvp.map(c);
+                        float sx = (wp.x() * 0.5f + 0.5f) * width();
+                        float sy = (1.0f - (wp.y() * 0.5f + 0.5f)) * height();
+                        if (rect.contains(int(sx), int(sy)))
+                            editMesh_.selectFace(fi, true);
+                    }
+                    emit faceSelectionChanged(editMesh_.selectedFaces());
+                    emit statusMessage(QString::fromUtf8("%1 face(s) selected")
+                                       .arg(editMesh_.selectedFaces().size()));
+                }
+            }
+            boxSelecting_ = false;
+            update();
         }
     }
 }
@@ -400,6 +585,29 @@ void Canvas3dWidget::keyPressEvent(QKeyEvent *e) {
         break;
     case Qt::Key_K:
         setActiveTool(Tool3d::Knife);
+        break;
+    case Qt::Key_B:
+        if (faceMode_ && !boxSelecting_) {
+            // B key: activate box select — next LMB drag draws rectangle
+            boxSelecting_ = true;
+            boxSelectStart_ = boxSelectEnd_ = mapFromGlobal(QCursor::pos());
+            emit statusMessage(QStringLiteral("Box select: drag to select"));
+            update();
+        } else if (faceMode_) {
+            setActiveTool(Tool3d::Bevel);
+        }
+        break;
+    case Qt::Key_2:
+        if (faceMode_) {
+            setActiveTool(Tool3d::EdgeSelect);
+            emit statusMessage(QStringLiteral("Edge select mode"));
+        }
+        break;
+    case Qt::Key_4:
+        if (faceMode_) {
+            setActiveTool(Tool3d::VertexSelect);
+            emit statusMessage(QStringLiteral("Vertex select mode"));
+        }
         break;
     case Qt::Key_P:
         if (scene_) {
@@ -479,6 +687,22 @@ void Canvas3dWidget::keyPressEvent(QKeyEvent *e) {
         break;
 
     case Qt::Key_Escape:
+        // Cancel in-progress face operations
+        if (extruding_) {
+            extruding_ = false;
+            editMesh_ = extrudeBaseMesh_;
+            extrudeBaseSelection_.clear();
+            extrudeAccum_ = 0.0f;
+            update();
+            break;
+        }
+        if (insetting_) {
+            insetting_ = false;
+            editMesh_ = insetBaseMesh_;
+            insetAccum_ = 0.0f;
+            update();
+            break;
+        }
         if (sketchLinePlacementPending_) {
             sketchLinePlacementPending_ = false;
             sketchLinePreviewValid_ = false;
@@ -490,6 +714,18 @@ void Canvas3dWidget::keyPressEvent(QKeyEvent *e) {
             sketchCanvasTool_ = SketchCanvasTool::None;
             sketchLinePreviewValid_ = false;
             update();
+            break;
+        }
+        // Exit face mode on ESC
+        if (faceMode_) {
+            exitFaceMode();
+            setActiveTool(Tool3d::Select);
+            break;
+        }
+        // Exit sculpt mode on ESC
+        if (sculptMode_) {
+            exitSculptMode();
+            setActiveTool(Tool3d::Select);
             break;
         }
         QOpenGLWidget::keyPressEvent(e);
@@ -532,6 +768,13 @@ void Canvas3dWidget::keyPressEvent(QKeyEvent *e) {
                 sculptEngine_.undo();
                 updateSculptObjectVbo();
                 update();
+                break;
+            }
+            // Face mode undo
+            if (faceMode_ && !faceUndoStack_.isEmpty()) {
+                faceRedoStack_.append(editMesh_);
+                editMesh_ = faceUndoStack_.takeLast();
+                commitFaceEdits();
                 break;
             }
             e->ignore();
@@ -590,6 +833,10 @@ void Canvas3dWidget::keyPressEvent(QKeyEvent *e) {
             sculptEngine_.redo();
             updateSculptObjectVbo();
             update();
+        } else if (ctrl && faceMode_ && !faceRedoStack_.isEmpty()) {
+            faceUndoStack_.append(editMesh_);
+            editMesh_ = faceRedoStack_.takeLast();
+            commitFaceEdits();
         }
         break;
 

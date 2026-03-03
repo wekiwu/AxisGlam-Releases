@@ -117,6 +117,21 @@ public:
     /// Check if currently in a stroke.
     bool inStroke() const { return inStroke_; }
 
+    // ── Dynamic Topology ──
+
+    /// Enable/disable dynamic topology (adaptive tessellation during sculpt).
+    void setDyntopoEnabled(bool enabled) { dyntopoEnabled_ = enabled; }
+    bool dyntopoEnabled() const { return dyntopoEnabled_; }
+
+    /// Set detail size for dyntopo (target edge length in world units).
+    void setDyntopoDetailSize(float size) { dyntopoDetail_ = qMax(0.1f, size); }
+    float dyntopoDetailSize() const { return dyntopoDetail_; }
+
+    /// Split edges longer than maxEdgeLen, collapse edges shorter than minEdgeLen.
+    /// Call after applyBrush to maintain uniform tessellation.
+    /// Returns number of topology changes made.
+    int adaptiveRemesh(const QVector3D &center, float radius);
+
     // ── Undo ──
 
     /// Undo last stroke (restores vertex positions).
@@ -150,10 +165,29 @@ private:
                               const QVector3D &viewDir,
                               const QVector3D &delta);
 
+    /// BVH node for accelerated raycasting.
+    struct BvhNode {
+        QVector3D bmin, bmax;
+        int left = -1, right = -1;   // child indices or -1
+        int triStart = -1, triCount = 0; // leaf: range into triIndices_
+    };
+    void buildBvh();
+    bool raycastBvh(int nodeIdx, const QVector3D &rayOrig, const QVector3D &rayDir,
+                    float &closestT, QVector3D &hitPoint, QVector3D &hitNormal) const;
+
     TriangleMesh *mesh_ = nullptr;
     SpatialGrid grid_;
     QVector<QVector3D> normals_;
     bool inStroke_ = false;
+    int strokeApplyCount_ = 0;     ///< Brush applications since last refresh
+
+    // Dynamic topology
+    bool dyntopoEnabled_ = false;
+    float dyntopoDetail_ = 2.0f;   ///< Target edge length in world units
+
+    // BVH for raycasting
+    QVector<BvhNode> bvhNodes_;
+    QVector<int> bvhTriIndices_;   ///< Triangle indices (each is a base index into mesh->indices)
 
     // Undo system
     struct UndoSnapshot {

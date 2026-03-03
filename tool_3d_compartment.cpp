@@ -127,6 +127,7 @@ void Tool3dCompartment::buildUi() {
     addPrimitiveAction(QStringLiteral("Sphere"), Primitive3dKind::Sphere);
     addPrimitiveAction(QStringLiteral("Cone"), Primitive3dKind::Cone);
     addPrimitiveAction(QStringLiteral("Torus"), Primitive3dKind::Torus);
+    addPrimitiveAction(QStringLiteral("Plane"), Primitive3dKind::Plane);
 
     primitiveButton_->setMenu(primitiveMenu_);
     primitiveButton_->setPopupMode(QToolButton::MenuButtonPopup);
@@ -213,9 +214,11 @@ void Tool3dCompartment::buildUi() {
     editFaceLayout->addSpacing(S(2));
 
     QVector<ToolDef> faceTools = {
-        {Tool3d::FaceSelect, QStringLiteral("faceselect"),   QStringLiteral("Select Face"),         QStringLiteral("F")},
-        {Tool3d::Extrude,    QStringLiteral("extrude"),      QStringLiteral("Extrude Face"),        QStringLiteral("E")},
-        {Tool3d::Inset,      QStringLiteral("inset"),        QStringLiteral("Inset Face"),          QStringLiteral("I")},
+        {Tool3d::VertexSelect, QStringLiteral("vertexselect"), QStringLiteral("Select Vertex"),      QStringLiteral("4")},
+        {Tool3d::EdgeSelect,   QStringLiteral("edgeselect"),   QStringLiteral("Select Edge"),        QStringLiteral("2")},
+        {Tool3d::FaceSelect,   QStringLiteral("faceselect"),   QStringLiteral("Select Face"),        QStringLiteral("F")},
+        {Tool3d::Extrude,      QStringLiteral("extrude"),      QStringLiteral("Extrude Face"),       QStringLiteral("E")},
+        {Tool3d::Inset,        QStringLiteral("inset"),        QStringLiteral("Inset Face"),         QStringLiteral("I")},
     };
 
     for (const auto &td : faceTools) {
@@ -233,6 +236,7 @@ void Tool3dCompartment::buildUi() {
     QVector<ToolDef> topoTools = {
         {Tool3d::LoopCut,    QStringLiteral("loopcut"),      QStringLiteral("Loop Cut"),            QStringLiteral("Ctrl+R")},
         {Tool3d::Knife,      QStringLiteral("knife"),        QStringLiteral("Knife"),               QStringLiteral("K")},
+        {Tool3d::Bevel,      QStringLiteral("bevel"),        QStringLiteral("Bevel"),               QStringLiteral("B")},
     };
 
     for (const auto &td : topoTools) {
@@ -365,6 +369,13 @@ void Tool3dCompartment::buildUi() {
     mirrorRow->addWidget(mirrorY);
     mirrorRow->addWidget(mirrorZ);
     sculptParamsLayout->addLayout(mirrorRow);
+
+    // Dynamic topology toggle
+    auto *dyntopoCheck = new QCheckBox(QStringLiteral("Dyntopo"), sculptParamsGroup_);
+    dyntopoCheck->setStyleSheet(cbStyle);
+    dyntopoCheck->setToolTip(QStringLiteral("Dynamic topology: adaptively add/remove detail while sculpting"));
+    connect(dyntopoCheck, &QCheckBox::toggled, this, &Tool3dCompartment::sculptDyntopoChanged);
+    sculptParamsLayout->addWidget(dyntopoCheck);
 
     sculptParamsGroup_->setVisible(false);
     sculptLayout->addWidget(sculptParamsGroup_);
@@ -611,6 +622,33 @@ void Tool3dCompartment::updateContextStates() {
             break;
         case Tool3d::Knife:
             baseTooltip = QStringLiteral("Knife (K)");
+            enabled = inFaceMode_;
+            if (!enabled) {
+                lockReason = singleSelection
+                    ? QStringLiteral("Enter Face Mode first (press F)")
+                    : QStringLiteral("Select exactly 1 object, then enter Face Mode (F)");
+            }
+            break;
+        case Tool3d::VertexSelect:
+            baseTooltip = QStringLiteral("Select Vertex (4)");
+            enabled = inFaceMode_;
+            if (!enabled) {
+                lockReason = singleSelection
+                    ? QStringLiteral("Enter Face Mode first (press F)")
+                    : QStringLiteral("Select exactly 1 object, then enter Face Mode (F)");
+            }
+            break;
+        case Tool3d::EdgeSelect:
+            baseTooltip = QStringLiteral("Select Edge (2)");
+            enabled = inFaceMode_;
+            if (!enabled) {
+                lockReason = singleSelection
+                    ? QStringLiteral("Enter Face Mode first (press F)")
+                    : QStringLiteral("Select exactly 1 object, then enter Face Mode (F)");
+            }
+            break;
+        case Tool3d::Bevel:
+            baseTooltip = QStringLiteral("Bevel (B)");
             enabled = inFaceMode_;
             if (!enabled) {
                 lockReason = singleSelection

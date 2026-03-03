@@ -17,6 +17,7 @@
 #include <QComboBox>
 #include <QTabBar>
 #include <QTabWidget>
+#include <QTimer>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
 #include <QVBoxLayout>
@@ -112,6 +113,16 @@ void Design3dDock::setCanvas(Canvas3dWidget *canvas) {
         refreshSketchUi();
         refreshTimelineUi();
         updateTransformUi();
+    });
+
+    connect(canvas_, &Canvas3dWidget::statusMessage, this, [this](const QString &msg) {
+        if (statusLabel_) {
+            statusLabel_->setText(msg);
+            // Auto-clear after 4 seconds
+            QTimer::singleShot(4000, statusLabel_, [label = statusLabel_]() {
+                if (label) label->clear();
+            });
+        }
     });
 
     refreshSketchUi();
@@ -378,6 +389,13 @@ void Design3dDock::buildUi() {
     infoLabel_->setObjectName(QStringLiteral("Design3dInfoLabel"));
     infoLabel_->setWordWrap(true);
     mainLayout->addWidget(infoLabel_);
+
+    statusLabel_ = new QLabel(container);
+    statusLabel_->setObjectName(QStringLiteral("Design3dStatusLabel"));
+    statusLabel_->setWordWrap(true);
+    statusLabel_->setStyleSheet(QStringLiteral(
+        "QLabel { color: rgba(100, 200, 255, 0.9); font-size: 11px; padding: 2px 4px; }"));
+    mainLayout->addWidget(statusLabel_);
 
     auto *rootLayout = new QVBoxLayout(this);
     rootLayout->setContentsMargins(0, 0, 0, 0);
@@ -945,6 +963,7 @@ void Design3dDock::createPrimitive(Primitive3dKind primitive) {
     case Primitive3dKind::Sphere: addSphere(); break;
     case Primitive3dKind::Cone: addCone(); break;
     case Primitive3dKind::Torus: addTorus(); break;
+    case Primitive3dKind::Plane: addPlane(); break;
     }
 
     showPropertiesTab();
@@ -1046,6 +1065,17 @@ void Design3dDock::addTorus() {
     obj.paramB = 5;
     obj.segments = 32;
     obj.originalMesh = mesh_ops::createTorus(obj.paramA, obj.paramB, obj.segments, obj.segments / 2);
+    addObject(std::move(obj));
+}
+
+void Design3dDock::addPlane() {
+    SceneObject3d obj;
+    obj.name = QStringLiteral("Plane %1").arg(++nameCounter_);
+    obj.primitiveType = QStringLiteral("plane");
+    obj.paramA = 20;
+    obj.paramB = 20;
+    obj.segments = 4;
+    obj.originalMesh = mesh_ops::createPlane(obj.paramA, obj.paramB, obj.segments, obj.segments);
     addObject(std::move(obj));
 }
 

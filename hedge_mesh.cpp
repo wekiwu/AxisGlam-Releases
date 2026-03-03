@@ -270,6 +270,70 @@ bool HEdgeMesh::isFaceSelected(int faceIdx) const {
     return faceIdx >= 0 && faceIdx < faces_.size() && faces_[faceIdx].selected;
 }
 
+// ── Vertex Selection ──
+
+void HEdgeMesh::selectVertex(int vertIdx, bool sel) {
+    if (vertIdx >= 0 && vertIdx < vertices_.size())
+        vertices_[vertIdx].selected = sel;
+}
+
+void HEdgeMesh::clearVertexSelection() {
+    for (auto &v : vertices_) v.selected = false;
+}
+
+QList<int> HEdgeMesh::selectedVertices() const {
+    QList<int> result;
+    for (int i = 0; i < vertices_.size(); ++i) {
+        if (vertices_[i].selected) result.append(i);
+    }
+    return result;
+}
+
+bool HEdgeMesh::isVertexSelected(int vertIdx) const {
+    return vertIdx >= 0 && vertIdx < vertices_.size() && vertices_[vertIdx].selected;
+}
+
+// ── Edge Selection ──
+
+void HEdgeMesh::selectEdge(int heIdx, bool sel) {
+    if (heIdx >= 0 && heIdx < halfEdges_.size()) {
+        halfEdges_[heIdx].selected = sel;
+        // Also select twin so both directions are marked
+        int tw = halfEdges_[heIdx].twin;
+        if (tw >= 0 && tw < halfEdges_.size())
+            halfEdges_[tw].selected = sel;
+    }
+}
+
+void HEdgeMesh::clearEdgeSelection() {
+    for (auto &he : halfEdges_) he.selected = false;
+}
+
+QList<int> HEdgeMesh::selectedEdges() const {
+    QList<int> result;
+    for (int i = 0; i < halfEdges_.size(); ++i) {
+        if (!halfEdges_[i].selected) continue;
+        // Only include canonical direction (lower index)
+        int tw = halfEdges_[i].twin;
+        if (tw >= 0 && tw < i) continue;
+        result.append(i);
+    }
+    return result;
+}
+
+bool HEdgeMesh::isEdgeSelected(int heIdx) const {
+    return heIdx >= 0 && heIdx < halfEdges_.size() && halfEdges_[heIdx].selected;
+}
+
+QPair<int,int> HEdgeMesh::edgeVertices(int heIdx) const {
+    if (heIdx < 0 || heIdx >= halfEdges_.size()) return {-1, -1};
+    const auto &he = halfEdges_[heIdx];
+    int v1 = he.vertex;
+    int v0 = (he.prev >= 0 && he.prev < halfEdges_.size())
+             ? halfEdges_[he.prev].vertex : -1;
+    return {v0, v1};
+}
+
 QList<int> HEdgeMesh::connectedCoplanarFaces(int seedFaceIdx,
                                              float normalDotThreshold,
                                              float planeDistanceTolerance) const {
@@ -372,6 +436,28 @@ int HEdgeMesh::pickFace(const QVector3D &rayOrigin, const QVector3D &rayDir) con
     }
 
     return bestFace;
+}
+
+int HEdgeMesh::pickVertex(const QVector3D &rayOrigin, const QVector3D &rayDir,
+                            float threshold) const {
+    int bestVert = -1;
+    float bestDist = std::numeric_limits<float>::max();
+
+    for (int vi = 0; vi < vertices_.size(); ++vi) {
+        const QVector3D &p = vertices_[vi].position;
+        // Distance from point to ray: |cross(p - origin, dir)| / |dir|
+        QVector3D op = p - rayOrigin;
+        float proj = QVector3D::dotProduct(op, rayDir);
+        if (proj < 0.0f) continue; // behind camera
+        QVector3D closest = rayOrigin + rayDir * proj;
+        float dist = (p - closest).length();
+        if (dist < threshold && dist < bestDist) {
+            bestDist = dist;
+            bestVert = vi;
+        }
+    }
+
+    return bestVert;
 }
 
 int HEdgeMesh::pickEdge(const QVector3D &rayOrigin, const QVector3D &rayDir,

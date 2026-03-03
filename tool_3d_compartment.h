@@ -17,6 +17,7 @@ enum class Primitive3dKind {
     Sphere,
     Cone,
     Torus,
+    Plane,
 };
 
 enum class Boolean3dOp {
@@ -30,12 +31,15 @@ class Canvas3dWidget;
 /// Available 3D tools (mirrors SvgView::Tool for 2D).
 enum class Tool3d {
     Select,        ///< Object-level selection and dragging
+    VertexSelect,  ///< Vertex-level selection
+    EdgeSelect,    ///< Edge-level selection
     FaceSelect,    ///< Face-level selection
     Move,          ///< Move gizmo (translate objects)
     Rotate,        ///< Rotate gizmo
     Scale,         ///< Scale gizmo
     Extrude,       ///< Extrude selected faces
     Inset,         ///< Inset selected faces
+    Bevel,         ///< Bevel selected faces
     LoopCut,       ///< Insert edge loop
     Knife,         ///< Knife/cut tool
     // ── Sculpt tools ──
@@ -73,6 +77,7 @@ signals:
     void sculptMirrorXChanged(bool on);
     void sculptMirrorYChanged(bool on);
     void sculptMirrorZChanged(bool on);
+    void sculptDyntopoChanged(bool on);
 
 private:
     void buildUi();

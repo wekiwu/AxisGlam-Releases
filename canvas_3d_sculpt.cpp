@@ -5,6 +5,7 @@
 #include "sculpt_engine.h"
 
 #include <QMouseEvent>
+#include <QTabletEvent>
 #include <QtMath>
 #include <QOpenGLShaderProgram>
 
@@ -189,7 +190,8 @@ void Canvas3dWidget::handleSculptMouse(QMouseEvent *e, bool press, bool move, bo
         SculptParams params;
         params.brush = brushFromTool(activeTool_);
         params.radius = sculptBrushRadius_;
-        params.strength = sculptBrushStrength_;
+        // Scale strength by tablet pressure (1.0 for mouse)
+        params.strength = sculptBrushStrength_ * tabletPressure_;
         params.invert = (e->modifiers() & Qt::ControlModifier);
         params.mirrorX = sculptMirrorX_;
         params.mirrorY = sculptMirrorY_;
@@ -204,12 +206,22 @@ void Canvas3dWidget::handleSculptMouse(QMouseEvent *e, bool press, bool move, bo
         SculptParams params = buildParams();
         sculptEngine_.applyBrush(params, hitPoint, rayDir, QVector3D(0, 0, 0));
 
+        // Dynamic topology — adaptive remesh after brush application
+        if (sculptEngine_.dyntopoEnabled()) {
+            sculptEngine_.adaptiveRemesh(hitPoint, params.radius);
+        }
+
         updateSculptObjectVbo();
     } else if (move && sculptStrokeActive_ && hit) {
         QVector3D delta = hitPoint - lastSculptHit_;
 
         SculptParams params = buildParams();
         sculptEngine_.applyBrush(params, hitPoint, rayDir, delta);
+
+        // Dynamic topology — adaptive remesh after brush application
+        if (sculptEngine_.dyntopoEnabled()) {
+            sculptEngine_.adaptiveRemesh(hitPoint, params.radius);
+        }
 
         updateSculptObjectVbo();
     } else if (release && sculptStrokeActive_) {
@@ -340,9 +352,15 @@ void Canvas3dWidget::drawSculptBrushCursor(const QMatrix4x4 &vp) {
     lineShader_->setAttributeBuffer("aColor", GL_FLOAT, 3 * sizeof(float), 4, 7 * sizeof(float));
 
     glLineWidth(2.0f);
-    glDisable(GL_DEPTH_TEST);
-    glDrawArrays(GL_LINES, 0, segments * 2);
+    // Use depth test with polygon offset so the cursor sits on the surface
+    // instead of drawing through the back of the mesh
     glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_LEQUAL);
+    glEnable(GL_POLYGON_OFFSET_LINE);
+    glPolygonOffset(-1.0f, -1.0f);
+    glDrawArrays(GL_LINES, 0, segments * 2);
+    glDisable(GL_POLYGON_OFFSET_LINE);
+    glDepthFunc(GL_LESS);
 
     tmpVbo.release();
     tmpVbo.destroy();
@@ -367,6 +385,44 @@ bool Tool3dCompartment::isSculptTool() const {
     default:
         return false;
     }
+}
+
+// ============================================================================
+// Tablet Event — pressure sensitivity for sculpt brushes
+// ============================================================================
+
+void Canvas3dWidget::tabletEvent(QTabletEvent *e) {
+    // Capture pen pressure for sculpt brush strength modulation
+    if (sculptMode_) {
+        tabletPressure_ = qBound(0.0f, float(e->pressure()), 1.0f);
+        // Forward as mouse event so sculpt interaction picks it up
+        switch (e->type()) {
+        case QEvent::TabletPress: {
+            QMouseEvent me(QEvent::MouseButtonPress, e->position(), e->globalPosition(),
+                           Qt::LeftButton, Qt::LeftButton, e->modifiers());
+            mousePressEvent(&me);
+            break;
+        }
+        case QEvent::TabletMove: {
+            QMouseEvent me(QEvent::MouseMove, e->position(), e->globalPosition(),
+                           Qt::NoButton, Qt::LeftButton, e->modifiers());
+            mouseMoveEvent(&me);
+            break;
+        }
+        case QEvent::TabletRelease: {
+            tabletPressure_ = 1.0f; // reset to full when pen lifts
+            QMouseEvent me(QEvent::MouseButtonRelease, e->position(), e->globalPosition(),
+                           Qt::LeftButton, Qt::NoButton, e->modifiers());
+            mouseReleaseEvent(&me);
+            break;
+        }
+        default:
+            break;
+        }
+        e->accept();
+        return;
+    }
+    QOpenGLWidget::tabletEvent(e);
 }
 
 } // namespace laserapp

@@ -263,7 +263,7 @@ void HEdgeMesh::subdivideFace(int faceIdx) {
 }
 
 // ============================================================================
-// Loop Cut
+// Loop Cut — splits faces along an edge loop
 // ============================================================================
 
 void HEdgeMesh::loopCut(int edgeIdx, float position) {
@@ -271,7 +271,6 @@ void HEdgeMesh::loopCut(int edgeIdx, float position) {
     position = qBound(0.01f, position, 0.99f);
 
     // Follow the edge loop: for each quad face, split it with a new edge
-    // An edge loop follows: edge → opposite face → next parallel edge
     QVector<int> loopEdges;
     QSet<int> visitedFaces;
     int startEdge = edgeIdx;
@@ -282,7 +281,6 @@ void HEdgeMesh::loopCut(int edgeIdx, float position) {
     do {
         loopEdges.append(curEdge);
 
-        // Cross to the next face via twin, then find "continuing" edge
         int twin = halfEdges_[curEdge].twin;
         if (twin < 0) break;
 
@@ -291,7 +289,6 @@ void HEdgeMesh::loopCut(int edgeIdx, float position) {
         visitedFaces.insert(nextFace);
 
         // In a quad face: the continuing edge is "across" from twin
-        // i.e., twin → next → next
         int cont = halfEdges_[halfEdges_[twin].next].next;
         if (cont < 0) break;
 
@@ -301,8 +298,13 @@ void HEdgeMesh::loopCut(int edgeIdx, float position) {
 
     if (loopEdges.isEmpty()) return;
 
-    // For each edge in the loop, split it by inserting a midpoint vertex
-    QHash<int, int> edgeMidpoints; // half-edge index → new midpoint vertex
+    // For each edge in the loop, insert a midpoint vertex and track the split
+    struct EdgeSplit {
+        int edgeIdx;
+        int midVertex;
+        int twinIdx;
+    };
+    QVector<EdgeSplit> splits;
 
     for (int hei : loopEdges) {
         int v1 = halfEdges_[hei].vertex;
@@ -311,17 +313,151 @@ void HEdgeMesh::loopCut(int edgeIdx, float position) {
         QVector3D mid = vertices_[v0].position * (1.0f - position) +
                         vertices_[v1].position * position;
         int midV = addVertex(mid);
-        edgeMidpoints[hei] = midV;
-        if (halfEdges_[hei].twin >= 0)
-            edgeMidpoints[halfEdges_[hei].twin] = midV;
+
+        EdgeSplit es;
+        es.edgeIdx = hei;
+        es.midVertex = midV;
+        es.twinIdx = halfEdges_[hei].twin;
+        splits.append(es);
     }
 
-    // Note: A full edge-split + face-split implementation is complex.
-    // For now we just insert the midpoint vertices. A more complete
-    // implementation would split each face traversed by the loop.
-    // Rebuild connectivity
+    // For each face touched by the loop, also find the "opposite" edge's midpoint
+    // and split the face into two by connecting two midpoints.
+    QSet<int> splitFaces;
+    for (const auto &es : splits) {
+        int face = halfEdges_[es.edgeIdx].face;
+        if (face >= 0) splitFaces.insert(face);
+        if (es.twinIdx >= 0) {
+            int twinFace = halfEdges_[es.twinIdx].face;
+            if (twinFace >= 0) splitFaces.insert(twinFace);
+        }
+    }
+
+    // Map: half-edge → midpoint for fast lookup
+    QHash<int, int> edgeMidpoint;
+    for (const auto &es : splits) {
+        edgeMidpoint[es.edgeIdx] = es.midVertex;
+        if (es.twinIdx >= 0) edgeMidpoint[es.twinIdx] = es.midVertex;
+    }
+
+    // For each face that has exactly 2 edges with midpoints, split it
+    for (int fi : splitFaces) {
+        if (fi < 0 || fi >= faces_.size()) continue;
+
+        // Collect half-edges of this face that have midpoints
+        QVector<int> splitHalfEdges;
+        int start = faces_[fi].halfEdge;
+        int he = start;
+        do {
+            if (edgeMidpoint.contains(he))
+                splitHalfEdges.append(he);
+            he = halfEdges_[he].next;
+        } while (he != start);
+
+        if (splitHalfEdges.size() != 2) continue;
+
+        // We need to split this face into two by inserting midpoint vertices
+        // Collect the full vertex loop of this face
+        QVector<int> faceVerts;
+        QVector<int> faceHalfEdges;
+        he = start;
+        do {
+            faceVerts.append(halfEdges_[halfEdges_[he].prev].vertex);
+            faceHalfEdges.append(he);
+            he = halfEdges_[he].next;
+        } while (he != start);
+
+        if (faceVerts.size() < 3) continue;
+
+        // Insert midpoints into the vertex sequence
+        // Build new vertex list with midpoints inserted after the split edges
+        QVector<int> newVerts;
+        QSet<int> splitHeSet(splitHalfEdges.begin(), splitHalfEdges.end());
+        for (int i = 0; i < faceHalfEdges.size(); ++i) {
+            newVerts.append(halfEdges_[halfEdges_[faceHalfEdges[i]].prev].vertex);
+            if (splitHeSet.contains(faceHalfEdges[i])) {
+                newVerts.append(edgeMidpoint[faceHalfEdges[i]]);
+            }
+        }
+
+        if (newVerts.size() < 4) continue;
+
+        // Find the two midpoint positions in newVerts
+        int mid1Pos = -1, mid2Pos = -1;
+        for (int i = 0; i < newVerts.size(); ++i) {
+            if (newVerts[i] == edgeMidpoint[splitHalfEdges[0]]) mid1Pos = i;
+            if (newVerts[i] == edgeMidpoint[splitHalfEdges[1]]) mid2Pos = i;
+        }
+
+        if (mid1Pos < 0 || mid2Pos < 0 || mid1Pos == mid2Pos) continue;
+
+        // Split newVerts into two faces at the midpoint positions
+        QVector<int> face1Verts, face2Verts;
+        int p = mid1Pos;
+        while (true) {
+            face1Verts.append(newVerts[p]);
+            if (p == mid2Pos && face1Verts.size() > 1) break;
+            p = (p + 1) % newVerts.size();
+            if (face1Verts.size() > newVerts.size()) break;
+        }
+        p = mid2Pos;
+        while (true) {
+            face2Verts.append(newVerts[p]);
+            if (p == mid1Pos && face2Verts.size() > 1) break;
+            p = (p + 1) % newVerts.size();
+            if (face2Verts.size() > newVerts.size()) break;
+        }
+
+        if (face1Verts.size() < 3 || face2Verts.size() < 3) continue;
+
+        // Rebuild the original face with face1Verts
+        auto buildFacePoly = [&](int faceIndex, const QVector<int> &verts) {
+            QVector<int> hes;
+            for (int i = 0; i < verts.size(); ++i) {
+                hes.append(addHalfEdge());
+            }
+            for (int i = 0; i < verts.size(); ++i) {
+                int nextI = (i + 1) % verts.size();
+                int prevI = (i + verts.size() - 1) % verts.size();
+                halfEdges_[hes[i]].vertex = verts[nextI];
+                halfEdges_[hes[i]].face = faceIndex;
+                halfEdges_[hes[i]].next = hes[nextI];
+                halfEdges_[hes[i]].prev = hes[prevI];
+            }
+            faces_[faceIndex].halfEdge = hes[0];
+        };
+
+        // Reuse original face for face1
+        buildFacePoly(fi, face1Verts);
+
+        // Create new face for face2
+        int newFi = addFace();
+        buildFacePoly(newFi, face2Verts);
+    }
+
     buildTwins();
     computeAllNormals();
+}
+
+// ============================================================================
+// Bevel Faces — inset + extrude in a single operation
+// ============================================================================
+
+void HEdgeMesh::bevelFaces(const QList<int> &faceIndices, float amount) {
+    if (faceIndices.isEmpty() || amount <= 0.0f) return;
+
+    // Bevel = inset each face, then extrude the original boundary outward
+    // Simplified approach: inset each selected face, creating the chamfer ring
+    for (int fi : faceIndices) {
+        if (fi < 0 || fi >= faces_.size()) continue;
+        insetFace(fi, amount);
+    }
+
+    // The inset already creates the surrounding ring of quads (the bevel faces)
+    // Now slightly extrude the inset faces to create the stepped bevel effect
+    if (!faceIndices.isEmpty()) {
+        extrudeFaces(faceIndices, amount * 0.1f);
+    }
 }
 
 // ============================================================================

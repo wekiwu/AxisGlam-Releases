@@ -5,6 +5,7 @@
 #include <QVector>
 #include <QVector3D>
 #include <QList>
+#include <QPair>
 
 namespace laserapp {
 
@@ -18,6 +19,7 @@ struct TriangleMesh; // forward
 struct HVertex {
     QVector3D position;
     int halfEdge = -1;  ///< Index of one outgoing half-edge
+    bool selected = false;
 };
 
 /// Face in half-edge mesh (can be N-gon, not just triangle).
@@ -34,6 +36,7 @@ struct HalfEdge {
     int next = -1;      ///< Next half-edge in face loop (CCW)
     int prev = -1;      ///< Previous half-edge in face loop
     int twin = -1;      ///< Opposite half-edge (-1 = boundary)
+    bool selected = false;
 };
 
 // ============================================================================
@@ -73,6 +76,16 @@ public:
     void clearFaceSelection();
     QList<int> selectedFaces() const;
     bool isFaceSelected(int faceIdx) const;
+
+    void selectVertex(int vertIdx, bool sel = true);
+    void clearVertexSelection();
+    QList<int> selectedVertices() const;
+    bool isVertexSelected(int vertIdx) const;
+
+    void selectEdge(int heIdx, bool sel = true);
+    void clearEdgeSelection();
+    QList<int> selectedEdges() const;
+    bool isEdgeSelected(int heIdx) const;
     QList<int> connectedCoplanarFaces(int seedFaceIdx,
                                       float normalDotThreshold = 0.998f,
                                       float planeDistanceTolerance = 0.01f) const;
@@ -92,14 +105,24 @@ public:
     /// Insert a loop cut along the edge ring containing `edgeIdx` at `position` (0..1).
     void loopCut(int edgeIdx, float position = 0.5f);
 
+    /// Bevel selected faces outward by `amount`, creating chamfered transition faces.
+    void bevelFaces(const QList<int> &faceIndices, float amount);
+
     // ── Ray Picking ──
 
     /// Pick a face by ray intersection. Returns face index or -1.
     int pickFace(const QVector3D &rayOrigin, const QVector3D &rayDir) const;
 
+    /// Pick a vertex by proximity. Returns vertex index or -1.
+    int pickVertex(const QVector3D &rayOrigin, const QVector3D &rayDir,
+                   float threshold = 3.0f) const;
+
     /// Pick an edge by proximity. Returns half-edge index or -1.
     int pickEdge(const QVector3D &rayOrigin, const QVector3D &rayDir,
                  float threshold = 2.0f) const;
+
+    /// Get edge endpoints (returns the two vertex indices).
+    QPair<int,int> edgeVertices(int heIdx) const;
 
 private:
     int addVertex(const QVector3D &pos);

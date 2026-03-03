@@ -152,9 +152,14 @@ void SculptEngine::setMesh(TriangleMesh *mesh) {
     neighborCacheDirty_ = true;
     undoStack_.clear();
     redoStack_.clear();
+    strokeApplyCount_ = 0;
     if (mesh_ && mesh_->isValid()) {
         rebuildSpatialIndex();
         recomputeNormals();
+        buildBvh();
+    } else {
+        bvhNodes_.clear();
+        bvhTriIndices_.clear();
     }
 }
 
@@ -193,6 +198,7 @@ void SculptEngine::recomputeNormals() {
 void SculptEngine::beginStroke() {
     if (!mesh_ || inStroke_) return;
     inStroke_ = true;
+    strokeApplyCount_ = 0;
 
     // Save undo snapshot
     UndoSnapshot snap;
@@ -206,6 +212,7 @@ void SculptEngine::beginStroke() {
 void SculptEngine::endStroke() {
     if (!inStroke_) return;
     inStroke_ = false;
+    strokeApplyCount_ = 0;
 
     // Rebuild spatial index and normals after stroke completes
     rebuildSpatialIndex();
@@ -226,6 +233,15 @@ void SculptEngine::applyBrush(const SculptParams &params,
     if (!mesh_ || !mesh_->isValid()) return;
 
     applyBrushWithMirror(params, hitPoint, viewDir, delta);
+
+    // Periodically refresh normals and spatial grid mid-stroke
+    ++strokeApplyCount_;
+    if (strokeApplyCount_ % 8 == 0) {
+        recomputeNormals();
+    }
+    if (strokeApplyCount_ % 16 == 0) {
+        rebuildSpatialIndex();
+    }
 }
 
 void SculptEngine::applyBrushWithMirror(const SculptParams &params,
@@ -396,13 +412,197 @@ bool SculptEngine::redo() {
 }
 
 // ============================================================================
-// Raycasting (Möller–Trumbore)
+// BVH Construction for Accelerated Raycasting
+// ============================================================================
+
+void SculptEngine::buildBvh() {
+    bvhNodes_.clear();
+    bvhTriIndices_.clear();
+    if (!mesh_ || !mesh_->isValid()) return;
+
+    int triCount = mesh_->indices.size() / 3;
+    bvhTriIndices_.resize(triCount);
+    for (int i = 0; i < triCount; ++i) bvhTriIndices_[i] = i;
+
+    // Compute centroids
+    QVector<QVector3D> centroids(triCount);
+    for (int i = 0; i < triCount; ++i) {
+        int base = i * 3;
+        centroids[i] = (mesh_->vertices[mesh_->indices[base]] +
+                        mesh_->vertices[mesh_->indices[base + 1]] +
+                        mesh_->vertices[mesh_->indices[base + 2]]) / 3.0f;
+    }
+
+    // Build recursively using a stack
+    struct BuildTask { int nodeIdx, start, count; };
+    bvhNodes_.reserve(triCount * 2);
+
+    auto computeAABB = [&](int start, int count, QVector3D &bmin, QVector3D &bmax) {
+        bmin = QVector3D(1e30f, 1e30f, 1e30f);
+        bmax = QVector3D(-1e30f, -1e30f, -1e30f);
+        for (int i = start; i < start + count; ++i) {
+            int ti = bvhTriIndices_[i];
+            for (int j = 0; j < 3; ++j) {
+                const QVector3D &v = mesh_->vertices[mesh_->indices[ti * 3 + j]];
+                bmin.setX(qMin(bmin.x(), v.x())); bmin.setY(qMin(bmin.y(), v.y())); bmin.setZ(qMin(bmin.z(), v.z()));
+                bmax.setX(qMax(bmax.x(), v.x())); bmax.setY(qMax(bmax.y(), v.y())); bmax.setZ(qMax(bmax.z(), v.z()));
+            }
+        }
+    };
+
+    QVector<BuildTask> stack;
+    BvhNode root;
+    computeAABB(0, triCount, root.bmin, root.bmax);
+    root.triStart = 0; root.triCount = triCount;
+    bvhNodes_.append(root);
+    stack.append({0, 0, triCount});
+
+    while (!stack.isEmpty()) {
+        auto task = stack.takeLast();
+        auto &node = bvhNodes_[task.nodeIdx];
+
+        if (task.count <= 4) {
+            node.triStart = task.start;
+            node.triCount = task.count;
+            continue;
+        }
+
+        // Split along longest axis using midpoint
+        QVector3D extent = node.bmax - node.bmin;
+        int axis = 0;
+        if (extent.y() > extent.x()) axis = 1;
+        if (extent.z() > (axis == 0 ? extent.x() : extent.y())) axis = 2;
+
+        float mid = (axis == 0 ? node.bmin.x() + node.bmax.x() :
+                     axis == 1 ? node.bmin.y() + node.bmax.y() :
+                     node.bmin.z() + node.bmax.z()) * 0.5f;
+
+        // Partition
+        int i = task.start, j = task.start + task.count - 1;
+        while (i <= j) {
+            float cv = (axis == 0 ? centroids[bvhTriIndices_[i]].x() :
+                        axis == 1 ? centroids[bvhTriIndices_[i]].y() :
+                        centroids[bvhTriIndices_[i]].z());
+            if (cv < mid) { ++i; }
+            else { std::swap(bvhTriIndices_[i], bvhTriIndices_[j]); --j; }
+        }
+
+        int leftCount = i - task.start;
+        if (leftCount == 0 || leftCount == task.count) {
+            // Can't split further, make leaf
+            node.triStart = task.start;
+            node.triCount = task.count;
+            continue;
+        }
+
+        int rightCount = task.count - leftCount;
+
+        BvhNode leftNode, rightNode;
+        computeAABB(task.start, leftCount, leftNode.bmin, leftNode.bmax);
+        computeAABB(task.start + leftCount, rightCount, rightNode.bmin, rightNode.bmax);
+
+        int leftIdx = bvhNodes_.size();
+        bvhNodes_.append(leftNode);
+        int rightIdx = bvhNodes_.size();
+        bvhNodes_.append(rightNode);
+
+        bvhNodes_[task.nodeIdx].left = leftIdx;
+        bvhNodes_[task.nodeIdx].right = rightIdx;
+        bvhNodes_[task.nodeIdx].triStart = -1;
+        bvhNodes_[task.nodeIdx].triCount = 0;
+
+        stack.append({leftIdx, task.start, leftCount});
+        stack.append({rightIdx, task.start + leftCount, rightCount});
+    }
+}
+
+static bool rayAABBIntersect(const QVector3D &rayOrig, const QVector3D &invDir,
+                              const QVector3D &bmin, const QVector3D &bmax, float maxT) {
+    float t1 = (bmin.x() - rayOrig.x()) * invDir.x();
+    float t2 = (bmax.x() - rayOrig.x()) * invDir.x();
+    float t3 = (bmin.y() - rayOrig.y()) * invDir.y();
+    float t4 = (bmax.y() - rayOrig.y()) * invDir.y();
+    float t5 = (bmin.z() - rayOrig.z()) * invDir.z();
+    float t6 = (bmax.z() - rayOrig.z()) * invDir.z();
+    float tmin = qMax(qMax(qMin(t1, t2), qMin(t3, t4)), qMin(t5, t6));
+    float tmax = qMin(qMin(qMax(t1, t2), qMax(t3, t4)), qMax(t5, t6));
+    return tmax >= qMax(0.0f, tmin) && tmin < maxT;
+}
+
+bool SculptEngine::raycastBvh(int nodeIdx, const QVector3D &rayOrig, const QVector3D &rayDir,
+                               float &closestT, QVector3D &hitPoint, QVector3D &hitNormal) const {
+    if (nodeIdx < 0 || nodeIdx >= bvhNodes_.size()) return false;
+    const auto &node = bvhNodes_[nodeIdx];
+
+    const float EPSILON = 1e-7f;
+    QVector3D invDir(1.0f / (qAbs(rayDir.x()) > EPSILON ? rayDir.x() : EPSILON),
+                     1.0f / (qAbs(rayDir.y()) > EPSILON ? rayDir.y() : EPSILON),
+                     1.0f / (qAbs(rayDir.z()) > EPSILON ? rayDir.z() : EPSILON));
+
+    if (!rayAABBIntersect(rayOrig, invDir, node.bmin, node.bmax, closestT))
+        return false;
+
+    bool found = false;
+
+    if (node.triCount > 0) {
+        // Leaf: test triangles
+        for (int i = node.triStart; i < node.triStart + node.triCount; ++i) {
+            int ti = bvhTriIndices_[i];
+            int base = ti * 3;
+            const QVector3D &v0 = mesh_->vertices[mesh_->indices[base]];
+            const QVector3D &v1 = mesh_->vertices[mesh_->indices[base + 1]];
+            const QVector3D &v2 = mesh_->vertices[mesh_->indices[base + 2]];
+
+            QVector3D edge1 = v1 - v0, edge2 = v2 - v0;
+            QVector3D h = QVector3D::crossProduct(rayDir, edge2);
+            float a = QVector3D::dotProduct(edge1, h);
+            if (a > -EPSILON && a < EPSILON) continue;
+
+            float f = 1.0f / a;
+            QVector3D s = rayOrig - v0;
+            float u = f * QVector3D::dotProduct(s, h);
+            if (u < 0.0f || u > 1.0f) continue;
+
+            QVector3D q = QVector3D::crossProduct(s, edge1);
+            float v = f * QVector3D::dotProduct(rayDir, q);
+            if (v < 0.0f || u + v > 1.0f) continue;
+
+            float tVal = f * QVector3D::dotProduct(edge2, q);
+            if (tVal > EPSILON && tVal < closestT) {
+                closestT = tVal;
+                hitPoint = rayOrig + rayDir * tVal;
+                hitNormal = QVector3D::crossProduct(edge1, edge2).normalized();
+                found = true;
+            }
+        }
+    } else {
+        // Internal: recurse into children
+        if (node.left >= 0)
+            found |= raycastBvh(node.left, rayOrig, rayDir, closestT, hitPoint, hitNormal);
+        if (node.right >= 0)
+            found |= raycastBvh(node.right, rayOrig, rayDir, closestT, hitPoint, hitNormal);
+    }
+    return found;
+}
+
+// ============================================================================
+// Raycasting — BVH accelerated with brute-force fallback
 // ============================================================================
 
 bool SculptEngine::raycast(const QVector3D &rayOrigin, const QVector3D &rayDir,
                             QVector3D &hitPoint, QVector3D &hitNormal, float &hitDist) const {
     if (!mesh_ || !mesh_->isValid()) return false;
 
+    // Use BVH if available
+    if (!bvhNodes_.isEmpty()) {
+        float closestT = std::numeric_limits<float>::max();
+        bool found = const_cast<SculptEngine*>(this)->raycastBvh(
+            0, rayOrigin, rayDir, closestT, hitPoint, hitNormal);
+        if (found) hitDist = closestT;
+        return found;
+    }
+
+    // Fallback brute-force for small meshes / before BVH built
     const float EPSILON = 1e-7f;
     float closestT = std::numeric_limits<float>::max();
     bool found = false;
@@ -454,21 +654,152 @@ void SculptEngine::ensureNeighborCache() {
     neighborCache_.clear();
     neighborCache_.resize(nVerts);
 
+    // Use temporary QSet for O(1) lookups, then copy to QVector
+    QVector<QSet<int>> tempSets(nVerts);
     for (int t = 0; t < mesh_->indices.size(); t += 3) {
         int i0 = mesh_->indices[t];
         int i1 = mesh_->indices[t + 1];
         int i2 = mesh_->indices[t + 2];
-
-        auto addNeighbor = [&](int v, int n) {
-            if (!neighborCache_[v].contains(n))
-                neighborCache_[v].append(n);
-        };
-        addNeighbor(i0, i1); addNeighbor(i0, i2);
-        addNeighbor(i1, i0); addNeighbor(i1, i2);
-        addNeighbor(i2, i0); addNeighbor(i2, i1);
+        tempSets[i0].insert(i1); tempSets[i0].insert(i2);
+        tempSets[i1].insert(i0); tempSets[i1].insert(i2);
+        tempSets[i2].insert(i0); tempSets[i2].insert(i1);
     }
+    for (int i = 0; i < nVerts; ++i)
+        neighborCache_[i] = QVector<int>(tempSets[i].begin(), tempSets[i].end());
 
     neighborCacheDirty_ = false;
+}
+
+// ============================================================================
+// Adaptive Remesh (Dynamic Topology)
+// ============================================================================
+
+int SculptEngine::adaptiveRemesh(const QVector3D &center, float radius) {
+    if (!mesh_ || !dyntopoEnabled_) return 0;
+
+    float maxEdgeLen = dyntopoDetail_ * 1.5f;
+    float minEdgeLen = dyntopoDetail_ * 0.5f;
+    float maxEdgeLenSq = maxEdgeLen * maxEdgeLen;
+    float minEdgeLenSq = minEdgeLen * minEdgeLen;
+    float radiusSq = radius * radius;
+    int changes = 0;
+
+    // Pass 1: Split long edges
+    int triCount = mesh_->indices.size() / 3;
+    for (int ti = 0; ti < triCount; ++ti) {
+        int i0 = mesh_->indices[ti * 3];
+        int i1 = mesh_->indices[ti * 3 + 1];
+        int i2 = mesh_->indices[ti * 3 + 2];
+
+        const QVector3D &v0 = mesh_->vertices[i0];
+        const QVector3D &v1 = mesh_->vertices[i1];
+        const QVector3D &v2 = mesh_->vertices[i2];
+
+        // Only process triangles near the brush
+        QVector3D triCenter = (v0 + v1 + v2) / 3.0f;
+        if ((triCenter - center).lengthSquared() > radiusSq * 4.0f) continue;
+
+        // Find longest edge
+        float d01 = (v1 - v0).lengthSquared();
+        float d12 = (v2 - v1).lengthSquared();
+        float d20 = (v0 - v2).lengthSquared();
+
+        int splitA = -1, splitB = -1, opposite = -1;
+        float longestSq = 0.0f;
+        if (d01 > d12 && d01 > d20 && d01 > maxEdgeLenSq) {
+            splitA = i0; splitB = i1; opposite = i2; longestSq = d01;
+        } else if (d12 > d01 && d12 > d20 && d12 > maxEdgeLenSq) {
+            splitA = i1; splitB = i2; opposite = i0; longestSq = d12;
+        } else if (d20 > maxEdgeLenSq) {
+            splitA = i2; splitB = i0; opposite = i1; longestSq = d20;
+        }
+
+        if (splitA < 0) continue;
+
+        // Insert midpoint vertex
+        QVector3D midPos = (mesh_->vertices[splitA] + mesh_->vertices[splitB]) * 0.5f;
+        int midIdx = mesh_->vertices.size();
+        mesh_->vertices.append(midPos);
+
+        // Replace original triangle: (opposite, splitA, mid)
+        mesh_->indices[ti * 3]     = opposite;
+        mesh_->indices[ti * 3 + 1] = splitA;
+        mesh_->indices[ti * 3 + 2] = midIdx;
+
+        // Add new triangle: (opposite, mid, splitB)
+        mesh_->indices.append(opposite);
+        mesh_->indices.append(midIdx);
+        mesh_->indices.append(splitB);
+
+        ++changes;
+    }
+
+    // Pass 2: Collapse short edges (conservative — only collapse if safe)
+    triCount = mesh_->indices.size() / 3;
+    for (int ti = triCount - 1; ti >= 0; --ti) {
+        int i0 = mesh_->indices[ti * 3];
+        int i1 = mesh_->indices[ti * 3 + 1];
+        int i2 = mesh_->indices[ti * 3 + 2];
+
+        if (i0 < 0 || i1 < 0 || i2 < 0) continue;
+        if (i0 >= mesh_->vertices.size() || i1 >= mesh_->vertices.size() || i2 >= mesh_->vertices.size()) continue;
+
+        const QVector3D &v0 = mesh_->vertices[i0];
+        const QVector3D &v1 = mesh_->vertices[i1];
+        const QVector3D &v2 = mesh_->vertices[i2];
+
+        QVector3D triCenter = (v0 + v1 + v2) / 3.0f;
+        if ((triCenter - center).lengthSquared() > radiusSq * 4.0f) continue;
+
+        // Find shortest edge
+        float d01 = (v1 - v0).lengthSquared();
+        float d12 = (v2 - v1).lengthSquared();
+        float d20 = (v0 - v2).lengthSquared();
+
+        int collapseA = -1, collapseB = -1;
+        if (d01 < d12 && d01 < d20 && d01 < minEdgeLenSq) {
+            collapseA = i0; collapseB = i1;
+        } else if (d12 < d01 && d12 < d20 && d12 < minEdgeLenSq) {
+            collapseA = i1; collapseB = i2;
+        } else if (d20 < minEdgeLenSq) {
+            collapseA = i2; collapseB = i0;
+        }
+
+        if (collapseA < 0) continue;
+
+        // Collapse: move collapseA to midpoint, replace all refs of collapseB with collapseA
+        mesh_->vertices[collapseA] = (mesh_->vertices[collapseA] + mesh_->vertices[collapseB]) * 0.5f;
+
+        // Replace all occurrences of collapseB with collapseA
+        for (int &idx : mesh_->indices) {
+            if (idx == collapseB) idx = collapseA;
+        }
+
+        // Remove degenerate triangles (any triangle with duplicate vertex indices)
+        for (int ri = mesh_->indices.size() / 3 - 1; ri >= 0; --ri) {
+            int a = mesh_->indices[ri * 3];
+            int b = mesh_->indices[ri * 3 + 1];
+            int c = mesh_->indices[ri * 3 + 2];
+            if (a == b || b == c || a == c) {
+                // Remove this triangle
+                mesh_->indices.remove(ri * 3, 3);
+            }
+        }
+
+        ++changes;
+        break; // Only one collapse per frame to avoid cascading issues
+    }
+
+    if (changes > 0) {
+        // Rebuild spatial structures after topology change
+        normals_.resize(mesh_->vertices.size());
+        recomputeNormals();
+        neighborCacheDirty_ = true;
+        rebuildSpatialIndex();
+        buildBvh();
+    }
+
+    return changes;
 }
 
 } // namespace laserapp

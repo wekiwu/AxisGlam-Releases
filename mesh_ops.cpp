@@ -290,6 +290,41 @@ TriangleMesh createTorus(double majorRadius, double minorRadius,
 }
 
 // ═══════════════════════════════════════════════════════════════════
+// Plane Primitive
+// ═══════════════════════════════════════════════════════════════════
+
+TriangleMesh createPlane(double width, double depth, int subdivisionsX, int subdivisionsY)
+{
+    TriangleMesh m;
+    subdivisionsX = qMax(1, subdivisionsX);
+    subdivisionsY = qMax(1, subdivisionsY);
+    const float hw = static_cast<float>(width) * 0.5f;
+    const float hd = static_cast<float>(depth) * 0.5f;
+    const int cols = subdivisionsX + 1;
+    const int rows = subdivisionsY + 1;
+
+    m.vertices.reserve(cols * rows);
+    for (int j = 0; j < rows; ++j) {
+        float y = -hd + static_cast<float>(j) / subdivisionsY * (2.0f * hd);
+        for (int i = 0; i < cols; ++i) {
+            float x = -hw + static_cast<float>(i) / subdivisionsX * (2.0f * hw);
+            m.vertices.append(QVector3D(x, y, 0.0f));
+        }
+    }
+
+    m.indices.reserve(subdivisionsX * subdivisionsY * 6);
+    for (int j = 0; j < subdivisionsY; ++j) {
+        for (int i = 0; i < subdivisionsX; ++i) {
+            int cur = j * cols + i;
+            int nxt = cur + cols;
+            m.indices.append(cur); m.indices.append(nxt); m.indices.append(cur + 1);
+            m.indices.append(cur + 1); m.indices.append(nxt); m.indices.append(nxt + 1);
+        }
+    }
+    return m;
+}
+
+// ═══════════════════════════════════════════════════════════════════
 // Booleans
 // ═══════════════════════════════════════════════════════════════════
 

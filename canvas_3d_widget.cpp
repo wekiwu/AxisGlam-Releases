@@ -218,6 +218,9 @@ Canvas3dWidget::Canvas3dWidget(QWidget *parent)
     connect(toolCompartment_, &Tool3dCompartment::sculptMirrorZChanged, this, [this](bool on) {
         setSculptMirrorZ(on);
     });
+    connect(toolCompartment_, &Tool3dCompartment::sculptDyntopoChanged, this, [this](bool on) {
+        sculptEngine_.setDyntopoEnabled(on);
+    });
 
     connect(this, &Canvas3dWidget::selectionChanged, this, [this](const QList<int> &) {
         refreshToolCompartmentContext();
@@ -347,6 +350,8 @@ void Canvas3dWidget::enterFaceMode(int objectIndex) {
     faceMode_ = true;
     faceEditObjectIndex_ = objectIndex;
     editMesh_ = HEdgeMesh::fromTriangleMesh(scene_->object(objectIndex).originalMesh);
+    faceUndoStack_.clear();
+    faceRedoStack_.clear();
 
     makeCurrent();
     rebuildFaceBuffers();
@@ -363,6 +368,8 @@ void Canvas3dWidget::exitFaceMode() {
     faceEditObjectIndex_ = -1;
     editMesh_ = HEdgeMesh();
     hoveredFace_ = -1;
+    faceUndoStack_.clear();
+    faceRedoStack_.clear();
 
     makeCurrent();
     if (faceVbo_.isCreated()) faceVbo_.destroy();
@@ -383,6 +390,13 @@ void Canvas3dWidget::refreshToolCompartmentContext() {
 
 void Canvas3dWidget::commitFaceEdits() {
     if (!faceMode_ || !scene_ || faceEditObjectIndex_ < 0) return;
+
+    // Push undo snapshot before committing
+    faceUndoStack_.append(editMesh_);
+    if (faceUndoStack_.size() > 32)
+        faceUndoStack_.removeFirst();
+    faceRedoStack_.clear();
+
     auto &obj = scene_->object(faceEditObjectIndex_);
     obj.originalMesh = editMesh_.toTriangleMesh();
     obj.transformedMesh = obj.originalMesh;
@@ -393,6 +407,7 @@ void Canvas3dWidget::commitFaceEdits() {
     doneCurrent();
     update();
     emit faceEditCompleted();
+    emit sceneModified();
 }
 
 // ============================================================================
@@ -680,6 +695,8 @@ void Canvas3dWidget::paintGL() {
     // â”€â”€ 6. Face highlights in face mode â”€â”€
     if (faceMode_) {
         drawFaceHighlights(vp, eyePos);
+        drawVertexHighlights(vp);
+        drawEdgeHighlights(vp);
     }
 
     // Sculpt brush cursor
@@ -692,6 +709,9 @@ void Canvas3dWidget::paintGL() {
 
     // â”€â”€ 8. 2D HUD overlay (QPainter) â”€â”€
     drawViewportHud();
+
+    // Box selection rectangle overlay
+    drawBoxSelectRect();
 }
 
 // ============================================================================
