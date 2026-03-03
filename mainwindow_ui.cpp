@@ -120,6 +120,8 @@ void MainWindow::createStatusBar() {
 	cursorStatusLabel_->setVisible(false);
 	selectionStatusLabel_ = new QLabel(this);
 	selectionStatusLabel_->setVisible(false);
+	modeStatusLabel_ = new QLabel(this);
+	modeStatusLabel_->setVisible(false);
 	// These labels are hidden on Android – UI driven by tool compartment icons
 	snapStatusLabel_ = new QLabel(this);
 	snapStatusLabel_->setVisible(false);
@@ -137,6 +139,9 @@ void MainWindow::createStatusBar() {
 	selectionStatusLabel_ = makeChip("Selection: -", "Selection count and bounds", 28);
 	selectionStatusLabel_->setMinimumWidth(200);
 	selectionStatusLabel_->setToolTip("Click to fit selection to view\nShows selected object count and bounds");
+	modeStatusLabel_ = makeChip("Mode: Select", "Current active canvas tool", 12);
+	modeStatusLabel_->setMinimumWidth(120);
+	setChipActive(modeStatusLabel_, true, QColor(168, 85, 247));
 	snapStatusLabel_ = makeChip("Snap: -", "Toggle snap to grid/objects", 9);
 	snapStatusLabel_->setCursor(Qt::PointingHandCursor);
 	snapStatusLabel_->setToolTip("Click to cycle snap modes:\nOff → Grid → Objects → Off");
@@ -159,6 +164,7 @@ void MainWindow::createStatusBar() {
 	sb->addPermanentWidget(docStatusLabel_);
 
 	sb->addPermanentWidget(zoomStatusLabel_);
+	sb->addPermanentWidget(modeStatusLabel_);
 #endif
 
 	// Cursor and selection info moved to selection overlay

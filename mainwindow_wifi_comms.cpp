@@ -47,6 +47,8 @@ void MainWindow::startXtoolWifiStatusPolling() {
 	xtoolWifiStallDialogShown_ = false;
 	xtoolWifiJobActive_ = false;
 	xtoolWifiConsecutivePollFailures_ = 0;
+	xtoolWifiConnected_ = false;
+	clearXtoolWifiResponseEvidence();
 
 	if (!xtoolWifiStatusTimer_) {
 		xtoolWifiStatusTimer_ = new QTimer(this);
@@ -82,6 +84,7 @@ void MainWindow::probeXtoolWifiConnection() {
 #endif
 	if (host.isEmpty()) {
 		xtoolWifiConnected_ = false;
+		clearXtoolWifiResponseEvidence();
 		updateMachineManagerConnectionStatus();
 		updateMachineStatus();
 		return;
@@ -117,6 +120,7 @@ void MainWindow::probeXtoolWifiConnection() {
 			threadSafeDeleteLater(reply);
 			if (success) {
 				xtoolWifiConnected_ = true;
+				noteXtoolWifiResponseEvidence();
 				qInfo() << "[xTool WiFi] probe: CONNECTED via" << path;
 				updateMachineManagerConnectionStatus();
 				updateMachineStatus();
@@ -128,6 +132,7 @@ void MainWindow::probeXtoolWifiConnection() {
 				probeXtoolWifiEndpoint(QStringLiteral("/status"), true);
 			} else {
 				xtoolWifiConnected_ = false;
+				clearXtoolWifiResponseEvidence();
 				qWarning() << "[xTool WiFi] probe: all endpoints failed, NOT CONNECTED";
 				updateMachineManagerConnectionStatus();
 				updateMachineStatus();
@@ -159,11 +164,15 @@ void MainWindow::probeXtoolWifiEndpoint(const QString &path, bool isFallback) {
 				const QJsonObject o = doc.object();
 				if (o.contains(QStringLiteral("mode")) || o.contains(QStringLiteral("progress"))) {
 					success = true;
+					noteXtoolWifiResponseEvidence();
 				}
 			}
 		}
 		threadSafeDeleteLater(reply);
 		xtoolWifiConnected_ = success;
+		if (!success) {
+			clearXtoolWifiResponseEvidence();
+		}
 		qInfo() << "[xTool WiFi] fallback probe:" << (success ? "CONNECTED" : "NOT CONNECTED");
 		updateMachineManagerConnectionStatus();
 		updateMachineStatus();
@@ -180,6 +189,12 @@ void MainWindow::pollXtoolWifiProgress() {
 
 	if (host.isEmpty()) {
 		xtoolWifiStatusLabel_->setVisible(false);
+		if (xtoolWifiConnected_ || xtoolWifiHasResponseEvidence_) {
+			xtoolWifiConnected_ = false;
+			clearXtoolWifiResponseEvidence();
+			updateMachineManagerConnectionStatus();
+			updateMachineStatus();
+		}
 		return;
 	}
 
@@ -217,6 +232,7 @@ void MainWindow::pollXtoolWifiProgress() {
 			++xtoolWifiConsecutivePollFailures_;
 			if (xtoolWifiConsecutivePollFailures_ >= 3 && xtoolWifiConnected_) {
 				xtoolWifiConnected_ = false;
+				clearXtoolWifiResponseEvidence();
 				updateMachineManagerConnectionStatus();
 				updateMachineStatus();
 				statusBar()->showMessage(QStringLiteral("xTool Wi\u2011Fi connection lost."), 5000);
@@ -227,22 +243,48 @@ void MainWindow::pollXtoolWifiProgress() {
 
 		// Successful response — reset failure counter
 		xtoolWifiConsecutivePollFailures_ = 0;
-		if (!xtoolWifiConnected_) {
-			xtoolWifiConnected_ = true;
-			updateMachineManagerConnectionStatus();
-			updateMachineStatus();
-		}
 
 		const QByteArray body = reply->readAll();
 		QJsonParseError pe;
 		const QJsonDocument doc = QJsonDocument::fromJson(body, &pe);
 
 		if (pe.error != QJsonParseError::NoError || !doc.isObject()) {
+			++xtoolWifiConsecutivePollFailures_;
+			if (xtoolWifiConsecutivePollFailures_ >= 3 && xtoolWifiConnected_) {
+				xtoolWifiConnected_ = false;
+				clearXtoolWifiResponseEvidence();
+				updateMachineManagerConnectionStatus();
+				updateMachineStatus();
+			}
 			done();
 			return;
 		}
 
 		const QJsonObject o = doc.object();
+		const bool validProgressPayload =
+			o.contains(QStringLiteral("progress")) ||
+			o.contains(QStringLiteral("mode")) ||
+			o.contains(QStringLiteral("line")) ||
+			o.contains(QStringLiteral("working"));
+		if (!validProgressPayload) {
+			++xtoolWifiConsecutivePollFailures_;
+			if (xtoolWifiConsecutivePollFailures_ >= 3 && xtoolWifiConnected_) {
+				xtoolWifiConnected_ = false;
+				clearXtoolWifiResponseEvidence();
+				updateMachineManagerConnectionStatus();
+				updateMachineStatus();
+			}
+			done();
+			return;
+		}
+
+		noteXtoolWifiResponseEvidence();
+		if (!xtoolWifiConnected_) {
+			xtoolWifiConnected_ = true;
+			updateMachineManagerConnectionStatus();
+			updateMachineStatus();
+		}
+
 		const double progress = o.value(QStringLiteral("progress")).toDouble(-1.0);
 		const qint64 line = qint64(o.value(QStringLiteral("line")).toDouble(0.0));
 		const qint64 working = qint64(o.value(QStringLiteral("working")).toDouble(0.0));

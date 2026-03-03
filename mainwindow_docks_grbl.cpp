@@ -1746,6 +1746,8 @@ void MainWindow::createGrblDock() {
 			};
 
 			grbl_.onLogLine = [this](const QString &line) {
+				noteGrblResponseEvidence(line);
+				updateMachineStatus();
 
 				if (grblLog_ && grblLog_ != grblConsoleLogMini_) {
 
@@ -1772,6 +1774,8 @@ void MainWindow::createGrblDock() {
 			// Sync console log with main log for the active controller.
 
 			grbl_.onLogLine = [this](const QString &line) {
+				noteGrblResponseEvidence(line);
+				updateMachineStatus();
 
 				if (grblLog_ && grblLog_ != grblConsoleLogMini_) {
 

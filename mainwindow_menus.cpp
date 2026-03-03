@@ -446,7 +446,7 @@ void MainWindow::createActions() {
 		redoAction_->setIcon(makeRedoIcon(palette().color(QPalette::Highlight), palette().color(QPalette::WindowText)));
 
 		// Add undo history action
-		undoHistoryAction_ = new QAction("Undo &History...", this);
+		undoHistoryAction_ = new QAction("Undo &History…", this);
 		connect(undoHistoryAction_, &QAction::triggered, this, [this]() {
 			QUndoStack *active = undoGroup_ ? undoGroup_->activeStack() : &undoStack_;
 			if (!active || active->count() == 0) {
@@ -1356,7 +1356,7 @@ void MainWindow::createActions() {
 
 
 
-		generateOrnamentAction_ = new QAction("&Ornament…", this);
+		generateOrnamentAction_ = new QAction("&Ornament / Keychain…", this);
 
 		generateOrnamentAction_->setEnabled(false);
 

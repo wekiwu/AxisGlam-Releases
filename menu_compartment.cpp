@@ -4,6 +4,16 @@
 #include <QMenu>
 #include <QFrame>
 #include <QHBoxLayout>
+#include <QVBoxLayout>
+#include <QSet>
+#include <functional>
+
+static void addMenuAction(QMenu *menu, QAction *action)
+{
+	if (!menu || !action) return;
+	action->setShortcutVisibleInContextMenu(true);
+	menu->addAction(action);
+}
 
 // ─── Styles ─────────────────────────────────────────────────
 
@@ -156,6 +166,36 @@ MenuCompartment::MenuCompartment(QWidget *parent)
 
 void MenuCompartment::createContent()
 {
+	searchEdit_ = new QLineEdit(getContentWidget());
+	searchEdit_->setPlaceholderText(QStringLiteral("Search menu…"));
+	searchEdit_->setClearButtonEnabled(true);
+	searchEdit_->setStyleSheet(QStringLiteral(
+		"QLineEdit {"
+		"  background: rgba(12, 18, 28, 0.55);"
+		"  border: 1px solid rgba(64, 180, 255, 0.20);"
+		"  border-radius: 6px;"
+		"  color: rgba(220, 230, 245, 0.95);"
+		"  padding: 5px 8px;"
+		"  margin: 2px 6px 4px 6px;"
+		"}"
+		"QLineEdit:focus {"
+		"  border: 1px solid rgba(64, 180, 255, 0.45);"
+		"}"));
+	connect(searchEdit_, &QLineEdit::textChanged, this, [this](const QString &text) {
+		applyFilterText(text);
+	});
+	contentLayout()->addWidget(searchEdit_);
+
+	searchResultLabel_ = new QLabel(getContentWidget());
+	searchResultLabel_->setStyleSheet(QStringLiteral(
+		"QLabel {"
+		"  color: rgba(160, 185, 210, 0.80);"
+		"  font-size: 10px;"
+		"  padding: 0px 8px 3px 8px;"
+		"}"));
+	searchResultLabel_->setVisible(false);
+	contentLayout()->addWidget(searchResultLabel_);
+
 	scrollContent_ = new QWidget(getContentWidget());
 	scrollContent_->setAttribute(Qt::WA_StyledBackground, true);
 	scrollContent_->setStyleSheet(QStringLiteral("background: transparent;"));
@@ -164,6 +204,92 @@ void MenuCompartment::createContent()
 	sectionsLayout_->setSpacing(1);
 
 	contentLayout()->addWidget(scrollContent_);
+}
+
+void MenuCompartment::applyFilterText(const QString &text)
+{
+	if (!sectionsLayout_) return;
+
+	const QString query = text.trimmed();
+	const bool filtering = !query.isEmpty();
+	int visibleCount = 0;
+
+	for (int i = 0; i < sectionsLayout_->count(); ++i) {
+		QLayoutItem *item = sectionsLayout_->itemAt(i);
+		if (!item) continue;
+		QWidget *w = item->widget();
+		if (!w) continue;
+
+		if (qobject_cast<QFrame*>(w)) {
+			w->setVisible(!filtering);
+			continue;
+		}
+
+		if (!filtering) {
+			w->setVisible(true);
+			if (!qobject_cast<QFrame*>(w)) {
+				for (QToolButton *btn : w->findChildren<QToolButton*>()) {
+					if (btn && btn->defaultAction()) ++visibleCount;
+				}
+			}
+			continue;
+		}
+
+		bool matched = false;
+		int rowMatches = 0;
+		auto buttons = w->findChildren<QToolButton*>();
+		for (QToolButton *btn : buttons) {
+			if (!btn) continue;
+			QSet<const QAction*> matchedActions;
+			auto matchAction = [&](QAction *act) {
+				if (!act || act->isSeparator()) return;
+				const QString txt = act->text() + QStringLiteral(" ") + act->toolTip();
+				if (txt.contains(query, Qt::CaseInsensitive)) {
+					matched = true;
+					matchedActions.insert(act);
+				}
+			};
+			std::function<void(QMenu*)> scanMenu = [&](QMenu *menu) {
+				if (!menu) return;
+				for (QAction *a : menu->actions()) {
+					if (!a) continue;
+					if (a->menu()) {
+						scanMenu(a->menu());
+						matchAction(a);
+					} else {
+						matchAction(a);
+					}
+				}
+			};
+
+			if (btn->defaultAction()) {
+				matchAction(btn->defaultAction());
+			} else {
+				const QString bt = btn->text() + QStringLiteral(" ") + btn->toolTip();
+				if (bt.contains(query, Qt::CaseInsensitive)) {
+					matched = true;
+					rowMatches = qMax(rowMatches, 1);
+				}
+			}
+			if (btn->menu()) {
+				scanMenu(btn->menu());
+			}
+
+			rowMatches += matchedActions.size();
+		}
+
+		w->setVisible(matched);
+		if (matched) {
+			visibleCount += qMax(1, rowMatches);
+		}
+	}
+
+	if (searchResultLabel_) {
+		searchResultLabel_->setVisible(filtering);
+		searchResultLabel_->setText(QStringLiteral("%1 result%2")
+			.arg(visibleCount)
+			.arg(visibleCount == 1 ? QStringLiteral("") : QStringLiteral("s")));
+	}
 }
 
 // ─── Helpers ────────────────────────────────────────────────
@@ -184,7 +310,7 @@ void MenuCompartment::addSubmenu(QMenu *parent, const QString &title,
 	sub->setTitle(title);
 	sub->setIcon(icon);
 	for (auto *act : actions) {
-		if (act) sub->addAction(act);
+		addMenuAction(sub, act);
 	}
 	parent->addMenu(sub);
 }
@@ -306,6 +432,7 @@ QToolButton* MenuCompartment::addQuickAction(QHBoxLayout *rowLayout,
 // ─── Populate sections ──────────────────────────────────────
 
 void MenuCompartment::populateFileSection(
+	QAction *quickStartAct, QAction *startScreenAct, QAction *selectMachineAct,
 	QAction *newAct, QAction *openAct, QAction *openGcodeAct,
 	QMenu *recentMenu,
 	QAction *saveAct, QAction *saveAsAct,
@@ -327,6 +454,7 @@ void MenuCompartment::populateFileSection(
 	addQuickAction(quickLayout, newAct, QStringLiteral("New"));
 	addQuickAction(quickLayout, openAct, QStringLiteral("Open"));
 	addQuickAction(quickLayout, saveAct, QStringLiteral("Save"));
+	if (quickStartAct) addQuickAction(quickLayout, quickStartAct, QStringLiteral("Start"));
 	quickLayout->addStretch(1);
 
 	sectionsLayout_->addWidget(quickRow);
@@ -334,31 +462,41 @@ void MenuCompartment::populateFileSection(
 
 	// ── File category popup ──
 	auto *fileMenu = createStyledMenu(scrollContent_);
-	if (openGcodeAct) fileMenu->addAction(openGcodeAct);
+	if (quickStartAct || startScreenAct || selectMachineAct) {
+		auto *startHereSub = createStyledMenu(fileMenu);
+		startHereSub->setTitle(QStringLiteral("Start Here"));
+		startHereSub->setIcon(makeComputerIcon(a, s));
+		addMenuAction(startHereSub, quickStartAct);
+		addMenuAction(startHereSub, startScreenAct);
+		addMenuAction(startHereSub, selectMachineAct);
+		fileMenu->addMenu(startHereSub);
+		fileMenu->addSeparator();
+	}
+	addMenuAction(fileMenu, openGcodeAct);
 	if (recentMenu)   fileMenu->addMenu(recentMenu);
-	if (saveAsAct)    fileMenu->addAction(saveAsAct);
+	addMenuAction(fileMenu, saveAsAct);
 	fileMenu->addSeparator();
 
 	if (!importActions.isEmpty()) {
 		auto *importSub = createStyledMenu(fileMenu);
 		importSub->setTitle(QStringLiteral("Import"));
 		importSub->setIcon(makeImportIcon(a, s));
-		for (auto *act : importActions) { if (act) importSub->addAction(act); }
+		for (auto *act : importActions) { addMenuAction(importSub, act); }
 		fileMenu->addMenu(importSub);
 	}
 	if (!exportActions.isEmpty()) {
 		auto *exportSub = createStyledMenu(fileMenu);
 		exportSub->setTitle(QStringLiteral("Export"));
 		exportSub->setIcon(makeExportIcon(a, s));
-		for (auto *act : exportActions) { if (act) exportSub->addAction(act); }
+		for (auto *act : exportActions) { addMenuAction(exportSub, act); }
 		fileMenu->addMenu(exportSub);
 	}
 	fileMenu->addSeparator();
 
-	if (printAct)        fileMenu->addAction(printAct);
-	if (printPreviewAct) fileMenu->addAction(printPreviewAct);
+	addMenuAction(fileMenu, printAct);
+	addMenuAction(fileMenu, printPreviewAct);
 	fileMenu->addSeparator();
-	if (exitAct) fileMenu->addAction(exitAct);
+	addMenuAction(fileMenu, exitAct);
 
 	addCategoryRow(QStringLiteral("File"), makeOpenFileIcon(a, s), fileMenu);
 }
@@ -372,18 +510,18 @@ void MenuCompartment::populateEditSection(
 	const QColor a(64, 180, 255), s(255, 255, 255);
 
 	auto *editMenu = createStyledMenu(scrollContent_);
-	if (undoAct)        editMenu->addAction(undoAct);
-	if (redoAct)        editMenu->addAction(redoAct);
-	if (undoHistoryAct) editMenu->addAction(undoHistoryAct);
+	addMenuAction(editMenu, undoAct);
+	addMenuAction(editMenu, redoAct);
+	addMenuAction(editMenu, undoHistoryAct);
 	editMenu->addSeparator();
-	if (copyAct)   editMenu->addAction(copyAct);
-	if (pasteAct)  editMenu->addAction(pasteAct);
-	if (deleteAct) editMenu->addAction(deleteAct);
+	addMenuAction(editMenu, copyAct);
+	addMenuAction(editMenu, pasteAct);
+	addMenuAction(editMenu, deleteAct);
 	editMenu->addSeparator();
-	if (groupAct)   editMenu->addAction(groupAct);
-	if (ungroupAct) editMenu->addAction(ungroupAct);
+	addMenuAction(editMenu, groupAct);
+	addMenuAction(editMenu, ungroupAct);
 	editMenu->addSeparator();
-	if (preferencesAct) editMenu->addAction(preferencesAct);
+	addMenuAction(editMenu, preferencesAct);
 
 	addCategoryRow(QStringLiteral("Edit"), makeDetailsIcon(a, s), editMenu);
 }
@@ -418,7 +556,7 @@ void MenuCompartment::populateDesignSection(
 	addSubmenu(designMenu, QStringLiteral("Text"),
 			   makeDetailsIcon(a, s), textActions);
 	designMenu->addSeparator();
-	if (resizeDocAct) designMenu->addAction(resizeDocAct);
+	addMenuAction(designMenu, resizeDocAct);
 
 	addCategoryRow(QStringLiteral("Design"), makeNewFileIcon(a, s), designMenu);
 }
@@ -436,7 +574,7 @@ void MenuCompartment::populateGenerateSection(
 		auto *catMenu = createStyledMenu(genMenu);
 		catMenu->setTitle(cat.first);
 		for (auto *act : cat.second) {
-			if (act) catMenu->addAction(act);
+			addMenuAction(catMenu, act);
 		}
 		genMenu->addMenu(catMenu);
 	}
@@ -460,11 +598,11 @@ void MenuCompartment::populateViewSection(
 	const QColor a(64, 180, 255), s(255, 255, 255);
 
 	auto *viewMenu = createStyledMenu(scrollContent_);
-	if (zoomInAct)    viewMenu->addAction(zoomInAct);
-	if (zoomOutAct)   viewMenu->addAction(zoomOutAct);
-	if (zoomResetAct) viewMenu->addAction(zoomResetAct);
-	if (zoomFitAct)   viewMenu->addAction(zoomFitAct);
-	if (toggle3dAct)  viewMenu->addAction(toggle3dAct);
+	addMenuAction(viewMenu, zoomInAct);
+	addMenuAction(viewMenu, zoomOutAct);
+	addMenuAction(viewMenu, zoomResetAct);
+	addMenuAction(viewMenu, zoomFitAct);
+	addMenuAction(viewMenu, toggle3dAct);
 	viewMenu->addSeparator();
 	addSubmenu(viewMenu, QStringLiteral("Grid && Snap"),
 			   makeSnapGridIcon(a, s), gridSnapActions);
@@ -473,14 +611,14 @@ void MenuCompartment::populateViewSection(
 	addSubmenu(viewMenu, QStringLiteral("Units"),
 			   makeDetailsIcon(a, s), unitsActions);
 	viewMenu->addSeparator();
-	if (kerfPreviewAct)   viewMenu->addAction(kerfPreviewAct);
-	if (pathOrderAct)     viewMenu->addAction(pathOrderAct);
-	if (lighterCanvasAct) viewMenu->addAction(lighterCanvasAct);
-	if (heightMapAct)     viewMenu->addAction(heightMapAct);
+	addMenuAction(viewMenu, kerfPreviewAct);
+	addMenuAction(viewMenu, pathOrderAct);
+	addMenuAction(viewMenu, lighterCanvasAct);
+	addMenuAction(viewMenu, heightMapAct);
 	viewMenu->addSeparator();
 	addSubmenu(viewMenu, QStringLiteral("Panels"),
 			   makePanelsIcon(a, s), panelsActions);
-	if (resetCompartmentsAct) viewMenu->addAction(resetCompartmentsAct);
+	addMenuAction(viewMenu, resetCompartmentsAct);
 
 	addCategoryRow(QStringLiteral("View"), makeSnapGridIcon(a, s), viewMenu);
 }
@@ -515,43 +653,43 @@ void MenuCompartment::populateLaserSection(
 		btn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 		btn->setFixedHeight(32);
 		btn->setStyleSheet(kAccentRowStyle);
-		btn->setText(QStringLiteral("Process Job..."));
+		btn->setText(QStringLiteral("Process Job…"));
 		hbox->addWidget(btn, 1);
 		sectionsLayout_->addWidget(row);
 	}
 
 	// Export G-code — stays as direct row
-	addRow(exportGcodeAct, QStringLiteral("Export G-code..."));
+	addRow(exportGcodeAct, QStringLiteral("Export G-code…"));
 
 	addSeparator();
 
 	// Machine category popup — everything else
 	auto *machineMenu = createStyledMenu(scrollContent_);
-	if (selectMachineAct)  machineMenu->addAction(selectMachineAct);
-	if (manageMachinesAct) machineMenu->addAction(manageMachinesAct);
+	addMenuAction(machineMenu, selectMachineAct);
+	addMenuAction(machineMenu, manageMachinesAct);
 	machineMenu->addSeparator();
 
 	if (!frameActions.isEmpty()) {
 		auto *frameSub = createStyledMenu(machineMenu);
 		frameSub->setTitle(QStringLiteral("Frame"));
 		frameSub->setIcon(makeComputerIcon(a, s));
-		for (auto *act : frameActions) { if (act) frameSub->addAction(act); }
+		for (auto *act : frameActions) { addMenuAction(frameSub, act); }
 		machineMenu->addMenu(frameSub);
 	}
 	machineMenu->addSeparator();
 
-	if (rotaryAct)   machineMenu->addAction(rotaryAct);
-	if (firmwareAct) machineMenu->addAction(firmwareAct);
+	addMenuAction(machineMenu, rotaryAct);
+	addMenuAction(machineMenu, firmwareAct);
 	machineMenu->addSeparator();
-	if (grblSettingsAct) machineMenu->addAction(grblSettingsAct);
-	if (ruidaAct)        machineMenu->addAction(ruidaAct);
+	addMenuAction(machineMenu, grblSettingsAct);
+	addMenuAction(machineMenu, ruidaAct);
 	if (print3dAct) {
 		machineMenu->addSeparator();
-		machineMenu->addAction(print3dAct);
+		addMenuAction(machineMenu, print3dAct);
 	}
 	if (design3dAct) {
 		if (!print3dAct) machineMenu->addSeparator();
-		machineMenu->addAction(design3dAct);
+		addMenuAction(machineMenu, design3dAct);
 	}
 
 	addCategoryRow(QStringLiteral("Machine"), makeComputerIcon(a, s), machineMenu);

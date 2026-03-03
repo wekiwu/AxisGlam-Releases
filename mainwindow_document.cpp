@@ -2765,6 +2765,16 @@ void MainWindow::setDocumentUnits(DocumentUnits u) {
 			if (spin) spin->setSuffix(suffix);
 		}
 
+		if (filletRadiusSpin_) {
+			filletRadiusSpin_->setSuffix(suffix);
+		}
+
+		if (measureStatusLabel_) {
+			measureStatusLabel_->setText(QString("Measure: %1 %2")
+				.arg(0.0, 0, 'f', 3)
+				.arg(statusUnitSuffix()));
+		}
+
 		QSettings s;
 
 		s.setValue(kDocumentUnitsKey, (documentUnits_ == DocumentUnits::Inches) ? 1 : 0);

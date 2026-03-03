@@ -343,6 +343,7 @@ public:
 	QLabel *zoomStatusLabel_ = nullptr;
 	QLabel *cursorStatusLabel_ = nullptr;
 	QLabel *selectionStatusLabel_ = nullptr;
+	QLabel *modeStatusLabel_ = nullptr;
 	QString lastCursorPos_;
 	QString lastSelectionInfo_;
 	QLabel *snapStatusLabel_ = nullptr;
@@ -479,6 +480,7 @@ private:
 	void updateZoomStatus();
 	void updateWorkspaceStatus();
 	void updateSelectionStatus(const QVector<int> &indices, const QRectF &bounds);
+	void updateToolModeStatus(SvgView::Tool tool);
 	void updateAiToolsPanelForSelection();
 	void updateToolCompartmentForSelection();
 	void switchToCompartment(int compartmentIndex);
@@ -730,6 +732,12 @@ private:
 	void rebuildGrblControllerCombo();
 	void handleGrblConnectionChanged(int sessionIndex, bool connected, bool updateUi);
 	void setActiveGrblIndex(int idx);
+	void noteGrblResponseEvidence(const QString &line);
+	void clearGrblResponseEvidence();
+	void noteXtoolWifiResponseEvidence();
+	void clearXtoolWifiResponseEvidence();
+	bool hasFreshGrblResponseEvidence() const;
+	bool hasFreshXtoolWifiResponseEvidence() const;
 
 	// Window state management
 	void saveWindowStateToSettings();
@@ -2014,6 +2022,8 @@ private:
 	bool grblAutoReconnectEnabled_ = false;
 	QTimer *grblAutoReconnectTimer_ = nullptr;
 	QTimer *silentAutoConnectTimer_ = nullptr;
+	QElapsedTimer grblLastResponseElapsed_;
+	bool grblHasResponseEvidence_ = false;
 
 #if defined(LASERAPP_USE_QT_MULTIMEDIA)
 	// Camera widgets
@@ -2102,6 +2112,8 @@ private:
 	double xtoolWifiLastPosX_ = 0.0;
 	double xtoolWifiLastPosY_ = 0.0;
 	double xtoolWifiLastPosZ_ = 0.0;
+	QElapsedTimer xtoolWifiLastResponseElapsed_;
+	bool xtoolWifiHasResponseEvidence_ = false;
 
 	// G-code settings
 	laserapp::GcodeSettings lastGcodeSettings_;

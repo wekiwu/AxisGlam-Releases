@@ -48,6 +48,7 @@ void MainWindow::attemptGrblReconnect(int sessionIndex) {
 	GrblSession &session = *grblSessions_[sessionIndex];
 
 	auto *ctrl = session.controller.data();
+	clearGrblResponseEvidence();
 
 	if (!ctrl || session.lastPortName.isEmpty() || ctrl->isConnected()) {
 
@@ -563,18 +564,18 @@ void MainWindow::updateMachineManagerConnectionStatus() {
 		QString statusText = "Not Connected";
 		
 		if (auto *grbl = activeGrbl()) {
-			connected = grbl->isConnected();
+			connected = grbl->isConnected() && hasFreshGrblResponseEvidence();
 			if (connected) {
 				const QString ctrlName = (grbl->firmwareProfile() == laserapp::GrblController::FirmwareProfile::Marlin)
 					? QStringLiteral("Marlin") : QStringLiteral("GRBL");
 				statusText = QStringLiteral("Connected (%1)").arg(ctrlName);
 			} else {
-				statusText = "Disconnected";
+				statusText = "Waiting for response";
 			}
 		}
 		
 		// Also check xTool WiFi connection (HTTP-based, stateless)
-		if (!connected && xtoolWifiConnected_ && !xtoolWifiHost_.trimmed().isEmpty()) {
+		if (!connected && xtoolWifiConnected_ && !xtoolWifiHost_.trimmed().isEmpty() && hasFreshXtoolWifiResponseEvidence()) {
 			connected = true;
 			statusText = QStringLiteral("WiFi Connected");
 		}

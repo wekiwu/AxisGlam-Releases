@@ -1479,6 +1479,7 @@ MainWindow::MainWindow() {
 
 	// Update toolbar button state when tool changes internally (e.g. crop exits on empty click)
 	preview_->onToolChanged = [this](SvgView::Tool tool) {
+		updateToolModeStatus(tool);
 		if (tool == SvgView::Tool::Select && toolSelectAction_) {
 			toolSelectAction_->setChecked(true);
 		} else if (tool == SvgView::Tool::Crop && toolCropAction_) {
@@ -1492,7 +1493,43 @@ MainWindow::MainWindow() {
 				hideTextToolOverlay();
 			}
 		}
+
+		if (statusBar()) {
+			switch (tool) {
+			case SvgView::Tool::Select:
+				statusBar()->showMessage(QStringLiteral("Select: click to select, drag to marquee-select"), 2600);
+				break;
+			case SvgView::Tool::Rect:
+				statusBar()->showMessage(QStringLiteral("Rectangle: click and drag to draw"), 2600);
+				break;
+			case SvgView::Tool::Circle:
+				statusBar()->showMessage(QStringLiteral("Ellipse: click and drag to draw"), 2600);
+				break;
+			case SvgView::Tool::Line:
+				statusBar()->showMessage(QStringLiteral("Line: click and drag to draw"), 2600);
+				break;
+			case SvgView::Tool::Pencil:
+				statusBar()->showMessage(QStringLiteral("Pencil: drag to freehand draw"), 2600);
+				break;
+			case SvgView::Tool::BezierPen:
+				statusBar()->showMessage(QStringLiteral("Pen: click points, drag for curves, Enter to finish"), 3200);
+				break;
+			case SvgView::Tool::Text:
+				statusBar()->showMessage(QStringLiteral("Text: click canvas to place text"), 2600);
+				break;
+			case SvgView::Tool::Crop:
+				statusBar()->showMessage(QStringLiteral("Crop: drag a rectangle over the area to keep"), 2800);
+				break;
+			case SvgView::Tool::EditNodes:
+				statusBar()->showMessage(QStringLiteral("Edit Nodes: select a path to edit anchors"), 2800);
+				break;
+			case SvgView::Tool::Measure:
+				statusBar()->showMessage(QStringLiteral("Measure: click and drag between two points"), 2600);
+				break;
+			}
+		}
 	};
+	updateToolModeStatus(preview_->tool());
 
 	preview_->onMeasureDistanceChanged = [this](double mm) {
 
@@ -1503,8 +1540,10 @@ MainWindow::MainWindow() {
 		measureStatusLabel_->setVisible(show);
 
 		if (show) {
-
-			measureStatusLabel_->setText(QString("Measure: %1 mm").arg(mm, 0, 'f', 3));
+			const double value = toDocumentUnits(mm);
+			measureStatusLabel_->setText(QString("Measure: %1 %2")
+				.arg(value, 0, 'f', 3)
+				.arg(statusUnitSuffix()));
 
 		}
 
@@ -1515,6 +1554,11 @@ MainWindow::MainWindow() {
 	// Right-click canvas context menu (selection/arrange/layers).
 
 	preview_->onPopulateContextMenu = [this](QMenu &menu, const QPoint &, const QPointF &) {
+		auto addContextAction = [](QMenu *target, QAction *action) {
+			if (!target || !action) return;
+			action->setShortcutVisibleInContextMenu(true);
+			target->addAction(action);
+		};
 
 		// Make sure enabled/disabled state is up-to-date.
 
@@ -1532,21 +1576,21 @@ MainWindow::MainWindow() {
 
 
 
-		menu.addAction(undoAction_);
+		addContextAction(&menu, undoAction_);
 
-		menu.addAction(redoAction_);
+		addContextAction(&menu, redoAction_);
 
 		menu.addSeparator();
 
-		menu.addAction(copyAction_);
+		addContextAction(&menu, copyAction_);
 
-		menu.addAction(pasteAction_);
+		addContextAction(&menu, pasteAction_);
 
-		menu.addAction(deleteSelectionAction_);
+		addContextAction(&menu, deleteSelectionAction_);
 
 		if (!preview_->selectedShapeIndices().isEmpty()) {
 
-			auto *setWorkpieceAction = menu.addAction(QStringLiteral("Set as Workpiece"));
+			auto *setWorkpieceAction = menu.addAction(QStringLiteral("Set as Workpiece…"));
 
 			connect(setWorkpieceAction, &QAction::triggered, this, [this]() {
 
@@ -1572,65 +1616,65 @@ MainWindow::MainWindow() {
 
 		}
 
-		if (cropToShapeAction_) menu.addAction(cropToShapeAction_);
+		if (cropToShapeAction_) addContextAction(&menu, cropToShapeAction_);
 
 		QMenu *arrangeMenu = menu.addMenu("Arrange");
 
-		arrangeMenu->addAction(bringForwardAction_);
+		addContextAction(arrangeMenu, bringForwardAction_);
 
-		arrangeMenu->addAction(sendBackwardAction_);
+		addContextAction(arrangeMenu, sendBackwardAction_);
 
-		arrangeMenu->addAction(bringToFrontAction_);
+		addContextAction(arrangeMenu, bringToFrontAction_);
 
-		arrangeMenu->addAction(sendToBackAction_);
+		addContextAction(arrangeMenu, sendToBackAction_);
 
 		arrangeMenu->addSeparator();
 
-		arrangeMenu->addAction(groupAction_);
+		addContextAction(arrangeMenu, groupAction_);
 
-		arrangeMenu->addAction(ungroupAction_);
+		addContextAction(arrangeMenu, ungroupAction_);
 
 
 
-		QMenu *alignMenu = menu.addMenu("Align / Distribute");
+		QMenu *alignMenu = menu.addMenu(QStringLiteral("Align & Distribute"));
 
 		QMenu *alignSub = alignMenu->addMenu("Align");
 
-		alignSub->addAction(alignLeftAction_);
+		addContextAction(alignSub, alignLeftAction_);
 
-		alignSub->addAction(alignHCenterAction_);
+		addContextAction(alignSub, alignHCenterAction_);
 
-		alignSub->addAction(alignRightAction_);
+		addContextAction(alignSub, alignRightAction_);
 
 		alignSub->addSeparator();
 
-		alignSub->addAction(alignTopAction_);
+		addContextAction(alignSub, alignTopAction_);
 
-		alignSub->addAction(alignVCenterAction_);
+		addContextAction(alignSub, alignVCenterAction_);
 
-		alignSub->addAction(alignBottomAction_);
+		addContextAction(alignSub, alignBottomAction_);
 
 		QMenu *distSub = alignMenu->addMenu("Distribute");
 
-		distSub->addAction(distributeHCentersAction_);
+		addContextAction(distSub, distributeHCentersAction_);
 
-		distSub->addAction(distributeVCentersAction_);
-
-		distSub->addSeparator();
-
-		distSub->addAction(distributeHGapsAction_);
-
-		distSub->addAction(distributeVGapsAction_);
+		addContextAction(distSub, distributeVCentersAction_);
 
 		distSub->addSeparator();
 
-		distSub->addAction(distributeHGapsAllAction_);
+		addContextAction(distSub, distributeHGapsAction_);
 
-		distSub->addAction(distributeVGapsAllAction_);
+		addContextAction(distSub, distributeVGapsAction_);
+
+		distSub->addSeparator();
+
+		addContextAction(distSub, distributeHGapsAllAction_);
+
+		addContextAction(distSub, distributeVGapsAllAction_);
 
 
 
-		QMenu *layerMenu = menu.addMenu("Layer");
+		QMenu *layerMenu = menu.addMenu(QStringLiteral("Layers"));
 
 		if (structuredDoc_.has_value() && preview_ && preview_->isStructuredMode()) {
 			const auto &layers = structuredDoc_->layers;
@@ -1660,7 +1704,7 @@ MainWindow::MainWindow() {
 			}
 
 			layerMenu->addSeparator();
-			QAction *newLayerAction = layerMenu->addAction("+ New Layer");
+			QAction *newLayerAction = layerMenu->addAction(QStringLiteral("New Layer…"));
 			newLayerAction->setEnabled(hasSelection);
 			connect(newLayerAction, &QAction::triggered, this, [this]() {
 				moveSelectionToNewLayer();
@@ -1668,17 +1712,17 @@ MainWindow::MainWindow() {
 		}
 
 		layerMenu->addSeparator();
-		layerMenu->addAction(maskSelectionAction_);
+		addContextAction(layerMenu, maskSelectionAction_);
 
 
 
-		QMenu *imageMenu = menu.addMenu("Image");
+		QMenu *imageMenu = menu.addMenu(QStringLiteral("Image"));
 
-		imageMenu->addAction(traceImageAction_);
+		addContextAction(imageMenu, traceImageAction_);
 
 		const bool hasImageSelection = (selectedImageShapeIndex() >= 0);
 
-		QAction *autoSplitAction = imageMenu->addAction("Auto-split image (preview)…");
+		QAction *autoSplitAction = imageMenu->addAction(QStringLiteral("Auto-Split Image (Preview)…"));
 
 		autoSplitAction->setEnabled(hasImageSelection);
 
@@ -1688,7 +1732,7 @@ MainWindow::MainWindow() {
 
 		});
 
-		QAction *hueSplitAction = imageMenu->addAction("Split into hue layers");
+		QAction *hueSplitAction = imageMenu->addAction(QStringLiteral("Split into Hue Layers"));
 
 		hueSplitAction->setEnabled(hasImageSelection);
 
@@ -1700,17 +1744,17 @@ MainWindow::MainWindow() {
 
 		imageMenu->addSeparator();
 
-		if (aiRemoveBackgroundAction_) imageMenu->addAction(aiRemoveBackgroundAction_);
+		if (aiRemoveBackgroundAction_) addContextAction(imageMenu, aiRemoveBackgroundAction_);
 
-		if (aiUpscaleImage2xAction_) imageMenu->addAction(aiUpscaleImage2xAction_);
+		if (aiUpscaleImage2xAction_) addContextAction(imageMenu, aiUpscaleImage2xAction_);
 
 		imageMenu->addSeparator();
 
-		imageMenu->addAction(maskImageWithSelectionAction_);
+		addContextAction(imageMenu, maskImageWithSelectionAction_);
 
-		imageMenu->addAction(maskImageWithSelectionEvenOddAction_);
+		addContextAction(imageMenu, maskImageWithSelectionEvenOddAction_);
 
-		imageMenu->addAction(clearImageMaskAction_);
+		addContextAction(imageMenu, clearImageMaskAction_);
 
 	};
 
@@ -1848,55 +1892,8 @@ MainWindow::MainWindow() {
 
 		updatePropertiesDockVisibility();
 
-		if (selectionInfoLabel_) {
-
-			QString info;
-
-			if (!indices.isEmpty() && structuredDoc_.has_value()) {
-
-				if (indices.size() == 1) {
-
-					const int idx = indices.first();
-
-					if (idx >= 0 && idx < structuredDoc_->shapes.size()) {
-
-						const auto &shape = structuredDoc_->shapes[idx];
-
-						const QString typeName = (shape.type == laserapp::SvgShapeType::Image)
-
-							? "Image"
-
-							: "Object";
-
-						QString layerName;
-
-						if (shape.layerIndex >= 0 && shape.layerIndex < structuredDoc_->layers.size()) {
-
-							layerName = structuredDoc_->layers[shape.layerIndex].name;
-
-							if (layerName.trimmed().isEmpty()) {
-
-								layerName = QString("Layer %1").arg(shape.layerIndex + 1);
-
-							}
-
-						}
-
-						info = layerName.isEmpty() ? typeName : QString("%1 (%2)").arg(typeName, layerName);
-
-					}
-
-				} else {
-
-					info = QString("%1 objects selected").arg(indices.size());
-
-				}
-
-			}
-
-			selectionInfoLabel_->setText(info);
-
-		}
+		// Selection overlay text is now maintained by updateSelectionStatus()/updateSelectionOverlayInfo()
+		// to keep one consistent feedback pipeline.
 
 		if (traceSelectedImageButton_) {
 

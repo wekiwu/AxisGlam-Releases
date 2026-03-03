@@ -6,6 +6,7 @@
 #include <QVBoxLayout>
 #include <QScrollArea>
 #include <QLabel>
+#include <QLineEdit>
 
 class QAction;
 class QMenu;
@@ -16,6 +17,7 @@ public:
 	explicit MenuCompartment(QWidget *parent = nullptr);
 
 	void populateFileSection(
+		QAction *quickStartAct, QAction *startScreenAct, QAction *selectMachineAct,
 		QAction *newAct, QAction *openAct, QAction *openGcodeAct,
 		QMenu *recentMenu,
 		QAction *saveAct, QAction *saveAsAct,
@@ -73,6 +75,8 @@ protected:
 private:
 	QWidget *scrollContent_ = nullptr;
 	QVBoxLayout *sectionsLayout_ = nullptr;
+	QLineEdit *searchEdit_ = nullptr;
+	QLabel *searchResultLabel_ = nullptr;
 
 	// Full-width row: [icon] [label...] [shortcut dim]
 	QToolButton* addRow(QAction *action, const QString &label,
@@ -91,6 +95,7 @@ private:
 
 	// Create a dark-themed QMenu
 	QMenu* createStyledMenu(QWidget *parent);
+	void applyFilterText(const QString &text);
 
 	// Add a submenu with title + actions to a parent menu
 	void addSubmenu(QMenu *parent, const QString &title, const QIcon &icon,

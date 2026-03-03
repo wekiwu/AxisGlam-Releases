@@ -39,7 +39,7 @@ void MainWindow::traceSelectedImageBitmapQuick() {
 
 		if (!shape.rasterOverridesEnabled) {
 
-			statusBar()->showMessage("Enable Raster overrides to use Trace Bitmap.", 5000);
+			statusBar()->showMessage("Trace Bitmap requires Raster Overrides. Enable Raster Overrides in the Image tools panel, then retry.", 6000);
 
 			return;
 

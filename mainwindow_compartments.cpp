@@ -1375,8 +1375,12 @@ void MainWindow::createMenuCompartment() {
 	menuCompartment_->setProperty("compartmentIgnoreDismiss", true);
 	menuCompartment_->move(60, 10);
 
+	QAction *design3dAction = findChild<QAction*>(QStringLiteral("design3dAction"));
+	QAction *licenseAction = findChild<QAction*>(QStringLiteral("licenseAction"));
+
 	// Populate FILE section
 	menuCompartment_->populateFileSection(
+		quickStartAction_, showStartScreenAction_, selectMachineAction_,
 		newAction_, openAction_, openGcodeProcessAction_,
 		recentFilesMenu_,
 		saveAction_, saveAsAction_,
@@ -1410,11 +1414,13 @@ void MainWindow::createMenuCompartment() {
 					boolUnionAction_, boolSubtractAction_, boolIntersectAction_,
 					cropToShapeAction_, releasePathAction_, breakApartPathAction_,
 					reversePathAction_, weldJoinAction_, joinPathsAction_,
-					weldCloseOpenPathsAction_},
+					weldCloseOpenPathsAction_, weldUnionCloseGapsAction_,
+					weldMergeOverlapsAction_},
 		/* image */ {traceImageAction_, alphaOutlineAction_,
 					 aiRemoveBackgroundAction_, aiUpscaleImage2xAction_,
 					 generateSquiggleCamAction_,
-					 maskImageWithSelectionAction_, clearImageMaskAction_},
+					 maskImageWithSelectionAction_, maskImageWithSelectionEvenOddAction_,
+					 clearImageMaskAction_},
 		/* text */ {textOnPathAction_, variableTextAction_, textToOutlineAction_},
 		resizeDocumentAction_);
 
@@ -1501,11 +1507,11 @@ void MainWindow::createMenuCompartment() {
 		{frameXtoolWifiAction_, frameSelectionAction_, frameAllAction_, frameOutlineAction_},
 		grblSettingsViewerAction_, toggleRuidaEmulatorAction_,
 		print3dAction_,
-		findChild<QAction*>(QStringLiteral("design3dAction")));
+		design3dAction);
 
 	// Populate HELP section
 	menuCompartment_->populateHelpSection(keyboardShortcutsAction_,
-		findChild<QAction*>(QStringLiteral("licenseAction")));
+		licenseAction);
 
 	// Register with compartment manager
 	if (compartmentManager_) {
@@ -1772,7 +1778,7 @@ void MainWindow::createDefaultCompartment() {
 			preview_->setTool(SvgView::Tool::BezierPen);
 			if (toolBezierPenAction_) toolBezierPenAction_->setChecked(true);
 			hideToolStatusLabels();
-			statusBar()->showMessage("Pen: Click to add points, drag for curves, Enter to finish, Esc to cancel", 5000);
+			statusBar()->showMessage("Pen: click points, drag for curves, Enter to finish, Esc to cancel", 3200);
 		});
 		toolBtns.push_back({penBtn, toolBezierPenAction_});
 		
@@ -1789,7 +1795,12 @@ void MainWindow::createDefaultCompartment() {
 			preview_->setTool(SvgView::Tool::Measure);
 			if (toolMeasureAction_) toolMeasureAction_->setChecked(true);
 			hideToolStatusLabels(false, true);
-			if (measureStatusLabel_) measureStatusLabel_->setText("Measure: 0.000 mm");
+			if (measureStatusLabel_) {
+				measureStatusLabel_->setText(QString("Measure: %1 %2")
+					.arg(0.0, 0, 'f', 3)
+					.arg(statusUnitSuffix()));
+			}
+			statusBar()->showMessage("Measure: click and drag between two points", 2600);
 		});
 		toolBtns.push_back({measBtn, toolMeasureAction_});
 		

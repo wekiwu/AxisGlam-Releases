@@ -295,7 +295,7 @@ void MainWindow::resizeSelection(const QVector<int> &indices, double newW, doubl
 
 void MainWindow::resizeSelection() {
 	if (!structuredDoc_.has_value() || !preview_->isStructuredMode()) {
-		statusBar()->showMessage("Resize requires structured edit (simple SVG).", 5000);
+		statusBar()->showMessage("Resize is available only for editable SVG content. Open the SVG in edit mode and try again.", 4000);
 		return;
 	}
 	const QVector<int> selected = preview_->selectedShapeIndices();
@@ -318,7 +318,7 @@ void MainWindow::resizeSelection() {
 		any = true;
 	}
 	if (!any || bounds.width() <= 0.0 || bounds.height() <= 0.0) {
-		statusBar()->showMessage("Selection has no measurable size.", 5000);
+		statusBar()->showMessage("Selection has no measurable size.", 3000);
 		return;
 	}
 
@@ -326,26 +326,33 @@ void MainWindow::resizeSelection() {
 	dlg.setWindowTitle("Resize Selection");
 	auto *form = new QFormLayout(&dlg);
 	form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+	const QString unitSuffix = QStringLiteral(" ") + statusUnitSuffix();
+	auto mmToUi = [this](double mm) {
+		return (documentUnits_ == DocumentUnits::Inches) ? (mm / 25.4) : mm;
+	};
+	auto uiToMm = [this](double v) {
+		return (documentUnits_ == DocumentUnits::Inches) ? (v * 25.4) : v;
+	};
 
 	auto *wSpin = new QDoubleSpinBox(&dlg);
 	wSpin->setDecimals(3);
 	wSpin->setRange(0.001, 100000.0);
-	wSpin->setValue(bounds.width());
-	wSpin->setSuffix(" mm");
+	wSpin->setValue(mmToUi(bounds.width()));
+	wSpin->setSuffix(unitSuffix);
 	form->addRow("Width", wSpin);
 
 	auto *hSpin = new QDoubleSpinBox(&dlg);
 	hSpin->setDecimals(3);
 	hSpin->setRange(0.001, 100000.0);
-	hSpin->setValue(bounds.height());
-	hSpin->setSuffix(" mm");
+	hSpin->setValue(mmToUi(bounds.height()));
+	hSpin->setSuffix(unitSuffix);
 	form->addRow("Height", hSpin);
 
 	auto *lock = new QCheckBox("Lock aspect ratio", &dlg);
 	lock->setChecked(true);
 	form->addRow("", lock);
 
-	const double aspect = bounds.width() / bounds.height();
+	const double aspect = mmToUi(bounds.width()) / mmToUi(bounds.height());
 	QObject::connect(wSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), &dlg, [=](double v) {
 		if (!lock->isChecked()) {
 			return;
@@ -370,8 +377,8 @@ void MainWindow::resizeSelection() {
 		return;
 	}
 
-	const double newW = wSpin->value();
-	const double newH = hSpin->value();
+	const double newW = uiToMm(wSpin->value());
+	const double newH = uiToMm(hSpin->value());
 	if (newW <= 0.0 || newH <= 0.0) {
 		return;
 	}
@@ -403,7 +410,7 @@ void MainWindow::resizeSelection() {
 
 void MainWindow::resizeDocument() {
 	if (!structuredDoc_.has_value() || !preview_->isStructuredMode()) {
-		statusBar()->showMessage("Resize requires structured edit (simple SVG).", 5000);
+		statusBar()->showMessage("Resize is available only for editable SVG content. Open the SVG in edit mode and try again.", 4000);
 		return;
 	}
 
@@ -419,19 +426,26 @@ void MainWindow::resizeDocument() {
 	dlg.setWindowTitle("Resize Document");
 	auto *form = new QFormLayout(&dlg);
 	form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+	const QString unitSuffix = QStringLiteral(" ") + statusUnitSuffix();
+	auto mmToUi = [this](double mm) {
+		return (documentUnits_ == DocumentUnits::Inches) ? (mm / 25.4) : mm;
+	};
+	auto uiToMm = [this](double v) {
+		return (documentUnits_ == DocumentUnits::Inches) ? (v * 25.4) : v;
+	};
 
 	auto *wSpin = new QDoubleSpinBox(&dlg);
 	wSpin->setDecimals(3);
 	wSpin->setRange(0.001, 100000.0);
-	wSpin->setValue(vb.width());
-	wSpin->setSuffix(" mm");
+	wSpin->setValue(mmToUi(vb.width()));
+	wSpin->setSuffix(unitSuffix);
 	form->addRow("Width", wSpin);
 
 	auto *hSpin = new QDoubleSpinBox(&dlg);
 	hSpin->setDecimals(3);
 	hSpin->setRange(0.001, 100000.0);
-	hSpin->setValue(vb.height());
-	hSpin->setSuffix(" mm");
+	hSpin->setValue(mmToUi(vb.height()));
+	hSpin->setSuffix(unitSuffix);
 	form->addRow("Height", hSpin);
 
 	auto *lock = new QCheckBox("Lock aspect ratio", &dlg);
@@ -442,7 +456,7 @@ void MainWindow::resizeDocument() {
 	scaleArtwork->setChecked(true);
 	form->addRow("", scaleArtwork);
 
-	const double aspect = vb.width() / vb.height();
+	const double aspect = mmToUi(vb.width()) / mmToUi(vb.height());
 	QObject::connect(wSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), &dlg, [=](double v) {
 		if (!lock->isChecked()) {
 			return;
@@ -467,8 +481,8 @@ void MainWindow::resizeDocument() {
 		return;
 	}
 
-	const double newW = wSpin->value();
-	const double newH = hSpin->value();
+	const double newW = uiToMm(wSpin->value());
+	const double newH = uiToMm(hSpin->value());
 	if (newW <= 0.0 || newH <= 0.0) {
 		return;
 	}
@@ -502,7 +516,7 @@ void MainWindow::resizeDocument() {
 
 void MainWindow::rotateSelection() {
 	if (!structuredDoc_.has_value() || !preview_->isStructuredMode()) {
-		statusBar()->showMessage("Rotate requires structured edit (simple SVG).", 5000);
+		statusBar()->showMessage("Rotate is available only for editable SVG content. Open the SVG in edit mode and try again.", 4000);
 		return;
 	}
 	const QVector<int> selected = preview_->selectedShapeIndices();
@@ -513,7 +527,7 @@ void MainWindow::rotateSelection() {
 
 	QRectF bounds;
 	if (!selectionBounds(selected, bounds)) {
-		statusBar()->showMessage("Selection has no measurable bounds.", 5000);
+		statusBar()->showMessage("Selection has no measurable size.", 3000);
 		return;
 	}
 
@@ -565,7 +579,7 @@ void MainWindow::rotateSelection() {
 
 void MainWindow::rotateSelectionByDegrees(double degrees, const QString &label) {
 	if (!structuredDoc_.has_value() || !preview_->isStructuredMode()) {
-		statusBar()->showMessage("Rotate requires structured edit (simple SVG).", 5000);
+		statusBar()->showMessage("Rotate is available only for editable SVG content. Open the SVG in edit mode and try again.", 4000);
 		return;
 	}
 	const QVector<int> selected = preview_->selectedShapeIndices();
@@ -575,7 +589,7 @@ void MainWindow::rotateSelectionByDegrees(double degrees, const QString &label) 
 	}
 	QRectF bounds;
 	if (!selectionBounds(selected, bounds)) {
-		statusBar()->showMessage("Selection has no measurable bounds.", 5000);
+		statusBar()->showMessage("Selection has no measurable size.", 3000);
 		return;
 	}
 	if (degrees == 0.0) {
@@ -600,7 +614,7 @@ void MainWindow::rotateSelectionByDegrees(double degrees, const QString &label) 
 
 void MainWindow::flipSelection(bool horizontal, const QString &label) {
 	if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
-		statusBar()->showMessage("Flip requires structured edit (simple SVG).", 5000);
+		statusBar()->showMessage("Flip is available only for editable SVG content. Open the SVG in edit mode and try again.", 4000);
 		return;
 	}
 	QVector<int> selected = preview_->selectedShapeIndices();
@@ -610,7 +624,7 @@ void MainWindow::flipSelection(bool horizontal, const QString &label) {
 	}
 	QRectF bounds;
 	if (!selectionBounds(selected, bounds)) {
-		statusBar()->showMessage("Selection has no measurable bounds.", 5000);
+		statusBar()->showMessage("Selection has no measurable size.", 3000);
 		return;
 	}
 	const QPointF pivot = pivotPointForRect(bounds, currentFlipPivot());
@@ -709,7 +723,7 @@ void MainWindow::flipSelection(bool horizontal, const QString &label) {
 
 void MainWindow::tileAndRepeatSelection() {
 	if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
-		statusBar()->showMessage("Tile & Repeat requires structured edit (simple SVG).", 5000);
+		statusBar()->showMessage("Tile & Repeat is available only for editable SVG content. Open the SVG in edit mode and try again.", 4000);
 		return;
 	}
 	QVector<int> selected = preview_->selectedShapeIndices();
@@ -721,7 +735,7 @@ void MainWindow::tileAndRepeatSelection() {
 	selected.erase(std::unique(selected.begin(), selected.end()), selected.end());
 	QRectF bounds;
 	if (!selectionBounds(selected, bounds)) {
-		statusBar()->showMessage("Selection has no measurable bounds.", 5000);
+		statusBar()->showMessage("Selection has no measurable size.", 3000);
 		return;
 	}
 
@@ -730,6 +744,13 @@ void MainWindow::tileAndRepeatSelection() {
 	auto *outer = new QVBoxLayout(&dlg);
 	auto *form = new QFormLayout();
 	outer->addLayout(form);
+	const QString unitSuffix = QStringLiteral(" ") + statusUnitSuffix();
+	auto mmToUi = [this](double mm) {
+		return (documentUnits_ == DocumentUnits::Inches) ? (mm / 25.4) : mm;
+	};
+	auto uiToMm = [this](double v) {
+		return (documentUnits_ == DocumentUnits::Inches) ? (v * 25.4) : v;
+	};
 	auto *cols = new QSpinBox(&dlg);
 	cols->setRange(1, 1000);
 	cols->setValue(2);
@@ -741,21 +762,21 @@ void MainWindow::tileAndRepeatSelection() {
 	auto *gapX = new QDoubleSpinBox(&dlg);
 	gapX->setDecimals(3);
 	gapX->setRange(0.0, 100000.0);
-	gapX->setSuffix(" mm");
-	gapX->setValue(1.0);
+	gapX->setSuffix(unitSuffix);
+	gapX->setValue(mmToUi(1.0));
 	form->addRow("Gap X:", gapX);
 
 	auto *gapY = new QDoubleSpinBox(&dlg);
 	gapY->setDecimals(3);
 	gapY->setRange(0.0, 100000.0);
-	gapY->setSuffix(" mm");
-	gapY->setValue(1.0);
+	gapY->setSuffix(unitSuffix);
+	gapY->setValue(mmToUi(1.0));
 	form->addRow("Gap Y:", gapY);
 
 	auto *offsetX = new QDoubleSpinBox(&dlg);
 	offsetX->setDecimals(3);
 	offsetX->setRange(-100000.0, 100000.0);
-	offsetX->setSuffix(" mm");
+	offsetX->setSuffix(unitSuffix);
 	offsetX->setValue(0.0);
 	offsetX->setToolTip("Extra X shift per row (stagger). Each row adds this offset.");
 	form->addRow("Offset X / row:", offsetX);
@@ -763,7 +784,7 @@ void MainWindow::tileAndRepeatSelection() {
 	auto *offsetY = new QDoubleSpinBox(&dlg);
 	offsetY->setDecimals(3);
 	offsetY->setRange(-100000.0, 100000.0);
-	offsetY->setSuffix(" mm");
+	offsetY->setSuffix(unitSuffix);
 	offsetY->setValue(0.0);
 	offsetY->setToolTip("Extra Y shift per column (stagger). Each column adds this offset.");
 	form->addRow("Offset Y / col:", offsetY);
@@ -787,10 +808,10 @@ void MainWindow::tileAndRepeatSelection() {
 	if (c <= 0 || r <= 0 || (c == 1 && r == 1)) {
 		return;
 	}
-	const double gx = gapX->value();
-	const double gy = gapY->value();
-	const double ox = offsetX->value();
-	const double oy = offsetY->value();
+	const double gx = uiToMm(gapX->value());
+	const double gy = uiToMm(gapY->value());
+	const double ox = uiToMm(offsetX->value());
+	const double oy = uiToMm(offsetY->value());
 	const double stepX = bounds.width() + gx;
 	const double stepY = bounds.height() + gy;
 	const bool brick = alternateOffsets->isChecked();

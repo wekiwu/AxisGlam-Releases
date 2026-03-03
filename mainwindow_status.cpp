@@ -74,20 +74,87 @@ void MainWindow::updateSelectionStatus(const QVector<int> &indices, const QRectF
 	if (indices.isEmpty()) {
 		lastSelectionInfo_ = QString();
 	} else {
-		const QString countStr = QString::number(indices.size());
+		const int count = indices.size();
+		const QString itemLabel = (count == 1) ? QStringLiteral("item") : QStringLiteral("items");
 		if (bounds.isValid() && bounds.width() > 1e-9 && bounds.height() > 1e-9) {
 			const double w = toDocumentUnits(bounds.width());
 			const double h = toDocumentUnits(bounds.height());
-			lastSelectionInfo_ = QString("%1 selected | %2×%3 %4")
-				.arg(countStr)
+			lastSelectionInfo_ = QString("%1 %2 selected | %3×%4 %5")
+				.arg(count)
+				.arg(itemLabel)
 				.arg(QString::number(w, 'f', 2))
 				.arg(QString::number(h, 'f', 2))
 				.arg(statusUnitSuffix());
 		} else {
-			lastSelectionInfo_ = QString("%1 selected").arg(countStr);
+			lastSelectionInfo_ = QString("%1 %2 selected").arg(count).arg(itemLabel);
 		}
 	}
 	updateSelectionOverlayInfo();
+}
+
+void MainWindow::updateToolModeStatus(SvgView::Tool tool) {
+	if (!modeStatusLabel_) return;
+
+	QString label = QStringLiteral("Mode: Select");
+	QColor accent(168, 85, 247);
+	QString hint = QStringLiteral("Select objects and edit them.");
+
+	switch (tool) {
+	case SvgView::Tool::Select:
+		label = QStringLiteral("Mode: Select");
+		accent = QColor(59, 130, 246);
+		hint = QStringLiteral("Click to select. Drag to marquee-select.");
+		break;
+	case SvgView::Tool::Crop:
+		label = QStringLiteral("Mode: Crop");
+		accent = QColor(245, 158, 11);
+		hint = QStringLiteral("Drag a rectangle to define crop bounds.");
+		break;
+	case SvgView::Tool::EditNodes:
+		label = QStringLiteral("Mode: Edit Nodes");
+		accent = QColor(14, 165, 233);
+		hint = QStringLiteral("Select a path and drag anchors/handles.");
+		break;
+	case SvgView::Tool::Rect:
+		label = QStringLiteral("Mode: Rectangle");
+		accent = QColor(34, 197, 94);
+		hint = QStringLiteral("Click and drag to draw a rectangle.");
+		break;
+	case SvgView::Tool::Circle:
+		label = QStringLiteral("Mode: Ellipse");
+		accent = QColor(16, 185, 129);
+		hint = QStringLiteral("Click and drag to draw an ellipse.");
+		break;
+	case SvgView::Tool::Line:
+		label = QStringLiteral("Mode: Line");
+		accent = QColor(99, 102, 241);
+		hint = QStringLiteral("Click and drag to draw a line.");
+		break;
+	case SvgView::Tool::Pencil:
+		label = QStringLiteral("Mode: Pencil");
+		accent = QColor(217, 119, 6);
+		hint = QStringLiteral("Drag to freehand draw.");
+		break;
+	case SvgView::Tool::BezierPen:
+		label = QStringLiteral("Mode: Pen");
+		accent = QColor(236, 72, 153);
+		hint = QStringLiteral("Click points, drag for curves, Enter to finish.");
+		break;
+	case SvgView::Tool::Text:
+		label = QStringLiteral("Mode: Text");
+		accent = QColor(168, 85, 247);
+		hint = QStringLiteral("Click canvas to place text.");
+		break;
+	case SvgView::Tool::Measure:
+		label = QStringLiteral("Mode: Measure");
+		accent = QColor(244, 63, 94);
+		hint = QStringLiteral("Click and drag between two points.");
+		break;
+	}
+
+	modeStatusLabel_->setText(label);
+	modeStatusLabel_->setToolTip(QString("%1\n%2").arg(label, hint));
+	setChipActive(modeStatusLabel_, true, accent);
 }
 
 // ============================================================
@@ -104,7 +171,7 @@ void MainWindow::updateSnapGridStatus() {
 
 		QString label = "Snap: Off";
 
-		if (snapGrid && snapObj) label = "Snap: Grid + Obj";
+		if (snapGrid && snapObj) label = "Snap: Grid + Objects";
 
 		else if (snapGrid) label = "Snap: Grid";
 
@@ -158,6 +225,56 @@ void MainWindow::updateSnapGridStatus() {
 // MACHINE STATUS
 // ============================================================
 
+namespace {
+constexpr int kMachineResponseFreshMs = 10000;
+}
+
+void MainWindow::noteGrblResponseEvidence(const QString &line) {
+	const QString trimmed = line.trimmed();
+	if (!trimmed.startsWith(QStringLiteral("< "))) {
+		return;
+	}
+	grblHasResponseEvidence_ = true;
+	grblLastResponseElapsed_.restart();
+	QTimer::singleShot(kMachineResponseFreshMs + 100, this, [this]() {
+		updateMachineManagerConnectionStatus();
+		updateMachineStatus();
+	});
+}
+
+void MainWindow::clearGrblResponseEvidence() {
+	grblHasResponseEvidence_ = false;
+	grblLastResponseElapsed_.invalidate();
+}
+
+void MainWindow::noteXtoolWifiResponseEvidence() {
+	xtoolWifiHasResponseEvidence_ = true;
+	xtoolWifiLastResponseElapsed_.restart();
+	QTimer::singleShot(kMachineResponseFreshMs + 100, this, [this]() {
+		updateMachineManagerConnectionStatus();
+		updateMachineStatus();
+	});
+}
+
+void MainWindow::clearXtoolWifiResponseEvidence() {
+	xtoolWifiHasResponseEvidence_ = false;
+	xtoolWifiLastResponseElapsed_.invalidate();
+}
+
+bool MainWindow::hasFreshGrblResponseEvidence() const {
+	if (!grblHasResponseEvidence_ || !grblLastResponseElapsed_.isValid()) {
+		return false;
+	}
+	return grblLastResponseElapsed_.elapsed() <= kMachineResponseFreshMs;
+}
+
+bool MainWindow::hasFreshXtoolWifiResponseEvidence() const {
+	if (!xtoolWifiHasResponseEvidence_ || !xtoolWifiLastResponseElapsed_.isValid()) {
+		return false;
+	}
+	return xtoolWifiLastResponseElapsed_.elapsed() <= kMachineResponseFreshMs;
+}
+
 void MainWindow::updateMachineStatus() {
 
 	if (!machineStatusLabel_) return;
@@ -168,16 +285,16 @@ void MainWindow::updateMachineStatus() {
 
 	if (configured) {
 		// Show connection status along with machine name
-		const bool grblConn = grbl_.isConnected();
-		const bool wifiConn = xtoolWifiConnected_ && !xtoolWifiHost_.trimmed().isEmpty();
+		const bool grblConn = grbl_.isConnected() && hasFreshGrblResponseEvidence();
+		const bool wifiConn = xtoolWifiConnected_ && !xtoolWifiHost_.trimmed().isEmpty() && hasFreshXtoolWifiResponseEvidence();
 		const bool connected = grblConn || wifiConn;
 		const QString shortName = activeMachine.left(14);
-		const QString statusIcon = connected ? QStringLiteral("●") : QStringLiteral("○");
-		machineStatusLabel_->setText(QString("%1 %2").arg(statusIcon, shortName));
+		const QString stateText = connected ? QStringLiteral("Connected") : QStringLiteral("Offline");
+		machineStatusLabel_->setText(QString("%1 • %2").arg(stateText, shortName));
 		setChipActive(machineStatusLabel_, connected, connected ? QColor(34, 197, 94) : QColor(100, 116, 139));
 		machineStatusLabel_->setToolTip(connected
-			? QString("Connected to %1%2\nClick to change machine").arg(activeMachine, wifiConn ? QStringLiteral(" (WiFi)") : QString())
-			: QString("%1 (Not connected)\nClick to change machine").arg(activeMachine));
+			? QString("Connected to %1%2\nConfirmed by machine response\nClick to change machine").arg(activeMachine, wifiConn ? QStringLiteral(" (WiFi)") : QString())
+			: QString("%1 (No recent machine response)\nClick to change machine").arg(activeMachine));
 
 	} else {
 
@@ -225,7 +342,7 @@ void MainWindow::updateWorkspaceStatus() {
 	}
 
 	if (layerCount > 0 || shapeCount > 0) {
-	docStatusLabel_->setText(QString("%1×%2%3 | %4L %5S")
+	docStatusLabel_->setText(QString("%1×%2%3 | Layers: %4  Shapes: %5")
 		.arg(QString::number(w, 'f', 1))
 		.arg(QString::number(h, 'f', 1))
 		.arg(statusUnitSuffix())

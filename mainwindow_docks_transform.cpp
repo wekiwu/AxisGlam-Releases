@@ -579,7 +579,7 @@ void MainWindow::createTransformDock() {
 
 	selWidthSpin_->setRange(0.001, 100000.0);
 
-	selWidthSpin_->setSuffix(" mm");
+	selWidthSpin_->setSuffix(QStringLiteral(" %1").arg(statusUnitSuffix()));
 
 	selWidthSpin_->setKeyboardTracking(false);
 
@@ -597,7 +597,7 @@ void MainWindow::createTransformDock() {
 
 	selHeightSpin_->setRange(0.001, 100000.0);
 
-	selHeightSpin_->setSuffix(" mm");
+	selHeightSpin_->setSuffix(QStringLiteral(" %1").arg(statusUnitSuffix()));
 
 	selHeightSpin_->setKeyboardTracking(false);
 
@@ -794,7 +794,7 @@ void MainWindow::createTransformDock() {
 	selXSpin_ = new QDoubleSpinBox(selectionOverlay_);
 	selXSpin_->setRange(-100000.0, 100000.0);
 	selXSpin_->setDecimals(1);
-	selXSpin_->setSuffix(QStringLiteral(" mm"));
+	selXSpin_->setSuffix(QStringLiteral(" %1").arg(statusUnitSuffix()));
 	selXSpin_->setKeyboardTracking(false);
 	selXSpin_->setButtonSymbols(QAbstractSpinBox::NoButtons);
 	selXSpin_->setFixedHeight(22);
@@ -811,7 +811,7 @@ void MainWindow::createTransformDock() {
 	selYSpin_ = new QDoubleSpinBox(selectionOverlay_);
 	selYSpin_->setRange(-100000.0, 100000.0);
 	selYSpin_->setDecimals(1);
-	selYSpin_->setSuffix(QStringLiteral(" mm"));
+	selYSpin_->setSuffix(QStringLiteral(" %1").arg(statusUnitSuffix()));
 	selYSpin_->setKeyboardTracking(false);
 	selYSpin_->setButtonSymbols(QAbstractSpinBox::NoButtons);
 	selYSpin_->setFixedHeight(22);
@@ -1391,7 +1391,7 @@ void MainWindow::createTransformDock() {
 
 	auto *traceBitmapButton = new QPushButton("Trace Bitmap", traceRow);
 
-	traceBitmapButton->setToolTip("Vectorize the image using current crop + raster preprocess settings");
+	traceBitmapButton->setToolTip("Vectorize the image using current crop + raster preprocess settings. Requires Raster Overrides to be enabled.");
 
 	traceLayout->addWidget(traceBitmapButton);
 
