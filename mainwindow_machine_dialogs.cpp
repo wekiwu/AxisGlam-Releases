@@ -1257,6 +1257,57 @@ void MainWindow::selectMachineType(bool forceDialog) {
 
 		wifiForm->addRow(QStringLiteral("Wi-Fi start mode"), wifiStartMode);
 
+		bool applyXtoolCompatPresetOnAccept = false;
+		auto *xtoolCompatBtn = new QPushButton(QStringLiteral("Apply xTool D1 Pro (LightBurn-Compatible)"), content);
+		xtoolCompatBtn->setToolTip(
+			QStringLiteral("Applies software-side defaults aligned with xTool's LightBurn guidance:\n"
+				"- GRBL laser + xTool D1 Pro workspace (430x400)\n"
+				"- Start From: Current Position\n"
+				"- Invert Y, S max 1000, M106 S0 start code\n"
+				"- Raster-friendly defaults (overscan + skip blanks)"));
+		wifiForm->addRow(QString(), xtoolCompatBtn);
+		QObject::connect(xtoolCompatBtn, &QPushButton::clicked, &dlg, [&]() {
+			const int machineIdx = combo->findData(machineTypeToString(laserapp::MachineType::GrblLaser));
+			if (machineIdx >= 0) combo->setCurrentIndex(machineIdx);
+			const int controllerIdx = controllerCombo->findData(QStringLiteral("grbl"));
+			if (controllerIdx >= 0) controllerCombo->setCurrentIndex(controllerIdx);
+
+			const int profileIdx = profileCombo->findData(QStringLiteral("xTool D1 / D1 Pro (430×400)"));
+			if (profileIdx >= 0) {
+				profileCombo->setCurrentIndex(profileIdx);
+			}
+
+			canvasW->setValue(430.0);
+			canvasH->setValue(400.0);
+			beamW->setValue(0.08);
+			invertY->setChecked(true);
+			defaultPower->setValue(1000);
+			defaultFeed->setValue(800.0);
+			rapid->setValue(3000.0);
+			laserWatts->setValue(20);
+
+			const int startFromIdx = startFrom->findData(int(laserapp::StartFrom::CurrentPosition));
+			if (startFromIdx >= 0) startFrom->setCurrentIndex(startFromIdx);
+			const int jobOriginIdx = jobOrigin->findData(int(laserapp::JobOrigin::TopLeft));
+			if (jobOriginIdx >= 0) jobOrigin->setCurrentIndex(jobOriginIdx);
+			userOriginX->setValue(0.0);
+			userOriginY->setValue(0.0);
+
+			grblAutoHomeAbs->setChecked(false);
+			grblAutoUnlockAfterHome->setChecked(false);
+			grblAutoUnlockRel->setChecked(false);
+			grblReturnHome->setChecked(false);
+			grblAirAssist->setChecked(false);
+
+			wifiAutoHomeAbs->setChecked(false);
+			wifiG92Remap->setChecked(false);
+			const int wifiStartModeIdx = wifiStartMode->findData(0);
+			if (wifiStartModeIdx >= 0) wifiStartMode->setCurrentIndex(wifiStartModeIdx);
+
+			applyXtoolCompatPresetOnAccept = true;
+			statusBar()->showMessage(QStringLiteral("xTool LightBurn-compatible preset applied to this dialog."), 3000);
+		});
+
 
 
 		auto updateLaserFieldsEnabled = [&]() {
@@ -1424,6 +1475,15 @@ void MainWindow::selectMachineType(bool forceDialog) {
 		xtoolWifiG92RemapAfterHome_ = wifiG92Remap->isChecked();
 
 		xtoolWifiStartMode_ = wifiStartMode->currentData().toInt();
+
+		if (applyXtoolCompatPresetOnAccept) {
+			lastGcodeSettings_.startGcode = QStringLiteral("M106 S0");
+			lastGcodeSettings_.rasterScanStrategy = laserapp::RasterScanStrategy::SkipBlanks;
+			lastGcodeSettings_.rasterFastBlankTravel = true;
+			lastGcodeSettings_.rasterSkipBlankGapMm = 5.0;
+			lastGcodeSettings_.rasterBidirectional = true;
+			lastGcodeSettings_.rasterOverScanMm = 1.0;
+		}
 
 		saveMachineType();
 

@@ -8,10 +8,51 @@
 #include <QtCore/QDebug>
 #include <QtCore/QBuffer>
 #include <QtCore/QByteArray>
+#include <QtSvg/QSvgRenderer>
+#include <QtGui/QPainter>
 #include <QGuiApplication>
 #include <QPalette>
 
 namespace laserapp {
+
+static QByteArray renderProjectThumbnailPng(const SvgDocument &doc) {
+	const QString svg = documentToSvg(doc);
+	if (svg.trimmed().isEmpty()) return {};
+
+	QSvgRenderer renderer(svg.toUtf8());
+	if (!renderer.isValid()) return {};
+
+	constexpr int kThumbSize = 256;
+	QImage image(kThumbSize, kThumbSize, QImage::Format_ARGB32_Premultiplied);
+	image.fill(QColor(18, 22, 30, 255));
+
+	QPainter painter(&image);
+	painter.setRenderHint(QPainter::Antialiasing, true);
+	painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+
+	const QRect targetRect(8, 8, kThumbSize - 16, kThumbSize - 16);
+	renderer.render(&painter, targetRect);
+
+	const int badgeSize = 44;
+	const QRect badgeRect(kThumbSize - badgeSize - 8, kThumbSize - badgeSize - 8, badgeSize, badgeSize);
+	painter.setPen(Qt::NoPen);
+	painter.setBrush(QColor(64, 180, 255, 220));
+	painter.drawRoundedRect(badgeRect, 10, 10);
+	painter.setPen(QColor(240, 250, 255));
+	QFont f = painter.font();
+	f.setBold(true);
+	f.setPointSize(18);
+	painter.setFont(f);
+	painter.drawText(badgeRect, Qt::AlignCenter, QStringLiteral("A"));
+
+	painter.end();
+
+	QByteArray png;
+	QBuffer buf(&png);
+	if (!buf.open(QIODevice::WriteOnly)) return {};
+	if (!image.save(&buf, "PNG")) return {};
+	return png;
+}
 
 ProjectMetadata createDefaultMetadata() {
 	ProjectMetadata meta;
@@ -186,6 +227,11 @@ QByteArray serializeProject(const SvgDocument &doc, const ProjectMetadata &metad
 	
 	root["document"] = docObj;
 
+	const QByteArray thumbnailPng = renderProjectThumbnailPng(doc);
+	if (!thumbnailPng.isEmpty()) {
+		root["thumbnailPngBase64"] = QString::fromLatin1(thumbnailPng.toBase64());
+	}
+
 	// Embed optional 3D scene data
 	if (!scene3dData.isEmpty()) {
 		root["scene3d"] = QString::fromUtf8(scene3dData);
@@ -353,6 +399,11 @@ ProjectDeserializeResult deserializeProject(const QByteArray &bytes) {
 	// Extract optional 3D scene data
 	if (root.contains("scene3d")) {
 		result.scene3dData = root.value("scene3d").toString().toUtf8();
+	}
+
+	if (root.contains("thumbnailPngBase64")) {
+		const QByteArray b64 = root.value("thumbnailPngBase64").toString().toLatin1();
+		result.thumbnailPngData = QByteArray::fromBase64(b64);
 	}
 	
 	// Convert white layers to black when not in dark mode for better visibility

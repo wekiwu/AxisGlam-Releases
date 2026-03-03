@@ -82,6 +82,7 @@ struct ProjectDeserializeResult {
 	QVector<UndoHistoryEntry> undoHistory;
 	int undoIndex = 0;
 	QByteArray scene3dData;  // Optional serialized Scene3dDocument
+	QByteArray thumbnailPngData; // Optional embedded project thumbnail (PNG bytes)
 	QString error;
 	bool success() const { return doc.has_value() && error.isEmpty(); }
 };

@@ -534,6 +534,8 @@ void MainWindow::showStartupWorkflow(bool forceShow) {
 
 	auto *genMicroQr = makeGenCard("qr", "Micro QR", "Compact QR-style code", "#4a2a2a");
 
+	auto *genPetProjects = makeGenCard("ornament", "Pet Projects", "Ornament, sign & stencil", "#4a3a4a");
+
 
 
 	genGrid->addWidget(genDataMatrix, 2, 0);
@@ -541,6 +543,8 @@ void MainWindow::showStartupWorkflow(bool forceShow) {
 	genGrid->addWidget(genAztec, 2, 1);
 
 	genGrid->addWidget(genMicroQr, 2, 2);
+
+	genGrid->addWidget(genPetProjects, 2, 3);
 
 
 
@@ -815,6 +819,93 @@ void MainWindow::showStartupWorkflow(bool forceShow) {
 	QObject::connect(genAztec, &QPushButton::clicked, &dlg, [&]() { triggerGen(generateAztecAction_); });
 
 	QObject::connect(genMicroQr, &QPushButton::clicked, &dlg, [&]() { triggerGen(generateMicroQrAction_); });
+
+	QObject::connect(genPetProjects, &QPushButton::clicked, &dlg, [&]() {
+		QSettings startupSettings;
+		const bool tryCropFallback = startupSettings.value(QStringLiteral("Startup/petProjectsTryCropFallback"), true).toBool();
+		QMessageBox picker(&dlg);
+		picker.setWindowTitle(QStringLiteral("Pet Projects"));
+		picker.setIcon(QMessageBox::Question);
+		picker.setText(QStringLiteral("Choose a pet project template:"));
+		picker.setInformativeText(QStringLiteral("Start with Ornament/Keychain, Nameplate Sign, Stencil Text, or Photo Engrave + Outline Cut."));
+		auto *cropFallbackCheck = new QCheckBox(QStringLiteral("If AI fails, try Crop to Shape fallback"), &picker);
+		cropFallbackCheck->setChecked(tryCropFallback);
+		picker.setCheckBox(cropFallbackCheck);
+		QAbstractButton *ornamentBtn = picker.addButton(QStringLiteral("Ornament / Keychain"), QMessageBox::AcceptRole);
+		QAbstractButton *nameplateBtn = picker.addButton(QStringLiteral("Nameplate Sign"), QMessageBox::AcceptRole);
+		QAbstractButton *stencilBtn = picker.addButton(QStringLiteral("Stencil Text"), QMessageBox::AcceptRole);
+		QAbstractButton *photoOutlineBtn = picker.addButton(QStringLiteral("Photo Engrave + Outline Cut"), QMessageBox::AcceptRole);
+		picker.addButton(QMessageBox::Cancel);
+		picker.exec();
+		startupSettings.setValue(QStringLiteral("Startup/petProjectsTryCropFallback"), cropFallbackCheck ? cropFallbackCheck->isChecked() : tryCropFallback);
+
+		QAction *chosenAction = nullptr;
+		if (picker.clickedButton() == ornamentBtn) {
+			chosenAction = generateOrnamentAction_;
+		} else if (picker.clickedButton() == nameplateBtn) {
+			chosenAction = generateNameplateAction_;
+		} else if (picker.clickedButton() == stencilBtn) {
+			chosenAction = generateStencilTextAction_;
+		} else if (picker.clickedButton() == photoOutlineBtn) {
+			const QString path = QFileDialog::getOpenFileName(
+				this,
+				QStringLiteral("Select Pet Photo"),
+				QString(),
+				QStringLiteral("Image Files (*.png *.jpg *.jpeg *.bmp *.gif *.tiff *.webp);;All Files (*.*)"));
+			if (path.isEmpty()) {
+				return;
+			}
+			if (!openFileInNewTab(path)) {
+				return;
+			}
+			QPointer<QAction> alphaAct(alphaOutlineAction_);
+			const bool doCropFallback = cropFallbackCheck ? cropFallbackCheck->isChecked() : tryCropFallback;
+			dlg.accept();
+			QTimer::singleShot(0, this, [this, alphaAct, doCropFallback]() {
+				int imageIndex = -1;
+				QString hrefBefore;
+				if (structuredDoc_.has_value()) {
+					imageIndex = selectedImageShapeIndex();
+					if (imageIndex >= 0 && imageIndex < structuredDoc_->shapes.size() &&
+						structuredDoc_->shapes[imageIndex].type == laserapp::SvgShapeType::Image) {
+						hrefBefore = structuredDoc_->shapes[imageIndex].href;
+					}
+				}
+
+				aiRemoveBackgroundFromSelectedImage();
+
+				bool aiSucceeded = false;
+				if (structuredDoc_.has_value() && imageIndex >= 0 && imageIndex < structuredDoc_->shapes.size() &&
+					structuredDoc_->shapes[imageIndex].type == laserapp::SvgShapeType::Image) {
+					const QString hrefAfter = structuredDoc_->shapes[imageIndex].href;
+					aiSucceeded = !hrefBefore.isEmpty() && (hrefAfter != hrefBefore);
+				}
+
+				if (aiSucceeded) {
+					if (alphaAct) alphaAct->trigger();
+					statusBar()->showMessage(QStringLiteral("Pet photo imported. AI background removal succeeded, then Alpha Outline was created."), 7000);
+				} else if (doCropFallback) {
+					bool cropFallbackApplied = false;
+					if (cropToShapeAction_ && cropToShapeAction_->isEnabled()) {
+						cropToShapeAction_->trigger();
+						cropFallbackApplied = true;
+					}
+					if (cropFallbackApplied) {
+						statusBar()->showMessage(QStringLiteral("Pet photo imported. AI background removal did not complete; applied Crop to Shape fallback."), 7000);
+					} else {
+						statusBar()->showMessage(QStringLiteral("Pet photo imported. AI background removal did not complete, and Crop to Shape needs an image + cutter shape selection."), 8000);
+					}
+				} else {
+					statusBar()->showMessage(QStringLiteral("Pet photo imported. AI background removal did not complete; Crop to Shape fallback is disabled in Pet Projects options."), 8000);
+				}
+			});
+			return;
+		}
+
+		if (chosenAction) {
+			triggerGen(chosenAction);
+		}
+	});
 
 	QObject::connect(genPuzzle, &QPushButton::clicked, &dlg, [&]() { triggerGen(generatePuzzleAction_); });
 
