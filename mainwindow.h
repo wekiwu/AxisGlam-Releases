@@ -1345,6 +1345,7 @@ private:
 
 	QDockWidget *shapeLibraryDock_ = nullptr;
 	QAction *showStartScreenAction_ = nullptr;
+	QAction *openExamplesFolderAction_ = nullptr;
 	QAction *defaultNewDocOnStartupAction_ = nullptr;
 
 	// Actions - Boolean operations

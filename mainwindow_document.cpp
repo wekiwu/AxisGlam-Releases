@@ -644,6 +644,15 @@ bool MainWindow::openFilePath(const QString &path) {
 			// Restore viewport and UI state from metadata
 			applyProjectMetadataToCurrent(metadata);
 
+			// Keep physical output scale consistent with project document units.
+			// Project files authored in AxisGlam are unit-aware (mm/inches), so
+			// stale machine-level mmPerSvgUnit values should not leak into reloads.
+			if (metadata.documentUnits.compare(QStringLiteral("inches"), Qt::CaseInsensitive) == 0) {
+				lastGcodeSettings_.mmPerSvgUnit = 25.4;
+			} else {
+				lastGcodeSettings_.mmPerSvgUnit = 1.0;
+			}
+
 			// If the project contains 3D scene data, create a companion 3D tab
 #if !defined(__ANDROID__)
 			if (!deserializeResult.scene3dData.isEmpty()) {

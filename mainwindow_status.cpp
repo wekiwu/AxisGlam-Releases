@@ -165,9 +165,12 @@ void MainWindow::updateSnapGridStatus() {
 
 	if (snapStatusLabel_) {
 
-		const bool snapGrid = snapEnabled_;
+		const bool snapGrid = snapAction_ ? snapAction_->isChecked() : snapEnabled_;
 
-		const bool snapObj = snapToObjectsEnabled_;
+		const bool snapObj = snapToObjectsAction_ ? snapToObjectsAction_->isChecked() : snapToObjectsEnabled_;
+
+		snapEnabled_ = snapGrid;
+		snapToObjectsEnabled_ = snapObj;
 
 		QString label = "Snap: Off";
 

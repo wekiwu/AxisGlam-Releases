@@ -1511,6 +1511,7 @@ void MainWindow::createMenuCompartment() {
 
 	// Populate HELP section
 	menuCompartment_->populateHelpSection(keyboardShortcutsAction_,
+		openExamplesFolderAction_,
 		licenseAction);
 
 	// Register with compartment manager

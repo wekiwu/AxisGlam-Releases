@@ -49,7 +49,7 @@
 |------|-----------|---------|
 | `wekiwu/Axis` | Private | Source code (this repo). Local path: `D:\Github\LaserApp` |
 | `wekiwu/AxisGlam-Server` | Private | License server + website. Local path: `D:\Github\LaserApp\server\AxisGlam-Server` (separate git repo) |
-| `wekiwu/AxisGlam-Releases` | Public | Release ZIPs only — no source code. All download URLs point here: `https://github.com/wekiwu/AxisGlam-Releases/releases/...` |
+| `wekiwu/AxisGlam-Releases` | Public | Release assets only (`AxisGlamSetup.exe`) — no source code. All download URLs point here: `https://github.com/wekiwu/AxisGlam-Releases/releases/...` |
 
 ## Packaging & Release Workflow
 
@@ -63,19 +63,16 @@ cmake --build build --config Release --target LaserApp
 
 Run as a background process (`isBackground: true`). Wait for completion.
 
-### Step 2: Package
+### Step 2: Build Installer
 
 ```powershell
-.\tools\package_beta.ps1 -Version "<VERSION>" -SkipBuild
+$iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+if (!(Test-Path $iscc)) { $iscc = "${env:ProgramFiles}\Inno Setup 6\ISCC.exe" }
+& $iscc "AxisGlamInstaller.iss"
 ```
 
-- `<VERSION>` must match the version the website download URL expects. Currently: **`1.0.0`**.
-- The script reads from `build/Release/`, stages files (excluding `.pdb`, `.ilk`, etc.), and creates `dist/AxisGlam-<VERSION>-<YYYYMMDD>-win64.zip`.
-- **Important:** The website download URL uses a **dateless** filename: `AxisGlam-<VERSION>-win64.zip`. After packaging, create a copy:
-
-```powershell
-Copy-Item "dist\AxisGlam-<VERSION>-<DATE>-win64.zip" "dist\AxisGlam-<VERSION>-win64.zip" -Force
-```
+- `<VERSION>` must match the installer metadata in `AxisGlamInstaller.iss` and app version strings. Currently: **`1.0.0`**.
+- This produces `installer/AxisGlamSetup.exe`.
 
 ### Step 3: Create GitHub Release on `wekiwu/AxisGlam-Releases`
 
@@ -88,11 +85,11 @@ Copy-Item "dist\AxisGlam-<VERSION>-<DATE>-win64.zip" "dist\AxisGlam-<VERSION>-wi
 # Delete old release for the same tag if it exists
 gh release delete v<VERSION> --repo wekiwu/AxisGlam-Releases --yes --cleanup-tag 2>$null
 
-# Create new release with the ZIP as an asset
-gh release create v<VERSION> --repo wekiwu/AxisGlam-Releases --title "AxisGlam v<VERSION>" --notes "<Release notes>" --latest "dist\AxisGlam-<VERSION>-win64.zip"
+# Create new release with the installer as the asset
+gh release create v<VERSION> --repo wekiwu/AxisGlam-Releases --title "AxisGlam v<VERSION>" --notes "<Release notes>" --latest "installer\AxisGlamSetup.exe"
 ```
 
-- The asset filename **must** be `AxisGlam-<VERSION>-win64.zip` to match the website URL: `https://github.com/wekiwu/AxisGlam-Releases/releases/latest/download/AxisGlam-<VERSION>-win64.zip`
+- The asset filename **must** be `AxisGlamSetup.exe` to match the website URL: `https://github.com/wekiwu/AxisGlam-Releases/releases/latest/download/AxisGlamSetup.exe`
 - Verify after creation:
 
 ```powershell
@@ -129,10 +126,9 @@ The website (`download.html`) uses these URLs — keep them in sync:
 
 | Link | URL | Asset filename |
 |------|-----|---------------|
-| Beta ZIP | `https://github.com/wekiwu/AxisGlam-Releases/releases/latest/download/AxisGlam-<VERSION>-win64.zip` | `AxisGlam-<VERSION>-win64.zip` |
-| Installer | `https://github.com/wekiwu/AxisGlam-Releases/releases/latest/download/AxisGlamSetup.exe` | `AxisGlamSetup.exe` (not yet created) |
+| Installer | `https://github.com/wekiwu/AxisGlam-Releases/releases/latest/download/AxisGlamSetup.exe` | `AxisGlamSetup.exe` |
 
-When changing the version number, update **both** the website download URL in `server/AxisGlam-Server/static/download.html` **and** the release asset filename.
+When changing the version number, update app/installer version fields and ensure the release tag matches. The website URL remains installer-based (`AxisGlamSetup.exe`).
 
 ### Version String
 

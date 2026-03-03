@@ -695,10 +695,12 @@ void MenuCompartment::populateLaserSection(
 	addCategoryRow(QStringLiteral("Machine"), makeComputerIcon(a, s), machineMenu);
 }
 
-void MenuCompartment::populateHelpSection(QAction *keyboardShortcutsAct, QAction *licenseAct)
+void MenuCompartment::populateHelpSection(QAction *keyboardShortcutsAct, QAction *examplesAct, QAction *licenseAct)
 {
 	addSeparator();
 	addRow(keyboardShortcutsAct, QStringLiteral("Keyboard Shortcuts"), QStringLiteral("?"));
+	if (examplesAct)
+		addRow(examplesAct, QStringLiteral("Open Examples Folder"), QString());
 	if (licenseAct)
 		addRow(licenseAct, QStringLiteral("License Activation"), QString());
 }

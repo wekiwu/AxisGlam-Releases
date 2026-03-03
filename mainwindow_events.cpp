@@ -196,8 +196,8 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
 
 		if (me->button() == Qt::LeftButton) {
 
-			const bool snapGrid = snapEnabled_;
-			const bool snapObj = snapToObjectsEnabled_;
+			const bool snapGrid = snapAction_ ? snapAction_->isChecked() : snapEnabled_;
+			const bool snapObj = snapToObjectsAction_ ? snapToObjectsAction_->isChecked() : snapToObjectsEnabled_;
 
 			if (!snapGrid && !snapObj) {
 				if (snapAction_) snapAction_->setChecked(true);

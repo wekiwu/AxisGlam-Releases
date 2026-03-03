@@ -1596,6 +1596,7 @@ ParseResult tryParseStructuredSvg(const QByteArray &svgUtf8, StructuredSvgMode m
 	QPainterPath clipDefPath;
 	QVector<QTransform> clipTransformStack;
 	clipTransformStack.push_back(QTransform());
+	bool hasLaserappMetadata = false;
 
 	while (!xml.atEnd()) {
 		const auto token = xml.readNext();
@@ -1638,6 +1639,18 @@ ParseResult tryParseStructuredSvg(const QByteArray &svgUtf8, StructuredSvgMode m
 				doc.width = attrs.value("width").toString();
 				doc.height = attrs.value("height").toString();
 				doc.viewBox = attrs.value("viewBox").toString();
+				if (attrs.hasAttribute(kLayersAttr)) {
+					hasLaserappMetadata = true;
+				}
+				if (!hasLaserappMetadata) {
+					for (const auto &a : attrs) {
+						const QString qn = a.qualifiedName().toString();
+						if (qn.startsWith(QStringLiteral("data-laserapp-"), Qt::CaseInsensitive)) {
+							hasLaserappMetadata = true;
+							break;
+						}
+					}
+				}
 				if (attrs.hasAttribute(kLayersAttr)) {
 					parseLayersAttributeValue(attrs.value(kLayersAttr).toString(), doc, layerIndexByName);
 				}
@@ -2515,8 +2528,9 @@ ParseResult tryParseStructuredSvg(const QByteArray &svgUtf8, StructuredSvgMode m
 		const double val = m.captured(1).toDouble(&ok);
 		if (!ok) return std::nullopt;
 		QString unit = m.captured(2).toLower();
-		// Default to px when no unit present (SVG/CSS default).
-		if (unit.isEmpty()) unit = "px";
+		// Unitless dimensions in AxisGlam-authored SVG should be treated as mm.
+		// For third-party SVGs keep SVG/CSS default (px).
+		if (unit.isEmpty()) unit = hasLaserappMetadata ? "mm" : "px";
 		double mm = 0.0;
 		if (unit == "mm") mm = val;
 		else if (unit == "cm") mm = val * 10.0;

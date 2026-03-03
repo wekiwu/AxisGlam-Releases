@@ -163,6 +163,7 @@ laserapp::ProjectMetadata MainWindow::buildProjectMetadataForCurrent(const laser
 		metadata.viewportScale = preview_->transform().m11();
 		metadata.selectedShapeIndices = preview_->selectedShapeIndices();
 		metadata.activeTool = static_cast<int>(preview_->tool());
+		metadata.snapEnabled = snapAction_ ? snapAction_->isChecked() : snapEnabled_;
 		metadata.snapToObjectsEnabled = preview_->isSnapToObjectsEnabled();
 		metadata.snapDistanceMm = preview_->snapDistanceMm();
 		metadata.snapDiagnosticsEnabled = preview_->isSnapDiagnosticsEnabled();
@@ -204,6 +205,7 @@ void MainWindow::applyProjectMetadataToCurrent(const laserapp::ProjectMetadata &
 
 		preview_->setSelectedShapeIndices(metadata.selectedShapeIndices);
 		preview_->setTool(static_cast<SvgView::Tool>(metadata.activeTool));
+		preview_->setSnapEnabled(metadata.snapEnabled);
 		preview_->setSnapToObjectsEnabled(metadata.snapToObjectsEnabled);
 		preview_->setSnapDistanceMm(metadata.snapDistanceMm);
 		preview_->setSnapDiagnosticsEnabled(metadata.snapDiagnosticsEnabled);
@@ -215,6 +217,18 @@ void MainWindow::applyProjectMetadataToCurrent(const laserapp::ProjectMetadata &
 		preview_->setGridColor(metadata.gridColor);
 		preview_->setKerfPreviewEnabled(metadata.kerfPreviewEnabled);
 		preview_->setPathOrderVisible(metadata.pathOrderVisible);
+	}
+
+	snapEnabled_ = metadata.snapEnabled;
+	snapToObjectsEnabled_ = metadata.snapToObjectsEnabled;
+
+	if (snapAction_) {
+		QSignalBlocker blockSnap(snapAction_);
+		snapAction_->setChecked(snapEnabled_);
+	}
+	if (snapToObjectsAction_) {
+		QSignalBlocker blockObj(snapToObjectsAction_);
+		snapToObjectsAction_->setChecked(snapToObjectsEnabled_);
 	}
 }
 

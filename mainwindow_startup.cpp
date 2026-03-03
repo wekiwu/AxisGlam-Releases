@@ -378,6 +378,14 @@ void MainWindow::showStartupWorkflow(bool forceShow) {
 
 	machineInfoLayout->addWidget(changeMachineBtn);
 
+	auto *openExamplesBtn = new QPushButton("Examples");
+
+	openExamplesBtn->setStyleSheet("QPushButton { padding: 4px 12px; }");
+
+	openExamplesBtn->setToolTip("Open free-use showcase artwork folder");
+
+	machineInfoLayout->addWidget(openExamplesBtn);
+
 	bottomRow->addWidget(machineInfo);
 
 
@@ -609,6 +617,16 @@ void MainWindow::showStartupWorkflow(bool forceShow) {
 		machineLabel->setStyleSheet(newMachine.isEmpty() ? "color: #f88;" : "color: #888;");
 
 		changeMachineBtn->setText(newMachine.isEmpty() ? "Select" : "Change");
+
+	});
+
+	QObject::connect(openExamplesBtn, &QPushButton::clicked, &dlg, [&]() {
+
+		if (openExamplesFolderAction_) {
+
+			openExamplesFolderAction_->trigger();
+
+		}
 
 	});
 

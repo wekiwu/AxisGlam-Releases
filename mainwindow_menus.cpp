@@ -80,6 +80,34 @@ void MainWindow::createActions() {
 
 		});
 
+		openExamplesFolderAction_ = new QAction("Open &Examples Folder", this);
+		openExamplesFolderAction_->setIcon(makeOpenFileIcon(palette().color(QPalette::Highlight), palette().color(QPalette::WindowText)));
+		openExamplesFolderAction_->setToolTip("Open built-in showcase artwork and free-use examples");
+		connect(openExamplesFolderAction_, &QAction::triggered, this, [this] {
+			const QStringList candidates = {
+				QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("examples")),
+				QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("../examples")),
+				QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("../../examples")),
+				QDir::current().filePath(QStringLiteral("examples"))
+			};
+
+			QString target;
+			for (const QString &cand : candidates) {
+				if (QDir(cand).exists()) {
+					target = QDir(cand).absolutePath();
+					break;
+				}
+			}
+
+			if (target.isEmpty()) {
+				statusBar()->showMessage(QStringLiteral("Examples folder not found."), 4000);
+				return;
+			}
+
+			QDesktopServices::openUrl(QUrl::fromLocalFile(target));
+			statusBar()->showMessage(QStringLiteral("Opened examples folder."), 2500);
+		});
+
 
 
 		defaultNewDocOnStartupAction_ = new QAction("Default to &New Document on Startup", this);
