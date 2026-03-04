@@ -2,6 +2,7 @@ name: Cross-Platform Builds
 
 env:
   QT_VERSION: "6.5.3"
+  QT_DESKTOP_MODULES: "qtcharts qtwebsockets qtserialport"
 
 on:
   push:
@@ -60,6 +61,7 @@ jobs:
           version: ${{ env.QT_VERSION }}
           target: desktop
           arch: gcc_64
+          modules: ${{ env.QT_DESKTOP_MODULES }}
           cache: true
 
       - name: Resolve Qt paths
@@ -112,6 +114,7 @@ jobs:
           version: ${{ env.QT_VERSION }}
           target: desktop
           arch: clang_64
+          modules: ${{ env.QT_DESKTOP_MODULES }}
           cache: true
 
       - name: Resolve Qt paths
@@ -181,6 +184,15 @@ jobs:
           arch: android_arm64_v8a
           cache: true
 
+      - name: Install Qt host tools (Linux desktop)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          target: desktop
+          arch: gcc_64
+          modules: ${{ env.QT_DESKTOP_MODULES }}
+          cache: true
+
       - name: Resolve Qt paths
         run: |
           QT6_CONFIG=$(find "$QT_ROOT_DIR" -type f -name Qt6Config.cmake | head -n 1)
@@ -202,6 +214,7 @@ jobs:
           -DANDROID_PLATFORM=android-33
           -DCMAKE_PREFIX_PATH="$QT_CMAKE_PREFIX_PATH"
           -DQt6_DIR="$QT6_DIR"
+          -DQT_HOST_PATH="$GITHUB_WORKSPACE/Qt/${{ env.QT_VERSION }}/gcc_64"
           -DLASERAPP_USE_ZINT=OFF
           -DLASERAPP_USE_ONNXRUNTIME=OFF
 

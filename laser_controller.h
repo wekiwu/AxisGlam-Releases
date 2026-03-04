@@ -24,49 +24,49 @@ namespace laserapp {
 // ---------------------------------------------------------------------------
 // Capability flags — each controller advertises what it can do.
 // ---------------------------------------------------------------------------
-enum class ControllerCap : quint64 {
+enum class ControllerCap : quint32 {
     None             = 0,
     // Transport
-    SerialTransport  = Q_UINT64_C(1) <<  0,   // USB-serial (COM / ttyUSB)
-    TcpTransport     = Q_UINT64_C(1) <<  1,   // TCP/IP (Ethernet / Wi-Fi)
-    UdpTransport     = Q_UINT64_C(1) <<  2,   // UDP (Ruida Ethernet)
-    UsbHid           = Q_UINT64_C(1) <<  3,   // USB HID (some DSPs)
-    UDisk            = Q_UINT64_C(1) <<  4,   // File transfer via USB flash drive
+    SerialTransport  = Q_UINT32_C(1) <<  0,   // USB-serial (COM / ttyUSB)
+    TcpTransport     = Q_UINT32_C(1) <<  1,   // TCP/IP (Ethernet / Wi-Fi)
+    UdpTransport     = Q_UINT32_C(1) <<  2,   // UDP (Ruida Ethernet)
+    UsbHid           = Q_UINT32_C(1) <<  3,   // USB HID (some DSPs)
+    UDisk            = Q_UINT32_C(1) <<  4,   // File transfer via USB flash drive
     // Job delivery
-    GcodeStreaming   = Q_UINT64_C(1) <<  5,   // Line-by-line G-code streaming
-    FileUpload       = Q_UINT64_C(1) <<  6,   // Whole-file upload to device memory
+    GcodeStreaming   = Q_UINT32_C(1) <<  5,   // Line-by-line G-code streaming
+    FileUpload       = Q_UINT32_C(1) <<  6,   // Whole-file upload to device memory
     // Motion
-    Framing          = Q_UINT64_C(1) <<  7,   // "Frame" / bounding-box trace
-    Homing           = Q_UINT64_C(1) <<  8,   // Machine homing cycle
-    Jogging          = Q_UINT64_C(1) <<  9,   // Manual jog controls
-    PauseResume      = Q_UINT64_C(1) << 10,   // Feed hold / cycle start
-    RealtimeOverride = Q_UINT64_C(1) << 11,   // Runtime feed/power/rapid override
+    Framing          = Q_UINT32_C(1) <<  7,   // "Frame" / bounding-box trace
+    Homing           = Q_UINT32_C(1) <<  8,   // Machine homing cycle
+    Jogging          = Q_UINT32_C(1) <<  9,   // Manual jog controls
+    PauseResume      = Q_UINT32_C(1) << 10,   // Feed hold / cycle start
+    RealtimeOverride = Q_UINT32_C(1) << 11,   // Runtime feed/power/rapid override
     // Feedback
-    StatusPolling    = Q_UINT64_C(1) << 12,   // Periodic machine status reports
-    PositionFeedback = Q_UINT64_C(1) << 13,   // Live MPos/WPos updates
-    CheckMode        = Q_UINT64_C(1) << 14,   // Dry-run / check mode
-    AutoDetect       = Q_UINT64_C(1) << 15,   // Can auto-detect on serial/network
+    StatusPolling    = Q_UINT32_C(1) << 12,   // Periodic machine status reports
+    PositionFeedback = Q_UINT32_C(1) << 13,   // Live MPos/WPos updates
+    CheckMode        = Q_UINT32_C(1) << 14,   // Dry-run / check mode
+    AutoDetect       = Q_UINT32_C(1) << 15,   // Can auto-detect on serial/network
     // Axes
-    MultiAxis        = Q_UINT64_C(1) << 16,   // More than X/Y (Z, A, B, C)
-    Rotary           = Q_UINT64_C(1) << 17,   // Rotary axis support
+    MultiAxis        = Q_UINT32_C(1) << 16,   // More than X/Y (Z, A, B, C)
+    Rotary           = Q_UINT32_C(1) << 17,   // Rotary axis support
     // Laser
-    CameraAlign      = Q_UINT64_C(1) << 18,   // Camera-based alignment
-    AirAssist        = Q_UINT64_C(1) << 19,   // Air assist control (M7/M8/M9)
-    LaserTest        = Q_UINT64_C(1) << 20,   // Single-pulse / test fire
-    GalvoXY2         = Q_UINT64_C(1) << 21,   // XY2-100 galvo protocol
+    CameraAlign      = Q_UINT32_C(1) << 18,   // Camera-based alignment
+    AirAssist        = Q_UINT32_C(1) << 19,   // Air assist control (M7/M8/M9)
+    LaserTest        = Q_UINT32_C(1) << 20,   // Single-pulse / test fire
+    GalvoXY2         = Q_UINT32_C(1) << 21,   // XY2-100 galvo protocol
     // Industrial
-    Modbus           = Q_UINT64_C(1) << 22,   // Modbus / EtherCAT industrial
-    CANbus           = Q_UINT64_C(1) << 23,   // CANbus transport
+    Modbus           = Q_UINT32_C(1) << 22,   // Modbus / EtherCAT industrial
+    CANbus           = Q_UINT32_C(1) << 23,   // CANbus transport
     // CNC / Mill
-    SpindleControl   = Q_UINT64_C(1) << 24,   // M3/M5 spindle on/off/speed
-    CoolantControl   = Q_UINT64_C(1) << 25,   // M7/M8/M9 coolant (mist/flood/off)
-    ToolChange       = Q_UINT64_C(1) << 27,   // M6 automatic tool change
-    ProbingCycle     = Q_UINT64_C(1) << 28,   // G38.x probing
-    WorkOffsets      = Q_UINT64_C(1) << 29,   // G54-G59 coordinate systems
+    SpindleControl   = Q_UINT32_C(1) << 24,   // M3/M5 spindle on/off/speed
+    CoolantControl   = Q_UINT32_C(1) << 25,   // M7/M8/M9 coolant (mist/flood/off)
+    ToolChange       = Q_UINT32_C(1) << 27,   // M6 automatic tool change
+    ProbingCycle     = Q_UINT32_C(1) << 28,   // G38.x probing
+    WorkOffsets      = Q_UINT32_C(1) << 29,   // G54-G59 coordinate systems
     // 3D Printer / Thermal
-    TemperatureCtrl  = Q_UINT64_C(1) << 26,   // M104/M140 extruder/bed heaters
+    TemperatureCtrl  = Q_UINT32_C(1) << 26,   // M104/M140 extruder/bed heaters
     // Network API
-    WebSocketApi     = Q_UINT64_C(1) << 30,   // WebSocket-based API (Klipper/Moonraker)
+    WebSocketApi     = Q_UINT32_C(1) << 30,   // WebSocket-based API (Klipper/Moonraker)
 };
 Q_DECLARE_FLAGS(ControllerCaps, ControllerCap)
 Q_DECLARE_OPERATORS_FOR_FLAGS(ControllerCaps)
