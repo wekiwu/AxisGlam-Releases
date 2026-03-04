@@ -133,10 +133,17 @@ void MainWindow::createToolBar() {
 			" border: 1px solid rgba(80, 160, 255, 0.12);"
 			" border-bottom: 2px solid transparent;"
 			" border-radius: 7px;"
+#if defined(__ANDROID__)
+			" padding: 4px 10px 4px 8px;"
+			" margin-right: 3px;"
+			" min-width: 70px;"
+			" font-size: 11px;"
+#else
 			" padding: 6px 16px 6px 10px;"
 			" margin-right: 4px;"
 			" min-width: 110px;"
 			" font-size: 12px;"
+#endif
 			" font-weight: 500;"
 			"}"
 			"QTabBar::tab:selected {"
@@ -281,16 +288,22 @@ void MainWindow::createToolBar() {
 			if (!projectTabsOverlay_ || !projectTabsBar_) return;
 			projectTabsOverlay_->adjustSize();
 			const QSize overlaySize = projectTabsOverlay_->sizeHint();
+#if defined(__ANDROID__)
+			const int minOverlayWidth = 200;
+			const int sideMargin = 8;
+#else
 			const int minOverlayWidth = 430;
 			const int sideMargin = 14;
+#endif
 			int targetWidth = overlaySize.width();
 			if (canvasContainer_) {
-				const int available = qMax(240, canvasContainer_->width() - sideMargin * 2);
+				const int available = qMax(160, canvasContainer_->width() - sideMargin * 2);
 				targetWidth = (available >= minOverlayWidth)
 					? qMax(minOverlayWidth, qMin(overlaySize.width(), available))
 					: available;
 			}
-			projectTabsOverlay_->setFixedSize(targetWidth, overlaySize.height());
+			const int minHeight = qMax(overlaySize.height(), 38);
+			projectTabsOverlay_->setFixedSize(targetWidth, minHeight);
 		};
 
 		// Catch LayoutRequest on the tab bar â€” fires on tab insert/remove/resize
@@ -308,9 +321,23 @@ void MainWindow::createToolBar() {
 				if (!canvasContainer_ || !projectTabsOverlay_ || !compartmentManager_) return;
 				resizeTabsOverlay();
 				const int cx = (canvasContainer_->width() - projectTabsOverlay_->width()) / 2;
-				compartmentManager_->setCompartmentDefaultPosition("ProjectTabs", QPointF(qMax(0, cx), 26));
-				compartmentManager_->setCompartmentPosition("ProjectTabs", QPointF(qMax(0, cx), 26), true);
+				compartmentManager_->setCompartmentDefaultPosition("ProjectTabs", QPointF(qMax(0, cx), 8));
+				compartmentManager_->setCompartmentPosition("ProjectTabs", QPointF(qMax(0, cx), 8), true);
+				projectTabsOverlay_->show();
+				projectTabsOverlay_->raise();
 			});
+			// On Android, the initial deferred timer may fire before the window is fully laid out.
+			// Re-position tabs after a short delay to ensure correct sizing.
+#if defined(__ANDROID__)
+			QTimer::singleShot(500, this, [this, resizeTabsOverlay]() {
+				if (!canvasContainer_ || !projectTabsOverlay_ || !compartmentManager_) return;
+				resizeTabsOverlay();
+				const int cx = (canvasContainer_->width() - projectTabsOverlay_->width()) / 2;
+				compartmentManager_->setCompartmentPosition("ProjectTabs", QPointF(qMax(0, cx), 8), true);
+				projectTabsOverlay_->show();
+				projectTabsOverlay_->raise();
+			});
+#endif
 		}
 
 		connect(projectTabsBar_, &QTabBar::currentChanged, this, [this, resizeTabsOverlay](int idx) {

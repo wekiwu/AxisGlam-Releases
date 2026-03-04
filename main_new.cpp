@@ -160,6 +160,7 @@ int main(int argc, char **argv) {
 		MainWindow w;
 
 #if defined(__ANDROID__)
+		w.setWindowFlag(Qt::FramelessWindowHint, true);
 		w.showFullScreen();
 #else
 		w.resize(1100, 700);

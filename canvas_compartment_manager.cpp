@@ -145,9 +145,15 @@ bool CanvasCompartmentManager::hasVisibleCompartments() const {
 
 void CanvasCompartmentManager::hideAllCompartments() {
 	QVector<QString> dismissed;
+	QVector<QString> retained;
 	for (const auto &id : visibleOrder_) {
 		auto it = compartments_.find(id);
 		if (it != compartments_.end()) {
+			// Skip compartments that are marked to ignore dismiss (e.g., project tabs)
+			if (it->widget && it->widget->property("compartmentIgnoreDismiss").toBool()) {
+				retained.append(id);
+				continue;
+			}
 			it->wasVisible = (it->widget && it->widget->isVisible());
 			if (it->widget && it->widget->isVisible()) {
 				it->widget->setVisible(false);
@@ -155,7 +161,7 @@ void CanvasCompartmentManager::hideAllCompartments() {
 			}
 		}
 	}
-	visibleOrder_.clear();
+	visibleOrder_ = retained;
 	for (const auto &id : dismissed) {
 		emit compartmentDismissed(id);
 	}
