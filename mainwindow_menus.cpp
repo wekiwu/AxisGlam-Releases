@@ -34,7 +34,9 @@
 #include <QDialogButtonBox>
 #include <QColorDialog>
 #include <QStyle>
+#if defined(QT_FEATURE_process) && QT_FEATURE_process == 1
 #include <QProcess>
+#endif
 #include <QDir>
 #include <QDesktopServices>
 #include <QUrl>
@@ -3103,9 +3105,9 @@ void MainWindow::showDspUploadDialog() {
 
 	cmd.replace(QStringLiteral("{port}"), QString::number(port));
 
-#if defined(Q_OS_IOS)
+#if defined(Q_OS_IOS) || !defined(QT_FEATURE_process) || QT_FEATURE_process != 1
 	QMessageBox::information(this, QStringLiteral("DSP Upload"),
-		QStringLiteral("Export completed to:\n%1\n\nCommand execution is not supported on iOS.").arg(outPath));
+		QStringLiteral("Export completed to:\n%1\n\nCommand execution is not supported on this platform.").arg(outPath));
 	return;
 #else
 

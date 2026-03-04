@@ -7,6 +7,7 @@
 #include <QFileInfo>
 #include <QDirIterator>
 #include <QFileDialog>
+#include <QCoreApplication>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QMimeData>
@@ -285,7 +286,7 @@ QPainterPath ShapeLibraryPanel::loadPathFromSvg(const QString &svgPath) {
 	QXmlStreamReader xml(&file);
 	while (!xml.atEnd()) {
 		xml.readNext();
-		if (xml.isStartElement() && xml.name() == "path") {
+		if (xml.isStartElement() && xml.name() == QLatin1String("path")) {
 			QString d = xml.attributes().value("d").toString();
 			// Note: You may want to use a proper SVG path parser here
 			// For now, this is a placeholder - the actual rendering uses QSvgRenderer
