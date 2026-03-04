@@ -374,9 +374,7 @@ jobs:
               'set(PACKAGE_VERSION_EXACT TRUE)' \
               > "$QT6_ENTRYPOINT_PRIVATE_DIR/Qt6EntryPointPrivateConfigVersion.cmake"
           fi
-          QT_IOS_ROOT="$(cd "$QT_IOS_CMAKE_PREFIX/../.." && pwd)"
-          QT_HOST_ROOT="$(cd "$QT_HOST_PATH_VALUE" && pwd)"
-          QT_CMAKE_PREFIX_PATH="$QT_IOS_ROOT;$QT_HOST_ROOT"
+          QT_CMAKE_PREFIX_PATH="$QT_IOS_CMAKE_PREFIX;$QT_HOST_PATH_VALUE/lib/cmake"
           echo "QT6_DIR=$QT6_DIR" >> "$GITHUB_ENV"
           echo "QT_IOS_CMAKE_PREFIX=$QT_IOS_CMAKE_PREFIX" >> "$GITHUB_ENV"
           echo "QT_IOS_QT6_CMAKE_DIR=$QT_IOS_QT6_CMAKE_DIR" >> "$GITHUB_ENV"
@@ -413,6 +411,7 @@ jobs:
             -DCMAKE_MODULE_PATH="$QT_IOS_QT6_CMAKE_DIR;$QT_HOST_QT6_CMAKE_DIR" \
             -DQt6_DIR="$QT6_DIR" \
             -DQt6Core_DIR="$QT_IOS_CMAKE_PREFIX/Qt6Core" \
+            -DQt6Gui_DIR="$QT_IOS_CMAKE_PREFIX/Qt6Gui" \
             -DQt6HostInfo_DIR="$QT_HOST_PATH_CMAKE_DIR/Qt6HostInfo" \
             -DQT_HOST_PATH="$QT_HOST_PATH" \
             -DQT_HOST_PATH_CMAKE_DIR="$QT_HOST_PATH_CMAKE_DIR" \
