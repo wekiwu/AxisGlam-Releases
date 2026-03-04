@@ -279,7 +279,22 @@ if(ANDROID)
     endif()
 endif()
 
-if(NOT _ANDROID_BUILD)
+# Determine if we're building for iOS
+set(_IOS_BUILD FALSE)
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS" OR IOS)
+    set(_IOS_BUILD TRUE)
+endif()
+
+if(_IOS_BUILD)
+    message(STATUS "Configuring for iOS...")
+
+    find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Svg SvgWidgets Network OpenGL OpenGLWidgets Concurrent PrintSupport Sql)
+    find_package(Qt6 QUIET COMPONENTS Charts)
+    find_package(Qt6 QUIET COMPONENTS SerialPort)
+    find_package(Qt6 QUIET COMPONENTS Multimedia)
+    find_package(Qt6 QUIET COMPONENTS Qml)
+    find_package(Qt6 QUIET COMPONENTS WebSockets)
+elseif(NOT _ANDROID_BUILD)
     # Desktop build: clear Android Qt6 settings and find system Qt6
     if(DEFINED _ANDROID_QT6_DIR)
         list(REMOVE_ITEM CMAKE_PREFIX_PATH "${_ANDROID_QT6_DIR}")
