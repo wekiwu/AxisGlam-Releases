@@ -8,6 +8,8 @@
 
 namespace laserapp {
 
+#if LASERAPP_HAS_QT_WEBSOCKETS
+
 // ---------------------------------------------------------------------------
 // Construction / destruction
 // ---------------------------------------------------------------------------
@@ -498,5 +500,108 @@ void RemoteMonitorServer::sendToClient(QWebSocket *client, const QJsonObject &ms
 	const QByteArray data = QJsonDocument(msg).toJson(QJsonDocument::Compact);
 	client->sendTextMessage(QString::fromUtf8(data));
 }
+
+#else
+
+RemoteMonitorServer::RemoteMonitorServer(QObject *parent)
+	: QObject(parent)
+{
+}
+
+RemoteMonitorServer::~RemoteMonitorServer() = default;
+
+bool RemoteMonitorServer::start(quint16)
+{
+	return false;
+}
+
+void RemoteMonitorServer::stop()
+{
+}
+
+bool RemoteMonitorServer::isListening() const
+{
+	return false;
+}
+
+quint16 RemoteMonitorServer::port() const
+{
+	return 0;
+}
+
+int RemoteMonitorServer::clientCount() const
+{
+	return 0;
+}
+
+QStringList RemoteMonitorServer::clientAddresses() const
+{
+	return {};
+}
+
+void RemoteMonitorServer::setController(LaserController *ctrl)
+{
+	controller_ = ctrl;
+}
+
+void RemoteMonitorServer::setFleetManager(FleetManager *fleet)
+{
+	fleet_ = fleet;
+}
+
+void RemoteMonitorServer::broadcastStatus(const ControllerStatus &)
+{
+}
+
+void RemoteMonitorServer::broadcastSessionStatus(const QString &, const ControllerStatus &)
+{
+}
+
+void RemoteMonitorServer::broadcastProgress(int, int, const QString &)
+{
+}
+
+void RemoteMonitorServer::broadcastThermal(const ThermalState &)
+{
+}
+
+void RemoteMonitorServer::broadcastLog(const QString &)
+{
+}
+
+void RemoteMonitorServer::broadcastFleetStatus()
+{
+}
+
+void RemoteMonitorServer::onNewConnection()
+{
+}
+
+void RemoteMonitorServer::onTextMessage(const QString &)
+{
+}
+
+void RemoteMonitorServer::onClientDisconnected()
+{
+}
+
+void RemoteMonitorServer::sendToAll(const QJsonObject &)
+{
+}
+
+void RemoteMonitorServer::sendToClient(QWebSocket *, const QJsonObject &)
+{
+}
+
+void RemoteMonitorServer::handleClientCommand(QWebSocket *, const QJsonObject &)
+{
+}
+
+LaserController *RemoteMonitorServer::controllerForClient(QWebSocket *) const
+{
+	return controller_;
+}
+
+#endif
 
 } // namespace laserapp

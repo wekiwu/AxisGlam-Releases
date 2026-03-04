@@ -13,12 +13,20 @@
 #include "job_history.h"
 
 #include <QObject>
-#include <QWebSocketServer>
-#include <QWebSocket>
 #include <QJsonObject>
 #include <QTimer>
 #include <QSet>
 #include <QHash>
+
+#if __has_include(<QWebSocketServer>) && __has_include(<QWebSocket>)
+#define LASERAPP_HAS_QT_WEBSOCKETS 1
+#include <QWebSocketServer>
+#include <QWebSocket>
+#else
+#define LASERAPP_HAS_QT_WEBSOCKETS 0
+class QWebSocketServer;
+class QWebSocket;
+#endif
 
 namespace laserapp {
 
