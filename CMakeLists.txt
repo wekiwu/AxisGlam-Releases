@@ -165,7 +165,7 @@ else()
 endif()
 
 option(LASERAPP_USE_ONNXRUNTIME "Enable ONNX Runtime AI features" ON)
-if(_ANDROID_BUILD)
+if(_ANDROID_BUILD OR CMAKE_SYSTEM_NAME STREQUAL "iOS" OR IOS)
     set(LASERAPP_USE_ONNXRUNTIME OFF CACHE BOOL "" FORCE)
 endif()
 if(LASERAPP_USE_ONNXRUNTIME)
@@ -1147,35 +1147,37 @@ if(WIN32)
 endif()
 
 # Copy embedded AI models (if present) next to the executable so runtime lookup works.
-add_custom_command(TARGET LaserApp POST_BUILD
-    COMMAND "${CMAKE_COMMAND}" -E make_directory
-            "$<TARGET_FILE_DIR:LaserApp>/ai_models"
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/resources/ai_models/u2net.onnx"
-            "$<TARGET_FILE_DIR:LaserApp>/ai_models/u2net.onnx"
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-        "${CMAKE_CURRENT_SOURCE_DIR}/resources/ai_models/u2netp.onnx"
-        "$<TARGET_FILE_DIR:LaserApp>/ai_models/u2netp.onnx"
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/resources/ai_models/realesrgan-x2.onnx"
-            "$<TARGET_FILE_DIR:LaserApp>/ai_models/realesrgan-x2.onnx"
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/resources/ai_models/yolov5n.onnx"
-            "$<TARGET_FILE_DIR:LaserApp>/ai_models/yolov5n.onnx"
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/resources/ai_models/yolov8n.onnx"
-            "$<TARGET_FILE_DIR:LaserApp>/ai_models/yolov8n.onnx"
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/resources/ai_models/yolov8n_dropbox.onnx"
-            "$<TARGET_FILE_DIR:LaserApp>/ai_models/yolov8n_dropbox.onnx"
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/resources/ai_models/yolov8n_openvino.onnx"
-            "$<TARGET_FILE_DIR:LaserApp>/ai_models/yolov8n_openvino.onnx"
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/resources/ai_models/midas_small.onnx"
-            "$<TARGET_FILE_DIR:LaserApp>/ai_models/midas_small.onnx"
-    VERBATIM
-)
+if(LASERAPP_USE_ONNXRUNTIME AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/resources/ai_models")
+    add_custom_command(TARGET LaserApp POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E make_directory
+                "$<TARGET_FILE_DIR:LaserApp>/ai_models"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                "${CMAKE_CURRENT_SOURCE_DIR}/resources/ai_models/u2net.onnx"
+                "$<TARGET_FILE_DIR:LaserApp>/ai_models/u2net.onnx"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/resources/ai_models/u2netp.onnx"
+            "$<TARGET_FILE_DIR:LaserApp>/ai_models/u2netp.onnx"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                "${CMAKE_CURRENT_SOURCE_DIR}/resources/ai_models/realesrgan-x2.onnx"
+                "$<TARGET_FILE_DIR:LaserApp>/ai_models/realesrgan-x2.onnx"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                "${CMAKE_CURRENT_SOURCE_DIR}/resources/ai_models/yolov5n.onnx"
+                "$<TARGET_FILE_DIR:LaserApp>/ai_models/yolov5n.onnx"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                "${CMAKE_CURRENT_SOURCE_DIR}/resources/ai_models/yolov8n.onnx"
+                "$<TARGET_FILE_DIR:LaserApp>/ai_models/yolov8n.onnx"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                "${CMAKE_CURRENT_SOURCE_DIR}/resources/ai_models/yolov8n_dropbox.onnx"
+                "$<TARGET_FILE_DIR:LaserApp>/ai_models/yolov8n_dropbox.onnx"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                "${CMAKE_CURRENT_SOURCE_DIR}/resources/ai_models/yolov8n_openvino.onnx"
+                "$<TARGET_FILE_DIR:LaserApp>/ai_models/yolov8n_openvino.onnx"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                "${CMAKE_CURRENT_SOURCE_DIR}/resources/ai_models/midas_small.onnx"
+                "$<TARGET_FILE_DIR:LaserApp>/ai_models/midas_small.onnx"
+        VERBATIM
+    )
+endif()
 
 # Copy firmware sketch for arduino-cli upload at runtime.
 add_custom_command(TARGET LaserApp POST_BUILD
