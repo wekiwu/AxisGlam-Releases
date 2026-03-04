@@ -125,7 +125,8 @@ void MainWindow::createToolBar() {
 		projectTabsBar_->setElideMode(Qt::ElideMiddle);
 		projectTabsBar_->setUsesScrollButtons(true);
 		projectTabsBar_->setExpanding(false);
-		projectTabsBar_->setStyleSheet(QStringLiteral(
+		projectTabsBar_->setStyleSheet(
+			QStringLiteral(
 			"QTabBar { background: transparent; border: none; }"
 			"QTabBar::tab {"
 			" background: rgba(22, 30, 44, 0.82);"
@@ -133,17 +134,23 @@ void MainWindow::createToolBar() {
 			" border: 1px solid rgba(80, 160, 255, 0.12);"
 			" border-bottom: 2px solid transparent;"
 			" border-radius: 7px;"
+			)
 #if defined(__ANDROID__) || defined(Q_OS_IOS)
+			+ QStringLiteral(
 			" padding: 4px 10px 4px 8px;"
 			" margin-right: 3px;"
 			" min-width: 70px;"
 			" font-size: 11px;"
+			)
 #else
+			+ QStringLiteral(
 			" padding: 6px 16px 6px 10px;"
 			" margin-right: 4px;"
 			" min-width: 110px;"
 			" font-size: 12px;"
+			)
 #endif
+			+ QStringLiteral(
 			" font-weight: 500;"
 			"}"
 			"QTabBar::tab:selected {"
