@@ -2,6 +2,7 @@
 #include "tool_3d_compartment.h"
 #include "compartment_style.h"
 #include "tool_icon_for.h"
+#include "icons_helpers.h"
 
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -84,6 +85,42 @@ void Tool3dCompartment::buildUi() {
         QString tooltip;
         QString shortcut;
     };
+
+    // --- Hamburger menu button at top (matches 2D compartment) ---
+    menuHamburgerBtn_ = new QToolButton(this);
+    menuHamburgerBtn_->setToolTip(QStringLiteral("Menu"));
+    menuHamburgerBtn_->setIcon(makeHamburgerIcon(QColor(64, 180, 255), QColor(245, 245, 255)));
+    menuHamburgerBtn_->setIconSize(QSize(18, 18));
+    menuHamburgerBtn_->setFixedSize(40, 40);
+    menuHamburgerBtn_->setCheckable(true);
+    menuHamburgerBtn_->setCursor(Qt::PointingHandCursor);
+    menuHamburgerBtn_->setStyleSheet(QStringLiteral(
+        "QToolButton {"
+        "  background: rgba(64, 180, 255, 0.05);"
+        "  border: 1px solid rgba(64, 180, 255, 0.15);"
+        "  border-radius: 6px;"
+        "  padding: 2px;"
+        "}"
+        "QToolButton:hover {"
+        "  background: rgba(64, 180, 255, 0.12);"
+        "  border: 1px solid rgba(64, 180, 255, 0.35);"
+        "}"
+        "QToolButton:checked {"
+        "  background: rgba(64, 180, 255, 0.22);"
+        "  border: 1px solid rgba(64, 180, 255, 0.60);"
+        "}"
+        "QToolButton:pressed {"
+        "  background: rgba(64, 180, 255, 0.30);"
+        "}")
+    );
+    mainLayout->addWidget(menuHamburgerBtn_, 0, Qt::AlignHCenter);
+    connect(menuHamburgerBtn_, &QToolButton::toggled, this, &Tool3dCompartment::menuToggled);
+
+    auto *menuDivider = new QFrame(this);
+    menuDivider->setFixedHeight(1);
+    menuDivider->setStyleSheet(compartment_style::kDividerStyle);
+    mainLayout->addWidget(menuDivider);
+    mainLayout->addSpacing(S(2));
 
     // --- Create group ---
     createGroup_ = new QWidget(this);

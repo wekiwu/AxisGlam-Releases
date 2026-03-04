@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "mainwindow.h"
+#include "canvas_3d_widget.h"
 #include "license_manager.h"
 #include "shape_library_panel.h"
 #include "canvas_compartment_manager.h"
@@ -1392,8 +1393,7 @@ void MainWindow::createMenuCompartment() {
 		{importIntoLayerAction_, importImageIntoLayerAction_},
 		{exportGcodeAction_, exportBatchGcodeCsvAction_,
 		 exportSvgAction_, exportSelectionToSvgAction_, exportSvgTextOutlinedAction_, exportDspInterchangeAction_, uploadDspAction_},
-		printDesignAction_, printPreviewDesignAction_,
-		exitAction_);
+		printDesignAction_, printPreviewDesignAction_);
 
 	// Populate EDIT section
 	menuCompartment_->populateEditSection(
@@ -1517,7 +1517,8 @@ void MainWindow::createMenuCompartment() {
 	// Populate HELP section
 	menuCompartment_->populateHelpSection(keyboardShortcutsAction_,
 		openExamplesFolderAction_,
-		licenseAction);
+		licenseAction,
+		exitAction_);
 
 	// Register with compartment manager
 	if (compartmentManager_) {
@@ -1535,6 +1536,14 @@ void MainWindow::createMenuCompartment() {
 			}
 			if (menuCompartment_) {
 				menuCompartment_->setVisible(checked);
+				if (checked) menuCompartment_->raise();
+			}
+			// Sync 3D tool compartment burger button state
+			if (designCanvas3d_ && designCanvas3d_->toolCompartment()) {
+				if (auto *mb = designCanvas3d_->toolCompartment()->menuButton()) {
+					QSignalBlocker b(mb);
+					mb->setChecked(checked);
+				}
 			}
 		});
 	}
@@ -1546,6 +1555,13 @@ void MainWindow::createMenuCompartment() {
 			if (id == QStringLiteral("MenuCompartment")) {
 				QSignalBlocker blocker(menuHamburgerBtn_);
 				menuHamburgerBtn_->setChecked(false);
+				// Also uncheck 3D tool compartment burger if active
+				if (designCanvas3d_ && designCanvas3d_->toolCompartment()) {
+					if (auto *mb = designCanvas3d_->toolCompartment()->menuButton()) {
+						QSignalBlocker b2(mb);
+						mb->setChecked(false);
+					}
+				}
 			}
 		});
 	}

@@ -84,6 +84,9 @@ public:
     void setActiveTool(Tool3d tool);
     Tool3d activeTool() const { return activeTool_; }
 
+    /// Access the left-side tool compartment overlay.
+    Tool3dCompartment *toolCompartment() const { return toolCompartment_; }
+
     /// Enter face-editing mode for the given object.
     void enterFaceMode(int objectIndex);
     /// Exit face-editing mode and return to object mode.

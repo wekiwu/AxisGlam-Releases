@@ -162,6 +162,23 @@ void MainWindow::wireDesign3dCanvas(laserapp::Canvas3dWidget *canvas) {
     connect(canvas, &laserapp::Canvas3dWidget::viewportSketchWorkspaceRequested, this, [this]() {
         startViewportSketchWorkspace();
     });
+
+    // Connect 3D tool compartment hamburger button to toggle the main menu
+    if (auto *tc = canvas->toolCompartment()) {
+        connect(tc, &laserapp::Tool3dCompartment::menuToggled, this, [this](bool checked) {
+            if (compartmentManager_)
+                compartmentManager_->setCompartmentVisible(QStringLiteral("MenuCompartment"), checked);
+            if (menuCompartment_) {
+                menuCompartment_->setVisible(checked);
+                if (checked) menuCompartment_->raise();
+            }
+            // Sync 2D burger button state
+            if (menuHamburgerBtn_) {
+                QSignalBlocker b(menuHamburgerBtn_);
+                menuHamburgerBtn_->setChecked(checked);
+            }
+        });
+    }
 }
 
 static bool parseLengthToken(const QString &token, double *outValue) {
@@ -1727,8 +1744,9 @@ void MainWindow::switchCanvasForTabType(TabType type) {
             // Center the tab bar
             if (projectTabsOverlay_) {
                 projectTabsOverlay_->adjustSize();
-                const int cx = (designCanvas3dContainer_->width() - projectTabsOverlay_->width()) / 2;
-                projectTabsOverlay_->move(qMax(0, cx), 12);
+                // Left-align tabs at a small margin (no left tool compartment in 3D)
+                const int tx = 8;
+                projectTabsOverlay_->move(tx, 8);
                 projectTabsOverlay_->show();
                 projectTabsOverlay_->raise();
             }

@@ -1,5 +1,6 @@
 #include "mainwindow.h"
 #include "menu_compartment.h"
+#include "canvas_3d_widget.h"
 #include "shortcut_overlay.h"
 #include "autosave_helpers.h"
 #include "generator_overlay.h"
@@ -77,6 +78,13 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
 				if (menuHamburgerBtn_) {
 					QSignalBlocker blocker(menuHamburgerBtn_);
 					menuHamburgerBtn_->setChecked(false);
+				}
+				// Also uncheck 3D tool compartment burger button
+				if (designCanvas3d_ && designCanvas3d_->toolCompartment()) {
+					if (auto *mb = designCanvas3d_->toolCompartment()->menuButton()) {
+						QSignalBlocker b2(mb);
+						mb->setChecked(false);
+					}
 				}
 			}
 		}

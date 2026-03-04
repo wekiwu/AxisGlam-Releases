@@ -71,7 +71,11 @@ public:
     void setSculptBrushRadius(float radius);
     void setSculptBrushStrength(float strength);
 
+    /// Returns the hamburger (menu) button so external code can connect it
+    QToolButton *menuButton() const { return menuHamburgerBtn_; }
+
 signals:
+    void menuToggled(bool checked);
     void toolChanged(Tool3d tool);
     void primitiveRequested(Primitive3dKind primitive);
     void booleanRequested(Boolean3dOp op);
@@ -116,6 +120,7 @@ private:
     QWidget *sculptGroup_ = nullptr;
     QWidget *booleanSculptDivider_ = nullptr;
     QWidget *sculptParamsGroup_ = nullptr;
+    QToolButton *menuHamburgerBtn_ = nullptr;
     QToolButton *primitiveButton_ = nullptr;
     QMenu *primitiveMenu_ = nullptr;
     QToolButton *booleanButton_ = nullptr;

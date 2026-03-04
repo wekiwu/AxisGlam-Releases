@@ -316,6 +316,16 @@ void MainWindow::createToolBar() {
 		// Catch LayoutRequest on the tab bar â€” fires on tab insert/remove/resize
 		projectTabsBar_->installEventFilter(this);
 
+		// Helper: compute x position for tabs – right of the left tool compartment
+		auto tabsLeftX = [this]() -> int {
+			int x = 8; // fallback margin from left
+			if (leftToolCompartmentContainer_ && leftToolCompartmentContainer_->isVisible())
+				x = leftToolCompartmentContainer_->x() + leftToolCompartmentContainer_->width() + 6;
+			else if (vRuler_ && vRuler_->isVisible())
+				x = vRuler_->width() + 6;
+			return x;
+		};
+
 		if (compartmentManager_) {
 			compartmentManager_->registerCompartment("ProjectTabs", projectTabsOverlay_, 60);
 			// Clear any stale saved position so the new default is used
@@ -324,23 +334,23 @@ void MainWindow::createToolBar() {
 				s.remove(QStringLiteral("ui/compartments/ProjectTabs/x"));
 				s.remove(QStringLiteral("ui/compartments/ProjectTabs/y"));
 			}
-			QTimer::singleShot(0, this, [this, resizeTabsOverlay]() {
+			QTimer::singleShot(0, this, [this, resizeTabsOverlay, tabsLeftX]() {
 				if (!canvasContainer_ || !projectTabsOverlay_ || !compartmentManager_) return;
 				resizeTabsOverlay();
-				const int cx = (canvasContainer_->width() - projectTabsOverlay_->width()) / 2;
-				compartmentManager_->setCompartmentDefaultPosition("ProjectTabs", QPointF(qMax(0, cx), 8));
-				compartmentManager_->setCompartmentPosition("ProjectTabs", QPointF(qMax(0, cx), 8), true);
+				const int tx = tabsLeftX();
+				compartmentManager_->setCompartmentDefaultPosition("ProjectTabs", QPointF(tx, 8));
+				compartmentManager_->setCompartmentPosition("ProjectTabs", QPointF(tx, 8), true);
 				projectTabsOverlay_->show();
 				projectTabsOverlay_->raise();
 			});
 			// On mobile, the initial deferred timer may fire before the window is fully laid out.
 			// Re-position tabs after a short delay to ensure correct sizing.
 #if defined(__ANDROID__) || defined(Q_OS_IOS)
-			QTimer::singleShot(500, this, [this, resizeTabsOverlay]() {
+			QTimer::singleShot(500, this, [this, resizeTabsOverlay, tabsLeftX]() {
 				if (!canvasContainer_ || !projectTabsOverlay_ || !compartmentManager_) return;
 				resizeTabsOverlay();
-				const int cx = (canvasContainer_->width() - projectTabsOverlay_->width()) / 2;
-				compartmentManager_->setCompartmentPosition("ProjectTabs", QPointF(qMax(0, cx), 8), true);
+				const int tx = tabsLeftX();
+				compartmentManager_->setCompartmentPosition("ProjectTabs", QPointF(tx, 8), true);
 				projectTabsOverlay_->show();
 				projectTabsOverlay_->raise();
 			});
