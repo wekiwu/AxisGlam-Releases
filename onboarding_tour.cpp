@@ -153,6 +153,11 @@ void OnboardingTour::positionTooltip() {
 	if (currentStep_ < 0 || currentStep_ >= steps_.size()) return;
 	const auto &step = steps_[currentStep_];
 
+	const int availableW = qMax(240, width() - 16);
+	tooltipWidget_->setFixedWidth(qMin(360, availableW));
+	tooltipWidget_->setMaximumHeight(qMax(180, height() - 16));
+	tooltipWidget_->adjustSize();
+
 	if (!step.anchor || !step.anchor->isVisible()) {
 		// Center in parent
 		const int x = (width() - tooltipWidget_->width()) / 2;

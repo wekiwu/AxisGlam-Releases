@@ -14,6 +14,8 @@
 #include <QVBoxLayout>
 #include <QSettings>
 #include <QCloseEvent>
+#include <QGuiApplication>
+#include <QScreen>
 
 // Purchase URL — configurable via QSettings "License/purchaseUrl"
 static QString purchaseUrl() {
@@ -26,7 +28,17 @@ LicenseDialog::LicenseDialog(QWidget* parent)
     : QDialog(parent)
 {
     setWindowTitle(tr("License Activation"));
+#ifdef Q_OS_ANDROID
+    const QRect screen = QGuiApplication::primaryScreen()
+        ? QGuiApplication::primaryScreen()->availableGeometry()
+        : QRect(0, 0, 412, 800);
+    const int dialogW = qMax(320, int(screen.width() * 0.94));
+    const int dialogH = qMax(520, int(screen.height() * 0.88));
+    setMinimumWidth(320);
+    resize(dialogW, dialogH);
+#else
     setMinimumWidth(450);
+#endif
     setupUi();
 
     // Connect to license manager signals
@@ -84,6 +96,24 @@ void LicenseDialog::setupUi() {
     activationLayout->addWidget(activationStatusLabel_);
 
     // Buttons
+#ifdef Q_OS_ANDROID
+    auto* primaryRow = new QHBoxLayout;
+    trialButton_ = new QPushButton(tr("Start 14-Day Trial"));
+    trialButton_->setStyleSheet("QPushButton { color: #0066cc; }");
+    connect(trialButton_, &QPushButton::clicked, this, &LicenseDialog::onStartTrialClicked);
+    primaryRow->addWidget(trialButton_);
+
+    buyButton_ = new QPushButton(tr("Buy License"));
+    connect(buyButton_, &QPushButton::clicked, this, &LicenseDialog::onBuyLicenseClicked);
+    primaryRow->addWidget(buyButton_);
+    activationLayout->addLayout(primaryRow);
+
+    activateButton_ = new QPushButton(tr("Activate"));
+    activateButton_->setDefault(true);
+    connect(activateButton_, &QPushButton::clicked, this, &LicenseDialog::onActivateClicked);
+    activateButton_->setMinimumHeight(38);
+    activationLayout->addWidget(activateButton_);
+#else
     auto* buttonLayout = new QHBoxLayout;
 
     trialButton_ = new QPushButton(tr("Start 14-Day Trial"));
@@ -103,6 +133,7 @@ void LicenseDialog::setupUi() {
     buttonLayout->addWidget(activateButton_);
 
     activationLayout->addLayout(buttonLayout);
+#endif
 
     // Check trial status
     auto& lm = LicenseManager::instance();

@@ -436,8 +436,13 @@ void MainWindow::setObjectPropertiesVisible(bool visible) {
 			const int overlayHeight = selectionOverlay_->height();
 
 			// Position at bottom center, shifted left to avoid Process button
-			const int x = (canvasContainer_->width() - overlayWidth - processButtonWidth) / 2;
-			const int y = canvasContainer_->height() - overlayHeight - margin;
+			int x = (canvasContainer_->width() - overlayWidth - processButtonWidth) / 2;
+			int y = canvasContainer_->height() - overlayHeight - margin;
+
+			const int xMax = std::max(margin, canvasContainer_->width() - overlayWidth - margin);
+			const int yMax = std::max(margin, canvasContainer_->height() - overlayHeight - margin);
+			x = std::clamp(x, margin, xMax);
+			y = std::clamp(y, margin, yMax);
 
 			selectionOverlay_->move(x, y);
 			selectionOverlay_->raise();
