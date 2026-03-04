@@ -349,6 +349,12 @@ jobs:
           QT6_DIR="$QT_IOS_CMAKE_PREFIX/Qt6"
           QT_IOS_QT6_CMAKE_DIR="$QT_IOS_CMAKE_PREFIX/Qt6"
           QT_HOST_QT6_CMAKE_DIR="$QT_HOST_PATH_VALUE/lib/cmake/Qt6"
+          QT6_BUNDLED_PCRE2_DIR=""
+          if [ -d "$QT_IOS_CMAKE_PREFIX/Qt6BundledPcre2" ]; then
+            QT6_BUNDLED_PCRE2_DIR="$QT_IOS_CMAKE_PREFIX/Qt6BundledPcre2"
+          elif [ -d "$QT_HOST_PATH_VALUE/lib/cmake/Qt6BundledPcre2" ]; then
+            QT6_BUNDLED_PCRE2_DIR="$QT_HOST_PATH_VALUE/lib/cmake/Qt6BundledPcre2"
+          fi
           QT_IOS_ROOT="$(cd "$QT_IOS_CMAKE_PREFIX/../.." && pwd)"
           QT_HOST_ROOT="$(cd "$QT_HOST_PATH_VALUE" && pwd)"
           QT_CMAKE_PREFIX_PATH="$QT_IOS_ROOT;$QT_HOST_ROOT"
@@ -359,23 +365,33 @@ jobs:
           echo "QT_CMAKE_PREFIX_PATH=$QT_CMAKE_PREFIX_PATH" >> "$GITHUB_ENV"
           echo "QT_HOST_PATH=$QT_HOST_PATH_VALUE" >> "$GITHUB_ENV"
           echo "QT_HOST_PATH_CMAKE_DIR=$QT_HOST_PATH_VALUE/lib/cmake" >> "$GITHUB_ENV"
+          echo "QT6_BUNDLED_PCRE2_DIR=$QT6_BUNDLED_PCRE2_DIR" >> "$GITHUB_ENV"
 
       - name: Configure (iOS Simulator)
-        run: >
-          cmake -S . -B build-ios -G Ninja
-          -DCMAKE_BUILD_TYPE=Release
-          -DCMAKE_SYSTEM_NAME=iOS
-          -DCMAKE_OSX_SYSROOT=iphonesimulator
-          -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0
-          -DCMAKE_PREFIX_PATH="$QT_CMAKE_PREFIX_PATH"
-          -DCMAKE_MODULE_PATH="$QT_IOS_QT6_CMAKE_DIR;$QT_HOST_QT6_CMAKE_DIR"
-          -DQt6_DIR="$QT6_DIR"
-          -DQt6Core_DIR="$QT_IOS_CMAKE_PREFIX/Qt6Core"
-          -DQt6HostInfo_DIR="$QT_HOST_PATH_CMAKE_DIR/Qt6HostInfo"
-          -DQT_HOST_PATH="$QT_HOST_PATH"
-          -DQT_HOST_PATH_CMAKE_DIR="$QT_HOST_PATH_CMAKE_DIR"
-          -DLASERAPP_USE_ZINT=OFF
-          -DLASERAPP_USE_ONNXRUNTIME=OFF
+        run: |
+          EXTRA_PCRE2_ARG=""
+          if [ -n "$QT6_BUNDLED_PCRE2_DIR" ]; then
+            EXTRA_PCRE2_ARG="-DQt6BundledPcre2_DIR=$QT6_BUNDLED_PCRE2_DIR"
+            echo "Using Qt6BundledPcre2_DIR=$QT6_BUNDLED_PCRE2_DIR"
+          else
+            echo "Qt6BundledPcre2 directory not found under iOS or host Qt install"
+          fi
+
+          cmake -S . -B build-ios -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_SYSROOT=iphonesimulator \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
+            -DCMAKE_PREFIX_PATH="$QT_CMAKE_PREFIX_PATH" \
+            -DCMAKE_MODULE_PATH="$QT_IOS_QT6_CMAKE_DIR;$QT_HOST_QT6_CMAKE_DIR" \
+            -DQt6_DIR="$QT6_DIR" \
+            -DQt6Core_DIR="$QT_IOS_CMAKE_PREFIX/Qt6Core" \
+            -DQt6HostInfo_DIR="$QT_HOST_PATH_CMAKE_DIR/Qt6HostInfo" \
+            -DQT_HOST_PATH="$QT_HOST_PATH" \
+            -DQT_HOST_PATH_CMAKE_DIR="$QT_HOST_PATH_CMAKE_DIR" \
+            -DLASERAPP_USE_ZINT=OFF \
+            -DLASERAPP_USE_ONNXRUNTIME=OFF \
+            $EXTRA_PCRE2_ARG
 
       - name: Build
         run: cmake --build build-ios --config Release --target LaserApp
