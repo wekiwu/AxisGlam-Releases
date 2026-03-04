@@ -41,6 +41,7 @@
 #include <QTableWidget>
 #include <QScreen>
 #include <QGuiApplication>
+#include <QMenuBar>
 
 // Project includes (forward declarations are in mainwindow.h)
 
@@ -841,6 +842,67 @@ void MainWindow::closeEvent(QCloseEvent *event) {
 	autosave_helpers::logAppEvent("MainWindow closeEvent accepted");
 	event->accept();
 }
+
+
+#if !defined(__ANDROID__) && !defined(Q_OS_IOS)
+// Frameless window dragging — drag the window by clicking the top strip
+// (above the canvas area) or any empty area.
+static constexpr int kDragStripHeight = 36; // px from top of window
+
+void MainWindow::mousePressEvent(QMouseEvent *event) {
+	if (event->button() == Qt::LeftButton && event->pos().y() <= kDragStripHeight) {
+		// Only start drag if the click isn't on an interactive child widget
+		QWidget *child = childAt(event->pos());
+		if (!child || child == this || qobject_cast<QMenuBar *>(child)) {
+			framelessDragging_ = true;
+			framelessDragStartPos_ = event->globalPosition().toPoint() - frameGeometry().topLeft();
+			event->accept();
+			return;
+		}
+	}
+	QMainWindow::mousePressEvent(event);
+}
+
+void MainWindow::mouseMoveEvent(QMouseEvent *event) {
+	if (framelessDragging_) {
+		if (isMaximized()) {
+			// Un-maximize first, then drag from proportional position
+			const double ratio = static_cast<double>(event->pos().x()) / width();
+			showNormal();
+			const int newX = static_cast<int>(ratio * width());
+			framelessDragStartPos_ = QPoint(newX, event->pos().y());
+		}
+		move(event->globalPosition().toPoint() - framelessDragStartPos_);
+		event->accept();
+		return;
+	}
+	QMainWindow::mouseMoveEvent(event);
+}
+
+void MainWindow::mouseReleaseEvent(QMouseEvent *event) {
+	if (event->button() == Qt::LeftButton && framelessDragging_) {
+		framelessDragging_ = false;
+		event->accept();
+		return;
+	}
+	QMainWindow::mouseReleaseEvent(event);
+}
+
+void MainWindow::mouseDoubleClickEvent(QMouseEvent *event) {
+	if (event->button() == Qt::LeftButton && event->pos().y() <= kDragStripHeight) {
+		QWidget *child = childAt(event->pos());
+		if (!child || child == this || qobject_cast<QMenuBar *>(child)) {
+			if (isMaximized())
+				showNormal();
+			else
+				showMaximized();
+			event->accept();
+			return;
+		}
+	}
+	QMainWindow::mouseDoubleClickEvent(event);
+}
+#endif // !ANDROID && !IOS
 
 
 void MainWindow::resizeEvent(QResizeEvent *event) {

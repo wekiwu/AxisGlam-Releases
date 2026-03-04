@@ -234,6 +234,16 @@ void MainWindow::createActions() {
 
 
 
+		exitAction_ = new QAction("E&xit", this);
+
+		exitAction_->setToolTip("Close the application");
+
+		exitAction_->setShortcut(QKeySequence::Quit);
+
+		connect(exitAction_, &QAction::triggered, this, &QWidget::close);
+
+
+
 		exportSvgAction_ = new QAction("Export &SVG…", this);
 
 		exportSvgAction_->setIcon(makeExportIcon(palette().color(QPalette::Highlight), palette().color(QPalette::WindowText)));

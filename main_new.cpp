@@ -159,8 +159,10 @@ int main(int argc, char **argv) {
 
 		MainWindow w;
 
-#if defined(__ANDROID__)
+		// Frameless on all platforms — custom title bar via overlay buttons
 		w.setWindowFlag(Qt::FramelessWindowHint, true);
+
+#if defined(__ANDROID__) || defined(Q_OS_IOS)
 		w.showFullScreen();
 #else
 		w.resize(1100, 700);

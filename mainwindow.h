@@ -376,6 +376,12 @@ protected:
 	void dragMoveEvent(QDragMoveEvent *event) override;
 	void dropEvent(QDropEvent *event) override;
 	void keyPressEvent(QKeyEvent *event) override;
+#if !defined(__ANDROID__) && !defined(Q_OS_IOS)
+	void mousePressEvent(QMouseEvent *event) override;
+	void mouseMoveEvent(QMouseEvent *event) override;
+	void mouseReleaseEvent(QMouseEvent *event) override;
+	void mouseDoubleClickEvent(QMouseEvent *event) override;
+#endif
 
 private:
 	enum class UnifiedWorkspaceMode : int;
@@ -1412,6 +1418,10 @@ private:
 	QAction *toolOffsetAction_ = nullptr;
 	QAction *toolTraceAction_ = nullptr;
 	QAction *toolImageToolsAction_ = nullptr;
+
+	// Frameless window drag state (desktop only)
+	bool framelessDragging_ = false;
+	QPoint framelessDragStartPos_;
 
 	// Toolbars
 	QToolBar *mainToolbar_ = nullptr;

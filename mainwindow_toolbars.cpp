@@ -133,7 +133,7 @@ void MainWindow::createToolBar() {
 			" border: 1px solid rgba(80, 160, 255, 0.12);"
 			" border-bottom: 2px solid transparent;"
 			" border-radius: 7px;"
-#if defined(__ANDROID__)
+#if defined(__ANDROID__) || defined(Q_OS_IOS)
 			" padding: 4px 10px 4px 8px;"
 			" margin-right: 3px;"
 			" min-width: 70px;"
@@ -288,7 +288,7 @@ void MainWindow::createToolBar() {
 			if (!projectTabsOverlay_ || !projectTabsBar_) return;
 			projectTabsOverlay_->adjustSize();
 			const QSize overlaySize = projectTabsOverlay_->sizeHint();
-#if defined(__ANDROID__)
+#if defined(__ANDROID__) || defined(Q_OS_IOS)
 			const int minOverlayWidth = 200;
 			const int sideMargin = 8;
 #else
@@ -326,9 +326,9 @@ void MainWindow::createToolBar() {
 				projectTabsOverlay_->show();
 				projectTabsOverlay_->raise();
 			});
-			// On Android, the initial deferred timer may fire before the window is fully laid out.
+			// On mobile, the initial deferred timer may fire before the window is fully laid out.
 			// Re-position tabs after a short delay to ensure correct sizing.
-#if defined(__ANDROID__)
+#if defined(__ANDROID__) || defined(Q_OS_IOS)
 			QTimer::singleShot(500, this, [this, resizeTabsOverlay]() {
 				if (!canvasContainer_ || !projectTabsOverlay_ || !compartmentManager_) return;
 				resizeTabsOverlay();
