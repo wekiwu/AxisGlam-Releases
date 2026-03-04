@@ -37,3 +37,7 @@ build_output.log
 # Android release keystore (never commit)
 *.keystore
 *.jks
+*.apk
+*.ipa
+*.gz
+*.dmg
