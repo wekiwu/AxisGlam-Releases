@@ -60,15 +60,32 @@ jobs:
 
       - name: Resolve Qt paths
         run: |
-          QT6_CONFIG=$(find "$QT_ROOT_DIR" -type f -name Qt6Config.cmake | head -n 1)
-          if [ -z "$QT6_CONFIG" ]; then
-            echo "Qt6Config.cmake not found under QT_ROOT_DIR=$QT_ROOT_DIR"
+          QT_ANDROID_PREFIX="$GITHUB_WORKSPACE/Qt/${{ env.QT_VERSION }}/android_arm64_v8a/lib/cmake"
+          QT_HOST_PATH_DEFAULT="$GITHUB_WORKSPACE/Qt/${{ env.QT_VERSION }}/gcc_64"
+          QT_HOST_PATH_VALUE="${QT_HOST_PATH:-$QT_HOST_PATH_DEFAULT}"
+
+          if [ ! -f "$QT_ANDROID_PREFIX/Qt6/Qt6Config.cmake" ]; then
+            if [ -n "$QT_ROOT_DIR" ] && [ -f "$QT_ROOT_DIR/lib/cmake/Qt6/Qt6Config.cmake" ]; then
+              QT_ANDROID_PREFIX="$QT_ROOT_DIR/lib/cmake"
+            else
+              echo "Android Qt6Config.cmake not found at expected locations"
+              echo "Tried: $GITHUB_WORKSPACE/Qt/${{ env.QT_VERSION }}/android_arm64_v8a/lib/cmake/Qt6/Qt6Config.cmake"
+              echo "Tried: $QT_ROOT_DIR/lib/cmake/Qt6/Qt6Config.cmake"
+              exit 1
+            fi
+          fi
+
+          if [ ! -d "$QT_HOST_PATH_VALUE/lib/cmake" ]; then
+            echo "Qt host tools path not found at $QT_HOST_PATH_VALUE/lib/cmake"
             exit 1
           fi
-          QT6_DIR=$(dirname "$QT6_CONFIG")
-          QT_CMAKE_PREFIX_PATH=$(cd "$QT6_DIR/.." && pwd)
+
+          QT6_DIR="$QT_ANDROID_PREFIX/Qt6"
+          QT_CMAKE_PREFIX_PATH="$QT_ANDROID_PREFIX"
           echo "QT6_DIR=$QT6_DIR" >> "$GITHUB_ENV"
           echo "QT_CMAKE_PREFIX_PATH=$QT_CMAKE_PREFIX_PATH" >> "$GITHUB_ENV"
+          echo "QT_HOST_PATH=$QT_HOST_PATH_VALUE" >> "$GITHUB_ENV"
+          echo "QT_HOST_PATH_CMAKE_DIR=$QT_HOST_PATH_VALUE/lib/cmake" >> "$GITHUB_ENV"
 
       - name: Configure
         run: >
