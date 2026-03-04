@@ -15,8 +15,6 @@
 #include <QCursor>
 #include <QSettings>
 
-#if !defined(__ANDROID__)
-
 namespace laserapp {
 
 // Forward declarations for matcap shader sources (defined in canvas_3d_sculpt.cpp)
@@ -1367,5 +1365,3 @@ void Canvas3dWidget::rebuildObjectBuffers() {
 }
 
 } // namespace laserapp
-
-#endif // !defined(__ANDROID__)

@@ -7,7 +7,6 @@
 
 #include "mesh_import.h"
 
-#if !defined(__ANDROID__)
 
 class QSplitter;
 class QTreeWidget;
@@ -119,4 +118,3 @@ private:
 
 } // namespace laserapp
 
-#endif // !defined(__ANDROID__)

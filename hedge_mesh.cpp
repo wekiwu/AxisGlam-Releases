@@ -7,8 +7,6 @@
 #include <algorithm>
 #include <cmath>
 
-#if !defined(__ANDROID__)
-
 namespace laserapp {
 
 // ============================================================================
@@ -497,5 +495,3 @@ int HEdgeMesh::pickEdge(const QVector3D &rayOrigin, const QVector3D &rayDir,
 }
 
 } // namespace laserapp
-
-#endif // !defined(__ANDROID__)

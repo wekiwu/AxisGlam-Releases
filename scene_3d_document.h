@@ -10,8 +10,6 @@
 #include <QVector>
 #include <QVector3D>
 
-#if !defined(__ANDROID__)
-
 namespace laserapp {
 
 // ── Scene Object ────────────────────────────────────────────────
@@ -167,5 +165,3 @@ private:
 };
 
 } // namespace laserapp
-
-#endif // !defined(__ANDROID__)

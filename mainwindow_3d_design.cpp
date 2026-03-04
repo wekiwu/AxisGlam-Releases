@@ -38,7 +38,6 @@
 // 3D Canvas Tab Management (mainwindow_3d_canvas.cpp equivalent, in this file)
 // ============================================================================
 
-#if !defined(__ANDROID__)
 
 // ---------------------------------------------------------------------------
 // show3dDesignDialog — kept for backward compat (now creates a 3D tab instead)
@@ -1936,5 +1935,4 @@ void MainWindow::extrudeSelectedShapesTo3d() {
     }
 }
 
-#endif // !defined(__ANDROID__)
 

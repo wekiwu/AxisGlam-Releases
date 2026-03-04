@@ -3,7 +3,6 @@
 
 #include <QtMath>
 
-#if !defined(__ANDROID__)
 
 namespace laserapp {
 
@@ -140,4 +139,3 @@ GizmoAxis Canvas3dWidget::pickGizmoAxis(const QPoint &screenPos) const {
 
 } // namespace laserapp
 
-#endif // !defined(__ANDROID__)

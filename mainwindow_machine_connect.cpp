@@ -11,7 +11,9 @@
 #include "machine_helpers.h"
 #include "machine_manager_compartment.h"
 #include "profiles_manager.h"
+#if defined(LASERAPP_USE_QT_SERIALPORT) && LASERAPP_USE_QT_SERIALPORT
 #include <QSerialPortInfo>
+#endif
 #include <QSettings>
 #include <QComboBox>
 #include <QTimer>
@@ -841,7 +843,7 @@ void MainWindow::connectRuidaController() {
 				serialCombo->addItem(p);
 		}
 		// Also add all serial ports as fallback
-#if defined(LASERAPP_USE_QT_SERIALPORT) && LASERAPP_USE_QT_SERIALPORT
+#if defined(LASERAPP_USE_QT_SERIALPORT) && LASERAPP_USE_QT_SERIALPORT && !defined(__ANDROID__)
 		for (const auto &info : QSerialPortInfo::availablePorts()) {
 			if (serialCombo->findText(info.portName()) < 0)
 				serialCombo->addItem(info.portName());
@@ -1078,7 +1080,7 @@ void MainWindow::connectSmoothieController() {
 			for (const auto &p : ports)
 				serialCombo->addItem(p);
 		}
-#if defined(LASERAPP_USE_QT_SERIALPORT) && LASERAPP_USE_QT_SERIALPORT
+#if defined(LASERAPP_USE_QT_SERIALPORT) && LASERAPP_USE_QT_SERIALPORT && !defined(__ANDROID__)
 		for (const auto &info : QSerialPortInfo::availablePorts()) {
 			if (serialCombo->findText(info.portName()) < 0)
 				serialCombo->addItem(info.portName());

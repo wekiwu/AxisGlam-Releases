@@ -1,6 +1,5 @@
 #include "gl_3d_preview_window.h"
 
-#if !defined(__ANDROID__)
 
 #include <QMouseEvent>
 #include <QOpenGLContext>

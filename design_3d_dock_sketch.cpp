@@ -20,7 +20,6 @@
 
 #include <cmath>
 
-#if !defined(__ANDROID__)
 
 namespace laserapp {
 
@@ -630,4 +629,3 @@ void Design3dDock::onSketchEntityEditingFinished() {
 
 } // namespace laserapp
 
-#endif // !defined(__ANDROID__)

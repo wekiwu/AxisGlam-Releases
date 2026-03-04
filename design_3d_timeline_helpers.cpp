@@ -13,7 +13,6 @@
 #include <QMatrix4x4>
 #include <QSpinBox>
 
-#if !defined(__ANDROID__)
 
 namespace laserapp {
 namespace {
@@ -223,4 +222,3 @@ bool editFeatureParameters(QWidget *parent, SceneFeature3d &feature, SceneObject
 } // namespace design_3d_timeline_helpers
 } // namespace laserapp
 
-#endif // !defined(__ANDROID__)

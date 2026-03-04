@@ -1,6 +1,5 @@
 #pragma once
 
-#if !defined(__ANDROID__)
 
 #include <QWidget>
 #include <QString>
@@ -54,4 +53,3 @@ private:
 
 } // namespace laserapp
 
-#endif // !defined(__ANDROID__)

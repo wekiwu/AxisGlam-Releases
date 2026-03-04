@@ -1,6 +1,5 @@
 #pragma once
 
-#if !defined(__ANDROID__)
 
 #include <QWidget>
 #include <QVector3D>
@@ -181,4 +180,3 @@ private:
 
 } // namespace laserapp
 
-#endif // !defined(__ANDROID__)

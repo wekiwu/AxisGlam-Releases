@@ -3,7 +3,6 @@
 
 #include <QJsonArray>
 
-#if !defined(__ANDROID__)
 
 namespace laserapp {
 
@@ -403,4 +402,3 @@ Sketch3dDocument Sketch3dDocument::fromJson(const QJsonObject &obj) {
 
 } // namespace laserapp
 
-#endif // !defined(__ANDROID__)

@@ -4,8 +4,10 @@
 #include "grbl_controller.h"
 #include "grbl_auto_detector.h"
 #include "machine_manager_compartment.h"
+#if defined(LASERAPP_USE_QT_SERIALPORT) && LASERAPP_USE_QT_SERIALPORT
 #include <QSerialPort>
 #include <QSerialPortInfo>
+#endif
 #include "laser_controller.h"
 #include "machine_helpers.h"
 #include "machine_profile_editor.h"
@@ -2668,6 +2670,7 @@ void MainWindow::processJob(bool pauseAtEnd) {
 		// Contains tabs (Queue/Console/Jogging/G-code/Connection/Tiling)
 
 		auto *controlPanel = new QWidget(processBody);
+		int panelHeight = 0;
 
 		controlPanel->setObjectName(QStringLiteral("processJobControlPanel"));
 
@@ -2681,7 +2684,6 @@ void MainWindow::processJob(bool pauseAtEnd) {
 		QRect avail = screen ? screen->availableGeometry() : QRect(0, 0, 1280, 720);
 		panelHeight = qBound(260, int(avail.height() * 0.42), 420);
 		controlPanel->setFixedHeight(panelHeight);
-	}
 #endif
 
 	auto *controlPanelLayout = new QVBoxLayout(controlPanel);
@@ -3803,9 +3805,11 @@ void MainWindow::processJob(bool pauseAtEnd) {
 		machineSerialCombo->setStyleSheet(machineConnType->styleSheet());
 
 		// Populate from system serial ports directly
+#if defined(LASERAPP_USE_QT_SERIALPORT) && LASERAPP_USE_QT_SERIALPORT && !defined(__ANDROID__)
 		for (const auto &port : QSerialPortInfo::availablePorts()) {
 			machineSerialCombo->addItem(port.portName());
 		}
+#endif
 		// Also include any custom entries from the main port combo
 		if (grblPortCombo_) {
 			for (int i = 0; i < grblPortCombo_->count(); ++i) {

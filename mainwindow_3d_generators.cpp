@@ -1,7 +1,6 @@
 #include "pch.h"
 #include "mainwindow.h"
 
-#if !defined(__ANDROID__)
 
 #include "design_3d_dock.h"
 #include "extrude_ops.h"
@@ -1246,4 +1245,3 @@ void MainWindow::startViewportSketchWorkspace() {
     dialog->deleteLater();
 }
 
-#endif // !defined(__ANDROID__)

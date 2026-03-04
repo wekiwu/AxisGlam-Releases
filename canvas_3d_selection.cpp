@@ -7,7 +7,6 @@
 #include <QOpenGLBuffer>
 #include <QMessageBox>
 
-#if !defined(__ANDROID__)
 
 namespace laserapp {
 
@@ -450,4 +449,3 @@ QVector3D Canvas3dWidget::snapPosition(const QVector3D &pos) const {
 
 } // namespace laserapp
 
-#endif // !defined(__ANDROID__)

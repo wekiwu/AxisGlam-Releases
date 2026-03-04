@@ -2,8 +2,10 @@
 #include "grbl_controller.h"
 #include "grbl_auto_detector.h"
 #include "machine_manager_compartment.h"
+#if defined(LASERAPP_USE_QT_SERIALPORT) && LASERAPP_USE_QT_SERIALPORT
 #include <QSerialPort>
 #include <QSerialPortInfo>
+#endif
 #include "laser_controller.h"
 #include "machine_helpers.h"
 #include "machine_profile_editor.h"

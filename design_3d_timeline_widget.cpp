@@ -12,7 +12,6 @@
 #include <QBrush>
 #include <QPalette>
 
-#if !defined(__ANDROID__)
 
 namespace laserapp {
 
@@ -330,4 +329,3 @@ void Design3dTimelineWidget::updateDependencyInspector() {
 
 } // namespace laserapp
 
-#endif // !defined(__ANDROID__)

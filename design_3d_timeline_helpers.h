@@ -1,6 +1,5 @@
 #pragma once
 
-#if !defined(__ANDROID__)
 
 #include <QString>
 
@@ -23,4 +22,3 @@ bool editFeatureParameters(QWidget *parent, SceneFeature3d &feature, SceneObject
 
 } // namespace laserapp
 
-#endif // !defined(__ANDROID__)

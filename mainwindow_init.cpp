@@ -981,11 +981,15 @@ MainWindow::MainWindow() {
 	centralWorkspaceCompanion2dView_->hide();
 	companionLayout->addWidget(centralWorkspaceCompanion2dView_);
 
+	#if !defined(__ANDROID__)
 	centralWorkspaceCompanion3dView_ = new laserapp::Canvas3dWidget(centralWorkspaceCompanionPane_);
 	centralWorkspaceCompanion3dView_->setObjectName(QStringLiteral("CentralWorkspaceCompanion3dView"));
 	centralWorkspaceCompanion3dView_->setHudReservedMargins(0, 0, 0, 0);
 	centralWorkspaceCompanion3dView_->hide();
 	companionLayout->addWidget(centralWorkspaceCompanion3dView_);
+	#else
+	centralWorkspaceCompanion3dView_ = nullptr;
+	#endif
 
 	centralWorkspaceSplitter_->addWidget(centralWorkspaceCompanionPane_);
 	centralWorkspaceSplitter_->setStretchFactor(0, 4);
@@ -2761,6 +2765,7 @@ MainWindow::MainWindow() {
 
 	editor_->setPlainText(defaultSvgTemplate());
 
+	#if !defined(__ANDROID__)
 	// Preload 3D workspace infrastructure at startup so first 3D switch/tab creation
 	// is instant and does not pay lazy-initialization cost on first use.
 	setup3dCanvasContainer();
@@ -2769,6 +2774,7 @@ MainWindow::MainWindow() {
 		lastScene3dSnapshot_ = scene3dDoc_->serialize();
 		update3dCanvasFromScene();
 	}
+	#endif
 
 	// Don't call refreshPreview() here; it will be called via delayed timer
 

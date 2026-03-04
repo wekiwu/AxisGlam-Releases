@@ -445,7 +445,6 @@ private:
 	void showSsleDialog();
 
 	// 3D Design (CSG modelling)
-#if !defined(__ANDROID__)
 	void show3dDesignDialog();
 	int createNew3dTab(const QString &titleHint = QString(),
 		UnifiedWorkspaceMode initialMode = UnifiedWorkspaceMode::Design3D);
@@ -473,7 +472,6 @@ private:
 	void activate3dCanvasPoolSlot(int slot);
 	QUndoStack *ensure3dUndoStackForSlot(int slot);
 	void activate3dUndoStackForTab(ProjectTabState &state);
-#endif
 
 	// Session management
 	GrblSession &createGrblSession(const QString &name = QString());
@@ -1068,7 +1066,6 @@ private:
 	laserapp::Gl3DPreviewWindow *glMainWindow_ = nullptr;
 
 	// UI widgets - 3D design canvas
-#if !defined(__ANDROID__)
 	QWidget *designCanvas3dContainer_ = nullptr;      ///< Container for 3D design viewport
 	laserapp::Canvas3dWidget *designCanvas3d_ = nullptr; ///< 3D design viewport widget
 	QVector<laserapp::Canvas3dWidget*> design3dCanvasPool_; ///< Phase 2: pooled canvases for 3D tabs
@@ -1090,7 +1087,6 @@ private:
 	QByteArray lastScene3dSnapshot_;                   ///< Baseline snapshot for 3D undo command creation
 	bool scene3dUndoApplying_ = false;                 ///< Guards against recursive command capture during undo/redo
 	int design3dNameCounter_ = 0;                      ///< Counter for naming objects
-#endif
 
 	// UI widgets - 3D controls
 	QCheckBox *main3dShowMaterialCheck_ = nullptr;

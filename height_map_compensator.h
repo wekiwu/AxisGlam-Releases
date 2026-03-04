@@ -25,7 +25,8 @@ public:
 	};
 
 	HeightMapCompensator() = default;
-	explicit HeightMapCompensator(const HeightMap *map, const Config &config = {});
+	explicit HeightMapCompensator(const HeightMap *map);
+	HeightMapCompensator(const HeightMap *map, const Config &config);
 
 	/// Set or change the underlying height map.
 	void setHeightMap(const HeightMap *map) { map_ = map; }

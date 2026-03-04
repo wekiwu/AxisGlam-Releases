@@ -8,7 +8,9 @@
 #include <QMessageBox>
 #include <QLabel>
 #include <QTcpSocket>
+#if defined(LASERAPP_USE_QT_SERIALPORT) && LASERAPP_USE_QT_SERIALPORT
 #include <QSerialPort>
+#endif
 #include <QTimer>
 
 MachineEditorCompartment::MachineEditorCompartment(QWidget *parent)
@@ -271,6 +273,7 @@ void MachineEditorCompartment::onTestConnection() {
 		});
 	} else {
 		// --- Serial port test ---
+		#if defined(LASERAPP_USE_QT_SERIALPORT) && LASERAPP_USE_QT_SERIALPORT && !defined(__ANDROID__)
 		testResultLabel_->setText(QStringLiteral("Testing serial port %1\xe2\x80\xa6").arg(profile.serialPort));
 		testResultLabel_->setStyleSheet(QStringLiteral(
 			"QLabel { color: rgba(100,200,255,0.85); font-size: 9pt; padding: 4px; }"));
@@ -311,6 +314,12 @@ void MachineEditorCompartment::onTestConnection() {
 			testConnBtn_->setEnabled(true);
 			serial->deleteLater();
 		});
+		#else
+		testResultLabel_->setText(QStringLiteral("Serial-port test is not available on this platform build."));
+		testResultLabel_->setStyleSheet(QStringLiteral(
+			"QLabel { color: rgba(255,180,50,0.95); font-size: 9pt; padding: 4px; font-weight: bold; }"));
+		testConnBtn_->setEnabled(true);
+		#endif
 	}
 }
 

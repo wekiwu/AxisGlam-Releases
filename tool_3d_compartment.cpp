@@ -14,8 +14,6 @@
 #include <QSlider>
 #include <QCheckBox>
 
-#if !defined(__ANDROID__)
-
 namespace laserapp {
 
 // ============================================================================
@@ -524,6 +522,22 @@ void Tool3dCompartment::setActiveTool(Tool3d tool) {
     emit toolChanged(tool);
 }
 
+bool Tool3dCompartment::isSculptTool() const {
+    switch (activeTool_) {
+    case Tool3d::SculptGrab:
+    case Tool3d::SculptSmooth:
+    case Tool3d::SculptInflate:
+    case Tool3d::SculptFlatten:
+    case Tool3d::SculptCrease:
+    case Tool3d::SculptPinch:
+    case Tool3d::SculptClay:
+    case Tool3d::SculptScrape:
+        return true;
+    default:
+        return false;
+    }
+}
+
 void Tool3dCompartment::setContext(int selectedCount, bool inFaceMode, bool inSculptMode) {
     selectedCount_ = qMax(0, selectedCount);
     inFaceMode_ = inFaceMode;
@@ -756,5 +770,3 @@ void Tool3dCompartment::setSculptBrushStrength(float strength) {
 }
 
 } // namespace laserapp
-
-#endif // !defined(__ANDROID__)

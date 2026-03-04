@@ -1,6 +1,5 @@
 #pragma once
 
-#if !defined(__ANDROID__)
 
 #include <QPainterPath>
 #include <QVector>
@@ -71,4 +70,3 @@ QString generateMillGcodeFromMesh(const TriangleMesh &mesh, const MillParams &pa
 
 } // namespace laserapp
 
-#endif // !defined(__ANDROID__)

@@ -37,9 +37,14 @@ $ErrorActionPreference = "Stop"
 # Configuration
 $SCRIPT_DIR = Split-Path -Parent $MyInvocation.MyCommand.Path
 $BUILD_DIR = Join-Path $SCRIPT_DIR "build-android"
+$ANDROID_SDK = if ($env:ANDROID_SDK_ROOT) { $env:ANDROID_SDK_ROOT } elseif ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { "C:/Android/Sdk" }
 $ANDROID_NDK = "C:/Android/android-ndk-r26c"
 $QT_PREFIX = "C:/Qt/6.10.2/android_arm64_v8a/lib/cmake"
 $QT_DIR = "C:/Qt/6.10.2/android_arm64_v8a/lib/cmake/Qt6"
+$QT_HOST_PATH = "C:/Qt/6.10.2/msvc2022_64"
+$QT_HOST_CMAKE_DIR = "$QT_HOST_PATH/lib/cmake"
+$QT_HOSTINFO_DIR = "$QT_HOST_CMAKE_DIR/Qt6HostInfo"
+$QT_CORETOOLS_DIR = "$QT_HOST_CMAKE_DIR/Qt6CoreTools"
 $CMAKE = "C:/Program Files/CMake/bin/cmake.exe"
 $NINJA = "C:/Qt/Tools/Ninja/ninja.exe"
 
@@ -52,6 +57,7 @@ $missing = @()
 
 if (-not (Test-Path $CMAKE)) { $missing += "CMake (expected at $CMAKE)" }
 if (-not (Test-Path $NINJA)) { $missing += "Ninja (expected at $NINJA)" }
+if (-not (Test-Path (Join-Path $ANDROID_SDK "build-tools"))) { $missing += "Android SDK build-tools (expected under $ANDROID_SDK)" }
 if (-not (Test-Path (Join-Path $ANDROID_NDK "build/cmake/android.toolchain.cmake"))) { $missing += "Android NDK (expected at $ANDROID_NDK)" }
 if (-not (Test-Path (Join-Path $QT_DIR "Qt6Config.cmake"))) { $missing += "Qt6 for Android (expected at $QT_PREFIX)" }
 
@@ -61,10 +67,16 @@ if ($missing.Count -gt 0) {
     exit 1
 }
 
-write-host "  ✓ CMake found at: $CMAKE" -ForegroundColor Green
-write-host "  ✓ Ninja found at: $NINJA" -ForegroundColor Green
-write-host "  ✓ Android NDK found at: $ANDROID_NDK" -ForegroundColor Green
-write-host "  ✓ Qt6 for Android found at: $QT_DIR" -ForegroundColor Green
+write-host "  [OK] CMake found at: $CMAKE" -ForegroundColor Green
+write-host "  [OK] Ninja found at: $NINJA" -ForegroundColor Green
+write-host "  [OK] Android SDK found at: $ANDROID_SDK" -ForegroundColor Green
+write-host "  [OK] Android NDK found at: $ANDROID_NDK" -ForegroundColor Green
+write-host "  [OK] Qt6 for Android found at: $QT_DIR" -ForegroundColor Green
+if (Test-Path $QT_HOST_CMAKE_DIR) {
+    write-host "  [OK] Qt6 host tools found at: $QT_HOST_PATH" -ForegroundColor Green
+} else {
+    write-host "  [WARN] Qt6 host tools not found at: $QT_HOST_PATH (Android configure may fail)" -ForegroundColor Yellow
+}
 
 # Clean if requested
 if ($Clean) {
@@ -80,16 +92,44 @@ if (-not (Test-Path $BUILD_DIR)) {
     New-Item -ItemType Directory -Path $BUILD_DIR | Out-Null
 }
 
+# Guard against stale CMake cache with wrong Android ABI (e.g., armeabi-v7a)
+$cacheFile = Join-Path $BUILD_DIR "CMakeCache.txt"
+if (Test-Path $cacheFile) {
+    $cachedAbiLine = Select-String -Path $cacheFile -Pattern '^CMAKE_ANDROID_ARCH_ABI:.*=' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($cachedAbiLine) {
+        $cachedAbi = ($cachedAbiLine.Line -split '=', 2)[1].Trim()
+        if ($cachedAbi -and $cachedAbi -ne "arm64-v8a") {
+            write-host "`nDetected stale Android ABI in cache: $cachedAbi" -ForegroundColor Yellow
+            write-host "Resetting Android build cache to enforce arm64-v8a..." -ForegroundColor Yellow
+            Remove-Item -Recurse -Force $BUILD_DIR
+            New-Item -ItemType Directory -Path $BUILD_DIR | Out-Null
+        }
+    }
+}
+
 # Configure CMake
 write-host "`nConfiguring CMake..." -ForegroundColor Yellow
+
+# Ensure Qt/CMake Android helpers see SDK paths in this process
+$env:ANDROID_SDK_ROOT = $ANDROID_SDK
+$env:ANDROID_HOME = $ANDROID_SDK
 
 $CMAKE_ARGS = @(
     "-DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK/build/cmake/android.toolchain.cmake",
     "-DCMAKE_ANDROID_ARCH_ABI=arm64-v8a",
+    "-DANDROID_ABI=arm64-v8a",
+    "-DANDROID_SDK_ROOT=$ANDROID_SDK",
+    "-DANDROID_HOME=$ANDROID_SDK",
+    "-DANDROID_PLATFORM=android-33",
+    "-DQT_ANDROID_ABIS=arm64-v8a",
     "-DCMAKE_ANDROID_PLATFORM=android-33",
     "-DCMAKE_MAKE_PROGRAM=$NINJA",
     "-DCMAKE_PREFIX_PATH=$QT_PREFIX",
     "-DQt6_DIR=$QT_DIR",
+    "-DQT_HOST_PATH=$QT_HOST_PATH",
+    "-DQT_HOST_PATH_CMAKE_DIR=$QT_HOST_CMAKE_DIR",
+    "-DQt6HostInfo_DIR=$QT_HOSTINFO_DIR",
+    "-DQt6CoreTools_DIR=$QT_CORETOOLS_DIR",
     "-DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=BOTH",
     "-DCMAKE_FIND_ROOT_PATH_MODE_PROGRAM=NEVER",
     "-DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=BOTH",
@@ -105,10 +145,10 @@ if ($Verbose) {
     $CMAKE_ARGS += "--debug-output"
 }
 
-write-host "  Command: & `"$CMAKE`" @(args)`n" -ForegroundColor Gray
-write-host "  Arguments:" -ForegroundColor Gray
-$CMAKE_ARGS | ForEach-Object { write-host "    $_" -ForegroundColor Gray }
-write-host ""
+write-host ('  Command: {0} <args>' -f $CMAKE) -ForegroundColor Gray
+write-host '  Arguments:' -ForegroundColor Gray
+$CMAKE_ARGS | ForEach-Object { write-host ('    {0}' -f $_) -ForegroundColor Gray }
+write-host ''
 
 & $CMAKE @CMAKE_ARGS
 if ($LASTEXITCODE -ne 0) {
@@ -125,10 +165,12 @@ if ($LASTEXITCODE -ne 0) {
     exit 1
 }
 
-write-host "`n✓ Build completed successfully!" -ForegroundColor Green
-write-host "Build artifacts in: $BUILD_DIR`n" -ForegroundColor Cyan
+write-host ''
+write-host 'Build completed successfully!' -ForegroundColor Green
+write-host ('Build artifacts in: {0}' -f $BUILD_DIR) -ForegroundColor Cyan
+write-host ''
 
 # Summary
 write-host "Next steps:" -ForegroundColor Yellow
-write-host "  1. Use Qt Creator to deploy to device via androiddeployqt, or"
-write-host "  2. Run: androiddeployqt --input $BUILD_DIR/android-LaserApp-deployment-settings.json --output $BUILD_DIR/android-build --android-platform android-33 --gradle"
+write-host '  1. Use Qt Creator to deploy to device via androiddeployqt, or'
+write-host ('  2. Run: androiddeployqt --input {0}/android-LaserApp-deployment-settings.json --output {0}/android-build --android-platform android-33 --gradle' -f $BUILD_DIR)

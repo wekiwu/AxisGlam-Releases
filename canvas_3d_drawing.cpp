@@ -6,7 +6,6 @@
 #include <QCursor>
 #include <QtMath>
 
-#if !defined(__ANDROID__)
 
 namespace laserapp {
 
@@ -970,4 +969,3 @@ void Canvas3dWidget::drawViewportHud() {
 
 } // namespace laserapp
 
-#endif // !defined(__ANDROID__)

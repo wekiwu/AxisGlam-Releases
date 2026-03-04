@@ -12,7 +12,6 @@
 #include <functional>
 #include <cmath>
 
-#if !defined(__ANDROID__)
 
 namespace laserapp {
 
@@ -490,4 +489,3 @@ void Canvas3dWidget::syncOverlayState() {
 
 } // namespace laserapp
 
-#endif // !defined(__ANDROID__)

@@ -14,7 +14,6 @@
 #include <QOpenGLBuffer>
 #include <QTimer>
 
-#if !defined(__ANDROID__)
 
 namespace laserapp {
 
@@ -1494,4 +1493,3 @@ void Canvas3dWidget::viewAll() {
 
 } // namespace laserapp
 
-#endif // !defined(__ANDROID__)

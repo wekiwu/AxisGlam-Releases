@@ -41,10 +41,12 @@
 #include <QFormLayout>
 #include <QStandardPaths>
 #include <QSaveFile>
+#if !defined(__ANDROID__)
 #include <QPrinter>
 #include <QPrintDialog>
 #include <QPrintPreviewDialog>
 #include <QTextDocument>
+#endif
 
 void MainWindow::createActions() {
 
@@ -3489,6 +3491,8 @@ void MainWindow::editVariableTextForSelection() {
 
 // ---------- Printing support ----------
 
+#if !defined(__ANDROID__)
+
 // Returns: 0 = actual size, 1 = scale to fit, -1 = cancelled
 static int askScaleToFit(QWidget *parent) {
 	QMessageBox mb(parent);
@@ -3701,3 +3705,30 @@ void MainWindow::printGcodeText(const QString &gcode) {
 
 	dlg.exec();
 }
+
+#else
+
+void MainWindow::renderSceneToPrinter(QGraphicsScene *, const QRectF &, QPrinter *, bool) {
+}
+
+void MainWindow::printDesign() {
+	statusBar()->showMessage(QStringLiteral("Printing is not supported on Android."), 3000);
+}
+
+void MainWindow::printPreviewDesign() {
+	statusBar()->showMessage(QStringLiteral("Print preview is not supported on Android."), 3000);
+}
+
+void MainWindow::printToolpath() {
+	statusBar()->showMessage(QStringLiteral("Toolpath printing is not supported on Android."), 3000);
+}
+
+void MainWindow::printPreviewToolpath() {
+	statusBar()->showMessage(QStringLiteral("Toolpath print preview is not supported on Android."), 3000);
+}
+
+void MainWindow::printGcodeText(const QString &) {
+	statusBar()->showMessage(QStringLiteral("G-code printing is not supported on Android."), 3000);
+}
+
+#endif

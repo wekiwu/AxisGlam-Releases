@@ -20,7 +20,6 @@
 #include <QSpinBox>
 #include <QVBoxLayout>
 
-#if !defined(__ANDROID__)
 
 namespace laserapp {
 
@@ -253,4 +252,3 @@ void Design3dDock::enterSculptMode() {
 
 } // namespace laserapp
 
-#endif // !defined(__ANDROID__)

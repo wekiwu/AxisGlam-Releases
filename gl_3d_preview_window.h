@@ -1,6 +1,5 @@
 #pragma once
 
-#if !defined(__ANDROID__)
 
 #include <QOpenGLWindow>
 #include <QOpenGLFunctions>

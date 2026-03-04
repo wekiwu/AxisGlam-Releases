@@ -23,7 +23,9 @@
 #include <QGuiApplication>
 #include <QIcon>
 #include <QFont>
+#if defined(LASERAPP_USE_QT_SERIALPORT) && LASERAPP_USE_QT_SERIALPORT
 #include <QSerialPortInfo>
+#endif
 
 #if defined(LASERAPP_USE_ANDROID_SERIAL) && LASERAPP_USE_ANDROID_SERIAL
 #include "android_usb_bridge.h"
@@ -338,7 +340,7 @@ bool editMachineProfileDialog(QWidget *parent, ProfilesManager::MachineProfile &
 	// Serial connection widgets
 	auto *serialPortCombo = new QComboBox(&dlg);
 	serialPortCombo->addItem(QStringLiteral("(Auto-detect)"), QString());
-	#if defined(LASERAPP_USE_QT_SERIALPORT) && LASERAPP_USE_QT_SERIALPORT
+	#if defined(LASERAPP_USE_QT_SERIALPORT) && LASERAPP_USE_QT_SERIALPORT && !defined(__ANDROID__)
 	for (const auto &port : QSerialPortInfo::availablePorts()) {
 		serialPortCombo->addItem(port.portName(), port.portName());
 	}

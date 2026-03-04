@@ -13,7 +13,9 @@
 #include <QFileDialog>
 #include <QMessageBox>
 #include <QSettings>
+#if defined(LASERAPP_USE_QT_SERIALPORT) && LASERAPP_USE_QT_SERIALPORT
 #include <QSerialPortInfo>
+#endif
 #include <QScrollBar>
 #include <QStyle>
 #include <QFile>

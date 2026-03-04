@@ -9,7 +9,6 @@
 #include <QtMath>
 #include <QOpenGLShaderProgram>
 
-#if !defined(__ANDROID__)
 
 namespace laserapp {
 
@@ -447,4 +446,3 @@ void Canvas3dWidget::tabletEvent(QTabletEvent *e) {
 
 } // namespace laserapp
 
-#endif // !defined(__ANDROID__)

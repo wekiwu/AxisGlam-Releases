@@ -1,6 +1,5 @@
 #pragma once
 
-#if !defined(__ANDROID__)
 #include <QOpenGLWidget>
 #include <QOpenGLFunctions>
 #include <QOpenGLShaderProgram>
@@ -37,7 +36,6 @@ enum class MaterialType {
 QString materialTypeName(MaterialType type);
 QImage generateMaterialTexture(MaterialType type, int size = 512);
 
-#if !defined(__ANDROID__)
 // 3D preview widget showing the design applied to a material workpiece
 class MaterialPreview3DWidget final : public QOpenGLWidget, protected QOpenGLFunctions {
 	Q_OBJECT
@@ -168,6 +166,5 @@ public:
 	void clearAll() {}
 };
 
-#endif // !defined(__ANDROID__)
 
 } // namespace laserapp

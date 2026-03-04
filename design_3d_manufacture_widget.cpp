@@ -19,7 +19,6 @@
 #include <QDoubleSpinBox>
 #include <QCheckBox>
 
-#if !defined(__ANDROID__)
 
 namespace laserapp {
 
@@ -334,4 +333,3 @@ void Design3dManufactureWidget::updateMillingInfo(const QString &statusText) {
 
 } // namespace laserapp
 
-#endif // !defined(__ANDROID__)

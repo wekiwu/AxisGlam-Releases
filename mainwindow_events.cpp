@@ -4,6 +4,7 @@
 #include "autosave_helpers.h"
 #include "generator_overlay.h"
 #include "auxiliary_manager.h"
+#include "layer_toolbar_compartment.h"
 
 // Qt Gui for event handling
 #include <QEvent>
@@ -37,6 +38,7 @@
 #include <QToolTip>
 #include <QSignalBlocker>
 #include <QToolBar>
+#include <QTableWidget>
 #include <QScreen>
 #include <QGuiApplication>
 

@@ -268,9 +268,12 @@ if(ANDROID)
         
         # Find Qt6 core package first - required for all other components
         find_package(Qt6 6.0 REQUIRED COMPONENTS Core CONFIG)
-        find_package(Qt6 6.0 REQUIRED COMPONENTS Gui Widgets Svg SvgWidgets Network Concurrent Sql CONFIG)
+        find_package(Qt6 6.0 REQUIRED COMPONENTS Gui Widgets Svg SvgWidgets Network OpenGL OpenGLWidgets Concurrent Sql PrintSupport WebSockets CONFIG)
+        find_package(Qt6 6.0 QUIET COMPONENTS SerialPort CONFIG)
         
-        set(Qt6SerialPort_FOUND FALSE)  # Not available on Android
+        if(NOT Qt6SerialPort_FOUND)
+            set(Qt6SerialPort_FOUND FALSE)
+        endif()
         set(Qt6Multimedia_FOUND FALSE)  # Not available on Android - using custom implementation
         set(Qt6Charts_FOUND FALSE)      # Not available on Android
     endif()
@@ -298,9 +301,14 @@ endif()
 
 # Serial port feature detection
 if(_ANDROID_BUILD)
-    # Android uses custom USB serial implementation
-    set(LASERAPP_USE_QT_SERIALPORT OFF)
-    add_compile_definitions(LASERAPP_USE_ANDROID_SERIAL=1)
+    if(Qt6SerialPort_FOUND)
+        set(LASERAPP_USE_QT_SERIALPORT ON)
+        add_compile_definitions(LASERAPP_USE_QT_SERIALPORT=1)
+    else()
+        # Fallback to custom Android USB serial implementation
+        set(LASERAPP_USE_QT_SERIALPORT OFF)
+        add_compile_definitions(LASERAPP_USE_ANDROID_SERIAL=1)
+    endif()
 elseif(Qt6SerialPort_FOUND OR Qt${Qt6_VERSION_MAJOR}SerialPort_FOUND)
     set(LASERAPP_USE_QT_SERIALPORT ON)
     add_compile_definitions(LASERAPP_USE_QT_SERIALPORT=1)
@@ -838,11 +846,11 @@ if(Qt6_FOUND OR (TARGET Qt6::Core))
         Qt6::Network
     )
 
-    if(NOT _ANDROID_BUILD)
-        target_link_libraries(LaserApp PRIVATE
-            Qt6::OpenGL
-            Qt6::OpenGLWidgets
-        )
+    if(TARGET Qt6::OpenGL)
+        target_link_libraries(LaserApp PRIVATE Qt6::OpenGL)
+    endif()
+    if(TARGET Qt6::OpenGLWidgets)
+        target_link_libraries(LaserApp PRIVATE Qt6::OpenGLWidgets)
     endif()
 else()
     message(FATAL_ERROR "Qt6 libraries not found. Cannot link LaserApp target.")

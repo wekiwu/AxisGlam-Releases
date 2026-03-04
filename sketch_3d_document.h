@@ -1,7 +1,5 @@
 #pragma once
 
-#if !defined(__ANDROID__)
-
 #include <QJsonObject>
 #include <QString>
 #include <QVector>
@@ -92,5 +90,3 @@ private:
 };
 
 } // namespace laserapp
-
-#endif // !defined(__ANDROID__)

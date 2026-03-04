@@ -1,6 +1,5 @@
 #pragma once
 
-#if !defined(__ANDROID__)
 
 #include "scene_3d_document.h"
 
@@ -52,4 +51,3 @@ private:
 
 } // namespace laserapp
 
-#endif // !defined(__ANDROID__)

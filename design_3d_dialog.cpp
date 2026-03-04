@@ -1,7 +1,6 @@
 #include "pch.h"
 #include "design_3d_dialog.h"
 
-#if !defined(__ANDROID__)
 
 #include "mesh_ops.h"
 #include "mesh_import.h"
@@ -569,4 +568,3 @@ void Design3dDialog::renumberNames()
 
 } // namespace laserapp
 
-#endif // !defined(__ANDROID__)

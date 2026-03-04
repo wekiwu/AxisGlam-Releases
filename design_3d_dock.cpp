@@ -31,7 +31,6 @@
 #include <QTextStream>
 #include <QDataStream>
 #include <QSpinBox>
-#if !defined(__ANDROID__)
 
 namespace laserapp {
 
@@ -1424,4 +1423,3 @@ void Design3dDock::exportSelectedAsStl() {
 
 } // namespace laserapp
 
-#endif // !defined(__ANDROID__)

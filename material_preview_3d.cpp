@@ -24,7 +24,6 @@ QString materialTypeName(MaterialType type) {
 	return QStringLiteral("Unknown");
 }
 
-#if !defined(__ANDROID__)
 
 MaterialPreview3DWidget::MaterialPreview3DWidget(QWidget *parent)
 	: QOpenGLWidget(parent) {
@@ -474,7 +473,6 @@ void MaterialPreview3DWidget::loadBuiltinMaterialTexture(MaterialType type) {
 	materialTexture_->setMinMagFilters(QOpenGLTexture::LinearMipMapLinear, QOpenGLTexture::Linear);
 }
 
-#endif // !defined(__ANDROID__) — pause guard for free function
 
 QImage generateMaterialTexture(MaterialType type, int size) {
 	// Generate procedural material textures
@@ -552,7 +550,6 @@ QImage generateMaterialTexture(MaterialType type, int size) {
 	return img;
 }
 
-#if !defined(__ANDROID__) // resume OpenGL class methods
 
 QImage MaterialPreview3DWidget::generateMaterialTexture(MaterialType type) {
 	return laserapp::generateMaterialTexture(type, 512);
@@ -652,6 +649,5 @@ void MaterialPreview3DWidget::drawCutLines(const QMatrix4x4 &mvp) {
 	flatProg_.release();
 }
 
-#endif // !defined(__ANDROID__)
 
 } // namespace laserapp

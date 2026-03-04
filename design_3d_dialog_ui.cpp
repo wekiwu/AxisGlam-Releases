@@ -1,7 +1,6 @@
 #include "pch.h"
 #include "design_3d_dialog.h"
 
-#if !defined(__ANDROID__)
 
 #include "gl_3d_preview.h"
 #include "mesh_ops.h"
@@ -359,4 +358,3 @@ void Design3dDialog::buildUi()
 
 } // namespace laserapp
 
-#endif // !defined(__ANDROID__)

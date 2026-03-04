@@ -15,7 +15,6 @@
 #include <cmath>
 #include <limits>
 
-#if !defined(__ANDROID__)
 
 namespace laserapp {
 
@@ -1090,4 +1089,3 @@ void Canvas3dWidget::wheelEvent(QWheelEvent *e) {
 
 } // namespace laserapp
 
-#endif // !defined(__ANDROID__)

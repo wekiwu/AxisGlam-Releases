@@ -1,7 +1,5 @@
 #pragma once
 
-#if !defined(__ANDROID__)
-
 #include <QOpenGLWidget>
 #include <QOpenGLFunctions>
 #include <QOpenGLShaderProgram>
@@ -529,5 +527,3 @@ private:
 };
 
 } // namespace laserapp
-
-#endif // !defined(__ANDROID__)

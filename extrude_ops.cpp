@@ -11,7 +11,6 @@
 #include <algorithm>
 #include <cmath>
 
-#if !defined(__ANDROID__)
 
 #ifdef LASERAPP_USE_MANIFOLD
 #include <manifold/manifold.h>
@@ -424,4 +423,3 @@ QString generateMillGcodeFromMesh(const TriangleMesh &mesh, const MillParams &pa
 
 } // namespace laserapp
 
-#endif // !defined(__ANDROID__)

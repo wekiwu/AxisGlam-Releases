@@ -10,8 +10,6 @@
 #include <QtGlobal>
 #include <QtMath>
 
-#if !defined(__ANDROID__)
-
 namespace laserapp {
 
 namespace {
@@ -903,5 +901,3 @@ Scene3dDocument Scene3dDocument::clone() const {
 }
 
 } // namespace laserapp
-
-#endif // !defined(__ANDROID__)

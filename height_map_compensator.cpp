@@ -9,6 +9,9 @@
 
 namespace laserapp {
 
+HeightMapCompensator::HeightMapCompensator(const HeightMap *map)
+	: map_(map) {}
+
 HeightMapCompensator::HeightMapCompensator(const HeightMap *map,
                                            const Config &config)
 	: map_(map), config_(config) {}

@@ -1,4 +1,3 @@
-#if !defined(__ANDROID__)
 
 #include "pch.h"
 #include "gl_3d_preview.h"
@@ -569,4 +568,3 @@ void Gl3DPreviewWidget::drawPlane(const QMatrix4x4 &mvp, SliceAxis axis, double 
 
 } // namespace laserapp
 
-#endif // !defined(__ANDROID__)
