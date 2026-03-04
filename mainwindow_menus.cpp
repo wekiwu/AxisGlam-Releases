@@ -3103,6 +3103,12 @@ void MainWindow::showDspUploadDialog() {
 
 	cmd.replace(QStringLiteral("{port}"), QString::number(port));
 
+#if defined(Q_OS_IOS)
+	QMessageBox::information(this, QStringLiteral("DSP Upload"),
+		QStringLiteral("Export completed to:\n%1\n\nCommand execution is not supported on iOS.").arg(outPath));
+	return;
+#else
+
 	const QStringList parts = QProcess::splitCommand(cmd);
 
 	if (parts.isEmpty()) {
@@ -3144,6 +3150,8 @@ void MainWindow::showDspUploadDialog() {
 
 
 	statusBar()->showMessage(QStringLiteral("DSP upload complete."), 5000);
+
+#endif
 
 }
 
@@ -3491,7 +3499,7 @@ void MainWindow::editVariableTextForSelection() {
 
 // ---------- Printing support ----------
 
-#if !defined(__ANDROID__)
+#if !defined(__ANDROID__) && !defined(Q_OS_IOS)
 
 // Returns: 0 = actual size, 1 = scale to fit, -1 = cancelled
 static int askScaleToFit(QWidget *parent) {
