@@ -41,7 +41,7 @@
 #include <QFormLayout>
 #include <QStandardPaths>
 #include <QSaveFile>
-#if !defined(__ANDROID__)
+#if !defined(__ANDROID__) && !defined(Q_OS_IOS)
 #include <QPrinter>
 #include <QPrintDialog>
 #include <QPrintPreviewDialog>
