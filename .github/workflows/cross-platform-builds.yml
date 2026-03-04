@@ -5,11 +5,13 @@ env:
   QT_DESKTOP_MODULES: "qtcharts qtwebsockets qtserialport"
 
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
+
+concurrency:
+  group: cross-platform-builds-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   linux:
