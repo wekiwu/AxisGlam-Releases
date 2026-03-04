@@ -57,8 +57,13 @@
 #include <QGraphicsDropShadowEffect>
 #include <QStackedLayout>
 #include <QProgressDialog>
+#if __has_include(<QtSerialPort/QSerialPortInfo>) && __has_include(<QtSerialPort/QSerialPort>)
+#define LASERAPP_HAS_QT_SERIALPORT 1
 #include <QtSerialPort/QSerialPortInfo>
 #include <QtSerialPort/QSerialPort>
+#else
+#define LASERAPP_HAS_QT_SERIALPORT 0
+#endif
 #include <QtNetwork/QNetworkAccessManager>
 #include <QtNetwork/QNetworkReply>
 #include <QtConcurrent/QtConcurrentRun>
@@ -2153,9 +2158,8 @@ void MainWindow::createGrblDock() {
 				? current.left(current.indexOf(QStringLiteral(" — ")))
 				: current;
 
-			// Enumerate serial ports in a background thread to avoid blocking
-			// the UI — QSerialPortInfo::availablePorts() can stall for seconds
-			// on Windows when Bluetooth COM ports or ghost devices are present.
+			// Enumerate serial ports in a background thread to avoid blocking UI.
+#if LASERAPP_HAS_QT_SERIALPORT
 			auto *watcher = new QFutureWatcher<QList<QSerialPortInfo>>(this);
 			connect(watcher, &QFutureWatcher<QList<QSerialPortInfo>>::finished, this,
 				[this, watcher, currentPort, current]() {
@@ -2173,7 +2177,6 @@ void MainWindow::createGrblDock() {
 					grblPortCombo_->addItem(label);
 				}
 
-				// Restore previous selection by matching port name prefix
 				int idx = -1;
 				for (int i = 0; i < grblPortCombo_->count(); ++i) {
 					const QString item = grblPortCombo_->itemText(i);
@@ -2186,7 +2189,6 @@ void MainWindow::createGrblDock() {
 				if (idx >= 0) {
 					grblPortCombo_->setCurrentIndex(idx);
 				} else if (!current.trimmed().isEmpty()) {
-					// Keep any custom entry (e.g. TCP host:port) across refresh.
 					grblPortCombo_->addItem(current);
 					grblPortCombo_->setCurrentIndex(grblPortCombo_->count() - 1);
 				}
@@ -2194,6 +2196,39 @@ void MainWindow::createGrblDock() {
 			watcher->setFuture(QtConcurrent::run([]() {
 				return QSerialPortInfo::availablePorts();
 			}));
+#else
+			auto *watcher = new QFutureWatcher<QStringList>(this);
+			connect(watcher, &QFutureWatcher<QStringList>::finished, this,
+				[this, watcher, currentPort, current]() {
+				const QStringList portNames = watcher->result();
+				watcher->deleteLater();
+
+				if (!grblPortCombo_) return;
+				grblPortCombo_->clear();
+
+				for (const auto &name : portNames)
+					grblPortCombo_->addItem(name);
+
+				int idx = -1;
+				for (int i = 0; i < grblPortCombo_->count(); ++i) {
+					const QString item = grblPortCombo_->itemText(i);
+					const QString itemPort = item.contains(QStringLiteral(" — "))
+						? item.left(item.indexOf(QStringLiteral(" — ")))
+						: item;
+					if (itemPort == currentPort) { idx = i; break; }
+				}
+
+				if (idx >= 0) {
+					grblPortCombo_->setCurrentIndex(idx);
+				} else if (!current.trimmed().isEmpty()) {
+					grblPortCombo_->addItem(current);
+					grblPortCombo_->setCurrentIndex(grblPortCombo_->count() - 1);
+				}
+			});
+			watcher->setFuture(QtConcurrent::run([this]() {
+				return grbl_.availablePorts();
+			}));
+#endif
 		};
 
 
@@ -2630,7 +2665,7 @@ void MainWindow::createGrblDock() {
 				}
 			});
 			watcher->setFuture(QtConcurrent::run([port, baud, assertDtr]() -> bool {
-				// Test if port can be opened (runs in worker thread).
+#if LASERAPP_HAS_QT_SERIALPORT
 				QSerialPort testPort;
 				testPort.setPortName(port);
 				testPort.setBaudRate(baud);
@@ -2643,6 +2678,12 @@ void MainWindow::createGrblDock() {
 					return true;
 				}
 				return false;
+#else
+				Q_UNUSED(port)
+				Q_UNUSED(baud)
+				Q_UNUSED(assertDtr)
+				return false;
+#endif
 			}));
 		});
 
@@ -3608,6 +3649,7 @@ void MainWindow::createGrblDock() {
 				// On failure, silently continue — timer will fire again in 10s.
 			});
 			watcher->setFuture(QtConcurrent::run([port, baud]() -> bool {
+#if LASERAPP_HAS_QT_SERIALPORT
 				QSerialPort testPort;
 				testPort.setPortName(port);
 				testPort.setBaudRate(baud);
@@ -3620,6 +3662,11 @@ void MainWindow::createGrblDock() {
 					return true;
 				}
 				return false;
+#else
+				Q_UNUSED(port)
+				Q_UNUSED(baud)
+				return false;
+#endif
 			}));
 		});
 		silentAutoConnectTimer_->start();
