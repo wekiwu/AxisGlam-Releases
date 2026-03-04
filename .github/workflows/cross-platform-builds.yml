@@ -1,5 +1,8 @@
 name: Cross-Platform Builds
 
+env:
+  QT_VERSION: "6.8.3"
+
 on:
   push:
     branches: [main]
@@ -51,10 +54,10 @@ jobs:
             libxcb-xinerama0-dev \
             libxcb-xkb-dev
 
-      - name: Install Qt 6.10.2 (Linux)
+      - name: Install Qt ${{ env.QT_VERSION }} (Linux)
         uses: jurplel/install-qt-action@v4
         with:
-          version: "6.10.2"
+          version: ${{ env.QT_VERSION }}
           target: desktop
           arch: gcc_64
           cache: true
@@ -90,10 +93,10 @@ jobs:
       - name: Install Ninja
         run: brew install ninja
 
-      - name: Install Qt 6.10.2 (macOS)
+      - name: Install Qt ${{ env.QT_VERSION }} (macOS)
         uses: jurplel/install-qt-action@v4
         with:
-          version: "6.10.2"
+          version: ${{ env.QT_VERSION }}
           target: desktop
           arch: clang_64
           cache: true
@@ -143,10 +146,10 @@ jobs:
           yes | sdkmanager --licenses
           sdkmanager "ndk;26.1.10909125" "platforms;android-33" "build-tools;34.0.0"
 
-      - name: Install Qt 6.10.2 (Android)
+      - name: Install Qt ${{ env.QT_VERSION }} (Android)
         uses: jurplel/install-qt-action@v4
         with:
-          version: "6.10.2"
+          version: ${{ env.QT_VERSION }}
           host: linux
           target: android
           arch: android_arm64_v8a
@@ -189,10 +192,10 @@ jobs:
       - name: Install Ninja
         run: brew install ninja
 
-      - name: Install Qt 6.10.2 (iOS)
+      - name: Install Qt ${{ env.QT_VERSION }} (iOS)
         uses: jurplel/install-qt-action@v4
         with:
-          version: "6.10.2"
+          version: ${{ env.QT_VERSION }}
           host: mac
           target: ios
           arch: ios

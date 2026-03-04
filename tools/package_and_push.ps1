@@ -40,6 +40,10 @@ param(
 
     [switch]$SkipBuild,
     [switch]$BuildIos,
+    [ValidateRange(15, 300)]
+    [int]$GhPollSeconds = 60,
+    [ValidateRange(1, 20)]
+    [int]$GhStatusPrintEvery = 5,
     [switch]$SkipCrossPlatform,
     [switch]$SkipReleaseCreate,
     [switch]$SkipSourcePush,
@@ -47,6 +51,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+$env:GH_PAGER = "cat"
+$env:NO_COLOR = "1"
 
 $ProjectRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $ServerRoot = Join-Path $ProjectRoot "server\AxisGlam-Server"
@@ -211,11 +217,15 @@ if (-not $SkipCrossPlatform) {
     Write-Host "   Run ID: $runId" -ForegroundColor Gray
 
     Write-Step "Wait for GitHub Actions run completion (quiet polling)"
+    $pollCount = 0
     while ($true) {
-        Start-Sleep -Seconds 45
+        Start-Sleep -Seconds $GhPollSeconds
+        $pollCount += 1
         $runViewRaw = gh run view $runId --repo wekiwu/Axis --json status,conclusion,url
         $runView = $runViewRaw | ConvertFrom-Json
-        Write-Host "   Status: $($runView.status), Conclusion: $($runView.conclusion)" -ForegroundColor DarkGray
+        if (($pollCount % $GhStatusPrintEvery) -eq 0 -or $runView.status -eq "completed") {
+            Write-Host "   Status: $($runView.status), Conclusion: $($runView.conclusion)" -ForegroundColor DarkGray
+        }
 
         if ($runView.status -eq "completed") {
             if ($runView.conclusion -ne "success") {

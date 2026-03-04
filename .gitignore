@@ -23,6 +23,7 @@ installer/Output/LaserApp-Setup.exe
 installer/LaserApp.iss
 IrisBox.xcs
 *.txt
+!CMakeLists.txt
 *.bat
 *.log
 *.log
