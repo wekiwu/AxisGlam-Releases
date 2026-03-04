@@ -253,6 +253,15 @@ void LicenseManager::deactivateDevice() {
         emit deactivationComplete(false, tr("No active license to deactivate."));
         return;
     }
+
+    const bool isBetaKey = licenseInfo_.licenseKey.trimmed().startsWith(
+        QStringLiteral("BETA-"), Qt::CaseInsensitive);
+    if (isBetaKey) {
+        clearLicenseData();
+        emit deactivationComplete(true, tr("Beta key deactivated on this device."));
+        emit licenseStatusChanged(LicenseStatus::NotActivated);
+        return;
+    }
     
     QJsonObject payload;
     payload["license_key"] = licenseInfo_.licenseKey;
