@@ -520,6 +520,9 @@ jobs:
             -DQt6_DIR="$QT6_DIR" \
             -DQt6Core_DIR="$QT_IOS_CMAKE_PREFIX/Qt6Core" \
             -DQt6Gui_DIR="$QT_IOS_CMAKE_PREFIX/Qt6Gui" \
+            -DQt6Network_DIR="$QT_IOS_CMAKE_PREFIX/Qt6Network" \
+            -DQt6Svg_DIR="$QT_IOS_CMAKE_PREFIX/Qt6Svg" \
+            -DQt6OpenGL_DIR="$QT_IOS_CMAKE_PREFIX/Qt6OpenGL" \
             -DQt6HostInfo_DIR="$QT_HOST_PATH_CMAKE_DIR/Qt6HostInfo" \
             -DQT_HOST_PATH="$QT_HOST_PATH" \
             -DQT_HOST_PATH_CMAKE_DIR="$QT_HOST_PATH_CMAKE_DIR" \
