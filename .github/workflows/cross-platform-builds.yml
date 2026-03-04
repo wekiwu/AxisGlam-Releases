@@ -526,6 +526,10 @@ jobs:
             -DQt6OpenGL_DIR="$QT_IOS_CMAKE_PREFIX/Qt6OpenGL" \
             -DQt6OpenGLWidgets_DIR="$QT_IOS_CMAKE_PREFIX/Qt6OpenGLWidgets" \
             -DQt6Widgets_DIR="$QT_IOS_CMAKE_PREFIX/Qt6Widgets" \
+            -DQt6Concurrent_DIR="$QT_IOS_CMAKE_PREFIX/Qt6Concurrent" \
+            -DQt6PrintSupport_DIR="$QT_IOS_CMAKE_PREFIX/Qt6PrintSupport" \
+            -DQt6Sql_DIR="$QT_IOS_CMAKE_PREFIX/Qt6Sql" \
+            -DQt6WebSockets_DIR="$QT_IOS_CMAKE_PREFIX/Qt6WebSockets" \
             -DQt6HostInfo_DIR="$QT_HOST_PATH_CMAKE_DIR/Qt6HostInfo" \
             -DQT_HOST_PATH="$QT_HOST_PATH" \
             -DQT_HOST_PATH_CMAKE_DIR="$QT_HOST_PATH_CMAKE_DIR" \
