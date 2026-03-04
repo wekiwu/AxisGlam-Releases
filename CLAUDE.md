@@ -24,6 +24,35 @@ cmake --build build --config Release --target LaserApp
 cmake --build build --config Debug
 ```
 
+### Packaging & CI Workflow Policy
+
+When the user says **"package and push"**, **"package"**, **"release"**, **"push a release"**, or **"update the download"**, it means:
+1) build all desktop/mobile platforms together (Linux, macOS, Android, and iOS),
+2) package outputs,
+3) upload release assets to GitHub,
+4) update website download links/labels/version text if needed.
+
+Use workflow `Cross-Platform Builds` (`.github/workflows/cross-platform-builds.yml`):
+
+```powershell
+# Linux + macOS + Android + iOS
+gh workflow run "Cross-Platform Builds" --repo wekiwu/Axis
+```
+
+Monitor completion before publishing:
+
+```powershell
+gh run list --repo wekiwu/Axis --workflow "Cross-Platform Builds" --limit 1
+gh run watch <RUN_ID> --repo wekiwu/Axis
+```
+
+GitHub Actions minute-saving policy (strict):
+- **Do not trigger `Cross-Platform Builds` on every source push.** The workflow is intentionally limited to `pull_request` and manual `workflow_dispatch`.
+- **Use one active run per ref.** Keep `concurrency` enabled (`cross-platform-builds-${{ github.ref }}` with `cancel-in-progress: true`) so stale runs are auto-cancelled.
+- **Prefer manual dispatch while iterating CI fixes.** Push code first, then run one explicit workflow dispatch to avoid duplicate runs.
+- **Before launching a new run, check for an active one** with `gh run list --repo wekiwu/Axis --workflow "Cross-Platform Builds" --limit 5`.
+- **Do not run overlapping watches/polls** on multiple runs when only the latest run matters.
+
 ### External Dependencies (FetchContent)
 
 | Library | Purpose |
