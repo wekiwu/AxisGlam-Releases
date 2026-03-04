@@ -353,6 +353,7 @@ jobs:
           QT6_BUNDLED_LIBPNG_DIR=""
           QT6_BUNDLED_HARFBUZZ_DIR=""
           QT6_BUNDLED_FREETYPE_DIR=""
+          QT6_BUNDLED_LIBJPEG_DIR=""
           QT6_ENTRYPOINT_PRIVATE_DIR=""
           if [ -d "$QT_IOS_CMAKE_PREFIX/Qt6BundledPcre2" ]; then
             QT6_BUNDLED_PCRE2_DIR="$QT_IOS_CMAKE_PREFIX/Qt6BundledPcre2"
@@ -413,6 +414,24 @@ jobs:
               'set(PACKAGE_VERSION_EXACT TRUE)' \
               > "$QT6_BUNDLED_FREETYPE_DIR/Qt6BundledFreetypeConfigVersion.cmake"
           fi
+          QT6_BUNDLED_LIBJPEG_CONFIG=$(find "$GITHUB_WORKSPACE/Qt/${{ env.QT_VERSION }}" -type f -path "*/Qt6BundledLibjpeg/Qt6BundledLibjpegConfig.cmake" | head -n 1)
+          if [ -n "$QT6_BUNDLED_LIBJPEG_CONFIG" ]; then
+            QT6_BUNDLED_LIBJPEG_DIR=$(dirname "$QT6_BUNDLED_LIBJPEG_CONFIG")
+          else
+            QT6_BUNDLED_LIBJPEG_DIR="$RUNNER_TEMP/qt6-bundled-libjpeg/Qt6BundledLibjpeg"
+            mkdir -p "$QT6_BUNDLED_LIBJPEG_DIR"
+            printf '%s\n' \
+              'if(NOT TARGET Qt6::BundledLibjpeg)' \
+              '  add_library(Qt6::BundledLibjpeg INTERFACE IMPORTED)' \
+              'endif()' \
+              'set(Qt6BundledLibjpeg_FOUND TRUE)' \
+              > "$QT6_BUNDLED_LIBJPEG_DIR/Qt6BundledLibjpegConfig.cmake"
+            printf '%s\n' \
+              'set(PACKAGE_VERSION "${{ env.QT_VERSION }}")' \
+              'set(PACKAGE_VERSION_COMPATIBLE TRUE)' \
+              'set(PACKAGE_VERSION_EXACT TRUE)' \
+              > "$QT6_BUNDLED_LIBJPEG_DIR/Qt6BundledLibjpegConfigVersion.cmake"
+          fi
           QT6_ENTRYPOINT_PRIVATE_CONFIG=$(find "$GITHUB_WORKSPACE/Qt/${{ env.QT_VERSION }}" -type f -path "*/Qt6EntryPointPrivate/Qt6EntryPointPrivateConfig.cmake" | head -n 1)
           if [ -n "$QT6_ENTRYPOINT_PRIVATE_CONFIG" ]; then
             QT6_ENTRYPOINT_PRIVATE_DIR=$(dirname "$QT6_ENTRYPOINT_PRIVATE_CONFIG")
@@ -443,6 +462,7 @@ jobs:
           echo "QT6_BUNDLED_LIBPNG_DIR=$QT6_BUNDLED_LIBPNG_DIR" >> "$GITHUB_ENV"
           echo "QT6_BUNDLED_HARFBUZZ_DIR=$QT6_BUNDLED_HARFBUZZ_DIR" >> "$GITHUB_ENV"
           echo "QT6_BUNDLED_FREETYPE_DIR=$QT6_BUNDLED_FREETYPE_DIR" >> "$GITHUB_ENV"
+          echo "QT6_BUNDLED_LIBJPEG_DIR=$QT6_BUNDLED_LIBJPEG_DIR" >> "$GITHUB_ENV"
           echo "QT6_ENTRYPOINT_PRIVATE_DIR=$QT6_ENTRYPOINT_PRIVATE_DIR" >> "$GITHUB_ENV"
 
       - name: Configure (iOS Simulator)
@@ -451,6 +471,7 @@ jobs:
           EXTRA_LIBPNG_ARG=""
           EXTRA_HARFBUZZ_ARG=""
           EXTRA_FREETYPE_ARG=""
+          EXTRA_LIBJPEG_ARG=""
           EXTRA_ENTRYPOINT_ARG=""
           if [ -n "$QT6_BUNDLED_PCRE2_DIR" ]; then
             EXTRA_PCRE2_ARG="-DQt6BundledPcre2_DIR=$QT6_BUNDLED_PCRE2_DIR"
@@ -475,6 +496,12 @@ jobs:
             echo "Using Qt6BundledFreetype_DIR=$QT6_BUNDLED_FREETYPE_DIR"
           else
             echo "Qt6BundledFreetype directory not found under installed Qt tree"
+          fi
+          if [ -n "$QT6_BUNDLED_LIBJPEG_DIR" ]; then
+            EXTRA_LIBJPEG_ARG="-DQt6BundledLibjpeg_DIR=$QT6_BUNDLED_LIBJPEG_DIR"
+            echo "Using Qt6BundledLibjpeg_DIR=$QT6_BUNDLED_LIBJPEG_DIR"
+          else
+            echo "Qt6BundledLibjpeg directory not found under installed Qt tree"
           fi
           if [ -n "$QT6_ENTRYPOINT_PRIVATE_DIR" ]; then
             EXTRA_ENTRYPOINT_ARG="-DQt6EntryPointPrivate_DIR=$QT6_ENTRYPOINT_PRIVATE_DIR"
@@ -502,6 +529,7 @@ jobs:
             $EXTRA_LIBPNG_ARG \
             $EXTRA_HARFBUZZ_ARG \
             $EXTRA_FREETYPE_ARG \
+            $EXTRA_LIBJPEG_ARG \
             $EXTRA_ENTRYPOINT_ARG
 
       - name: Build
