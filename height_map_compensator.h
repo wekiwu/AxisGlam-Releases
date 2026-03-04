@@ -24,7 +24,7 @@ public:
 		double maxSegmentMm = 5.0;     // Split moves longer than this
 	};
 
-	HeightMapCompensator() = default;
+	HeightMapCompensator() {}
 	explicit HeightMapCompensator(const HeightMap *map);
 	HeightMapCompensator(const HeightMap *map, const Config &config);
 

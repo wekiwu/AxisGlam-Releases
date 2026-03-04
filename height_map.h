@@ -24,7 +24,7 @@ public:
 		bool valid = false;
 	};
 
-	HeightMap() = default;
+	HeightMap() {}
 
 	// ── Grid setup ──────────────────────────────────────────────
 
