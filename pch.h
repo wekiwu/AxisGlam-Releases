@@ -137,10 +137,12 @@
 #include <QtConcurrent/QtConcurrentMap>
 
 // Qt PrintSupport
+#if !defined(Q_OS_IOS)
 #include <QtPrintSupport/QPrinter>
 #include <QtPrintSupport/QPrintDialog>
 #include <QtPrintSupport/QPrintPreviewDialog>
 #include <QtPrintSupport/QPrintPreviewWidget>
+#endif
 
 // Qt Sql
 #include <QtSql/QSqlDatabase>
