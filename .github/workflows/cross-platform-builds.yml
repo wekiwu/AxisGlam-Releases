@@ -465,7 +465,7 @@ jobs:
           echo "QT6_BUNDLED_LIBJPEG_DIR=$QT6_BUNDLED_LIBJPEG_DIR" >> "$GITHUB_ENV"
           echo "QT6_ENTRYPOINT_PRIVATE_DIR=$QT6_ENTRYPOINT_PRIVATE_DIR" >> "$GITHUB_ENV"
 
-      - name: Configure (iOS Simulator)
+      - name: Configure (iOS)
         run: |
           EXTRA_PCRE2_ARG=""
           EXTRA_LIBPNG_ARG=""
@@ -513,7 +513,8 @@ jobs:
           cmake -S . -B build-ios -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_SYSTEM_NAME=iOS \
-            -DCMAKE_OSX_SYSROOT=iphonesimulator \
+            -DCMAKE_OSX_SYSROOT=iphoneos \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
             -DCMAKE_PREFIX_PATH="$QT_CMAKE_PREFIX_PATH" \
             -DCMAKE_MODULE_PATH="$QT_IOS_QT6_CMAKE_DIR;$QT_HOST_QT6_CMAKE_DIR" \
@@ -547,12 +548,12 @@ jobs:
 
       - name: Package
         run: |
-          tar -czf AxisGlam-ios-simulator.tar.gz -C build-ios .
+          tar -czf AxisGlam-ios.tar.gz -C build-ios .
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: axisglam-ios-simulator
-          path: AxisGlam-ios-simulator.tar.gz
+          name: axisglam-ios
+          path: AxisGlam-ios.tar.gz
           retention-days: 5
           if-no-files-found: error

@@ -80,8 +80,8 @@ if(MSVC)
     add_compile_options($<$<OR:$<CONFIG:Release>,$<CONFIG:RelWithDebInfo>,$<CONFIG:MinSizeRel>>:/O2>)
 else()
     add_compile_options($<$<OR:$<CONFIG:Release>,$<CONFIG:RelWithDebInfo>,$<CONFIG:MinSizeRel>>:-O3>)
-    # Don't use -march=native for cross-compilation targets like Android
-    if(NOT ANDROID)
+    # Don't use -march=native for cross-compilation targets like Android/iOS
+    if(NOT ANDROID AND NOT (CMAKE_SYSTEM_NAME STREQUAL "iOS" OR IOS))
         add_compile_options($<$<OR:$<CONFIG:Release>,$<CONFIG:RelWithDebInfo>,$<CONFIG:MinSizeRel>>:-march=native>)
     endif()
 endif()
