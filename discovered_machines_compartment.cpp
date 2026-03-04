@@ -6,7 +6,7 @@
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QMessageBox>
-#if !defined(__ANDROID__) && QT_CONFIG(serialport)
+#if !defined(__ANDROID__) && defined(LASERAPP_USE_QT_SERIALPORT) && LASERAPP_USE_QT_SERIALPORT
 #include <QSerialPortInfo>
 #endif
 #include <QNetworkInterface>
@@ -18,7 +18,9 @@
 #include <QTcpSocket>
 #include <QUdpSocket>
 #include <QSettings>
+#if defined(QT_FEATURE_process) && QT_FEATURE_process == 1
 #include <QProcess>
+#endif
 #include <QRegularExpression>
 #include <QVector>
 #include <QFile>
@@ -415,7 +417,7 @@ void DiscoveredMachinesCompartment::onScanAgain() {
 #endif
 	
 	// Serial port discovery in background thread (desktop only)
-#if !defined(__ANDROID__) && QT_CONFIG(serialport)
+#if !defined(__ANDROID__) && defined(LASERAPP_USE_QT_SERIALPORT) && LASERAPP_USE_QT_SERIALPORT
 	auto *portWatcher = new QFutureWatcher<QList<QSerialPortInfo>>(this);
 	connect(portWatcher, &QFutureWatcher<QList<QSerialPortInfo>>::finished, this,
 		[this, portWatcher]() {
@@ -538,6 +540,7 @@ void DiscoveredMachinesCompartment::startNetworkScan() {
 		}
 		// Also try ip neigh as fallback
 		if (arpHosts.isEmpty()) {
+#if defined(QT_FEATURE_process) && QT_FEATURE_process == 1
 			QProcess proc;
 			proc.start("/system/bin/ip", {"neigh"});
 			if (proc.waitForFinished(500)) {
@@ -548,8 +551,10 @@ void DiscoveredMachinesCompartment::startNetworkScan() {
 					arpHosts.insert(it.next().captured(0));
 				}
 			}
+#endif
 		}
 #else
+		#if defined(QT_FEATURE_process) && QT_FEATURE_process == 1
 		{
 			QProcess proc;
 #if defined(Q_OS_WIN)
@@ -566,6 +571,7 @@ void DiscoveredMachinesCompartment::startNetworkScan() {
 				}
 			}
 		}
+		#endif
 #endif
 
 #ifdef QT_DEBUG

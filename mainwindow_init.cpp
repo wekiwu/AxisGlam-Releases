@@ -24,7 +24,6 @@
 
 // Qt Core
 #include <QTemporaryDir>
-#include <QProcess>
 #include <QMessageBox>
 #include <QColorDialog>
 #include <QJsonArray>

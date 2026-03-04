@@ -7,7 +7,9 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#if defined(QT_FEATURE_process) && QT_FEATURE_process == 1
 #include <QProcess>
+#endif
 #include <QStandardPaths>
 #include <QTimer>
 
@@ -106,6 +108,11 @@ QString FirmwareUploader::resolveSketchPath() const {
 // ─── Process management ─────────────────────────────────────────────────────
 
 void FirmwareUploader::runCli(const QStringList &args) {
+#if !defined(QT_FEATURE_process) || QT_FEATURE_process != 1
+	Q_UNUSED(args)
+	fail(QStringLiteral("Process execution is not supported on this platform"));
+	return;
+#else
 	if (proc_) {
 		proc_->deleteLater();
 	}
@@ -128,15 +135,24 @@ void FirmwareUploader::runCli(const QStringList &args) {
 	});
 
 	proc_->start(cliPath_, args);
+#endif
 }
 
 void FirmwareUploader::onProcessError() {
+#if !defined(QT_FEATURE_process) || QT_FEATURE_process != 1
+	return;
+#else
 	if (!isRunning()) return;
 	const QString err = proc_ ? proc_->errorString() : QStringLiteral("Unknown error");
 	fail(QStringLiteral("Process error: %1").arg(err));
+#endif
 }
 
 void FirmwareUploader::onProcessFinished(int exitCode) {
+#if !defined(QT_FEATURE_process) || QT_FEATURE_process != 1
+	Q_UNUSED(exitCode)
+	return;
+#else
 	if (!isRunning()) return;
 
 	if (exitCode != 0) {
@@ -195,6 +211,7 @@ void FirmwareUploader::onProcessFinished(int exitCode) {
 	default:
 		break;
 	}
+#endif
 }
 
 // ─── Board detection ────────────────────────────────────────────────────────
