@@ -150,8 +150,8 @@
 #include <QtSql/QSqlError>
 #include <QtSql/QSqlTableModel>
 
-// Qt Charts (not available on Android)
-#if !defined(__ANDROID__)
+// Qt Charts (not available on Android/iOS)
+#if !defined(__ANDROID__) && !defined(Q_OS_IOS)
 #include <QtCharts/QChart>
 #include <QtCharts/QChartView>
 #include <QtCharts/QLineSeries>
