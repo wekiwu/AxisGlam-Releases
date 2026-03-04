@@ -33,3 +33,7 @@ build_output.log
 *.pdb
 *.exe
 /server/AxisGlam-Server
+
+# Android release keystore (never commit)
+*.keystore
+*.jks
