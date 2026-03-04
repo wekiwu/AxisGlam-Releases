@@ -1,0 +1,225 @@
+name: Cross-Platform Builds
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      build_ios:
+        description: "Run optional iOS (Apple) build"
+        required: false
+        type: boolean
+        default: false
+
+jobs:
+  linux:
+    name: Linux (Qt Desktop)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install system deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            ninja-build \
+            libgl1-mesa-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev \
+            libx11-dev \
+            libx11-xcb-dev \
+            libxext-dev \
+            libxfixes-dev \
+            libxi-dev \
+            libxrender-dev \
+            libxcb1-dev \
+            libxcb-cursor-dev \
+            libxcb-glx0-dev \
+            libxcb-icccm4-dev \
+            libxcb-image0-dev \
+            libxcb-keysyms1-dev \
+            libxcb-randr0-dev \
+            libxcb-render-util0-dev \
+            libxcb-shape0-dev \
+            libxcb-shm0-dev \
+            libxcb-sync-dev \
+            libxcb-util-dev \
+            libxcb-xfixes0-dev \
+            libxcb-xinerama0-dev \
+            libxcb-xkb-dev
+
+      - name: Install Qt 6.10.2 (Linux)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.10.2"
+          target: desktop
+          arch: gcc_64
+          cache: true
+
+      - name: Configure
+        run: >
+          cmake -S . -B build-linux -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR/lib/cmake"
+          -DLASERAPP_USE_ONNXRUNTIME=OFF
+
+      - name: Build
+        run: cmake --build build-linux --config Release --target LaserApp
+
+      - name: Package
+        run: |
+          tar -czf AxisGlam-linux-x64.tar.gz -C build-linux .
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: axisglam-linux-x64
+          path: AxisGlam-linux-x64.tar.gz
+          if-no-files-found: error
+
+  macos:
+    name: macOS (Qt Desktop)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Ninja
+        run: brew install ninja
+
+      - name: Install Qt 6.10.2 (macOS)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.10.2"
+          target: desktop
+          arch: clang_64
+          cache: true
+
+      - name: Configure
+        run: >
+          cmake -S . -B build-macos -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR/lib/cmake"
+          -DLASERAPP_USE_ONNXRUNTIME=OFF
+
+      - name: Build
+        run: cmake --build build-macos --config Release --target LaserApp
+
+      - name: Package
+        run: |
+          tar -czf AxisGlam-macos-universal.tar.gz -C build-macos .
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: axisglam-macos-universal
+          path: AxisGlam-macos-universal.tar.gz
+          if-no-files-found: error
+
+  android:
+    name: Android (arm64-v8a)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "ndk;26.1.10909125" "platforms;android-33" "build-tools;34.0.0"
+
+      - name: Install Qt 6.10.2 (Android)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.10.2"
+          host: linux
+          target: android
+          arch: android_arm64_v8a
+          cache: true
+
+      - name: Configure
+        run: >
+          cmake -S . -B build-android-ci -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_TOOLCHAIN_FILE="$ANDROID_SDK_ROOT/ndk/26.1.10909125/build/cmake/android.toolchain.cmake"
+          -DANDROID_ABI=arm64-v8a
+          -DANDROID_PLATFORM=android-33
+          -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR/lib/cmake"
+          -DQt6_DIR="$QT_ROOT_DIR/lib/cmake/Qt6"
+          -DLASERAPP_USE_ZINT=OFF
+          -DLASERAPP_USE_ONNXRUNTIME=OFF
+
+      - name: Build
+        run: cmake --build build-android-ci --config Release --target LaserApp
+
+      - name: Package
+        run: |
+          tar -czf AxisGlam-android-arm64-v8a.tar.gz -C build-android-ci .
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: axisglam-android-arm64-v8a
+          path: AxisGlam-android-arm64-v8a.tar.gz
+          if-no-files-found: error
+
+  ios:
+    name: iOS (Apple, optional)
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_ios == true }}
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Ninja
+        run: brew install ninja
+
+      - name: Install Qt 6.10.2 (iOS)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.10.2"
+          host: mac
+          target: ios
+          arch: ios
+          cache: true
+
+      - name: Configure (iOS Simulator)
+        run: >
+          cmake -S . -B build-ios -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_SYSTEM_NAME=iOS
+          -DCMAKE_OSX_SYSROOT=iphonesimulator
+          -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0
+          -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR/lib/cmake"
+          -DQt6_DIR="$QT_ROOT_DIR/lib/cmake/Qt6"
+          -DLASERAPP_USE_ZINT=OFF
+          -DLASERAPP_USE_ONNXRUNTIME=OFF
+
+      - name: Build
+        run: cmake --build build-ios --config Release --target LaserApp
+
+      - name: Package
+        run: |
+          tar -czf AxisGlam-ios-simulator.tar.gz -C build-ios .
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: axisglam-ios-simulator
+          path: AxisGlam-ios-simulator.tar.gz
+          if-no-files-found: error

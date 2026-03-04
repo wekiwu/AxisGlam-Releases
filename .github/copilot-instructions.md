@@ -53,9 +53,15 @@
 
 ## Packaging & Release Workflow
 
-When the user asks to "package", "release", "push a release", or "update the download", follow these steps **exactly**.
+When the user says **"package and push"**, **"package"**, **"release"**, **"push a release"**, or **"update the download"**, it means:
+1) build all requested platforms (Linux, macOS, Android, and iOS if explicitly requested),
+2) package outputs,
+3) upload release assets to GitHub,
+4) update website download links/labels/version text if needed.
 
-### Step 1: Build
+Follow these steps **exactly**.
+
+### Step 1: Build Desktop Windows (local)
 
 ```powershell
 cmake --build build --config Release --target LaserApp
@@ -63,7 +69,7 @@ cmake --build build --config Release --target LaserApp
 
 Run as a background process (`isBackground: true`). Wait for completion.
 
-### Step 2: Build Installer
+### Step 2: Build Windows Installer (local)
 
 ```powershell
 $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
@@ -71,32 +77,48 @@ if (!(Test-Path $iscc)) { $iscc = "${env:ProgramFiles}\Inno Setup 6\ISCC.exe" }
 & $iscc "AxisGlamInstaller.iss"
 ```
 
-- `<VERSION>` must match the installer metadata in `AxisGlamInstaller.iss` and app version strings. Currently: **`1.0.0`**.
-- This produces `installer/AxisGlamSetup.exe`.
+- `<VERSION>` must match installer metadata and app version strings.
+- Output: `installer/AxisGlamSetup.exe`.
 
-### Step 3: Create GitHub Release on `wekiwu/AxisGlam-Releases`
+### Step 3: Build non-Windows targets via GitHub Actions
 
-**Critical rules:**
-- **NEVER push source code to `wekiwu/AxisGlam-Releases`.** It is a public repo. Only release ZIPs go there as GitHub Release assets.
-- **NEVER create a pre-release** (`--prerelease` flag). GitHub's `/releases/latest/download/` URL skips pre-releases, which breaks the website download link.
-- **Use `gh` CLI** (already installed, authenticated as `wekiwu`):
+Use workflow `Cross-Platform Builds` (`.github/workflows/cross-platform-builds.yml`).
 
 ```powershell
-# Delete old release for the same tag if it exists
-gh release delete v<VERSION> --repo wekiwu/AxisGlam-Releases --yes --cleanup-tag 2>$null
+# Linux + macOS + Android
+gh workflow run "Cross-Platform Builds" --repo wekiwu/Axis
 
-# Create new release with the installer as the asset
-gh release create v<VERSION> --repo wekiwu/AxisGlam-Releases --title "AxisGlam v<VERSION>" --notes "<Release notes>" --latest "installer\AxisGlamSetup.exe"
+# Optional iOS (only when requested)
+gh workflow run "Cross-Platform Builds" --repo wekiwu/Axis --field build_ios=true
 ```
 
-- The asset filename **must** be `AxisGlamSetup.exe` to match the website URL: `https://github.com/wekiwu/AxisGlam-Releases/releases/latest/download/AxisGlamSetup.exe`
-- Verify after creation:
+Then monitor completion and confirm success before publishing:
 
 ```powershell
+gh run list --repo wekiwu/Axis --workflow "Cross-Platform Builds" --limit 1
+gh run watch <RUN_ID> --repo wekiwu/Axis
+```
+
+### Step 4: Package release assets
+
+- Always include `installer/AxisGlamSetup.exe`.
+- Include platform artifacts produced by the workflow (Linux/macOS/Android/iOS when requested).
+- Use stable, explicit asset filenames and keep website links aligned with those names.
+
+### Step 5: Create GitHub Release on `wekiwu/AxisGlam-Releases`
+
+**Critical rules:**
+- **NEVER push source code to `wekiwu/AxisGlam-Releases`.** It is public. Only release assets belong there.
+- **NEVER create a pre-release** (`--prerelease`), because `latest/download` links skip pre-releases.
+- Use `gh` CLI:
+
+```powershell
+gh release delete v<VERSION> --repo wekiwu/AxisGlam-Releases --yes --cleanup-tag 2>$null
+gh release create v<VERSION> --repo wekiwu/AxisGlam-Releases --title "AxisGlam v<VERSION>" --notes "<Release notes>" --latest "installer\AxisGlamSetup.exe" <OTHER_ASSETS>
 gh release view v<VERSION> --repo wekiwu/AxisGlam-Releases --json assets
 ```
 
-### Step 4: Git Push Source Code to `wekiwu/Axis`
+### Step 6: Git Push Source Code to `wekiwu/Axis`
 
 ```powershell
 Push-Location D:\Github\LaserApp
@@ -106,7 +128,16 @@ git push
 Pop-Location
 ```
 
-### Step 5: Git Push Website/Server Changes (if any)
+### Step 7: Update website/server download links (if needed) and push server repo
+
+If any release asset names, links, or displayed version strings changed, update website files under:
+- `D:\Github\LaserApp\server\AxisGlam-Server\static\`
+
+At minimum, verify/update:
+- `download.html`
+- Any page that references release filenames or platform download buttons.
+
+Then commit and push the server repo changes.
 
 The server repo is a **separate git repo** nested inside the source tree. Always `Push-Location` first:
 
@@ -122,23 +153,25 @@ Pop-Location
 
 ### Download URL Convention
 
-The website (`download.html`) uses these URLs — keep them in sync:
+The website (`download.html`) uses release asset URLs — keep them in sync with actual uploaded filenames:
 
 | Link | URL | Asset filename |
 |------|-----|---------------|
-| Installer | `https://github.com/wekiwu/AxisGlam-Releases/releases/latest/download/AxisGlamSetup.exe` | `AxisGlamSetup.exe` |
+| Windows Installer | `https://github.com/wekiwu/AxisGlam-Releases/releases/latest/download/AxisGlamSetup.exe` | `AxisGlamSetup.exe` |
 
-When changing the version number, update app/installer version fields and ensure the release tag matches. The website URL remains installer-based (`AxisGlamSetup.exe`).
+When adding/changing Linux/macOS/Android/iOS assets, add/update website links so each button targets the matching uploaded filename.
 
 ### Version String
 
-Currently **`1.0.0`** — hardcoded in:
+Current version value must match across app, installer, release tag, and website text.
+
+Currently **`1.0.0`** appears in:
 - `main_new.cpp` (app version display)
 - `CMakeLists.txt` (project version)
 - `AxisGlamInstaller.iss` (installer metadata)
 - `download.html` (download URL filename)
 
-When bumping version, update all four locations.
+When bumping version, update all locations and ensure release tag is `v<VERSION>`.
 
 ## Git Safety Rules
 
