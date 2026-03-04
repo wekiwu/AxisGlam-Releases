@@ -326,13 +326,13 @@ jobs:
 
       - name: Resolve Qt paths
         run: |
-          QT_IOS_PREFIX="$GITHUB_WORKSPACE/Qt/${{ env.QT_VERSION }}/ios/lib/cmake"
+          QT_IOS_CMAKE_PREFIX="$GITHUB_WORKSPACE/Qt/${{ env.QT_VERSION }}/ios/lib/cmake"
           QT_HOST_PATH_DEFAULT="$GITHUB_WORKSPACE/Qt/${{ env.QT_VERSION }}/clang_64"
           QT_HOST_PATH_VALUE="${QT_HOST_PATH:-$QT_HOST_PATH_DEFAULT}"
 
-          if [ ! -f "$QT_IOS_PREFIX/Qt6/Qt6Config.cmake" ]; then
+          if [ ! -f "$QT_IOS_CMAKE_PREFIX/Qt6/Qt6Config.cmake" ]; then
             if [ -n "$QT_ROOT_DIR" ] && [ -f "$QT_ROOT_DIR/lib/cmake/Qt6/Qt6Config.cmake" ]; then
-              QT_IOS_PREFIX="$QT_ROOT_DIR/lib/cmake"
+              QT_IOS_CMAKE_PREFIX="$QT_ROOT_DIR/lib/cmake"
             else
               echo "iOS Qt6Config.cmake not found at expected locations"
               echo "Tried: $GITHUB_WORKSPACE/Qt/${{ env.QT_VERSION }}/ios/lib/cmake/Qt6/Qt6Config.cmake"
@@ -346,9 +346,12 @@ jobs:
             exit 1
           fi
 
-          QT6_DIR="$QT_IOS_PREFIX/Qt6"
-          QT_CMAKE_PREFIX_PATH="$QT_IOS_PREFIX"
+          QT6_DIR="$QT_IOS_CMAKE_PREFIX/Qt6"
+          QT_IOS_ROOT="$(cd "$QT_IOS_CMAKE_PREFIX/../.." && pwd)"
+          QT_HOST_ROOT="$(cd "$QT_HOST_PATH_VALUE" && pwd)"
+          QT_CMAKE_PREFIX_PATH="$QT_IOS_ROOT;$QT_HOST_ROOT"
           echo "QT6_DIR=$QT6_DIR" >> "$GITHUB_ENV"
+          echo "QT_IOS_CMAKE_PREFIX=$QT_IOS_CMAKE_PREFIX" >> "$GITHUB_ENV"
           echo "QT_CMAKE_PREFIX_PATH=$QT_CMAKE_PREFIX_PATH" >> "$GITHUB_ENV"
           echo "QT_HOST_PATH=$QT_HOST_PATH_VALUE" >> "$GITHUB_ENV"
           echo "QT_HOST_PATH_CMAKE_DIR=$QT_HOST_PATH_VALUE/lib/cmake" >> "$GITHUB_ENV"
@@ -360,9 +363,9 @@ jobs:
           -DCMAKE_SYSTEM_NAME=iOS
           -DCMAKE_OSX_SYSROOT=iphonesimulator
           -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0
-          -DCMAKE_PREFIX_PATH="$QT_CMAKE_PREFIX_PATH;$QT_HOST_PATH_CMAKE_DIR"
+          -DCMAKE_PREFIX_PATH="$QT_CMAKE_PREFIX_PATH"
           -DQt6_DIR="$QT6_DIR"
-          -DQt6Core_DIR="$QT_CMAKE_PREFIX_PATH/Qt6Core"
+          -DQt6Core_DIR="$QT_IOS_CMAKE_PREFIX/Qt6Core"
           -DQt6HostInfo_DIR="$QT_HOST_PATH_CMAKE_DIR/Qt6HostInfo"
           -DQT_HOST_PATH="$QT_HOST_PATH"
           -DQT_HOST_PATH_CMAKE_DIR="$QT_HOST_PATH_CMAKE_DIR"
