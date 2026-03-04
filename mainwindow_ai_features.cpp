@@ -7,11 +7,13 @@
 #include <QIODevice>
 #include <QTextStream>
 #include <QImage>
+#include <QPointer>
 #include <QPainter>
 #include <QPen>
 #include <QFont>
 #include <QFuture>
 #include <QFutureWatcher>
+#include <QProgressDialog>
 #include <QtConcurrent>
 #include <QStandardPaths>
 #include <QTime>
@@ -26,6 +28,8 @@
 #include <QColor>
 #include <QSize>
 #include <QPainterPath>
+#include <atomic>
+#include <memory>
 
 // AI Features Panel Operations
 // Extracted from main.cpp lines 40232-41865
@@ -158,7 +162,75 @@ void MainWindow::aiUpscaleWithPanelSettings() {
 
 	// Call the upscale function
 
-	aiUpscaleSelectedImage2x(); // For now, just use 2x
+	const int idx = selectedImageShapeIndex();
+	if (idx < 0 || !structuredDoc_.has_value()) {
+		statusBar()->showMessage("Select exactly one image to process.", 5000);
+		return;
+	}
+	if (idx >= structuredDoc_->shapes.size()) {
+		return;
+	}
+	const auto &shape = structuredDoc_->shapes[idx];
+	if (shape.type != laserapp::SvgShapeType::Image) {
+		statusBar()->showMessage("Selected shape is not an image.", 5000);
+		return;
+	}
+
+	const QString originalHref = shape.href;
+	QImage src = loadImageFromHref(shape.href);
+	if (src.isNull()) {
+		statusBar()->showMessage("AI upscale: failed to load image.", 5000);
+		return;
+	}
+
+	struct AiResult { QImage img; QString error; };
+	QProgressDialog dlg(QStringLiteral("Upscaling…"), QStringLiteral("Cancel"), 0, 0, this);
+	dlg.setWindowModality(Qt::WindowModal);
+	dlg.setMinimumDuration(0);
+	auto canceled = std::make_shared<std::atomic_bool>(false);
+	QObject::connect(&dlg, &QProgressDialog::canceled, &dlg, [canceled]() {
+		canceled->store(true);
+	});
+	QPointer<QProgressDialog> dlgGuard(&dlg);
+
+	auto fut = QtConcurrent::run([src, params]() -> AiResult {
+		AiResult r;
+		r.img = laserapp::ai::AiModelRunner::instance().upscaleImage(src, params, &r.error);
+		return r;
+	});
+	auto *watcher = new QFutureWatcher<AiResult>(this);
+	connect(watcher, &QFutureWatcher<AiResult>::finished, this, [this, watcher, idx, originalHref, dlgGuard, canceled]() mutable {
+		if (dlgGuard) {
+			dlgGuard->accept();
+		}
+		if (canceled && canceled->load()) {
+			watcher->deleteLater();
+			statusBar()->showMessage("AI upscale canceled.", 2000);
+			return;
+		}
+		const AiResult r = watcher->result();
+		watcher->deleteLater();
+		if (!r.error.isEmpty() || r.img.isNull()) {
+			QMessageBox::warning(this, "AI Upscale", r.error.isEmpty() ? QStringLiteral("AI processing failed.") : r.error);
+			return;
+		}
+		if (!structuredDoc_.has_value() || idx < 0 || idx >= structuredDoc_->shapes.size()) {
+			return;
+		}
+		if (structuredDoc_->shapes[idx].type != laserapp::SvgShapeType::Image) {
+			return;
+		}
+		const QString newHref = imageToPngDataUrl(r.img);
+		if (newHref.trimmed().isEmpty()) {
+			QMessageBox::warning(this, "AI Upscale", "Failed to encode image.");
+			return;
+		}
+		pendingReselectIndices_ = QVector<int>{idx};
+		undoStack_.push(new ImageHrefCommand(this, idx, originalHref, newHref, "AI Upscale"));
+		statusBar()->showMessage("AI upscale complete.", 5000);
+	});
+	watcher->setFuture(fut);
+	dlg.exec();
 
 }
 
@@ -335,13 +407,14 @@ void MainWindow::aiGenerateLivePreview(laserapp::ai::AiToolsPanel::Operation op)
 		watcher->setFuture(future);
 
 	} else if (op == laserapp::ai::AiToolsPanel::Operation::Upscale) {
+		auto settings = aiToolsPanel_->upscaleSettings();
+		laserapp::ai::UpscaleParams params;
+		params.scaleFactor = settings.scaleFactor;
+		params.enhanceDetails = settings.enhanceDetails;
+		params.denoiseFirst = settings.denoiseFirst;
 
-		// Upscaling preview
-
-		QFuture<QImage> future = QtConcurrent::run([srcImg]() {
-
-			return laserapp::ai::AiModelRunner::instance().upscaleImage2x(srcImg);
-
+		QFuture<QImage> future = QtConcurrent::run([srcImg, params]() {
+			return laserapp::ai::AiModelRunner::instance().upscaleImage(srcImg, params);
 		});
 
 
@@ -444,47 +517,13 @@ void MainWindow::aiGenerateLivePreview(laserapp::ai::AiToolsPanel::Operation op)
 
 
 
-		// Save to temporary file like depth estimation
-
-		QString tempDir = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
-
-		QString tempFile = tempDir + QStringLiteral("/laserapp_style_transfer_") + QString::number(QTime::currentTime().msec()) + QStringLiteral(".png");
-
-		if (!result.save(tempFile)) {
-
-			statusBar()->showMessage(QStringLiteral("Failed to save style transfer result"), 3000);
-
-			aiShowLoadingOverlay(false);
-
-			return;
-
-		}
-
-
-
-		// Update shape with file URL
-
-		if (!structuredDoc_.has_value() || idx < 0 || idx >= structuredDoc_->shapes.size()) {
-
-			statusBar()->showMessage(QStringLiteral("Invalid shape index"), 3000);
-
-			aiShowLoadingOverlay(false);
-
-			return;
-
-		}
-
-		structuredDoc_->shapes[idx].href = QStringLiteral("file:///") + tempFile.replace(QStringLiteral("\\"), QStringLiteral("/"));
-
-
-
-		// Refresh
-
 		aiShowLoadingOverlay(false);
-
-		aiRefreshStructuredDoc();
-
-		statusBar()->showMessage(QStringLiteral("Style transfer preview ready"), 3000);
+		if (!structuredDoc_.has_value() || idx < 0 || idx >= structuredDoc_->shapes.size()) {
+			statusBar()->showMessage(QStringLiteral("Invalid shape index"), 3000);
+			return;
+		}
+		aiApplyPreviewToCanvas(idx, result);
+		statusBar()->showMessage(QStringLiteral("Preview ready - click Apply to finalize"), 3000);
 
 	} else if (op == laserapp::ai::AiToolsPanel::Operation::DepthEstimation) {
 
@@ -538,47 +577,13 @@ void MainWindow::aiGenerateLivePreview(laserapp::ai::AiToolsPanel::Operation op)
 
 
 
-		// Save to temporary file
-
-		QString tempDir = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
-
-		QString tempFile = tempDir + QStringLiteral("/laserapp_depth_map_") + QString::number(QTime::currentTime().msec()) + QStringLiteral(".png");
-
-		if (!result.save(tempFile)) {
-
-			statusBar()->showMessage(QStringLiteral("Failed to save depth map"), 3000);
-
-			aiShowLoadingOverlay(false);
-
-			return;
-
-		}
-
-
-
-		// Update shape with file URL
-
-		if (!structuredDoc_.has_value() || idx < 0 || idx >= structuredDoc_->shapes.size()) {
-
-			statusBar()->showMessage(QStringLiteral("Invalid shape index"), 3000);
-
-			aiShowLoadingOverlay(false);
-
-			return;
-
-		}
-
-		structuredDoc_->shapes[idx].href = QStringLiteral("file:///") + tempFile.replace(QStringLiteral("\\"), QStringLiteral("/"));
-
-
-
-		// Refresh
-
 		aiShowLoadingOverlay(false);
-
-		aiRefreshStructuredDoc();
-
-		statusBar()->showMessage(QStringLiteral("Depth preview ready"), 3000);
+		if (!structuredDoc_.has_value() || idx < 0 || idx >= structuredDoc_->shapes.size()) {
+			statusBar()->showMessage(QStringLiteral("Invalid shape index"), 3000);
+			return;
+		}
+		aiApplyPreviewToCanvas(idx, result);
+		statusBar()->showMessage(QStringLiteral("Preview ready - click Apply to finalize"), 3000);
 
 	} else if (op == laserapp::ai::AiToolsPanel::Operation::Colorize) {
 

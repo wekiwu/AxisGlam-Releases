@@ -2705,6 +2705,32 @@ ParseResult tryParseStructuredSvg(const QByteArray &svgUtf8, StructuredSvgMode m
 QString documentToSvg(const SvgDocument &doc) {
 	QString out;
 	SvgDocument tmpDoc = doc;
+	auto ensureSvgLengthHasUnit = [](const QString &value) -> QString {
+		const QString trimmed = value.trimmed();
+		if (trimmed.isEmpty()) {
+			return trimmed;
+		}
+		static const QRegularExpression reLength(
+			QStringLiteral("^\\s*[-+]?(?:\\d*\\.\\d+|\\d+)(?:[eE][-+]?\\d+)?\\s*([a-zA-Z%]*)\\s*$"));
+		const auto m = reLength.match(trimmed);
+		if (!m.hasMatch()) {
+			return trimmed;
+		}
+		const QString unit = m.captured(1).trimmed();
+		if (!unit.isEmpty()) {
+			return trimmed;
+		}
+		return trimmed + QStringLiteral("mm");
+	};
+	auto exportDisplayLayerColor = [](const QColor &layerColor) -> QColor {
+		if (!layerColor.isValid()) {
+			return QColor(Qt::black);
+		}
+		if (layerColor == QColor(Qt::white)) {
+			return QColor(Qt::black);
+		}
+		return layerColor;
+	};
 	if (tmpDoc.layers.isEmpty()) {
 		SvgLayer layer;
 		layer.name = "Layer 1";
@@ -2714,10 +2740,10 @@ QString documentToSvg(const SvgDocument &doc) {
 
 	out += "<svg xmlns=\"http://www.w3.org/2000/svg\"";
 	if (!doc.width.isEmpty()) {
-		out += QString(" width=\"%1\"").arg(escapeXml(doc.width));
+		out += QString(" width=\"%1\"").arg(escapeXml(ensureSvgLengthHasUnit(doc.width)));
 	}
 	if (!doc.height.isEmpty()) {
-		out += QString(" height=\"%1\"").arg(escapeXml(doc.height));
+		out += QString(" height=\"%1\"").arg(escapeXml(ensureSvgLengthHasUnit(doc.height)));
 	}
 	if (!doc.viewBox.isEmpty()) {
 		out += QString(" viewBox=\"%1\"").arg(escapeXml(doc.viewBox));
@@ -2787,9 +2813,10 @@ QString documentToSvg(const SvgDocument &doc) {
 		const int layerIdx = (shape.layerIndex >= 0 && shape.layerIndex < tmpDoc.layers.size()) ? shape.layerIndex : 0;
 		attrs += QString(" %1=\"%2\"").arg(kLayerNameAttr, escapeXml(tmpDoc.layers[layerIdx].name));
 		attrs += QString(" %1=\"%2\"").arg(kLayerColorAttr, escapeXml(tmpDoc.layers[layerIdx].color.name(QColor::HexRgb)));
+		const QColor displayLayerColor = exportDisplayLayerColor(tmpDoc.layers[layerIdx].color);
 		// Styling (not applicable to <image>; text uses fill + no stroke)
 		if (shape.type == SvgShapeType::Text) {
-			const QString fill = tmpDoc.layers[layerIdx].color.name(QColor::HexRgb);
+			const QString fill = displayLayerColor.name(QColor::HexRgb);
 			attrs += QString(" fill=\"%1\" stroke=\"none\"").arg(escapeXml(fill));
 			if (shape.varTextEnabled) {
 				attrs += QString(" %1=\"1\"").arg(kVarTextEnabledAttr);
@@ -2805,7 +2832,7 @@ QString documentToSvg(const SvgDocument &doc) {
 		} else if (shape.type != SvgShapeType::Image) {
 			attrs += " ";
 			SvgStyle style = shape.style;
-			style.stroke = tmpDoc.layers[layerIdx].color;
+			style.stroke = displayLayerColor;
 			attrs += styleToSvgAttributes(style);
 		}
 		// Transform: SvgShape semantics are: p' = transform(p) + translate.

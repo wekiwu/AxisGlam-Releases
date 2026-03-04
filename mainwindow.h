@@ -420,6 +420,8 @@ private:
 	void importImageIntoNewLayer(const QString &path);
 	void exportGcode();
 	void exportBatchGcodeCsv();
+	void exportSvg();
+	void exportSelectionToSvg();
 	void exportSvgTextOutlined(bool forceSavePath = false);
 	bool newDocumentFromTemplate();
 
@@ -1145,6 +1147,8 @@ private:
 	QAction *importImageIntoLayerAction_ = nullptr;
 	QAction *saveAction_ = nullptr;
 	QAction *saveAsAction_ = nullptr;
+	QAction *exportSvgAction_ = nullptr;
+	QAction *exportSelectionToSvgAction_ = nullptr;
 	QAction *exportSvgTextOutlinedAction_ = nullptr;
 	QAction *exportDspInterchangeAction_ = nullptr;
 	QAction *uploadDspAction_ = nullptr;

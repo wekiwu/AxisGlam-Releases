@@ -62,16 +62,57 @@ bool extractThumbnailBase64(const std::vector<BYTE> &jsonBytes, std::string &out
 
 bool decodeBase64(const std::string &input, std::vector<BYTE> &out) {
     DWORD needed = 0;
-    if (!CryptStringToBinaryA(input.c_str(), static_cast<DWORD>(input.size()), CRYPT_STRING_BASE64, nullptr, &needed, nullptr, nullptr)) {
+    if (!CryptStringToBinaryA(input.c_str(), static_cast<DWORD>(input.size()), CRYPT_STRING_BASE64_ANY, nullptr, &needed, nullptr, nullptr)) {
         return false;
     }
     out.resize(needed);
     DWORD actual = needed;
-    if (!CryptStringToBinaryA(input.c_str(), static_cast<DWORD>(input.size()), CRYPT_STRING_BASE64, out.data(), &actual, nullptr, nullptr)) {
+    if (!CryptStringToBinaryA(input.c_str(), static_cast<DWORD>(input.size()), CRYPT_STRING_BASE64_ANY, out.data(), &actual, nullptr, nullptr)) {
         return false;
     }
     out.resize(actual);
     return !out.empty();
+}
+
+void drawAxisBadge(HBITMAP bitmap);
+
+HRESULT createFallbackBitmap(UINT maxEdge, HBITMAP *outBitmap) {
+    if (!outBitmap) return E_POINTER;
+    *outBitmap = nullptr;
+
+    const UINT dim = std::max<UINT>(64, maxEdge > 0 ? maxEdge : 256);
+
+    BITMAPINFO bmi{};
+    bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bmi.bmiHeader.biWidth = static_cast<LONG>(dim);
+    bmi.bmiHeader.biHeight = -static_cast<LONG>(dim);
+    bmi.bmiHeader.biPlanes = 1;
+    bmi.bmiHeader.biBitCount = 32;
+    bmi.bmiHeader.biCompression = BI_RGB;
+
+    void *bits = nullptr;
+    HBITMAP hBitmap = CreateDIBSection(nullptr, &bmi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    if (!hBitmap || !bits) {
+        return E_OUTOFMEMORY;
+    }
+
+    auto *px = static_cast<BYTE *>(bits);
+    for (UINT y = 0; y < dim; ++y) {
+        for (UINT x = 0; x < dim; ++x) {
+            const size_t idx = (static_cast<size_t>(y) * dim + x) * 4;
+            const BYTE r = static_cast<BYTE>(14 + (40 * x) / dim);
+            const BYTE g = static_cast<BYTE>(22 + (120 * y) / dim);
+            const BYTE b = static_cast<BYTE>(36 + (160 * x) / dim);
+            px[idx + 0] = b;
+            px[idx + 1] = g;
+            px[idx + 2] = r;
+            px[idx + 3] = 255;
+        }
+    }
+
+    drawAxisBadge(hBitmap);
+    *outBitmap = hBitmap;
+    return S_OK;
 }
 
 void drawAxisBadge(HBITMAP bitmap) {
@@ -267,19 +308,49 @@ public:
         if (!phbmp || !pdwAlpha) return E_POINTER;
         *phbmp = nullptr;
         *pdwAlpha = WTSAT_UNKNOWN;
-        if (!stream_) return E_FAIL;
+        if (!stream_) {
+            if (SUCCEEDED(createFallbackBitmap(cx, phbmp)) && *phbmp) {
+                *pdwAlpha = WTSAT_ARGB;
+                return S_OK;
+            }
+            return E_FAIL;
+        }
 
         std::vector<BYTE> bytes;
-        if (!readAllBytes(stream_, bytes)) return E_FAIL;
+        if (!readAllBytes(stream_, bytes)) {
+            if (SUCCEEDED(createFallbackBitmap(cx, phbmp)) && *phbmp) {
+                *pdwAlpha = WTSAT_ARGB;
+                return S_OK;
+            }
+            return E_FAIL;
+        }
 
         std::string b64;
-        if (!extractThumbnailBase64(bytes, b64)) return E_FAIL;
+        if (!extractThumbnailBase64(bytes, b64)) {
+            if (SUCCEEDED(createFallbackBitmap(cx, phbmp)) && *phbmp) {
+                *pdwAlpha = WTSAT_ARGB;
+                return S_OK;
+            }
+            return E_FAIL;
+        }
 
         std::vector<BYTE> png;
-        if (!decodeBase64(b64, png)) return E_FAIL;
+        if (!decodeBase64(b64, png)) {
+            if (SUCCEEDED(createFallbackBitmap(cx, phbmp)) && *phbmp) {
+                *pdwAlpha = WTSAT_ARGB;
+                return S_OK;
+            }
+            return E_FAIL;
+        }
 
         HRESULT hr = createBitmapFromPng(png, cx, phbmp);
-        if (FAILED(hr) || !*phbmp) return E_FAIL;
+        if (FAILED(hr) || !*phbmp) {
+            if (SUCCEEDED(createFallbackBitmap(cx, phbmp)) && *phbmp) {
+                *pdwAlpha = WTSAT_ARGB;
+                return S_OK;
+            }
+            return E_FAIL;
+        }
 
         *pdwAlpha = WTSAT_ARGB;
         return S_OK;

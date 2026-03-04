@@ -753,6 +753,16 @@ void MainWindow::arrangeSelection(ArrangeOp op) {
 
 	for (int idx : selected) selectedSet.insert(idx);
 
+	QSet<int> selectedGroupIds;
+	for (int idx : selected) {
+		if (idx >= 0 && idx < after.shapes.size()) {
+			const int gid = after.shapes[idx].groupId;
+			if (gid > 0) {
+				selectedGroupIds.insert(gid);
+			}
+		}
+	}
+
 
 
 	struct Item {
@@ -763,6 +773,13 @@ void MainWindow::arrangeSelection(ArrangeOp op) {
 
 		int origGlobalIndex = -1;
 
+		int unitKey = 0;
+
+	};
+
+	struct ArrangeUnit {
+		QVector<Item> items;
+		bool selected = false;
 	};
 
 
@@ -789,17 +806,17 @@ void MainWindow::arrangeSelection(ArrangeOp op) {
 
 
 
-	auto reorder = [&](QVector<Item> &items) {
+	auto reorderUnits = [&](QVector<ArrangeUnit> &units) {
 
 		switch (op) {
 
 			case ArrangeOp::BringForward: {
 
-				for (int i = items.size() - 2; i >= 0; --i) {
+				for (int i = units.size() - 2; i >= 0; --i) {
 
-					if (items[i].selected && !items[i + 1].selected) {
+					if (units[i].selected && !units[i + 1].selected) {
 
-						std::swap(items[i], items[i + 1]);
+						std::swap(units[i], units[i + 1]);
 
 						changed = true;
 
@@ -813,11 +830,11 @@ void MainWindow::arrangeSelection(ArrangeOp op) {
 
 			case ArrangeOp::SendBackward: {
 
-				for (int i = 1; i < items.size(); ++i) {
+				for (int i = 1; i < units.size(); ++i) {
 
-					if (items[i].selected && !items[i - 1].selected) {
+					if (units[i].selected && !units[i - 1].selected) {
 
-						std::swap(items[i], items[i - 1]);
+						std::swap(units[i], units[i - 1]);
 
 						changed = true;
 
@@ -833,9 +850,9 @@ void MainWindow::arrangeSelection(ArrangeOp op) {
 
 				// If any selected item has a non-selected after it, we'll change ordering.
 
-				for (int i = 0; i + 1 < items.size(); ++i) {
+				for (int i = 0; i + 1 < units.size(); ++i) {
 
-					if (items[i].selected && !items[i + 1].selected) {
+					if (units[i].selected && !units[i + 1].selected) {
 
 						changed = true;
 
@@ -845,23 +862,23 @@ void MainWindow::arrangeSelection(ArrangeOp op) {
 
 				}
 
-				QVector<Item> out;
+				QVector<ArrangeUnit> out;
 
-				out.reserve(items.size());
+				out.reserve(units.size());
 
-				for (const auto &it : items) {
+				for (const auto &it : units) {
 
 					if (!it.selected) out.push_back(it);
 
 				}
 
-				for (const auto &it : items) {
+				for (const auto &it : units) {
 
 					if (it.selected) out.push_back(it);
 
 				}
 
-				items = std::move(out);
+				units = std::move(out);
 
 				break;
 
@@ -869,9 +886,9 @@ void MainWindow::arrangeSelection(ArrangeOp op) {
 
 			case ArrangeOp::SendToBack: {
 
-				for (int i = 0; i + 1 < items.size(); ++i) {
+				for (int i = 0; i + 1 < units.size(); ++i) {
 
-					if (!items[i].selected && items[i + 1].selected) {
+					if (!units[i].selected && units[i + 1].selected) {
 
 						changed = true;
 
@@ -881,23 +898,23 @@ void MainWindow::arrangeSelection(ArrangeOp op) {
 
 				}
 
-				QVector<Item> out;
+				QVector<ArrangeUnit> out;
 
-				out.reserve(items.size());
+				out.reserve(units.size());
 
-				for (const auto &it : items) {
+				for (const auto &it : units) {
 
 					if (it.selected) out.push_back(it);
 
 				}
 
-				for (const auto &it : items) {
+				for (const auto &it : units) {
 
 					if (!it.selected) out.push_back(it);
 
 				}
 
-				items = std::move(out);
+				units = std::move(out);
 
 				break;
 
@@ -932,8 +949,14 @@ void MainWindow::arrangeSelection(ArrangeOp op) {
 			item.shape = after.shapes[pos];
 
 			item.origGlobalIndex = pos;
-
-			item.selected = selectedSet.contains(pos);
+			const int gid = item.shape.groupId;
+			if (gid > 0 && selectedGroupIds.contains(gid)) {
+				item.selected = true;
+				item.unitKey = gid;
+			} else {
+				item.selected = selectedSet.contains(pos);
+				item.unitKey = -(pos + 1);
+			}
 
 			anySelected = anySelected || item.selected;
 
@@ -953,9 +976,33 @@ void MainWindow::arrangeSelection(ArrangeOp op) {
 
 		for (const auto &it2 : items) origIds.push_back(it2.origGlobalIndex);
 
+		QVector<ArrangeUnit> units;
+		QHash<int, int> unitIndexByKey;
+		for (const auto &item : items) {
+			auto existing = unitIndexByKey.find(item.unitKey);
+			if (existing == unitIndexByKey.end()) {
+				ArrangeUnit unit;
+				unit.selected = item.selected;
+				unit.items.push_back(item);
+				const int newIndex = units.size();
+				units.push_back(std::move(unit));
+				unitIndexByKey.insert(item.unitKey, newIndex);
+			} else {
+				ArrangeUnit &unit = units[existing.value()];
+				unit.selected = unit.selected || item.selected;
+				unit.items.push_back(item);
+			}
+		}
 
+		reorderUnits(units);
 
-		reorder(items);
+		QVector<Item> reorderedItems;
+		reorderedItems.reserve(items.size());
+		for (const auto &unit : units) {
+			for (const auto &item : unit.items) {
+				reorderedItems.push_back(item);
+			}
+		}
 
 
 
@@ -965,9 +1012,9 @@ void MainWindow::arrangeSelection(ArrangeOp op) {
 
 			QVector<int> newIds;
 
-			newIds.reserve(items.size());
+			newIds.reserve(reorderedItems.size());
 
-			for (const auto &it2 : items) newIds.push_back(it2.origGlobalIndex);
+			for (const auto &it2 : reorderedItems) newIds.push_back(it2.origGlobalIndex);
 
 			if (newIds != origIds) {
 
@@ -979,13 +1026,13 @@ void MainWindow::arrangeSelection(ArrangeOp op) {
 
 
 
-		for (int i = 0; i < items.size(); ++i) {
+		for (int i = 0; i < reorderedItems.size(); ++i) {
 
 			const int pos = positions[i];
 
-			after.shapes[pos] = items[i].shape;
+			after.shapes[pos] = reorderedItems[i].shape;
 
-			if (items[i].selected) {
+			if (reorderedItems[i].selected) {
 
 				newSelection.push_back(pos);
 

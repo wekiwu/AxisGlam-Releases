@@ -1329,7 +1329,7 @@ void MainWindow::importSvgIntoNewLayer() {
 		this,
 		"Import Into New Layer",
 		QFileInfo(currentPath_).absolutePath(),
-		"Vector Files (*.svg *.dxf *.xcs *.lbrn *.lbrn2 *.plt *.hpgl);;SVG Files (*.svg);;DXF Files (*.dxf);;XCS Files (*.xcs);;LightBurn Files (*.lbrn *.lbrn2);;HPGL/PLT Files (*.plt *.hpgl);;All Files (*.*)");
+		"Supported Files (*.svg *.dxf *.xcs *.lbrn *.lbrn2 *.plt *.hpgl *.pdf *.ai *.eps *.png *.jpg *.jpeg *.bmp);;Vector Files (*.svg *.dxf *.xcs *.lbrn *.lbrn2 *.plt *.hpgl *.pdf *.ai *.eps);;Image Files (*.png *.jpg *.jpeg *.bmp);;SVG Files (*.svg);;DXF Files (*.dxf);;XCS Files (*.xcs);;LightBurn Files (*.lbrn *.lbrn2);;HPGL/PLT Files (*.plt *.hpgl);;PDF/AI/EPS Files (*.pdf *.ai *.eps);;All Files (*.*)");
 
 	if (path.isEmpty()) {
 		return;
@@ -1347,6 +1347,81 @@ void MainWindow::importSvgIntoNewLayer() {
 	const QByteArray fileBytes = f.readAll();
 
 	const QString ext = QFileInfo(path).suffix().trimmed().toLower();
+
+	// --- Raster image import path ---
+	if (ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "bmp") {
+		importImageAtPath(path);
+		return;
+	}
+
+	// --- PDF/AI/EPS import path ---
+	if (ext == "pdf" || ext == "ai" || ext == "eps") {
+		laserapp::ParseResult parsed;
+		QString formatName;
+		if (ext == "pdf") {
+			laserapp::PdfImportOptions pdfOpts;
+			pdfOpts.unitScale = 25.4 / 72.0;
+			parsed = laserapp::tryParsePdfDocument(fileBytes, lastGcodeSettings_, pdfOpts);
+			formatName = QStringLiteral("PDF");
+		} else if (ext == "ai") {
+			laserapp::AiImportOptions aiOpts;
+			parsed = laserapp::tryParseAiDocument(fileBytes, lastGcodeSettings_, aiOpts);
+			formatName = QStringLiteral("AI");
+		} else {
+			laserapp::AiImportOptions epsOpts;
+			parsed = laserapp::tryParseEpsDocument(fileBytes, lastGcodeSettings_, epsOpts);
+			formatName = QStringLiteral("EPS");
+		}
+
+		if (!parsed.doc.has_value()) {
+			QMessageBox::critical(this, "Import Failed",
+				parsed.reason.isEmpty()
+					? QString("Failed to import %1 file.").arg(formatName)
+					: parsed.reason);
+			return;
+		}
+
+		laserapp::SvgDocument after = *structuredDoc_;
+		const int existingLayerCount = after.layers.size();
+		const auto &importDoc = *parsed.doc;
+
+		if (importDoc.layers.isEmpty()) {
+			laserapp::SvgLayer newLayer;
+			newLayer.name = uniqueLayerName(QFileInfo(path).completeBaseName());
+			newLayer.color = nextLayerColor(after.layers.size());
+			after.layers.push_back(newLayer);
+		} else {
+			for (const auto &importLayer : importDoc.layers) {
+				laserapp::SvgLayer newLayer = importLayer;
+				newLayer.name = uniqueLayerName(importLayer.name.isEmpty()
+					? QFileInfo(path).completeBaseName() : importLayer.name);
+				after.layers.push_back(newLayer);
+			}
+		}
+
+		QVector<int> newIndices;
+		newIndices.reserve(importDoc.shapes.size());
+		for (auto shape : importDoc.shapes) {
+			if (importDoc.layers.isEmpty()) {
+				shape.layerIndex = existingLayerCount;
+			} else {
+				const int li = std::clamp(shape.layerIndex, 0, int(importDoc.layers.size()) - 1);
+				shape.layerIndex = existingLayerCount + li;
+			}
+			newIndices.push_back(after.shapes.size());
+			after.shapes.push_back(std::move(shape));
+		}
+
+		pendingReselectIndices_ = newIndices;
+		separateImageShapesIntoOwnLayers(after);
+		undoStack_.push(new ReplaceDocumentCommand(this,
+			QString("Import %1 Into New Layer").arg(formatName), *structuredDoc_, after));
+		setDirty(true);
+		statusBar()->showMessage(QString("Imported %1: %2 (%3 shapes)")
+			.arg(formatName, QFileInfo(path).fileName())
+			.arg(importDoc.shapes.size()), 5000);
+		return;
+	}
 
 	// --- DXF import path ---
 	if (ext == "dxf") {
@@ -1716,132 +1791,25 @@ void MainWindow::importImageIntoNewLayer() {
 		return;
 	}
 
-	QImageReader reader(path);
-
-	reader.setAutoTransform(true);
-
-	const QImage img = reader.read();
-
-	if (img.isNull()) {
-		QMessageBox::critical(this, "Import Failed", QString("Failed to read image:\n%1\n\n%2").arg(path, reader.errorString()));
-
-		return;
-
-	}
-
-	laserapp::SvgDocument before = *structuredDoc_;
-
-	laserapp::SvgDocument after = *structuredDoc_;
-
-	if (after.layers.isEmpty()) {
-
-		laserapp::SvgLayer layer;
-
-		layer.name = "Layer 1";
-
-		layer.color = Qt::white;
-
-		after.layers.push_back(layer);
-
-	}
-
-	int parentLayerIndex = activeLayerIndex_;
-
-	if (parentLayerIndex < 0 || parentLayerIndex >= after.layers.size()) {
-		parentLayerIndex = 0;
-	}
-
-	const auto &parentLayer = after.layers[parentLayerIndex];
-
-	laserapp::SvgLayer newLayer = parentLayer;
-
-	newLayer.name = uniqueLayerName(QString("%1 (Image)").arg(parentLayer.name));
-
-	newLayer.color = nextLayerColor(after.layers.size());
-
-	newLayer.opType = laserapp::LayerOperationType::Engrave;
-
-	newLayer.engraveMode = laserapp::EngraveMode::Fill;
-
-	const int newLayerIndex = after.layers.size();
-
-	after.layers.push_back(newLayer);
-
-	// Use image's embedded DPI if available, otherwise default to 96
-	int imageDpi = 96;
-
-	const int dpmX = img.dotsPerMeterX();
-
-	const int dpmY = img.dotsPerMeterY();
-
-	if (dpmX > 0 && dpmY > 0) {
-		imageDpi = std::max(1, static_cast<int>(std::round((dpmX + dpmY) / 2.0 / 39.3701)));
-	}
-
-	const double mmPerPixel = 25.4 / static_cast<double>(imageDpi);
-
-	const double wMm = img.width() * mmPerPixel;
-
-	const double hMm = img.height() * mmPerPixel;
-
-	laserapp::SvgShape shape;
-
-	shape.type = laserapp::SvgShapeType::Image;
-
-	shape.layerIndex = newLayerIndex;
-
-	shape.rect = QRectF(0, 0, wMm, hMm);
-
-	// Convert image to data URI for portability (so the file can be moved between PCs)
-	QByteArray imgData;
-	QBuffer buffer(&imgData);
-	buffer.open(QIODevice::WriteOnly);
-	if (!img.save(&buffer, "PNG")) {
-		qWarning() << "importImageIntoNewLayer: failed to encode image to PNG";
-		QMessageBox::critical(this, "Import Failed", "Failed to encode image data.");
-		return;
-	}
-	const QString base64 = imgData.toBase64();
-	shape.href = QString("data:image/png;base64,%1").arg(base64);
-
-	after.shapes.push_back(shape);
-
-	// Apply the change and mark as dirty
-	applyDocument(after, true);
-
-	setDirty(true);
-
-	statusBar()->showMessage(QString("Imported image: %1 (%2×%3 px @ %4 DPI)")
-		.arg(QFileInfo(path).fileName())
-		.arg(img.width())
-		.arg(img.height())
-		.arg(imageDpi), 3000);
-
+	importImageAtPath(path);
 }
 
 void MainWindow::exportSvgTextOutlined(bool forceSavePath) {
+	Q_UNUSED(forceSavePath);
 
 	if (!structuredDoc_.has_value()) {
 		statusBar()->showMessage("Export requires structured edit (simple SVG).", 5000);
-
 		return;
-
 	}
 
 	QString suggested;
-
 	if (currentPath_.trimmed().isEmpty()) {
 		suggested = "drawing_outlined.svg";
-
 	} else {
 		const QFileInfo fi(currentPath_);
-
 		const QString dir = fi.absolutePath();
-
 		const QString base = fi.completeBaseName().trimmed().isEmpty() ? QString("drawing") : fi.completeBaseName();
-
 		suggested = QDir(dir).filePath(QString("%1_outlined.svg").arg(base));
-
 	}
 
 	const QString path = QFileDialog::getSaveFileName(
@@ -1855,45 +1823,187 @@ void MainWindow::exportSvgTextOutlined(bool forceSavePath) {
 	}
 
 	int converted = 0;
-
 	int skipped = 0;
-
 	const laserapp::SvgDocument baked = bakeAllTextToOutlines(*structuredDoc_, &converted, &skipped);
-
 	const QByteArray bytes = laserapp::documentToSvg(baked).toUtf8();
 
 	QSaveFile file(path);
-
 	if (!file.open(QIODevice::WriteOnly)) {
 		QMessageBox::critical(this, "Export Failed", QString("Failed to write file:\n%1").arg(path));
-
 		return;
-
 	}
 
 	if (file.write(bytes) != bytes.size() || !file.commit()) {
 		QMessageBox::critical(this, "Export Failed",
-			QStringLiteral("Failed while writing the file:\n%1\n\nCheck disk space and file permissions.").arg(path));
-
+			QString("Failed while writing the file:\n%1\n\nCheck disk space and file permissions.").arg(path));
 		return;
-
 	}
 
-	if (skipped > 0) {
-
-		QMessageBox::information(
-			this,
-			"Export SVG (Text to Outline)",
-			QString("Exported %1 text object(s) as paths.\nSkipped %2 text object(s) (empty outline; missing font?).")
-				.arg(converted)
-				.arg(skipped));
-
-	}
-
-	statusBar()->showMessage("SVG exported (text outlined).", 5000);
-
+	statusBar()->showMessage(QString("Outlined SVG exported (%1 text, %2 skipped).")
+		.arg(converted).arg(skipped), 5000);
 	addToRecentFiles(path);
+}
 
+void MainWindow::exportSvg() {
+	if (!structuredDoc_.has_value()) {
+		statusBar()->showMessage("Export requires structured edit (simple SVG).", 5000);
+		return;
+	}
+
+	QString suggested;
+	if (currentPath_.trimmed().isEmpty()) {
+		suggested = QStringLiteral("drawing.svg");
+	} else {
+		const QFileInfo fi(currentPath_);
+		const QString dir = fi.absolutePath();
+		const QString base = fi.completeBaseName().trimmed().isEmpty() ? QStringLiteral("drawing") : fi.completeBaseName();
+		suggested = QDir(dir).filePath(QStringLiteral("%1.svg").arg(base));
+	}
+
+	const QString path = QFileDialog::getSaveFileName(
+		this,
+		QStringLiteral("Export SVG"),
+		suggested,
+		QStringLiteral("SVG Files (*.svg);;All Files (*.*)"));
+
+	if (path.isEmpty()) {
+		return;
+	}
+
+	const QByteArray bytes = laserapp::documentToSvg(*structuredDoc_).toUtf8();
+	QSaveFile file(path);
+	if (!file.open(QIODevice::WriteOnly)) {
+		QMessageBox::critical(this, QStringLiteral("Export Failed"), QStringLiteral("Failed to write file:\n%1").arg(path));
+		return;
+	}
+
+	if (file.write(bytes) != bytes.size() || !file.commit()) {
+		QMessageBox::critical(this, QStringLiteral("Export Failed"),
+			QStringLiteral("Failed while writing the file:\n%1\n\nCheck disk space and file permissions.").arg(path));
+		return;
+	}
+
+	statusBar()->showMessage(QStringLiteral("SVG exported."), 5000);
+	addToRecentFiles(path);
+}
+
+void MainWindow::exportSelectionToSvg() {
+
+	if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
+		statusBar()->showMessage("Export Selection requires structured edit (simple SVG).", 5000);
+		return;
+	}
+
+	QVector<int> selected = preview_->selectedShapeIndices();
+	if (selected.isEmpty()) {
+		statusBar()->showMessage("Select one or more objects first.", 3000);
+		return;
+	}
+
+	std::sort(selected.begin(), selected.end());
+	selected.erase(std::unique(selected.begin(), selected.end()), selected.end());
+
+	laserapp::SvgDocument outDoc = *structuredDoc_;
+	outDoc.shapes.clear();
+
+	auto resolveSourceLayerIndex = [this](const laserapp::SvgShape &shape) -> int {
+		if (!structuredDoc_.has_value() || structuredDoc_->layers.isEmpty()) {
+			return 0;
+		}
+		if (shape.layerIndex >= 0 && shape.layerIndex < structuredDoc_->layers.size()) {
+			return shape.layerIndex;
+		}
+		QColor candidate = shape.style.stroke;
+		if (!candidate.isValid() || candidate == QColor(Qt::transparent) || shape.style.strokeWidth <= 0.0) {
+			candidate = shape.style.fill;
+		}
+		if (candidate.isValid() && candidate != QColor(Qt::transparent)) {
+			for (int layerIdx = 0; layerIdx < structuredDoc_->layers.size(); ++layerIdx) {
+				if (structuredDoc_->layers[layerIdx].color == candidate) {
+					return layerIdx;
+				}
+			}
+		}
+		int fallbackLayer = activeLayerIndex_;
+		if (fallbackLayer < 0 || fallbackLayer >= structuredDoc_->layers.size()) {
+			fallbackLayer = 0;
+		}
+		return fallbackLayer;
+	};
+
+	QSet<int> usedLayerIndices;
+	for (int idx : selected) {
+		if (idx < 0 || idx >= structuredDoc_->shapes.size()) {
+			continue;
+		}
+		laserapp::SvgShape shape = structuredDoc_->shapes[idx];
+		shape.layerIndex = resolveSourceLayerIndex(shape);
+		outDoc.shapes.push_back(std::move(shape));
+		usedLayerIndices.insert(outDoc.shapes.back().layerIndex);
+	}
+
+	if (outDoc.shapes.isEmpty()) {
+		statusBar()->showMessage("Selection is empty or invalid.", 3000);
+		return;
+	}
+
+	QVector<laserapp::SvgLayer> remappedLayers;
+	QHash<int, int> layerRemap;
+	for (int oldLayerIdx = 0; oldLayerIdx < structuredDoc_->layers.size(); ++oldLayerIdx) {
+		if (!usedLayerIndices.contains(oldLayerIdx)) {
+			continue;
+		}
+		layerRemap.insert(oldLayerIdx, remappedLayers.size());
+		remappedLayers.push_back(structuredDoc_->layers[oldLayerIdx]);
+	}
+
+	if (remappedLayers.isEmpty()) {
+		laserapp::SvgLayer fallbackLayer;
+		fallbackLayer.name = QStringLiteral("Layer 1");
+		fallbackLayer.color = QColor(Qt::white);
+		remappedLayers.push_back(fallbackLayer);
+	}
+
+	outDoc.layers = remappedLayers;
+	for (auto &shape : outDoc.shapes) {
+		shape.layerIndex = layerRemap.value(shape.layerIndex, 0);
+	}
+
+	QString suggested;
+	if (currentPath_.trimmed().isEmpty()) {
+		suggested = QStringLiteral("selection.svg");
+	} else {
+		const QFileInfo fi(currentPath_);
+		const QString dir = fi.absolutePath();
+		const QString base = fi.completeBaseName().trimmed().isEmpty() ? QStringLiteral("drawing") : fi.completeBaseName();
+		suggested = QDir(dir).filePath(QStringLiteral("%1_selection.svg").arg(base));
+	}
+
+	const QString path = QFileDialog::getSaveFileName(
+		this,
+		QStringLiteral("Export Selection to SVG"),
+		suggested,
+		QStringLiteral("SVG Files (*.svg);;All Files (*.*)"));
+
+	if (path.isEmpty()) {
+		return;
+	}
+
+	const QByteArray bytes = laserapp::documentToSvg(outDoc).toUtf8();
+	QSaveFile file(path);
+	if (!file.open(QIODevice::WriteOnly)) {
+		QMessageBox::critical(this, QStringLiteral("Export Failed"), QStringLiteral("Failed to write file:\n%1").arg(path));
+		return;
+	}
+
+	if (file.write(bytes) != bytes.size() || !file.commit()) {
+		QMessageBox::critical(this, QStringLiteral("Export Failed"),
+			QStringLiteral("Failed while writing the file:\n%1\n\nCheck disk space and file permissions.").arg(path));
+		return;
+	}
+
+	statusBar()->showMessage(QStringLiteral("Selection exported to SVG."), 5000);
+	addToRecentFiles(path);
 }
 
 // ============================================================

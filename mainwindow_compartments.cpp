@@ -367,6 +367,11 @@ void MainWindow::createAiToolsDock() {
 
 					aiUpscaleWithPanelSettings();
 
+				} else {
+
+					aiGenerateLivePreview(op);
+					statusBar()->showMessage(QStringLiteral("Preview generated. Click Apply again to commit."), 3000);
+
 				}
 
 			}
@@ -1386,7 +1391,7 @@ void MainWindow::createMenuCompartment() {
 		saveAction_, saveAsAction_,
 		{importIntoLayerAction_, importImageIntoLayerAction_},
 		{exportGcodeAction_, exportBatchGcodeCsvAction_,
-		 exportSvgTextOutlinedAction_, exportDspInterchangeAction_, uploadDspAction_},
+		 exportSvgAction_, exportSelectionToSvgAction_, exportSvgTextOutlinedAction_, exportDspInterchangeAction_, uploadDspAction_},
 		printDesignAction_, printPreviewDesignAction_,
 		exitAction_);
 
@@ -1400,7 +1405,7 @@ void MainWindow::createMenuCompartment() {
 	// Populate DESIGN section
 	menuCompartment_->populateDesignSection(
 		/* shapes */ {toolRectAction_, toolCircleAction_, toolLineAction_,
-					  addPolygonAction_, toolTextAction_, toolPencilAction_},
+					  toolTextAction_, toolPencilAction_},
 		/* transform */ {resizeSelectionAction_, rotateSelectionAction_,
 						 rotate90CwAction_, rotate90CcwAction_,
 						 flipHorizontalAction_, flipVerticalAction_,
@@ -1759,7 +1764,7 @@ void MainWindow::createDefaultCompartment() {
 		wireToolBtn(circBtn, toolCircleAction_, SvgView::Tool::Circle);
 		
 		if (addPolygonAction_) {
-			auto *polyBtn = addToolBtn(mainLayout, "hex", "Polygon (G)", addPolygonAction_);
+			auto *polyBtn = addToolBtn(mainLayout, "hex", "Polygon", addPolygonAction_);
 			connect(polyBtn, &QToolButton::clicked, addPolygonAction_, &QAction::trigger);
 		}
 		
@@ -1942,6 +1947,94 @@ void MainWindow::createDefaultCompartment() {
 			hideToolStatusLabels(true);
 		});
 		toolBtns.push_back({nodesBtn, toolEditNodesAction_});
+
+		shapeLayout->addSpacing(2);
+		if (groupAction_) {
+			addIconBtn(shapeLayout, groupAction_->icon(), "Group (Ctrl+G)", groupAction_);
+		}
+		if (ungroupAction_) {
+			addIconBtn(shapeLayout, ungroupAction_->icon(), "Ungroup (Ctrl+Shift+G)", ungroupAction_);
+		}
+
+		shapeLayout->addSpacing(2);
+		{
+			auto *alignMenuBtn = new QToolButton(defaultCompartment_);
+			alignMenuBtn->setAutoRaise(true);
+			alignMenuBtn->setPopupMode(QToolButton::InstantPopup);
+			alignMenuBtn->setToolTip("Align / Distribute");
+			alignMenuBtn->setIconSize(QSize(18, 18));
+			alignMenuBtn->setFixedSize(40, 40);
+			alignMenuBtn->setCursor(Qt::PointingHandCursor);
+			alignMenuBtn->setStyleSheet(QStringLiteral(
+				"QToolButton {"
+				"  background: rgba(12, 18, 28, 0.45);"
+				"  border: 1px solid rgba(64, 180, 255, 0.14);"
+				"  border-radius: 8px;"
+				"  padding: 2px;"
+				"}"
+				"QToolButton:hover {"
+				"  background: rgba(64, 180, 255, 0.12);"
+				"  border: 1px solid rgba(64, 180, 255, 0.30);"
+				"}"
+				"QToolButton:pressed {"
+				"  background: rgba(64, 180, 255, 0.26);"
+				"}"));
+			if (alignHCenterAction_) {
+				alignMenuBtn->setIcon(alignHCenterAction_->icon());
+			}
+			auto *alignMenu = new QMenu(alignMenuBtn);
+			if (alignLeftAction_) alignMenu->addAction(alignLeftAction_);
+			if (alignHCenterAction_) alignMenu->addAction(alignHCenterAction_);
+			if (alignRightAction_) alignMenu->addAction(alignRightAction_);
+			alignMenu->addSeparator();
+			if (alignTopAction_) alignMenu->addAction(alignTopAction_);
+			if (alignVCenterAction_) alignMenu->addAction(alignVCenterAction_);
+			if (alignBottomAction_) alignMenu->addAction(alignBottomAction_);
+			alignMenu->addSeparator();
+			if (distributeHCentersAction_) alignMenu->addAction(distributeHCentersAction_);
+			if (distributeVCentersAction_) alignMenu->addAction(distributeVCentersAction_);
+			if (distributeHGapsAction_) alignMenu->addAction(distributeHGapsAction_);
+			if (distributeVGapsAction_) alignMenu->addAction(distributeVGapsAction_);
+			if (distributeHGapsAllAction_) alignMenu->addAction(distributeHGapsAllAction_);
+			if (distributeVGapsAllAction_) alignMenu->addAction(distributeVGapsAllAction_);
+			alignMenuBtn->setMenu(alignMenu);
+			shapeLayout->addWidget(alignMenuBtn, 0, Qt::AlignHCenter);
+		}
+
+		{
+			auto *arrangeMenuBtn = new QToolButton(defaultCompartment_);
+			arrangeMenuBtn->setAutoRaise(true);
+			arrangeMenuBtn->setPopupMode(QToolButton::InstantPopup);
+			arrangeMenuBtn->setToolTip("Arrange");
+			arrangeMenuBtn->setIconSize(QSize(18, 18));
+			arrangeMenuBtn->setFixedSize(40, 40);
+			arrangeMenuBtn->setCursor(Qt::PointingHandCursor);
+			arrangeMenuBtn->setStyleSheet(QStringLiteral(
+				"QToolButton {"
+				"  background: rgba(12, 18, 28, 0.45);"
+				"  border: 1px solid rgba(64, 180, 255, 0.14);"
+				"  border-radius: 8px;"
+				"  padding: 2px;"
+				"}"
+				"QToolButton:hover {"
+				"  background: rgba(64, 180, 255, 0.12);"
+				"  border: 1px solid rgba(64, 180, 255, 0.30);"
+				"}"
+				"QToolButton:pressed {"
+				"  background: rgba(64, 180, 255, 0.26);"
+				"}"));
+			if (bringToFrontAction_) {
+				arrangeMenuBtn->setIcon(bringToFrontAction_->icon());
+			}
+			auto *arrangeMenu = new QMenu(arrangeMenuBtn);
+			if (bringToFrontAction_) arrangeMenu->addAction(bringToFrontAction_);
+			if (sendToBackAction_) arrangeMenu->addAction(sendToBackAction_);
+			arrangeMenu->addSeparator();
+			if (bringForwardAction_) arrangeMenu->addAction(bringForwardAction_);
+			if (sendBackwardAction_) arrangeMenu->addAction(sendBackwardAction_);
+			arrangeMenuBtn->setMenu(arrangeMenu);
+			shapeLayout->addWidget(arrangeMenuBtn, 0, Qt::AlignHCenter);
+		}
 		shapeLayout->addSpacing(4);
 		
 		boolUnionBtn_ = addIconBtn(shapeLayout, makeBooleanIcon(BooleanOp::Union, boolAccent, boolStroke), "Union", boolUnionAction_);

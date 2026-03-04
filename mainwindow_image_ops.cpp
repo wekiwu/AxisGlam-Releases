@@ -1574,9 +1574,37 @@ void MainWindow::importImageAtPath(const QString &path) {
 
 	const double mmPerPixel = 25.4 / static_cast<double>(imageDpi);
 
-	const double wMm = img.width() * mmPerPixel;
+	double wMm = img.width() * mmPerPixel;
+	double hMm = img.height() * mmPerPixel;
 
-	const double hMm = img.height() * mmPerPixel;
+	const QRectF canvas = workAreaRect();
+	if (canvas.width() > 1e-6 && canvas.height() > 1e-6 && (wMm > canvas.width() || hMm > canvas.height())) {
+		QMessageBox box(this);
+		box.setIcon(QMessageBox::Warning);
+		box.setWindowTitle(QStringLiteral("Large Image Import"));
+		box.setText(QStringLiteral("This image is larger than your machine canvas."));
+		box.setInformativeText(
+			QStringLiteral("Image size: %1 × %2 mm\nCanvas size: %3 × %4 mm\n\nScale to fit canvas while preserving aspect ratio?")
+				.arg(QString::number(wMm, 'f', 1))
+				.arg(QString::number(hMm, 'f', 1))
+				.arg(QString::number(canvas.width(), 'f', 1))
+				.arg(QString::number(canvas.height(), 'f', 1)));
+		auto *scaleBtn = box.addButton(QStringLiteral("Scale to Fit"), QMessageBox::AcceptRole);
+		auto *keepBtn = box.addButton(QStringLiteral("Keep Original Size"), QMessageBox::DestructiveRole);
+		auto *cancelBtn = box.addButton(QMessageBox::Cancel);
+		Q_UNUSED(scaleBtn);
+		box.exec();
+		if (box.clickedButton() == cancelBtn) {
+			return;
+		}
+		if (box.clickedButton() != keepBtn) {
+			const double scale = std::min(canvas.width() / wMm, canvas.height() / hMm);
+			if (scale > 0.0 && scale < 1.0) {
+				wMm *= scale;
+				hMm *= scale;
+			}
+		}
+	}
 
 
 
@@ -1603,9 +1631,9 @@ void MainWindow::importImageAtPath(const QString &path) {
 
 	shape.translate = QPointF(
 
-		qMax(0.0, (workAreaRect().width() - wMm) * 0.5),
+		qMax(0.0, (canvas.width() - wMm) * 0.5),
 
-		qMax(0.0, (workAreaRect().height() - hMm) * 0.5));
+		qMax(0.0, (canvas.height() - hMm) * 0.5));
 
 	after.shapes.push_back(shape);
 

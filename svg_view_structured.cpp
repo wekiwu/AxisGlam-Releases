@@ -172,6 +172,8 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 				// Decode raster image bytes using the utility which guarantees ARGB32 output.
 			QImage img = svg_image_utils::decodeImageFromDataBytes(bytes);
 			if (!img.isNull()) {
+				img = img.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+				return QPixmap::fromImage(img);
 				}
 
 				// Fallback to QPixmap::loadFromData if needed.
@@ -1542,9 +1544,14 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 				// Additional safety: check the index is valid in the cache
 				if (i >= structuredDocCache_.shapes.size()) return;
 				const QImage imgRes = fwPtr->future().result();
-			// Determine if this is a file:// URL import (should skip auto-clear)
+			// Determine if this is a user-imported raster source that should skip auto-clear.
+			// Imported images are often file:// or data:image/... and should not have implicit
+			// background-removal heuristics applied during normal display.
 			const bool isFileUrl = shape.href.startsWith("file://", Qt::CaseInsensitive) ||
 								   shape.href.startsWith("file:///", Qt::CaseInsensitive);
+			const bool isRasterDataUrl = shape.href.startsWith("data:image/", Qt::CaseInsensitive) &&
+				!shape.href.startsWith("data:image/svg", Qt::CaseInsensitive);
+			const bool skipAutoClearForImport = isFileUrl || isRasterDataUrl;
 			QImage work = imgRes.convertToFormat(QImage::Format_ARGB32);
 			// Diagnostic: save pre-processed work image to help trace alpha changes
 			{
@@ -1798,7 +1805,10 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 				{
 					QString diagDir = QDir::tempPath(); QDir d(diagDir); if (!d.exists("AxisGlamDiagnostics")) d.mkdir("AxisGlamDiagnostics"); d.cd("AxisGlamDiagnostics"); QString out = d.filePath(QStringLiteral("preview_before_removebg_%1.png").arg(i)); QImage dbg = previewImg.convertToFormat(QImage::Format_ARGB32); int trans=0, tot=0; for (int yy=0; yy<dbg.height(); ++yy){ const QRgb *row=reinterpret_cast<const QRgb*>(dbg.constScanLine(yy)); for (int xx=0; xx<dbg.width(); ++xx){ ++tot; if (qAlpha(row[xx])==0) ++trans; } } dbg.save(out, "PNG");
 				}
-				bool bgRemoved = removeBg(previewImg);
+				bool bgRemoved = false;
+				if (!skipAutoClearForImport) {
+					bgRemoved = removeBg(previewImg);
+				}
 				// Diagnostic: save preview after background removal
 				{
 					QString diagDir = QDir::tempPath(); QDir d(diagDir); if (!d.exists("AxisGlamDiagnostics")) d.mkdir("AxisGlamDiagnostics"); d.cd("AxisGlamDiagnostics"); QString out = d.filePath(QStringLiteral("preview_after_removebg_%1.png").arg(i)); QImage dbg = previewImg.convertToFormat(QImage::Format_ARGB32); int trans=0, tot=0; for (int yy=0; yy<dbg.height(); ++yy){ const QRgb *row=reinterpret_cast<const QRgb*>(dbg.constScanLine(yy)); for (int xx=0; xx<dbg.width(); ++xx){ ++tot; if (qAlpha(row[xx])==0) ++trans; } } dbg.save(out, "PNG");
@@ -2034,7 +2044,9 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 						fullForItem = fullForItem.scaled(maxFullDim, maxFullDim, Qt::KeepAspectRatio, Qt::SmoothTransformation);
 					}
 					// Reuse the preview background remover to keep the processed full image consistent.
-					removeBg(fullForItem);
+					if (!skipAutoClearForImport) {
+						removeBg(fullForItem);
+					}
 					fullForItem = applyRasterOverridesLivePreview(std::move(fullForItem), shape);
 
 					QImage previewForItem = fullForItem;
@@ -2061,7 +2073,7 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 #endif
 					return;
 				}
-				imgPtr.data()->setPreviewAndFullImage(pmPreview, imgResProcessed, isFileUrl /* skipAutoClear */);
+				imgPtr.data()->setPreviewAndFullImage(pmPreview, imgResProcessed, skipAutoClearForImport);
 					// Previously we enqueued deferred conversions here which
 					// could race with thread shutdown or event posting internals
 					// and cause crashes. To be safe, keep the full QImage stored

@@ -186,21 +186,21 @@ void MainWindow::createActions() {
 
 
 
-		importIntoLayerAction_ = new QAction("Import &SVG Into New Layer…", this);
+		importIntoLayerAction_ = new QAction("Import &File Into New Layer…", this);
 
 		importIntoLayerAction_->setIcon(makeImportIcon(palette().color(QPalette::Highlight), palette().color(QPalette::WindowText)));
 
-		importIntoLayerAction_->setToolTip("Import an SVG into a new layer");
+		importIntoLayerAction_->setToolTip("Import SVG, PDF/AI/EPS, DXF, LightBurn, XCS, HPGL, or images into new layer(s)");
 
 		connect(importIntoLayerAction_, &QAction::triggered, this, [this]() { importSvgIntoNewLayer(); });
 
 
 
-		importImageIntoLayerAction_ = new QAction("Import &Image Into New Layer…", this);
+		importImageIntoLayerAction_ = new QAction("Import &Image (Quick)…", this);
 
 		importImageIntoLayerAction_->setIcon(makeImageIcon(palette().color(QPalette::Highlight), palette().color(QPalette::WindowText)));
 
-		importImageIntoLayerAction_->setToolTip("Import an image into a new layer (for engraving or tracing)");
+		importImageIntoLayerAction_->setToolTip("Quick image-only import into a new layer");
 
 		connect(importImageIntoLayerAction_, &QAction::triggered, this, [this]() { importImageIntoNewLayer(); });
 
@@ -227,6 +227,34 @@ void MainWindow::createActions() {
 		saveAsAction_->setShortcut(QKeySequence::SaveAs);
 
 		connect(saveAsAction_, &QAction::triggered, this, &MainWindow::saveAs);
+
+
+
+		exportSvgAction_ = new QAction("Export &SVG…", this);
+
+		exportSvgAction_->setIcon(makeExportIcon(palette().color(QPalette::Highlight), palette().color(QPalette::WindowText)));
+
+		exportSvgAction_->setToolTip("Export the current document as SVG");
+
+		connect(exportSvgAction_, &QAction::triggered, this, [this] {
+
+			exportSvg();
+
+		});
+
+
+
+		exportSelectionToSvgAction_ = new QAction("Export &Selection to SVG…", this);
+
+		exportSelectionToSvgAction_->setIcon(makeExportIcon(palette().color(QPalette::Highlight), palette().color(QPalette::WindowText)));
+
+		exportSelectionToSvgAction_->setToolTip("Export only the current selection as a standalone SVG file");
+
+		connect(exportSelectionToSvgAction_, &QAction::triggered, this, [this] {
+
+			exportSelectionToSvg();
+
+		});
 
 
 
