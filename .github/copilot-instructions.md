@@ -54,10 +54,11 @@
 ## Packaging & Release Workflow
 
 When the user says **"package and push"**, **"package"**, **"release"**, **"push a release"**, or **"update the download"**, it means:
-1) build all desktop/mobile platforms together (Linux, macOS, Android, and iOS),
-2) package outputs,
-3) upload release assets to GitHub,
-4) update website download links/labels/version text if needed.
+1) build Windows and Android locally first,
+2) build Linux/macOS/iOS on GitHub Actions,
+3) package outputs,
+4) upload release assets to GitHub,
+5) update website download links/labels/version text if needed.
 
 Follow these steps **exactly**.
 
@@ -85,8 +86,8 @@ if (!(Test-Path $iscc)) { $iscc = "${env:ProgramFiles}\Inno Setup 6\ISCC.exe" }
 Use workflow `Cross-Platform Builds` (`.github/workflows/cross-platform-builds.yml`).
 
 ```powershell
-# Linux + macOS + Android + iOS
-gh workflow run "Cross-Platform Builds" --repo wekiwu/Axis
+# Linux + macOS + iOS (Android stays local unless explicitly needed)
+gh workflow run "Cross-Platform Builds" --repo wekiwu/Axis --field build_linux=true --field build_macos=true --field build_ios=true --field build_android=false
 ```
 
 Then monitor completion and confirm success before publishing:
@@ -99,10 +100,12 @@ gh run watch <RUN_ID> --repo wekiwu/Axis
 ### Step 3.1: GitHub Actions minute-saving policy (strict)
 
 - **Do not trigger `Cross-Platform Builds` on every source push.** The workflow is intentionally limited to `pull_request` and manual `workflow_dispatch`.
+- **PRs are Linux-only compile checks.** Keep macOS/iOS for manual dispatch when needed.
 - **Use one active run per ref.** Keep `concurrency` enabled (`cross-platform-builds-${{ github.ref }}` with `cancel-in-progress: true`) so stale runs are auto-cancelled.
 - **Prefer manual dispatch while iterating CI fixes.** Push code first, then run one explicit workflow dispatch to avoid duplicate runs.
 - **Before launching a new run, check for an active one** with `gh run list --repo wekiwu/Axis --workflow "Cross-Platform Builds" --limit 5`.
 - **Do not run overlapping watches/polls** on multiple runs when only the latest run matters.
+- **Keep Android in local builds by default.** Use GitHub Android only when local Android toolchain parity is in question.
 
 ### Step 4: Package release assets
 

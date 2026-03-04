@@ -7,7 +7,34 @@ env:
 on:
   pull_request:
     branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "**/*.txt"
+      - "**/*.log"
+      - "build/**"
+      - "server/**"
   workflow_dispatch:
+    inputs:
+      build_linux:
+        description: "Build Linux"
+        required: false
+        default: true
+        type: boolean
+      build_macos:
+        description: "Build macOS"
+        required: false
+        default: true
+        type: boolean
+      build_ios:
+        description: "Build iOS"
+        required: false
+        default: true
+        type: boolean
+      build_android:
+        description: "Build Android (normally local only)"
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: cross-platform-builds-${{ github.ref }}
@@ -16,10 +43,14 @@ concurrency:
 jobs:
   linux:
     name: Linux (Qt Desktop)
+    if: ${{ !github.event.pull_request.draft && (github.event_name == 'pull_request' || inputs.build_linux) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
 
       - name: Install system deps
         run: |
@@ -84,22 +115,29 @@ jobs:
         run: cmake --build build-linux --config Release --target LaserApp
 
       - name: Package
+        if: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
           tar -czf AxisGlam-linux-x64.tar.gz -C build-linux .
 
       - name: Upload artifact
+        if: ${{ github.event_name == 'workflow_dispatch' }}
         uses: actions/upload-artifact@v4
         with:
           name: axisglam-linux-x64
           path: AxisGlam-linux-x64.tar.gz
+          retention-days: 5
           if-no-files-found: error
 
   macos:
     name: macOS (Qt Desktop)
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_macos }}
     runs-on: macos-latest
+    timeout-minutes: 35
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
 
       - name: Install Ninja
         run: brew list ninja >/dev/null 2>&1 || brew install ninja
@@ -145,14 +183,19 @@ jobs:
         with:
           name: axisglam-macos-universal
           path: AxisGlam-macos-universal.tar.gz
+          retention-days: 5
           if-no-files-found: error
 
   android:
     name: Android (arm64-v8a)
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_android }}
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
 
       - name: Install Java
         uses: actions/setup-java@v4
@@ -246,14 +289,19 @@ jobs:
         with:
           name: axisglam-android-arm64-v8a
           path: AxisGlam-android-arm64-v8a.tar.gz
+          retention-days: 5
           if-no-files-found: error
 
   ios:
     name: iOS (Apple)
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_ios }}
     runs-on: macos-latest
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
 
       - name: Install Ninja
         run: brew list ninja >/dev/null 2>&1 || brew install ninja
@@ -333,4 +381,5 @@ jobs:
         with:
           name: axisglam-ios-simulator
           path: AxisGlam-ios-simulator.tar.gz
+          retention-days: 5
           if-no-files-found: error
