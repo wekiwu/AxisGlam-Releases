@@ -523,6 +523,7 @@ jobs:
             -DQt6Network_DIR="$QT_IOS_CMAKE_PREFIX/Qt6Network" \
             -DQt6Svg_DIR="$QT_IOS_CMAKE_PREFIX/Qt6Svg" \
             -DQt6OpenGL_DIR="$QT_IOS_CMAKE_PREFIX/Qt6OpenGL" \
+            -DQt6Widgets_DIR="$QT_IOS_CMAKE_PREFIX/Qt6Widgets" \
             -DQt6HostInfo_DIR="$QT_HOST_PATH_CMAKE_DIR/Qt6HostInfo" \
             -DQT_HOST_PATH="$QT_HOST_PATH" \
             -DQT_HOST_PATH_CMAKE_DIR="$QT_HOST_PATH_CMAKE_DIR" \
