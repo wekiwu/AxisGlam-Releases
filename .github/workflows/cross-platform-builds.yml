@@ -136,17 +136,15 @@ jobs:
           fi
 
           # Create .desktop file
-          cat > AppDir/usr/share/applications/axisglam.desktop << 'EOF'
-          [Desktop Entry]
-          Name=AxisGlam
-          Exec=AxisGlam
-          Icon=axisglam
-          Type=Application
-          Categories=Graphics;Engineering;
-          Comment=Laser cutter/engraver design and control
-          EOF
-          # Fix leading whitespace
-          sed -i 's/^          //' AppDir/usr/share/applications/axisglam.desktop
+          {
+            echo '[Desktop Entry]'
+            echo 'Name=AxisGlam'
+            echo 'Exec=AxisGlam'
+            echo 'Icon=axisglam'
+            echo 'Type=Application'
+            echo 'Categories=Graphics;Engineering;'
+            echo 'Comment=Laser cutter/engraver design and control'
+          } > AppDir/usr/share/applications/axisglam.desktop
 
           # Also place desktop file at AppDir root for linuxdeploy
           cp AppDir/usr/share/applications/axisglam.desktop AppDir/
@@ -175,14 +173,13 @@ jobs:
             cp -a "$QT_ROOT_DIR"/lib/libQt6*.so* AxisGlam-linux/ 2>/dev/null || true
             cp -a "$QT_ROOT_DIR"/plugins AxisGlam-linux/ 2>/dev/null || true
             # Create launch script
-            cat > AxisGlam-linux/run.sh << 'LAUNCHER'
-            #!/bin/bash
-            DIR="$(cd "$(dirname "$0")" && pwd)"
-            export LD_LIBRARY_PATH="$DIR:$LD_LIBRARY_PATH"
-            export QT_PLUGIN_PATH="$DIR/plugins"
-            exec "$DIR/AxisGlam" "$@"
-            LAUNCHER
-            sed -i 's/^            //' AxisGlam-linux/run.sh
+            {
+              echo '#!/bin/bash'
+              echo 'DIR="$(cd "$(dirname "$0")" && pwd)"'
+              echo 'export LD_LIBRARY_PATH="$DIR:$LD_LIBRARY_PATH"'
+              echo 'export QT_PLUGIN_PATH="$DIR/plugins"'
+              echo 'exec "$DIR/AxisGlam" "$@"'
+            } > AxisGlam-linux/run.sh
             chmod +x AxisGlam-linux/run.sh AxisGlam-linux/AxisGlam
             tar -czf AxisGlam-linux-x64.tar.gz AxisGlam-linux/
           fi

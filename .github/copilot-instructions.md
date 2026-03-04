@@ -1,5 +1,89 @@
 # Copilot Instructions - AxisGlam (LaserApp)
 
+## Target Platforms
+
+AxisGlam builds and ships on **5 platforms**. All C++ code must compile cleanly on every target:
+
+| Platform | Compiler | Qt target | Build location | Package format |
+|----------|----------|-----------|---------------|----------------|
+| **Windows** | MSVC 2022 x64 | `desktop` | Local (`build/`) | `AxisGlamSetup.exe` (Inno Setup) |
+| **Linux** | GCC 12+ (x86_64) | `desktop gcc_64` | GitHub Actions | `.AppImage` (linuxdeploy) |
+| **macOS** | Apple Clang 16+ | `desktop clang_64` | GitHub Actions | `.dmg` (macdeployqt + create-dmg) |
+| **Android** | NDK r26 Clang (arm64-v8a) | `android_arm64_v8a` | Local | Signed `.apk` (androiddeployqt) |
+| **iOS** | Apple Clang 16+ (arm64) | `ios` | GitHub Actions | Unsigned `.ipa` |
+
+## Cross-Platform Coding Rules
+
+### Platform availability of Qt modules
+
+| Module | Windows | Linux | macOS | Android | iOS |
+|--------|---------|-------|-------|---------|-----|
+| `QSerialPort` | ✅ | ✅ | ✅ | ❌ | ❌ |
+| `QProcess` | ✅ | ✅ | ✅ | ❌ | ❌ |
+| `QPrinter` / `QPrintDialog` | ✅ | ✅ | ✅ | ❌ | ❌ |
+| `QtCharts` | ✅ | ✅ | ✅ | ❌ | ❌ |
+| `QWebSocket` | ✅ | ✅ | ✅ | ❌ (cmake flag) | ❌ (cmake flag) |
+| `ONNX Runtime` | ✅ | ❌ | ❌ | ❌ | ❌ |
+
+### Guard patterns — use these exactly
+
+```cpp
+// Serial port (unavailable on Android & iOS)
+#ifdef LASERAPP_USE_QT_SERIALPORT
+#include <QSerialPort>
+// ... serial code ...
+#endif
+
+// Process (unavailable on Android & iOS)
+#if defined(QT_FEATURE_process) && QT_FEATURE_process == 1
+#include <QProcess>
+// ... process code ...
+#endif
+
+// WebSockets (CMake flag: only when Qt6::WebSockets found)
+#ifdef LASERAPP_USE_QT_WEBSOCKETS
+#include <QWebSocket>
+// ... websocket code ...
+#endif
+
+// Printing (unavailable on Android & iOS)
+#if !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
+#include <QPrinter>
+// ... printing code ...
+#endif
+
+// ONNX Runtime (Windows desktop only)
+#ifdef LASERAPP_USE_ONNXRUNTIME
+#include <onnxruntime_cxx_api.h>
+// ... AI inference code ...
+#endif
+
+// Windows-only APIs (e.g., COM, Registry, WinUSB)
+#ifdef Q_OS_WIN
+// ... Windows code ...
+#endif
+```
+
+### Clang compatibility (macOS & iOS)
+
+- **Nested struct default member initializers:** If a class has a nested struct with DMIs (e.g., `double x = 0.0;`) and uses `= default` on its constructor, Clang errors. Use `ClassName() {}` instead of `ClassName() = default;`.
+- **No MSVC extensions:** Avoid `__int64`, `__declspec`, `#pragma comment(lib, ...)` without `#ifdef Q_OS_WIN` guards.
+- **Include what you use in headers.** `.cpp` files get `<algorithm>`, `<cmath>`, etc. from `pch.h`, but headers must include their own dependencies explicitly.
+
+### Android-specific
+
+- No filesystem access to arbitrary paths — use Qt resource system or app-specific storage.
+- No `QProcess`, `QSerialPort`, `QPrinter`, `QtCharts`.
+- Android source files (`android_usb_bridge.cpp`, `android_serial_port.cpp`) are only compiled when `_ANDROID_BUILD` is set.
+- `AndroidManifest.xml` and resources live in `android/`.
+
+### iOS-specific
+
+- Static linking (all Qt libs are `.a` archives).
+- No `QProcess`, `QSerialPort`, `QPrinter`, `QtCharts`, `QWebSocket`.
+- ONNX Runtime disabled. AI model files (176MB+) are NOT in git and NOT copied on iOS.
+- Deployment target: 14.0. Architecture: arm64 only.
+
 ## File Size & Structure Rules
 
 - **Maximum file size: 1000 lines.** No source file (`.cpp` or `.h`) should exceed 1000 lines.
@@ -32,10 +116,12 @@
 
 ## Build
 
-- CMake with C++17, Qt 6, MSVC 2022
-- Build directory: `d:\Github\LaserApp\build`
+- CMake with C++17, Qt 6, MSVC 2022 (Windows), GCC 12+ (Linux), Apple Clang 16+ (macOS/iOS), NDK r26 Clang (Android)
+- Build directory: `d:\Github\LaserApp\build` (Windows local)
 - Build command: `cmake --build build --config Release --target LaserApp`
 - Entry point: `main_new.cpp` (NOT `main.cpp`)
+- CI workflow: `.github/workflows/cross-platform-builds.yml` — builds Linux, macOS, iOS, Android via GitHub Actions
+- Qt version: 6.5.3 for CI platforms, 6.10.2 for local Windows
 
 ## Website / Server
 
@@ -81,12 +167,22 @@ if (!(Test-Path $iscc)) { $iscc = "${env:ProgramFiles}\Inno Setup 6\ISCC.exe" }
 - `<VERSION>` must match installer metadata and app version strings.
 - Output: `installer/AxisGlamSetup.exe`.
 
-### Step 3: Build non-Windows targets via GitHub Actions
+### Step 2.1: Build Android APK (local)
 
-Use workflow `Cross-Platform Builds` (`.github/workflows/cross-platform-builds.yml`).
+Android is **always** built locally, never on GitHub Actions. Use the local build script:
 
 ```powershell
-# Linux + macOS + iOS (Android stays local unless explicitly needed)
+.\build_android.ps1
+```
+
+Output: signed `.apk` ready for upload.
+
+### Step 3: Build non-Windows targets via GitHub Actions
+
+Use workflow `Cross-Platform Builds` (`.github/workflows/cross-platform-builds.yml`). **Android is excluded** — it is built locally in Step 2.1.
+
+```powershell
+# Linux + macOS + iOS only (Android is always local)
 gh workflow run "Cross-Platform Builds" --repo wekiwu/Axis --field build_linux=true --field build_macos=true --field build_ios=true --field build_android=false
 ```
 
@@ -105,12 +201,22 @@ gh run watch <RUN_ID> --repo wekiwu/Axis
 - **Prefer manual dispatch while iterating CI fixes.** Push code first, then run one explicit workflow dispatch to avoid duplicate runs.
 - **Before launching a new run, check for an active one** with `gh run list --repo wekiwu/Axis --workflow "Cross-Platform Builds" --limit 5`.
 - **Do not run overlapping watches/polls** on multiple runs when only the latest run matters.
-- **Keep Android in local builds by default.** Use GitHub Android only when local Android toolchain parity is in question.
+- **Android is always built locally.** Never use GitHub Actions for Android builds.
 
 ### Step 4: Package release assets
 
-- Always include `installer/AxisGlamSetup.exe`.
-- Include platform artifacts produced by the workflow (Linux/macOS/Android/iOS when requested).
+- Always include `installer/AxisGlamSetup.exe` (built locally in Step 2).
+- Download CI artifacts from the completed workflow run:
+
+```powershell
+gh run download <RUN_ID> --repo wekiwu/Axis --dir ci-artifacts
+```
+
+- Expected platform artifacts (when all platforms are built):
+  - `AxisGlam-linux-x64.AppImage` (or `.tar.gz` fallback)
+  - `AxisGlam-macos.dmg` (or `.zip` fallback)
+  - `AxisGlam-android-arm64.apk` (signed, or `.tar.gz` fallback)
+  - `AxisGlam-ios-unsigned.ipa` (or `.tar.gz` fallback)
 - Use stable, explicit asset filenames and keep website links aligned with those names.
 
 ### Step 5: Create GitHub Release on `wekiwu/AxisGlam-Releases`
@@ -122,7 +228,13 @@ gh run watch <RUN_ID> --repo wekiwu/Axis
 
 ```powershell
 gh release delete v<VERSION> --repo wekiwu/AxisGlam-Releases --yes --cleanup-tag 2>$null
-gh release create v<VERSION> --repo wekiwu/AxisGlam-Releases --title "AxisGlam v<VERSION>" --notes "<Release notes>" --latest "installer\AxisGlamSetup.exe" <OTHER_ASSETS>
+gh release create v<VERSION> --repo wekiwu/AxisGlam-Releases `
+  --title "AxisGlam v<VERSION>" --notes "<Release notes>" --latest `
+  "installer\AxisGlamSetup.exe" `
+  "AxisGlam-linux-x64.AppImage" `
+  "AxisGlam-macos.dmg" `
+  "AxisGlam-android-arm64.apk" `
+  "AxisGlam-ios-unsigned.ipa"
 gh release view v<VERSION> --repo wekiwu/AxisGlam-Releases --json assets
 ```
 
@@ -163,11 +275,39 @@ Pop-Location
 
 The website (`download.html`) uses release asset URLs — keep them in sync with actual uploaded filenames:
 
-| Link | URL | Asset filename |
-|------|-----|---------------|
+| Platform | URL | Asset filename |
+|----------|-----|---------------|
 | Windows Installer | `https://github.com/wekiwu/AxisGlam-Releases/releases/latest/download/AxisGlamSetup.exe` | `AxisGlamSetup.exe` |
+| Linux AppImage | `https://github.com/wekiwu/AxisGlam-Releases/releases/latest/download/AxisGlam-linux-x64.AppImage` | `AxisGlam-linux-x64.AppImage` |
+| macOS DMG | `https://github.com/wekiwu/AxisGlam-Releases/releases/latest/download/AxisGlam-macos.dmg` | `AxisGlam-macos.dmg` |
+| Android APK | `https://github.com/wekiwu/AxisGlam-Releases/releases/latest/download/AxisGlam-android-arm64.apk` | `AxisGlam-android-arm64.apk` |
+| iOS IPA | `https://github.com/wekiwu/AxisGlam-Releases/releases/latest/download/AxisGlam-ios-unsigned.ipa` | `AxisGlam-ios-unsigned.ipa` |
 
-When adding/changing Linux/macOS/Android/iOS assets, add/update website links so each button targets the matching uploaded filename.
+When adding/changing assets, add/update website links so each button targets the matching uploaded filename.
+
+### CI Packaging Output
+
+The CI workflow produces these distributable packages per platform:
+
+| Platform | Package step | Primary output | Fallback output |
+|----------|-------------|----------------|-----------------|
+| **Linux** | linuxdeploy + AppImage plugin | `AxisGlam-linux-x64.AppImage` | `AxisGlam-linux-x64.tar.gz` (self-contained tarball with Qt libs + launch script) |
+| **macOS** | macdeployqt + create-dmg | `AxisGlam-macos.dmg` | `AxisGlam-macos.zip` (.app bundle) |
+| **Android** | androiddeployqt + Gradle + signing | `AxisGlam-android-arm64.apk` (signed) | `AxisGlam-android-arm64-v8a.tar.gz` |
+| **iOS** | .app → Payload/ → zip as .ipa | `AxisGlam-ios-unsigned.ipa` | `AxisGlam-ios.tar.gz` |
+
+### Android APK Signing
+
+The Android APK is signed automatically in CI using GitHub Actions secrets:
+
+| Secret | Purpose |
+|--------|---------|
+| `ANDROID_KEYSTORE_BASE64` | Base64-encoded release keystore |
+| `ANDROID_KEYSTORE_PASSWORD` | Keystore password |
+| `ANDROID_KEY_ALIAS` | Key alias (`axisglam`) |
+| `ANDROID_KEY_PASSWORD` | Key password |
+
+Local keystore backup: `%USERPROFILE%\.axisglam-keys\` — **never lose this file**, Android requires the same key for app updates.
 
 ### Version String
 

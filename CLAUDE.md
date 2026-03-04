@@ -7,9 +7,30 @@
 ## Build System
 
 - **CMake** with C++17 (`CMAKE_CXX_STANDARD 17`)
-- **Qt 6.10.2** (MSVC 2022 x64 on Windows, Android arm64-v8a for mobile)
+- **Qt 6.10.2** (MSVC 2022 x64 on Windows), **Qt 6.5.3** (CI: Linux gcc_64, macOS clang_64, iOS, Android arm64_v8a)
 - Precompiled headers enabled (`pch.h`)
 - AUTOMOC on, AUTORCC on
+
+### Target Platforms
+
+| Platform | Compiler | Qt target | Build location | Package format |
+|----------|----------|-----------|---------------|----------------|
+| **Windows** | MSVC 2022 x64 | `desktop` | Local (`build/`) | `AxisGlamSetup.exe` (Inno Setup) |
+| **Linux** | GCC 12+ (x86_64) | `desktop gcc_64` | GitHub Actions | `.AppImage` (linuxdeploy) |
+| **macOS** | Apple Clang 16+ | `desktop clang_64` | GitHub Actions | `.dmg` (macdeployqt + create-dmg) |
+| **Android** | NDK r26 Clang (arm64-v8a) | `android_arm64_v8a` | Local | Signed `.apk` (androiddeployqt) |
+| **iOS** | Apple Clang 16+ (arm64) | `ios` | GitHub Actions | Unsigned `.ipa` |
+
+### Cross-Platform Guard Patterns
+
+```cpp
+#ifdef LASERAPP_USE_QT_SERIALPORT   // unavailable on Android & iOS
+#ifdef LASERAPP_USE_QT_WEBSOCKETS   // CMake flag
+#if defined(QT_FEATURE_process) && QT_FEATURE_process == 1  // no QProcess on mobile
+#if !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)  // printing
+#ifdef LASERAPP_USE_ONNXRUNTIME     // Windows desktop only
+#ifdef Q_OS_WIN                     // Windows-only APIs
+```
 
 ### Build Commands
 
@@ -54,7 +75,28 @@ GitHub Actions minute-saving policy (strict):
 - **Prefer manual dispatch while iterating CI fixes.** Push code first, then run one explicit workflow dispatch to avoid duplicate runs.
 - **Before launching a new run, check for an active one** with `gh run list --repo wekiwu/Axis --workflow "Cross-Platform Builds" --limit 5`.
 - **Do not run overlapping watches/polls** on multiple runs when only the latest run matters.
-- **Keep Android in local builds by default.** Use GitHub Android only when local Android toolchain parity is in question.
+- **Android is always built locally.** Never use GitHub Actions for Android builds.
+
+### CI Packaging Output
+
+| Platform | Primary output | Fallback |
+|----------|---------------|----------|
+| **Linux** | `AxisGlam-linux-x64.AppImage` | `.tar.gz` |
+| **macOS** | `AxisGlam-macos.dmg` | `.zip` |
+| **Android** | `AxisGlam-android-arm64.apk` (signed) | `.tar.gz` |
+| **iOS** | `AxisGlam-ios-unsigned.ipa` | `.tar.gz` |
+
+### Android APK Signing
+
+Signed in CI via GitHub Actions secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`). Local keystore backup: `%USERPROFILE%\.axisglam-keys\`.
+
+### GitHub Repositories
+
+| Repo | Visibility | Purpose |
+|------|-----------|---------|
+| `wekiwu/Axis` | Private | Source code (this repo) |
+| `wekiwu/AxisGlam-Releases` | Public | Release assets only — no source code |
+| `wekiwu/AxisGlam-Server` | Private | License server + website (`server/AxisGlam-Server/`) |
 
 ### External Dependencies (FetchContent)
 
