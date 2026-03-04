@@ -75,10 +75,12 @@ signals:
 	void klipperMessage(const QString &msg);
 
 private slots:
+#ifdef LASERAPP_USE_QT_WEBSOCKETS
 	void onWebSocketConnected();
 	void onWebSocketDisconnected();
 	void onWebSocketTextReceived(const QString &message);
 	void onWebSocketError();
+#endif
 	void onPollTimer();
 	void onReconnectTimer();
 
@@ -86,7 +88,9 @@ private:
 	// Connection
 	ConnectionState connState_ = ConnectionState::Disconnected;
 	QNetworkAccessManager *nam_ = nullptr;
+#ifdef LASERAPP_USE_QT_WEBSOCKETS
 	QWebSocket *ws_ = nullptr;
+#endif
 	QString host_;
 	quint16 port_ = 7125;  // default Moonraker port
 	bool autoReconnect_ = false;
@@ -121,12 +125,14 @@ private:
 	              std::function<void(const QJsonObject &)> onSuccess = {},
 	              std::function<void(const QString &)> onError = {});
 
+#ifdef LASERAPP_USE_QT_WEBSOCKETS
 	// WebSocket management
 	void connectWebSocket();
 
 	// WebSocket commands
 	void wsSubscribeStatus();
 	void wsSendJsonRpc(const QString &method, const QJsonObject &params = {});
+#endif
 
 	// Response parsing
 	void handleStatusUpdate(const QJsonObject &result);

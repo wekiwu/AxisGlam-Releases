@@ -7,7 +7,9 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
+#ifdef LASERAPP_USE_QT_WEBSOCKETS
 #include <QWebSocket>
+#endif
 #include <QUrlQuery>
 
 namespace laserapp {
@@ -86,6 +88,11 @@ QString KlipperController::moonrakerUrl() const
 
 bool KlipperController::connectTcp(const QString &host, quint16 port, QString *error)
 {
+#ifndef LASERAPP_USE_QT_WEBSOCKETS
+	Q_UNUSED(host); Q_UNUSED(port);
+	if (error) *error = QStringLiteral("WebSocket support not available on this platform");
+	return false;
+#else
 	if (ws_) disconnect();
 
 	host_ = host;
@@ -113,6 +120,7 @@ bool KlipperController::connectTcp(const QString &host, quint16 port, QString *e
 	);
 
 	return true; // Connection is asynchronous
+#endif // LASERAPP_USE_QT_WEBSOCKETS
 }
 
 void KlipperController::disconnect()
@@ -126,11 +134,13 @@ void KlipperController::disconnect()
 	jobActive_ = false;
 	jobPaused_ = false;
 
+#ifdef LASERAPP_USE_QT_WEBSOCKETS
 	if (ws_) {
 		ws_->close();
 		ws_->deleteLater();
 		ws_ = nullptr;
 	}
+#endif
 
 	setConnectionState(ConnectionState::Disconnected);
 }
@@ -138,6 +148,8 @@ void KlipperController::disconnect()
 // ---------------------------------------------------------------------------
 // WebSocket management (private, called after HTTP check)
 // ---------------------------------------------------------------------------
+
+#ifdef LASERAPP_USE_QT_WEBSOCKETS
 
 void KlipperController::connectWebSocket()
 {
@@ -230,12 +242,16 @@ void KlipperController::onWebSocketTextReceived(const QString &message)
 	}
 }
 
+#endif // LASERAPP_USE_QT_WEBSOCKETS
+
 void KlipperController::onReconnectTimer()
 {
+#ifdef LASERAPP_USE_QT_WEBSOCKETS
 	if (connState_ == ConnectionState::Disconnected) return;
 	reconnectAttempts_++;
 	emit logMessage(QStringLiteral("[Klipper] Reconnect attempt %1...").arg(reconnectAttempts_));
 	connectWebSocket();
+#endif
 }
 
 // ---------------------------------------------------------------------------
@@ -256,8 +272,12 @@ void KlipperController::requestStatusReport()
 	objects[QStringLiteral("fan")] = QJsonValue();
 	params[QStringLiteral("objects")] = objects;
 
+#ifdef LASERAPP_USE_QT_WEBSOCKETS
 	wsSendJsonRpc(QStringLiteral("printer.objects.query"), params);
+#endif
 }
+
+#ifdef LASERAPP_USE_QT_WEBSOCKETS
 
 void KlipperController::wsSubscribeStatus()
 {
@@ -288,6 +308,8 @@ void KlipperController::wsSendJsonRpc(const QString &method, const QJsonObject &
 
 	ws_->sendTextMessage(QString::fromUtf8(QJsonDocument(msg).toJson(QJsonDocument::Compact)));
 }
+
+#endif // LASERAPP_USE_QT_WEBSOCKETS
 
 // ---------------------------------------------------------------------------
 // HTTP API helpers
