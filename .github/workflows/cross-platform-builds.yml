@@ -106,7 +106,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install Ninja
-        run: brew install ninja
+        run: brew list ninja >/dev/null 2>&1 || brew install ninja
 
       - name: Install Qt ${{ env.QT_VERSION }} (macOS)
         uses: jurplel/install-qt-action@v4
@@ -119,23 +119,15 @@ jobs:
 
       - name: Resolve Qt paths
         run: |
-          QT_ANDROID_PREFIX="$GITHUB_WORKSPACE/Qt/${{ env.QT_VERSION }}/android_arm64_v8a/lib/cmake"
-          QT_HOST_PATH="$GITHUB_WORKSPACE/Qt/${{ env.QT_VERSION }}/gcc_64"
-          QT6_CONFIG="$QT_ANDROID_PREFIX/Qt6/Qt6Config.cmake"
-          if [ ! -f "$QT6_CONFIG" ]; then
-            echo "Android Qt6Config.cmake not found at $QT6_CONFIG"
+          QT6_CONFIG=$(find "$QT_ROOT_DIR" -type f -name Qt6Config.cmake | head -n 1)
+          if [ -z "$QT6_CONFIG" ]; then
+            echo "Qt6Config.cmake not found under QT_ROOT_DIR=$QT_ROOT_DIR"
             exit 1
           fi
-          if [ ! -d "$QT_HOST_PATH/lib/cmake" ]; then
-            echo "Qt host tools path not found at $QT_HOST_PATH/lib/cmake"
-            exit 1
-          fi
-          QT6_DIR="$QT_ANDROID_PREFIX/Qt6"
-          QT_CMAKE_PREFIX_PATH="$QT_ANDROID_PREFIX"
+          QT6_DIR=$(dirname "$QT6_CONFIG")
+          QT_CMAKE_PREFIX_PATH=$(cd "$QT6_DIR/.." && pwd)
           echo "QT6_DIR=$QT6_DIR" >> "$GITHUB_ENV"
           echo "QT_CMAKE_PREFIX_PATH=$QT_CMAKE_PREFIX_PATH" >> "$GITHUB_ENV"
-          echo "QT_HOST_PATH=$QT_HOST_PATH" >> "$GITHUB_ENV"
-          echo "QT_HOST_PATH_CMAKE_DIR=$QT_HOST_PATH/lib/cmake" >> "$GITHUB_ENV"
 
       - name: Configure
         run: >
@@ -203,15 +195,23 @@ jobs:
 
       - name: Resolve Qt paths
         run: |
-          QT6_CONFIG=$(find "$QT_ROOT_DIR" -type f -name Qt6Config.cmake | head -n 1)
-          if [ -z "$QT6_CONFIG" ]; then
-            echo "Qt6Config.cmake not found under QT_ROOT_DIR=$QT_ROOT_DIR"
+          QT_ANDROID_PREFIX="$GITHUB_WORKSPACE/Qt/${{ env.QT_VERSION }}/android_arm64_v8a/lib/cmake"
+          QT_HOST_PATH="$GITHUB_WORKSPACE/Qt/${{ env.QT_VERSION }}/gcc_64"
+          QT6_CONFIG="$QT_ANDROID_PREFIX/Qt6/Qt6Config.cmake"
+          if [ ! -f "$QT6_CONFIG" ]; then
+            echo "Android Qt6Config.cmake not found at $QT6_CONFIG"
             exit 1
           fi
-          QT6_DIR=$(dirname "$QT6_CONFIG")
-          QT_CMAKE_PREFIX_PATH=$(cd "$QT6_DIR/.." && pwd)
+          if [ ! -d "$QT_HOST_PATH/lib/cmake" ]; then
+            echo "Qt host tools path not found at $QT_HOST_PATH/lib/cmake"
+            exit 1
+          fi
+          QT6_DIR="$QT_ANDROID_PREFIX/Qt6"
+          QT_CMAKE_PREFIX_PATH="$QT_ANDROID_PREFIX"
           echo "QT6_DIR=$QT6_DIR" >> "$GITHUB_ENV"
           echo "QT_CMAKE_PREFIX_PATH=$QT_CMAKE_PREFIX_PATH" >> "$GITHUB_ENV"
+          echo "QT_HOST_PATH=$QT_HOST_PATH" >> "$GITHUB_ENV"
+          echo "QT_HOST_PATH_CMAKE_DIR=$QT_HOST_PATH/lib/cmake" >> "$GITHUB_ENV"
 
       - name: Configure
         run: >
@@ -250,7 +250,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install Ninja
-        run: brew install ninja
+        run: brew list ninja >/dev/null 2>&1 || brew install ninja
 
       - name: Install Qt ${{ env.QT_VERSION }} (iOS)
         uses: jurplel/install-qt-action@v4
