@@ -18,7 +18,9 @@
 #include <QJsonObject>
 #include <QJsonParseError>
 #include <QMessageBox>
+#if QT_CONFIG(process)
 #include <QProcess>
+#endif
 #include <QSet>
 #include <QSettings>
 #include <QSignalBlocker>
@@ -2536,6 +2538,12 @@ bool MainWindow::extractZipToDir(const QString &zipPath, const QString &dstDir, 
 
 		}
 
+#if !QT_CONFIG(process)
+		Q_UNUSED(zipPath)
+		if (outError) *outError = QStringLiteral("Zip extraction is unavailable on this platform.");
+		return false;
+#else
+
 		QProcess proc;
 
 #if defined(Q_OS_WIN)
@@ -2569,6 +2577,8 @@ bool MainWindow::extractZipToDir(const QString &zipPath, const QString &dstDir, 
 		}
 
 		return true;
+
+#endif
 
 	}
 
