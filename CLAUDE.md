@@ -57,8 +57,8 @@ When the user says **"package and push"**, **"package"**, **"release"**, **"push
 Use workflow `Cross-Platform Builds` (`.github/workflows/cross-platform-builds.yml`):
 
 ```powershell
-# Linux + macOS + iOS (Android stays local unless explicitly needed)
-gh workflow run "Cross-Platform Builds" --repo wekiwu/Axis --field build_linux=true --field build_macos=true --field build_ios=true --field build_android=false
+# Linux + macOS + iOS only (Android is always built locally)
+gh workflow run "Cross-Platform Builds" --repo wekiwu/Axis --field build_linux=true --field build_macos=true --field build_ios=true
 ```
 
 Monitor completion before publishing:

@@ -182,8 +182,8 @@ Output: signed `.apk` ready for upload.
 Use workflow `Cross-Platform Builds` (`.github/workflows/cross-platform-builds.yml`). **Android is excluded** — it is built locally in Step 2.1.
 
 ```powershell
-# Linux + macOS + iOS only (Android is always local)
-gh workflow run "Cross-Platform Builds" --repo wekiwu/Axis --field build_linux=true --field build_macos=true --field build_ios=true --field build_android=false
+# Linux + macOS + iOS only (Android is always built locally)
+gh workflow run "Cross-Platform Builds" --repo wekiwu/Axis --field build_linux=true --field build_macos=true --field build_ios=true
 ```
 
 Then monitor completion and confirm success before publishing:
