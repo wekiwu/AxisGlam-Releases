@@ -215,7 +215,21 @@ if(ANDROID)
         endif()
     endif()
     
-    set(_ANDROID_QT6_DIR "C:/Qt/6.10.2/android_arm64_v8a/lib/cmake")
+    # Prefer externally provided Qt6 paths (CI/toolchain), then fall back to local default.
+    set(_ANDROID_QT6_DIR "")
+    if(DEFINED Qt6_DIR AND EXISTS "${Qt6_DIR}/Qt6Config.cmake")
+        get_filename_component(_ANDROID_QT6_DIR "${Qt6_DIR}" DIRECTORY)
+    elseif(CMAKE_PREFIX_PATH)
+        foreach(_qt_prefix IN LISTS CMAKE_PREFIX_PATH)
+            if(EXISTS "${_qt_prefix}/Qt6/Qt6Config.cmake")
+                set(_ANDROID_QT6_DIR "${_qt_prefix}")
+                break()
+            endif()
+        endforeach()
+    endif()
+    if(NOT _ANDROID_QT6_DIR)
+        set(_ANDROID_QT6_DIR "C:/Qt/6.10.2/android_arm64_v8a/lib/cmake")
+    endif()
     
     # Check if Android Qt6 is available
     if(NOT EXISTS "${_ANDROID_QT6_DIR}/Qt6/Qt6Config.cmake")
@@ -256,7 +270,6 @@ if(NOT _ANDROID_BUILD)
     if(DEFINED _ANDROID_QT6_DIR)
         list(REMOVE_ITEM CMAKE_PREFIX_PATH "${_ANDROID_QT6_DIR}")
     endif()
-    set(Qt6_DIR "" CACHE PATH "Qt6 directory" FORCE)  # Force Qt6_DIR to empty for system search
     
     message(STATUS "Configuring for desktop (Windows/Linux)...")
     
@@ -285,7 +298,7 @@ else()
     message(WARNING "Qt SerialPort not found; serial controllers will be disabled")
 endif()
 
-if(NOT Qt6_FOUND)
+if(NOT TARGET Qt6::Core)
     message(FATAL_ERROR "Qt6 is required but was not found. Please install Qt6 or set Qt6_DIR to its installation directory.")
 endif()
 
