@@ -350,10 +350,15 @@ jobs:
           QT_IOS_QT6_CMAKE_DIR="$QT_IOS_CMAKE_PREFIX/Qt6"
           QT_HOST_QT6_CMAKE_DIR="$QT_HOST_PATH_VALUE/lib/cmake/Qt6"
           QT6_BUNDLED_PCRE2_DIR=""
+          QT6_ENTRYPOINT_PRIVATE_DIR=""
           if [ -d "$QT_IOS_CMAKE_PREFIX/Qt6BundledPcre2" ]; then
             QT6_BUNDLED_PCRE2_DIR="$QT_IOS_CMAKE_PREFIX/Qt6BundledPcre2"
           elif [ -d "$QT_HOST_PATH_VALUE/lib/cmake/Qt6BundledPcre2" ]; then
             QT6_BUNDLED_PCRE2_DIR="$QT_HOST_PATH_VALUE/lib/cmake/Qt6BundledPcre2"
+          fi
+          QT6_ENTRYPOINT_PRIVATE_CONFIG=$(find "$GITHUB_WORKSPACE/Qt/${{ env.QT_VERSION }}" -type f -path "*/Qt6EntryPointPrivate/Qt6EntryPointPrivateConfig.cmake" | head -n 1)
+          if [ -n "$QT6_ENTRYPOINT_PRIVATE_CONFIG" ]; then
+            QT6_ENTRYPOINT_PRIVATE_DIR=$(dirname "$QT6_ENTRYPOINT_PRIVATE_CONFIG")
           fi
           QT_IOS_ROOT="$(cd "$QT_IOS_CMAKE_PREFIX/../.." && pwd)"
           QT_HOST_ROOT="$(cd "$QT_HOST_PATH_VALUE" && pwd)"
@@ -366,15 +371,23 @@ jobs:
           echo "QT_HOST_PATH=$QT_HOST_PATH_VALUE" >> "$GITHUB_ENV"
           echo "QT_HOST_PATH_CMAKE_DIR=$QT_HOST_PATH_VALUE/lib/cmake" >> "$GITHUB_ENV"
           echo "QT6_BUNDLED_PCRE2_DIR=$QT6_BUNDLED_PCRE2_DIR" >> "$GITHUB_ENV"
+          echo "QT6_ENTRYPOINT_PRIVATE_DIR=$QT6_ENTRYPOINT_PRIVATE_DIR" >> "$GITHUB_ENV"
 
       - name: Configure (iOS Simulator)
         run: |
           EXTRA_PCRE2_ARG=""
+          EXTRA_ENTRYPOINT_ARG=""
           if [ -n "$QT6_BUNDLED_PCRE2_DIR" ]; then
             EXTRA_PCRE2_ARG="-DQt6BundledPcre2_DIR=$QT6_BUNDLED_PCRE2_DIR"
             echo "Using Qt6BundledPcre2_DIR=$QT6_BUNDLED_PCRE2_DIR"
           else
             echo "Qt6BundledPcre2 directory not found under iOS or host Qt install"
+          fi
+          if [ -n "$QT6_ENTRYPOINT_PRIVATE_DIR" ]; then
+            EXTRA_ENTRYPOINT_ARG="-DQt6EntryPointPrivate_DIR=$QT6_ENTRYPOINT_PRIVATE_DIR"
+            echo "Using Qt6EntryPointPrivate_DIR=$QT6_ENTRYPOINT_PRIVATE_DIR"
+          else
+            echo "Qt6EntryPointPrivate directory not found under installed Qt tree"
           fi
 
           cmake -S . -B build-ios -G Ninja \
@@ -391,7 +404,8 @@ jobs:
             -DQT_HOST_PATH_CMAKE_DIR="$QT_HOST_PATH_CMAKE_DIR" \
             -DLASERAPP_USE_ZINT=OFF \
             -DLASERAPP_USE_ONNXRUNTIME=OFF \
-            $EXTRA_PCRE2_ARG
+            $EXTRA_PCRE2_ARG \
+            $EXTRA_ENTRYPOINT_ARG
 
       - name: Build
         run: cmake --build build-ios --config Release --target LaserApp
