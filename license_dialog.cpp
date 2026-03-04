@@ -362,6 +362,13 @@ void LicenseDialog::onStartTrialClicked() {
         QMessageBox::information(this, tr("Trial Started"),
             tr("Your 14-day trial has started!\n\n"
                "You have full access to all features during the trial period."));
+
+        if (isModal()) {
+            accept();
+            return;
+        }
+
+        setMode(Mode::Status);
     } else {
         QMessageBox::warning(this, tr("Trial Unavailable"),
             tr("The trial period has already been used on this device.\n\n"
