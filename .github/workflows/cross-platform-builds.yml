@@ -1,8 +1,7 @@
 name: Cross-Platform Builds
 
 env:
-  QT_VERSION: "6.7.3"
-  QT_MODULES: "qtserialport"
+  QT_VERSION: "6.5.3"
 
 on:
   push:
@@ -61,14 +60,26 @@ jobs:
           version: ${{ env.QT_VERSION }}
           target: desktop
           arch: gcc_64
-          modules: ${{ env.QT_MODULES }}
           cache: true
+
+      - name: Resolve Qt paths
+        run: |
+          QT6_CONFIG=$(find "$QT_ROOT_DIR" -type f -name Qt6Config.cmake | head -n 1)
+          if [ -z "$QT6_CONFIG" ]; then
+            echo "Qt6Config.cmake not found under QT_ROOT_DIR=$QT_ROOT_DIR"
+            exit 1
+          fi
+          QT6_DIR=$(dirname "$QT6_CONFIG")
+          QT_CMAKE_PREFIX_PATH=$(cd "$QT6_DIR/.." && pwd)
+          echo "QT6_DIR=$QT6_DIR" >> "$GITHUB_ENV"
+          echo "QT_CMAKE_PREFIX_PATH=$QT_CMAKE_PREFIX_PATH" >> "$GITHUB_ENV"
 
       - name: Configure
         run: >
           cmake -S . -B build-linux -G Ninja
           -DCMAKE_BUILD_TYPE=Release
-          -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR/lib/cmake"
+          -DCMAKE_PREFIX_PATH="$QT_CMAKE_PREFIX_PATH"
+          -DQt6_DIR="$QT6_DIR"
           -DLASERAPP_USE_ONNXRUNTIME=OFF
 
       - name: Build
@@ -101,14 +112,26 @@ jobs:
           version: ${{ env.QT_VERSION }}
           target: desktop
           arch: clang_64
-          modules: ${{ env.QT_MODULES }}
           cache: true
+
+      - name: Resolve Qt paths
+        run: |
+          QT6_CONFIG=$(find "$QT_ROOT_DIR" -type f -name Qt6Config.cmake | head -n 1)
+          if [ -z "$QT6_CONFIG" ]; then
+            echo "Qt6Config.cmake not found under QT_ROOT_DIR=$QT_ROOT_DIR"
+            exit 1
+          fi
+          QT6_DIR=$(dirname "$QT6_CONFIG")
+          QT_CMAKE_PREFIX_PATH=$(cd "$QT6_DIR/.." && pwd)
+          echo "QT6_DIR=$QT6_DIR" >> "$GITHUB_ENV"
+          echo "QT_CMAKE_PREFIX_PATH=$QT_CMAKE_PREFIX_PATH" >> "$GITHUB_ENV"
 
       - name: Configure
         run: >
           cmake -S . -B build-macos -G Ninja
           -DCMAKE_BUILD_TYPE=Release
-          -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR/lib/cmake"
+          -DCMAKE_PREFIX_PATH="$QT_CMAKE_PREFIX_PATH"
+          -DQt6_DIR="$QT6_DIR"
           -DLASERAPP_USE_ONNXRUNTIME=OFF
 
       - name: Build
@@ -149,15 +172,6 @@ jobs:
           yes | sdkmanager --licenses
           sdkmanager "ndk;26.1.10909125" "platforms;android-33" "build-tools;34.0.0"
 
-      - name: Install Qt host tools (Linux desktop)
-        uses: jurplel/install-qt-action@v4
-        with:
-          version: ${{ env.QT_VERSION }}
-          target: desktop
-          arch: gcc_64
-          modules: ${{ env.QT_MODULES }}
-          cache: true
-
       - name: Install Qt ${{ env.QT_VERSION }} (Android)
         uses: jurplel/install-qt-action@v4
         with:
@@ -165,8 +179,19 @@ jobs:
           host: linux
           target: android
           arch: android_arm64_v8a
-          modules: ${{ env.QT_MODULES }}
           cache: true
+
+      - name: Resolve Qt paths
+        run: |
+          QT6_CONFIG=$(find "$QT_ROOT_DIR" -type f -name Qt6Config.cmake | head -n 1)
+          if [ -z "$QT6_CONFIG" ]; then
+            echo "Qt6Config.cmake not found under QT_ROOT_DIR=$QT_ROOT_DIR"
+            exit 1
+          fi
+          QT6_DIR=$(dirname "$QT6_CONFIG")
+          QT_CMAKE_PREFIX_PATH=$(cd "$QT6_DIR/.." && pwd)
+          echo "QT6_DIR=$QT6_DIR" >> "$GITHUB_ENV"
+          echo "QT_CMAKE_PREFIX_PATH=$QT_CMAKE_PREFIX_PATH" >> "$GITHUB_ENV"
 
       - name: Configure
         run: >
@@ -175,9 +200,8 @@ jobs:
           -DCMAKE_TOOLCHAIN_FILE="$ANDROID_SDK_ROOT/ndk/26.1.10909125/build/cmake/android.toolchain.cmake"
           -DANDROID_ABI=arm64-v8a
           -DANDROID_PLATFORM=android-33
-          -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR/lib/cmake"
-          -DQt6_DIR="$QT_ROOT_DIR/lib/cmake/Qt6"
-          -DQT_HOST_PATH="$GITHUB_WORKSPACE/Qt/${{ env.QT_VERSION }}/gcc_64"
+          -DCMAKE_PREFIX_PATH="$QT_CMAKE_PREFIX_PATH"
+          -DQt6_DIR="$QT6_DIR"
           -DLASERAPP_USE_ZINT=OFF
           -DLASERAPP_USE_ONNXRUNTIME=OFF
 
@@ -213,8 +237,19 @@ jobs:
           host: mac
           target: ios
           arch: ios
-          modules: ${{ env.QT_MODULES }}
           cache: true
+
+      - name: Resolve Qt paths
+        run: |
+          QT6_CONFIG=$(find "$QT_ROOT_DIR" -type f -name Qt6Config.cmake | head -n 1)
+          if [ -z "$QT6_CONFIG" ]; then
+            echo "Qt6Config.cmake not found under QT_ROOT_DIR=$QT_ROOT_DIR"
+            exit 1
+          fi
+          QT6_DIR=$(dirname "$QT6_CONFIG")
+          QT_CMAKE_PREFIX_PATH=$(cd "$QT6_DIR/.." && pwd)
+          echo "QT6_DIR=$QT6_DIR" >> "$GITHUB_ENV"
+          echo "QT_CMAKE_PREFIX_PATH=$QT_CMAKE_PREFIX_PATH" >> "$GITHUB_ENV"
 
       - name: Configure (iOS Simulator)
         run: >
@@ -223,8 +258,8 @@ jobs:
           -DCMAKE_SYSTEM_NAME=iOS
           -DCMAKE_OSX_SYSROOT=iphonesimulator
           -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0
-          -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR/lib/cmake"
-          -DQt6_DIR="$QT_ROOT_DIR/lib/cmake/Qt6"
+          -DCMAKE_PREFIX_PATH="$QT_CMAKE_PREFIX_PATH"
+          -DQt6_DIR="$QT6_DIR"
           -DLASERAPP_USE_ZINT=OFF
           -DLASERAPP_USE_ONNXRUNTIME=OFF
 
