@@ -6,8 +6,13 @@
 
 #include <QObject>
 #include <QString>
-#include <QProcess>
 #include <QJsonObject>
+
+#if QT_CONFIG(process)
+#include <QProcess>
+#else
+class QProcess;
+#endif
 
 namespace laserapp {
 
@@ -103,8 +108,13 @@ private:
 	                          const QString &stdOut, const QString &stdErr) const;
 
 private slots:
+#if QT_CONFIG(process)
 	void onProcessFinished(int exitCode, QProcess::ExitStatus status);
 	void onProcessError(QProcess::ProcessError error);
+#else
+	void onProcessFinished(int exitCode, int status);
+	void onProcessError(int error);
+#endif
 	void onReadyReadStdOut();
 };
 

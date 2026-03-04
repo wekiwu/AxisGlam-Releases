@@ -83,7 +83,11 @@ QStringList SlicerBridge::buildCommandLine(const QString &inputFile,
 			QString cmd = config.customCommand;
 			cmd.replace(QStringLiteral("{input}"), inputFile);
 			cmd.replace(QStringLiteral("{output}"), outputPath);
+		#if QT_CONFIG(process)
 			args = QProcess::splitCommand(cmd);
+		#else
+			args = cmd.split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
+		#endif
 		}
 		break;
 	}
@@ -98,6 +102,13 @@ QStringList SlicerBridge::buildCommandLine(const QString &inputFile,
 SlicerResult SlicerBridge::sliceFile(const QString &inputFile, const SlicerConfig &config)
 {
 	SlicerResult result;
+
+#if !QT_CONFIG(process)
+	Q_UNUSED(inputFile)
+	Q_UNUSED(config)
+	result.errorMessage = QStringLiteral("Process execution is not supported on this platform");
+	return result;
+#else
 
 	if (config.executablePath.isEmpty()) {
 		result.errorMessage = QStringLiteral("Slicer executable path not configured");
@@ -127,6 +138,7 @@ SlicerResult SlicerBridge::sliceFile(const QString &inputFile, const SlicerConfi
 	const QString stdErr = QString::fromUtf8(proc.readAllStandardError());
 
 	return parseResult(proc.exitCode(), outputPath, stdOut, stdErr);
+#endif
 }
 
 // ---------------------------------------------------------------------------
@@ -135,6 +147,14 @@ SlicerResult SlicerBridge::sliceFile(const QString &inputFile, const SlicerConfi
 
 void SlicerBridge::sliceFileAsync(const QString &inputFile, const SlicerConfig &config)
 {
+	#if !QT_CONFIG(process)
+	Q_UNUSED(inputFile)
+	Q_UNUSED(config)
+	SlicerResult r;
+	r.errorMessage = QStringLiteral("Process execution is not supported on this platform");
+	emit slicingFinished(r);
+	return;
+	#else
 	cancel(); // cancel any existing
 
 	if (config.executablePath.isEmpty()) {
@@ -161,18 +181,22 @@ void SlicerBridge::sliceFileAsync(const QString &inputFile, const SlicerConfig &
 
 	emit slicingStarted(inputFile);
 	process_->start();
+	#endif
 }
 
 void SlicerBridge::cancel()
 {
+	#if QT_CONFIG(process)
 	if (process_) {
 		process_->kill();
 		process_->waitForFinished(3000);
 		process_->deleteLater();
 		process_ = nullptr;
 	}
+	#endif
 }
 
+#if QT_CONFIG(process)
 void SlicerBridge::onProcessFinished(int exitCode, QProcess::ExitStatus /*status*/)
 {
 	if (!process_) return;
@@ -208,6 +232,19 @@ void SlicerBridge::onReadyReadStdOut()
 	if (!line.isEmpty())
 		emit slicingProgress(line);
 }
+#else
+void SlicerBridge::onProcessFinished(int, int)
+{
+}
+
+void SlicerBridge::onProcessError(int)
+{
+}
+
+void SlicerBridge::onReadyReadStdOut()
+{
+}
+#endif
 
 // ---------------------------------------------------------------------------
 // Result parsing
