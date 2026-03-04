@@ -256,8 +256,8 @@ if(ANDROID)
         message(STATUS "Loading Qt6 for Android...")
         
         # Find Qt6 core package first - required for all other components
-        find_package(Qt6 6.0 REQUIRED COMPONENTS Core CONFIG PATHS "${_ANDROID_QT6_DIR}" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
-        find_package(Qt6 6.0 REQUIRED COMPONENTS Gui Widgets Svg SvgWidgets Network Concurrent Sql CONFIG PATHS "${_ANDROID_QT6_DIR}" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
+        find_package(Qt6 6.0 REQUIRED COMPONENTS Core CONFIG)
+        find_package(Qt6 6.0 REQUIRED COMPONENTS Gui Widgets Svg SvgWidgets Network Concurrent Sql CONFIG)
         
         set(Qt6SerialPort_FOUND FALSE)  # Not available on Android
         set(Qt6Multimedia_FOUND FALSE)  # Not available on Android - using custom implementation
