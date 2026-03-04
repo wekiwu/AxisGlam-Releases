@@ -303,6 +303,10 @@ void LicenseDialog::onActivationComplete(bool success, const QString& message) {
         activationStatusLabel_->setText(tr("<span style='color: #00aa00;'>%1</span>").arg(message));
         QMessageBox::information(this, tr("Activation Successful"),
             tr("Your license has been activated successfully!\n\n%1").arg(message));
+        if (isModal()) {
+            accept();
+            return;
+        }
         setMode(Mode::Status);
     } else {
         QString errorText = message.trimmed().isEmpty()
