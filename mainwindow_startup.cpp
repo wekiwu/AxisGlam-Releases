@@ -43,7 +43,6 @@
 #include <QTimer>
 #include <QtGui/QDesktopServices>
 #include <QGraphicsDropShadowEffect>
-#include <QtSerialPort/QSerialPortInfo>
 
 static constexpr const char *kMaterialSetExtrasKey = "laserappMaterialSet";
 
