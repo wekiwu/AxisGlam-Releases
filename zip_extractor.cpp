@@ -1,6 +1,11 @@
 #include "pch.h"
 #include "zip_extractor.h"
+#if __has_include(<private/qzipreader_p.h>)
 #include <private/qzipreader_p.h>
+#define LASERAPP_HAS_QZIPREADER 1
+#else
+#define LASERAPP_HAS_QZIPREADER 0
+#endif
 #include <QFile>
 #include <QDir>
 #include <QFileInfo>
@@ -23,6 +28,12 @@ namespace {
 
 QByteArray ZipExtractor::extractFile(const QString &zipPath, const QString &fileName) {
     clearError();
+#if !LASERAPP_HAS_QZIPREADER
+    Q_UNUSED(zipPath);
+    Q_UNUSED(fileName);
+    setError(QStringLiteral("ZIP extraction unavailable: Qt private ZIP reader headers are not installed in this build."));
+    return QByteArray();
+#else
     QZipReader zip(zipPath);
     if (!zip.isReadable()) {
         setError(QStringLiteral("Cannot open ZIP file: ") + zipPath);
@@ -41,10 +52,18 @@ QByteArray ZipExtractor::extractFile(const QString &zipPath, const QString &file
         setError(QStringLiteral("File not found in ZIP: ") + fileName);
     }
     return data;
+#endif
 }
 
 bool ZipExtractor::extractAll(const QString &zipPath, const QString &destDir, bool overwrite) {
     clearError();
+#if !LASERAPP_HAS_QZIPREADER
+    Q_UNUSED(zipPath);
+    Q_UNUSED(destDir);
+    Q_UNUSED(overwrite);
+    setError(QStringLiteral("ZIP extraction unavailable: Qt private ZIP reader headers are not installed in this build."));
+    return false;
+#else
     QZipReader zip(zipPath);
     if (!zip.isReadable()) {
         setError(QStringLiteral("Cannot open ZIP file: ") + zipPath);
@@ -93,11 +112,20 @@ bool ZipExtractor::extractAll(const QString &zipPath, const QString &destDir, bo
         }
     }
     return success;
+#endif
 }
 
 int ZipExtractor::extractPattern(const QString &zipPath, const QString &destDir,
                                   const QString &pattern, bool overwrite) {
     clearError();
+#if !LASERAPP_HAS_QZIPREADER
+    Q_UNUSED(zipPath);
+    Q_UNUSED(destDir);
+    Q_UNUSED(pattern);
+    Q_UNUSED(overwrite);
+    setError(QStringLiteral("ZIP extraction unavailable: Qt private ZIP reader headers are not installed in this build."));
+    return 0;
+#else
     QZipReader zip(zipPath);
     if (!zip.isReadable()) {
         setError(QStringLiteral("Cannot open ZIP file: ") + zipPath);
@@ -131,6 +159,7 @@ int ZipExtractor::extractPattern(const QString &zipPath, const QString &destDir,
             ++extracted;
     }
     return extracted;
+#endif
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -140,6 +169,13 @@ int ZipExtractor::extractPattern(const QString &zipPath, const QString &destDir,
 bool ZipExtractor::extractFromMemory(const QByteArray &zipData, const QString &destDir,
                                       bool overwrite) {
     clearError();
+#if !LASERAPP_HAS_QZIPREADER
+    Q_UNUSED(zipData);
+    Q_UNUSED(destDir);
+    Q_UNUSED(overwrite);
+    setError(QStringLiteral("ZIP extraction unavailable: Qt private ZIP reader headers are not installed in this build."));
+    return false;
+#else
     QBuffer buffer;
     buffer.setData(zipData);
     buffer.open(QIODevice::ReadOnly);
@@ -190,10 +226,17 @@ bool ZipExtractor::extractFromMemory(const QByteArray &zipData, const QString &d
         }
     }
     return success;
+#endif
 }
 
 QByteArray ZipExtractor::extractFileFromMemory(const QByteArray &zipData, const QString &fileName) {
     clearError();
+#if !LASERAPP_HAS_QZIPREADER
+    Q_UNUSED(zipData);
+    Q_UNUSED(fileName);
+    setError(QStringLiteral("ZIP extraction unavailable: Qt private ZIP reader headers are not installed in this build."));
+    return QByteArray();
+#else
     QBuffer buffer;
     buffer.setData(zipData);
     buffer.open(QIODevice::ReadOnly);
@@ -215,6 +258,7 @@ QByteArray ZipExtractor::extractFileFromMemory(const QByteArray &zipData, const 
         setError(QStringLiteral("File not found in ZIP: ") + fileName);
     }
     return data;
+#endif
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -223,6 +267,11 @@ QByteArray ZipExtractor::extractFileFromMemory(const QByteArray &zipData, const 
 
 QStringList ZipExtractor::listFiles(const QString &zipPath) {
     clearError();
+#if !LASERAPP_HAS_QZIPREADER
+    Q_UNUSED(zipPath);
+    setError(QStringLiteral("ZIP listing unavailable: Qt private ZIP reader headers are not installed in this build."));
+    return QStringList();
+#else
     QZipReader zip(zipPath);
     if (!zip.isReadable()) {
         setError(QStringLiteral("Cannot open ZIP file: ") + zipPath);
@@ -236,10 +285,16 @@ QStringList ZipExtractor::listFiles(const QString &zipPath) {
             result.append(entry.filePath);
     }
     return result;
+#endif
 }
 
 QStringList ZipExtractor::listFilesInMemory(const QByteArray &zipData) {
     clearError();
+#if !LASERAPP_HAS_QZIPREADER
+    Q_UNUSED(zipData);
+    setError(QStringLiteral("ZIP listing unavailable: Qt private ZIP reader headers are not installed in this build."));
+    return QStringList();
+#else
     QBuffer buffer;
     buffer.setData(zipData);
     buffer.open(QIODevice::ReadOnly);
@@ -256,10 +311,17 @@ QStringList ZipExtractor::listFilesInMemory(const QByteArray &zipData) {
             result.append(entry.filePath);
     }
     return result;
+#endif
 }
 
 bool ZipExtractor::containsFile(const QString &zipPath, const QString &fileName) {
     clearError();
+#if !LASERAPP_HAS_QZIPREADER
+    Q_UNUSED(zipPath);
+    Q_UNUSED(fileName);
+    setError(QStringLiteral("ZIP inspection unavailable: Qt private ZIP reader headers are not installed in this build."));
+    return false;
+#else
     QZipReader zip(zipPath);
     if (!zip.isReadable()) return false;
 
@@ -269,10 +331,16 @@ bool ZipExtractor::containsFile(const QString &zipPath, const QString &fileName)
             return true;
     }
     return false;
+#endif
 }
 
 qint64 ZipExtractor::totalUncompressedSize(const QString &zipPath) {
     clearError();
+#if !LASERAPP_HAS_QZIPREADER
+    Q_UNUSED(zipPath);
+    setError(QStringLiteral("ZIP inspection unavailable: Qt private ZIP reader headers are not installed in this build."));
+    return -1;
+#else
     QZipReader zip(zipPath);
     if (!zip.isReadable()) {
         setError(QStringLiteral("Cannot open ZIP file: ") + zipPath);
@@ -286,6 +354,7 @@ qint64 ZipExtractor::totalUncompressedSize(const QString &zipPath) {
             total += entry.size;
     }
     return total;
+#endif
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
