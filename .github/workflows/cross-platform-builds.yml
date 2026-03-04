@@ -359,6 +359,22 @@ jobs:
             QT6_BUNDLED_PCRE2_DIR="$QT_IOS_CMAKE_PREFIX/Qt6BundledPcre2"
           elif [ -d "$QT_HOST_PATH_VALUE/lib/cmake/Qt6BundledPcre2" ]; then
             QT6_BUNDLED_PCRE2_DIR="$QT_HOST_PATH_VALUE/lib/cmake/Qt6BundledPcre2"
+          else
+            QT_IOS_LIB_DIR="$GITHUB_WORKSPACE/Qt/${{ env.QT_VERSION }}/ios/lib"
+            QT6_BUNDLED_PCRE2_DIR="$RUNNER_TEMP/qt6-bundled-pcre2/Qt6BundledPcre2"
+            mkdir -p "$QT6_BUNDLED_PCRE2_DIR"
+            printf '%s\n' \
+              'if(NOT TARGET Qt6::BundledPcre2)' \
+              '  add_library(Qt6::BundledPcre2 STATIC IMPORTED)' \
+              "  set_target_properties(Qt6::BundledPcre2 PROPERTIES IMPORTED_LOCATION \"$QT_IOS_LIB_DIR/libQt6BundledPcre2.a\")" \
+              'endif()' \
+              'set(Qt6BundledPcre2_FOUND TRUE)' \
+              > "$QT6_BUNDLED_PCRE2_DIR/Qt6BundledPcre2Config.cmake"
+            printf '%s\n' \
+              'set(PACKAGE_VERSION "${{ env.QT_VERSION }}")' \
+              'set(PACKAGE_VERSION_COMPATIBLE TRUE)' \
+              'set(PACKAGE_VERSION_EXACT TRUE)' \
+              > "$QT6_BUNDLED_PCRE2_DIR/Qt6BundledPcre2ConfigVersion.cmake"
           fi
           QT6_BUNDLED_LIBPNG_CONFIG=$(find "$GITHUB_WORKSPACE/Qt/${{ env.QT_VERSION }}" -type f -path "*/Qt6BundledLibpng/Qt6BundledLibpngConfig.cmake" | head -n 1)
           if [ -n "$QT6_BUNDLED_LIBPNG_CONFIG" ]; then
@@ -366,9 +382,11 @@ jobs:
           else
             QT6_BUNDLED_LIBPNG_DIR="$RUNNER_TEMP/qt6-bundled-libpng/Qt6BundledLibpng"
             mkdir -p "$QT6_BUNDLED_LIBPNG_DIR"
+            QT_IOS_LIB_DIR="$GITHUB_WORKSPACE/Qt/${{ env.QT_VERSION }}/ios/lib"
             printf '%s\n' \
               'if(NOT TARGET Qt6::BundledLibpng)' \
-              '  add_library(Qt6::BundledLibpng INTERFACE IMPORTED)' \
+              '  add_library(Qt6::BundledLibpng STATIC IMPORTED)' \
+              "  set_target_properties(Qt6::BundledLibpng PROPERTIES IMPORTED_LOCATION \"$QT_IOS_LIB_DIR/libQt6BundledLibpng.a\")" \
               'endif()' \
               'set(Qt6BundledLibpng_FOUND TRUE)' \
               > "$QT6_BUNDLED_LIBPNG_DIR/Qt6BundledLibpngConfig.cmake"
@@ -382,11 +400,13 @@ jobs:
           if [ -n "$QT6_BUNDLED_HARFBUZZ_CONFIG" ]; then
             QT6_BUNDLED_HARFBUZZ_DIR=$(dirname "$QT6_BUNDLED_HARFBUZZ_CONFIG")
           else
+            QT_IOS_LIB_DIR="$GITHUB_WORKSPACE/Qt/${{ env.QT_VERSION }}/ios/lib"
             QT6_BUNDLED_HARFBUZZ_DIR="$RUNNER_TEMP/qt6-bundled-harfbuzz/Qt6BundledHarfbuzz"
             mkdir -p "$QT6_BUNDLED_HARFBUZZ_DIR"
             printf '%s\n' \
               'if(NOT TARGET Qt6::BundledHarfbuzz)' \
-              '  add_library(Qt6::BundledHarfbuzz INTERFACE IMPORTED)' \
+              '  add_library(Qt6::BundledHarfbuzz STATIC IMPORTED)' \
+              "  set_target_properties(Qt6::BundledHarfbuzz PROPERTIES IMPORTED_LOCATION \"$QT_IOS_LIB_DIR/libQt6BundledHarfbuzz.a\")" \
               'endif()' \
               'set(Qt6BundledHarfbuzz_FOUND TRUE)' \
               > "$QT6_BUNDLED_HARFBUZZ_DIR/Qt6BundledHarfbuzzConfig.cmake"
@@ -400,11 +420,13 @@ jobs:
           if [ -n "$QT6_BUNDLED_FREETYPE_CONFIG" ]; then
             QT6_BUNDLED_FREETYPE_DIR=$(dirname "$QT6_BUNDLED_FREETYPE_CONFIG")
           else
+            QT_IOS_LIB_DIR="$GITHUB_WORKSPACE/Qt/${{ env.QT_VERSION }}/ios/lib"
             QT6_BUNDLED_FREETYPE_DIR="$RUNNER_TEMP/qt6-bundled-freetype/Qt6BundledFreetype"
             mkdir -p "$QT6_BUNDLED_FREETYPE_DIR"
             printf '%s\n' \
               'if(NOT TARGET Qt6::BundledFreetype)' \
-              '  add_library(Qt6::BundledFreetype INTERFACE IMPORTED)' \
+              '  add_library(Qt6::BundledFreetype STATIC IMPORTED)' \
+              "  set_target_properties(Qt6::BundledFreetype PROPERTIES IMPORTED_LOCATION \"$QT_IOS_LIB_DIR/libQt6BundledFreetype.a\")" \
               'endif()' \
               'set(Qt6BundledFreetype_FOUND TRUE)' \
               > "$QT6_BUNDLED_FREETYPE_DIR/Qt6BundledFreetypeConfig.cmake"
@@ -420,9 +442,11 @@ jobs:
           else
             QT6_BUNDLED_LIBJPEG_DIR="$RUNNER_TEMP/qt6-bundled-libjpeg/Qt6BundledLibjpeg"
             mkdir -p "$QT6_BUNDLED_LIBJPEG_DIR"
+            QT_IOS_LIB_DIR="$GITHUB_WORKSPACE/Qt/${{ env.QT_VERSION }}/ios/lib"
             printf '%s\n' \
               'if(NOT TARGET Qt6::BundledLibjpeg)' \
-              '  add_library(Qt6::BundledLibjpeg INTERFACE IMPORTED)' \
+              '  add_library(Qt6::BundledLibjpeg STATIC IMPORTED)' \
+              "  set_target_properties(Qt6::BundledLibjpeg PROPERTIES IMPORTED_LOCATION \"$QT_IOS_LIB_DIR/libQt6BundledLibjpeg.a\")" \
               'endif()' \
               'set(Qt6BundledLibjpeg_FOUND TRUE)' \
               > "$QT6_BUNDLED_LIBJPEG_DIR/Qt6BundledLibjpegConfig.cmake"
@@ -515,7 +539,7 @@ jobs:
             -DCMAKE_SYSTEM_NAME=iOS \
             -DCMAKE_OSX_SYSROOT=iphoneos \
             -DCMAKE_OSX_ARCHITECTURES=arm64 \
-            -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 \
             -DCMAKE_PREFIX_PATH="$QT_CMAKE_PREFIX_PATH" \
             -DCMAKE_MODULE_PATH="$QT_IOS_QT6_CMAKE_DIR;$QT_HOST_QT6_CMAKE_DIR" \
             -DQt6_DIR="$QT6_DIR" \
