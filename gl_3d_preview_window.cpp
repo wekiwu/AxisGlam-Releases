@@ -274,7 +274,7 @@ void Gl3DPreviewWindow::clearAll() {
 }
 
 void Gl3DPreviewWindow::initializeGL() {
-	initializeOpenGLFunctions();
+
 	glEnable(GL_DEPTH_TEST);
 	glEnable(GL_BLEND);
 	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -994,4 +994,3 @@ void Gl3DPreviewWindow::drawSlabOutline(const QMatrix4x4 &mvp, SliceAxis axis, d
 }
 
 } // namespace laserapp
-#endif  // !defined(__ANDROID__)

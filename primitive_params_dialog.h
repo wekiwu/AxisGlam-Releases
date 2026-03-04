@@ -1,6 +1,5 @@
 #pragma once
 
-#if !defined(__ANDROID__)
 
 #include <QDialog>
 #include "tool_3d_compartment.h"
@@ -51,4 +50,3 @@ private:
 
 } // namespace laserapp
 
-#endif // !defined(__ANDROID__)

@@ -7,8 +7,6 @@
 #include <QtMath>
 #include <algorithm>
 
-#if !defined(__ANDROID__)
-
 namespace laserapp {
 
 // ============================================================================
@@ -676,5 +674,3 @@ QVector<int> HEdgeMesh::traceEdgeLoop(int edgeIdx) const {
 }
 
 } // namespace laserapp
-
-#endif // !defined(__ANDROID__)

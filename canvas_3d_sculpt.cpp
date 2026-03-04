@@ -375,35 +375,19 @@ void Canvas3dWidget::drawSculptBrushCursor(const QMatrix4x4 &vp) {
     // instead of drawing through the back of the mesh
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
+#ifdef GL_POLYGON_OFFSET_LINE
     glEnable(GL_POLYGON_OFFSET_LINE);
     glPolygonOffset(-1.0f, -1.0f);
+#endif
     glDrawArrays(GL_LINES, 0, segments * 2); // 1 ring × 2 verts per segment
+#ifdef GL_POLYGON_OFFSET_LINE
     glDisable(GL_POLYGON_OFFSET_LINE);
+#endif
     glDepthFunc(GL_LESS);
 
     tmpVbo.release();
     tmpVbo.destroy();
     lineShader_->release();
-}
-
-// ============================================================================
-// Helper: check if tool is a sculpt tool
-// ============================================================================
-
-bool Tool3dCompartment::isSculptTool() const {
-    switch (activeTool_) {
-    case Tool3d::SculptGrab:
-    case Tool3d::SculptSmooth:
-    case Tool3d::SculptInflate:
-    case Tool3d::SculptFlatten:
-    case Tool3d::SculptCrease:
-    case Tool3d::SculptPinch:
-    case Tool3d::SculptClay:
-    case Tool3d::SculptScrape:
-        return true;
-    default:
-        return false;
-    }
 }
 
 // ============================================================================

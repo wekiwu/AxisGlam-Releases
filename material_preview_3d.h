@@ -5,9 +5,6 @@
 #include <QOpenGLShaderProgram>
 #include <QOpenGLBuffer>
 #include <QOpenGLTexture>
-#else
-#include <QWidget>
-#endif
 
 #include <QMatrix4x4>
 #include <QVector3D>
@@ -142,29 +139,5 @@ private:
 	float distance_ = 400.0f;
 	QVector3D cameraTarget_{0, 0, 0};
 };
-
-#else // __ANDROID__ stub
-
-class MaterialPreview3DWidget : public QWidget {
-public:
-	explicit MaterialPreview3DWidget(QWidget *parent = nullptr) : QWidget(parent) {}
-	~MaterialPreview3DWidget() override = default;
-
-	void setWorkpieceSizeMm(double, double, double) {}
-	void setMaterialType(MaterialType) {}
-	MaterialType materialType() const { return MaterialType::Plywood; }
-	void setMaterialTexture(const QImage &) {}
-	void setDesignImage(const QImage &, const QRectF &) {}
-	void setBurnIntensity(double) {}
-	double burnIntensity() const { return 0.0; }
-	void setShowGrid(bool) {}
-	bool showGrid() const { return false; }
-	void setShowCutLines(bool) {}
-	bool showCutLines() const { return false; }
-	void setCutPaths(const QVector<QVector<QPointF>> &) {}
-	void resetCamera() {}
-	void clearAll() {}
-};
-
 
 } // namespace laserapp

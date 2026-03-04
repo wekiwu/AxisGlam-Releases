@@ -1,7 +1,6 @@
 #include "pch.h"
 #include "primitive_params_dialog.h"
 
-#if !defined(__ANDROID__)
 
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -386,4 +385,3 @@ int   PrimitiveParamsDialog::segments() const { return spinSegments_ ? spinSegme
 
 } // namespace laserapp
 
-#endif // !defined(__ANDROID__)

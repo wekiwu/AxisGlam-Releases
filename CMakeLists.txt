@@ -693,13 +693,13 @@ endif()
 # Include 3D preview and material preview source files
 # On Android, the files have internal guards that stub out OpenGL-specific code
 target_sources(LaserApp PRIVATE
+    gl_3d_preview.cpp
     gl_3d_preview_window.cpp
     material_preview_3d.cpp
     mesh_slicer.cpp
 )
 if(NOT _ANDROID_BUILD)
     target_sources(LaserApp PRIVATE
-        gl_3d_preview.cpp
         src/3d_preview/3d_preview_desktop.cpp
         src/material_preview/material_preview_impl.cpp
     )
