@@ -244,6 +244,17 @@ if(ANDROID)
         
         # Explicitly set Qt6_DIR and suppress version check errors
         set(Qt6_DIR "${_ANDROID_QT6_DIR}/Qt6" CACHE PATH "Qt6 directory for Android" FORCE)
+
+        # Ensure cross-compiled Qt can find required host-side tools.
+        if(NOT DEFINED QT_HOST_PATH AND DEFINED ENV{QT_HOST_PATH} AND EXISTS "$ENV{QT_HOST_PATH}")
+            set(QT_HOST_PATH "$ENV{QT_HOST_PATH}" CACHE PATH "Qt host tools path" FORCE)
+        endif()
+        if(DEFINED QT_HOST_PATH AND EXISTS "${QT_HOST_PATH}/lib/cmake")
+            set(QT_HOST_PATH_CMAKE_DIR "${QT_HOST_PATH}/lib/cmake" CACHE PATH "Qt host CMake path" FORCE)
+            message(STATUS "Using QT_HOST_PATH=${QT_HOST_PATH}")
+        else()
+            message(WARNING "QT_HOST_PATH is not set or invalid. Android Qt configure may fail.")
+        endif()
         
         # Disable Qt6 package version checking to avoid false incompatibility errors
         set(QT_NO_PACKAGE_VERSION_CHECK TRUE)

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "camera_source.h"
+#include "fiducial_detector.h"
 
 #include <QWidget>
 #include <QMap>
@@ -18,8 +19,6 @@ class SvgView;
 namespace laserapp {
 class CameraManager;
 } // namespace laserapp
-
-struct LaserAppDetectedFiducial;
 
 /// Per-camera tab state.
 struct CameraTabState {
