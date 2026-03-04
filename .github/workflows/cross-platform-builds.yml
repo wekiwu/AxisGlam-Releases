@@ -362,17 +362,17 @@ jobs:
           else
             QT6_ENTRYPOINT_PRIVATE_DIR="$RUNNER_TEMP/qt6-entrypoint-private/Qt6EntryPointPrivate"
             mkdir -p "$QT6_ENTRYPOINT_PRIVATE_DIR"
-            cat > "$QT6_ENTRYPOINT_PRIVATE_DIR/Qt6EntryPointPrivateConfig.cmake" <<'EOF'
-if(NOT TARGET Qt6::EntryPointPrivate)
-  add_library(Qt6::EntryPointPrivate INTERFACE IMPORTED)
-endif()
-set(Qt6EntryPointPrivate_FOUND TRUE)
-EOF
-            cat > "$QT6_ENTRYPOINT_PRIVATE_DIR/Qt6EntryPointPrivateConfigVersion.cmake" <<EOF
-set(PACKAGE_VERSION "${{ env.QT_VERSION }}")
-set(PACKAGE_VERSION_COMPATIBLE TRUE)
-set(PACKAGE_VERSION_EXACT TRUE)
-EOF
+            printf '%s\n' \
+              'if(NOT TARGET Qt6::EntryPointPrivate)' \
+              '  add_library(Qt6::EntryPointPrivate INTERFACE IMPORTED)' \
+              'endif()' \
+              'set(Qt6EntryPointPrivate_FOUND TRUE)' \
+              > "$QT6_ENTRYPOINT_PRIVATE_DIR/Qt6EntryPointPrivateConfig.cmake"
+            printf '%s\n' \
+              'set(PACKAGE_VERSION "${{ env.QT_VERSION }}")' \
+              'set(PACKAGE_VERSION_COMPATIBLE TRUE)' \
+              'set(PACKAGE_VERSION_EXACT TRUE)' \
+              > "$QT6_ENTRYPOINT_PRIVATE_DIR/Qt6EntryPointPrivateConfigVersion.cmake"
           fi
           QT_IOS_ROOT="$(cd "$QT_IOS_CMAKE_PREFIX/../.." && pwd)"
           QT_HOST_ROOT="$(cd "$QT_HOST_PATH_VALUE" && pwd)"
