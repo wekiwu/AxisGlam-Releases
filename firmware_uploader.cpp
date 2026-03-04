@@ -38,23 +38,27 @@ void FirmwareUploader::setState(State s) {
 }
 
 void FirmwareUploader::fail(const QString &msg) {
+#if defined(QT_FEATURE_process) && QT_FEATURE_process == 1
 	if (proc_) {
 		proc_->kill();
 		proc_->waitForFinished(1000);
 		proc_->deleteLater();
 		proc_ = nullptr;
 	}
+#endif
 	setState(State::Failed);
 	emit uploadFailed(msg);
 }
 
 void FirmwareUploader::cancel() {
+#if defined(QT_FEATURE_process) && QT_FEATURE_process == 1
 	if (proc_) {
 		proc_->kill();
 		proc_->waitForFinished(1000);
 		proc_->deleteLater();
 		proc_ = nullptr;
 	}
+#endif
 	if (isRunning()) {
 		setState(State::Idle);
 	}
