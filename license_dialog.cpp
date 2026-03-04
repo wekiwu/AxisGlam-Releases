@@ -106,12 +106,14 @@ void LicenseDialog::setupUi() {
 
     // Check trial status
     auto& lm = LicenseManager::instance();
+    QSettings trialSettings;
+    const bool trialWasStarted = trialSettings.contains(QStringLiteral("trial/started"));
     if (lm.isTrialActive()) {
         int days = lm.trialDaysRemaining();
         activationStatusLabel_->setText(tr("Trial active: %1 days remaining").arg(days));
         trialButton_->setEnabled(false);
         trialButton_->setText(tr("Trial Active (%1 days)").arg(days));
-    } else if (lm.trialDaysRemaining() == 0) {
+    } else if (trialWasStarted && lm.trialDaysRemaining() == 0) {
         // Trial expired
         trialButton_->setEnabled(false);
         trialButton_->setText(tr("Trial Expired"));
