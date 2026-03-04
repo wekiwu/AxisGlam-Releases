@@ -1744,9 +1744,10 @@ void MainWindow::switchCanvasForTabType(TabType type) {
             // Center the tab bar
             if (projectTabsOverlay_) {
                 projectTabsOverlay_->adjustSize();
-                // Left-align tabs at a small margin (no left tool compartment in 3D)
+                // Left-align tabs at a small margin (no left tool compartment or ruler in 3D)
                 const int tx = 8;
-                projectTabsOverlay_->move(tx, 8);
+                const int ty = 8;
+                projectTabsOverlay_->move(tx, ty);
                 projectTabsOverlay_->show();
                 projectTabsOverlay_->raise();
             }

@@ -326,6 +326,13 @@ void MainWindow::createToolBar() {
 			return x;
 		};
 
+		// Helper: compute y position for tabs – below the horizontal ruler
+		auto tabsTopY = [this]() -> int {
+			if (hRuler_ && hRuler_->isVisible())
+				return hRuler_->height() + 4;
+			return 8;
+		};
+
 		if (compartmentManager_) {
 			compartmentManager_->registerCompartment("ProjectTabs", projectTabsOverlay_, 60);
 			// Clear any stale saved position so the new default is used
@@ -334,23 +341,25 @@ void MainWindow::createToolBar() {
 				s.remove(QStringLiteral("ui/compartments/ProjectTabs/x"));
 				s.remove(QStringLiteral("ui/compartments/ProjectTabs/y"));
 			}
-			QTimer::singleShot(0, this, [this, resizeTabsOverlay, tabsLeftX]() {
+			QTimer::singleShot(0, this, [this, resizeTabsOverlay, tabsLeftX, tabsTopY]() {
 				if (!canvasContainer_ || !projectTabsOverlay_ || !compartmentManager_) return;
 				resizeTabsOverlay();
 				const int tx = tabsLeftX();
-				compartmentManager_->setCompartmentDefaultPosition("ProjectTabs", QPointF(tx, 8));
-				compartmentManager_->setCompartmentPosition("ProjectTabs", QPointF(tx, 8), true);
+				const int ty = tabsTopY();
+				compartmentManager_->setCompartmentDefaultPosition("ProjectTabs", QPointF(tx, ty));
+				compartmentManager_->setCompartmentPosition("ProjectTabs", QPointF(tx, ty), true);
 				projectTabsOverlay_->show();
 				projectTabsOverlay_->raise();
 			});
 			// On mobile, the initial deferred timer may fire before the window is fully laid out.
 			// Re-position tabs after a short delay to ensure correct sizing.
 #if defined(__ANDROID__) || defined(Q_OS_IOS)
-			QTimer::singleShot(500, this, [this, resizeTabsOverlay, tabsLeftX]() {
+			QTimer::singleShot(500, this, [this, resizeTabsOverlay, tabsLeftX, tabsTopY]() {
 				if (!canvasContainer_ || !projectTabsOverlay_ || !compartmentManager_) return;
 				resizeTabsOverlay();
 				const int tx = tabsLeftX();
-				compartmentManager_->setCompartmentPosition("ProjectTabs", QPointF(tx, 8), true);
+				const int ty = tabsTopY();
+				compartmentManager_->setCompartmentPosition("ProjectTabs", QPointF(tx, ty), true);
 				projectTabsOverlay_->show();
 				projectTabsOverlay_->raise();
 			});
