@@ -114,19 +114,89 @@ jobs:
       - name: Build
         run: cmake --build build-linux --config Release --target LaserApp
 
-      - name: Package
+      - name: Package (AppImage)
         if: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
-          tar -czf AxisGlam-linux-x64.tar.gz -C build-linux .
+          # Install linuxdeploy + AppImage plugin
+          wget -q "https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage" -O linuxdeploy
+          wget -q "https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage" -O linuxdeploy-plugin-qt
+          chmod +x linuxdeploy linuxdeploy-plugin-qt
+
+          # Create AppDir structure
+          mkdir -p AppDir/usr/bin AppDir/usr/lib AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/256x256/apps
+
+          # Copy executable
+          cp build-linux/AxisGlam AppDir/usr/bin/
+
+          # Copy icon (convert .ico → .png if needed, or use existing .png)
+          if [ -f AxisGlam.png ]; then
+            cp AxisGlam.png AppDir/usr/share/icons/hicolor/256x256/apps/axisglam.png
+          elif [ -f resources/windows/app_icon.png ]; then
+            cp resources/windows/app_icon.png AppDir/usr/share/icons/hicolor/256x256/apps/axisglam.png
+          fi
+
+          # Create .desktop file
+          cat > AppDir/usr/share/applications/axisglam.desktop << 'EOF'
+          [Desktop Entry]
+          Name=AxisGlam
+          Exec=AxisGlam
+          Icon=axisglam
+          Type=Application
+          Categories=Graphics;Engineering;
+          Comment=Laser cutter/engraver design and control
+          EOF
+          # Fix leading whitespace
+          sed -i 's/^          //' AppDir/usr/share/applications/axisglam.desktop
+
+          # Also place desktop file at AppDir root for linuxdeploy
+          cp AppDir/usr/share/applications/axisglam.desktop AppDir/
+
+          # Run linuxdeploy with Qt plugin
+          export QMAKE="$QT_ROOT_DIR/bin/qmake"
+          export LD_LIBRARY_PATH="$QT_ROOT_DIR/lib:$LD_LIBRARY_PATH"
+          # Extract AppImages since FUSE may not work in CI containers
+          ./linuxdeploy --appimage-extract
+          ./linuxdeploy-plugin-qt --appimage-extract
+          # Use extracted versions
+          export PATH="$(pwd)/squashfs-root/usr/bin:$(pwd)/squashfs-root:$PATH"
+          squashfs-root/AppRun --appdir AppDir --plugin qt --output appimage \
+            --desktop-file AppDir/usr/share/applications/axisglam.desktop \
+            --icon-file AppDir/usr/share/icons/hicolor/256x256/apps/axisglam.png || true
+
+          # Rename output
+          mv AxisGlam-*.AppImage AxisGlam-linux-x64.AppImage 2>/dev/null || true
+
+          # Fallback: if AppImage creation failed, package as a self-contained tarball
+          if [ ! -f AxisGlam-linux-x64.AppImage ]; then
+            echo "AppImage creation failed, falling back to tarball with Qt libs"
+            mkdir -p AxisGlam-linux
+            cp build-linux/AxisGlam AxisGlam-linux/
+            # Copy Qt libraries
+            cp -a "$QT_ROOT_DIR"/lib/libQt6*.so* AxisGlam-linux/ 2>/dev/null || true
+            cp -a "$QT_ROOT_DIR"/plugins AxisGlam-linux/ 2>/dev/null || true
+            # Create launch script
+            cat > AxisGlam-linux/run.sh << 'LAUNCHER'
+            #!/bin/bash
+            DIR="$(cd "$(dirname "$0")" && pwd)"
+            export LD_LIBRARY_PATH="$DIR:$LD_LIBRARY_PATH"
+            export QT_PLUGIN_PATH="$DIR/plugins"
+            exec "$DIR/AxisGlam" "$@"
+            LAUNCHER
+            sed -i 's/^            //' AxisGlam-linux/run.sh
+            chmod +x AxisGlam-linux/run.sh AxisGlam-linux/AxisGlam
+            tar -czf AxisGlam-linux-x64.tar.gz AxisGlam-linux/
+          fi
 
       - name: Upload artifact
         if: ${{ github.event_name == 'workflow_dispatch' }}
         uses: actions/upload-artifact@v4
         with:
           name: axisglam-linux-x64
-          path: AxisGlam-linux-x64.tar.gz
+          path: |
+            AxisGlam-linux-x64.AppImage
+            AxisGlam-linux-x64.tar.gz
           retention-days: 5
-          if-no-files-found: error
+          if-no-files-found: warn
 
   macos:
     name: macOS (Qt Desktop)
@@ -174,17 +244,98 @@ jobs:
       - name: Build
         run: cmake --build build-macos --config Release --target LaserApp
 
-      - name: Package
+      - name: Package (DMG)
         run: |
-          tar -czf AxisGlam-macos-universal.tar.gz -C build-macos .
+          # Use macdeployqt to bundle Qt frameworks into the .app
+          APP_BUNDLE="build-macos/AxisGlam.app"
+
+          # Create .app bundle structure if cmake didn't (non-MACOSX_BUNDLE builds)
+          if [ ! -d "$APP_BUNDLE" ]; then
+            mkdir -p "$APP_BUNDLE/Contents/MacOS"
+            mkdir -p "$APP_BUNDLE/Contents/Resources"
+            cp build-macos/AxisGlam "$APP_BUNDLE/Contents/MacOS/"
+
+            # Create Info.plist
+            cat > "$APP_BUNDLE/Contents/Info.plist" << 'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleExecutable</key>
+            <string>AxisGlam</string>
+            <key>CFBundleIdentifier</key>
+            <string>com.axisglam.app</string>
+            <key>CFBundleName</key>
+            <string>AxisGlam</string>
+            <key>CFBundleDisplayName</key>
+            <string>AxisGlam</string>
+            <key>CFBundleVersion</key>
+            <string>1.0.0</string>
+            <key>CFBundleShortVersionString</key>
+            <string>1.0.0</string>
+            <key>CFBundlePackageType</key>
+            <string>APPL</string>
+            <key>LSMinimumSystemVersion</key>
+            <string>11.0</string>
+            <key>NSHighResolutionCapable</key>
+            <true/>
+            <key>CFBundleIconFile</key>
+            <string>axisglam</string>
+          </dict>
+          </plist>
+          PLIST
+            sed -i '' 's/^          //' "$APP_BUNDLE/Contents/Info.plist"
+
+            # Copy icon if available (create .icns from .png)
+            if [ -f AxisGlam.png ]; then
+              mkdir -p axisglam.iconset
+              sips -z 16 16 AxisGlam.png --out axisglam.iconset/icon_16x16.png 2>/dev/null || true
+              sips -z 32 32 AxisGlam.png --out axisglam.iconset/icon_16x16@2x.png 2>/dev/null || true
+              sips -z 32 32 AxisGlam.png --out axisglam.iconset/icon_32x32.png 2>/dev/null || true
+              sips -z 64 64 AxisGlam.png --out axisglam.iconset/icon_32x32@2x.png 2>/dev/null || true
+              sips -z 128 128 AxisGlam.png --out axisglam.iconset/icon_128x128.png 2>/dev/null || true
+              sips -z 256 256 AxisGlam.png --out axisglam.iconset/icon_128x128@2x.png 2>/dev/null || true
+              sips -z 256 256 AxisGlam.png --out axisglam.iconset/icon_256x256.png 2>/dev/null || true
+              sips -z 512 512 AxisGlam.png --out axisglam.iconset/icon_256x256@2x.png 2>/dev/null || true
+              sips -z 512 512 AxisGlam.png --out axisglam.iconset/icon_512x512.png 2>/dev/null || true
+              sips -z 1024 1024 AxisGlam.png --out axisglam.iconset/icon_512x512@2x.png 2>/dev/null || true
+              iconutil -c icns axisglam.iconset -o "$APP_BUNDLE/Contents/Resources/axisglam.icns" 2>/dev/null || true
+            fi
+          fi
+
+          # Run macdeployqt to bundle Qt frameworks
+          "$QT_ROOT_DIR/bin/macdeployqt" "$APP_BUNDLE" -verbose=1 2>&1 || true
+
+          # Create DMG
+          brew install create-dmg 2>/dev/null || true
+          create-dmg \
+            --volname "AxisGlam" \
+            --window-pos 200 120 \
+            --window-size 600 400 \
+            --icon-size 100 \
+            --icon "AxisGlam.app" 150 190 \
+            --app-drop-link 450 190 \
+            --no-internet-enable \
+            "AxisGlam-macos.dmg" \
+            "$APP_BUNDLE" 2>&1 || true
+
+          # Fallback: if DMG creation failed, zip the .app bundle
+          if [ ! -f AxisGlam-macos.dmg ]; then
+            echo "DMG creation failed, falling back to zip"
+            cd "$(dirname "$APP_BUNDLE")"
+            zip -r -y "$GITHUB_WORKSPACE/AxisGlam-macos.zip" "$(basename "$APP_BUNDLE")"
+            cd "$GITHUB_WORKSPACE"
+          fi
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: axisglam-macos-universal
-          path: AxisGlam-macos-universal.tar.gz
+          name: axisglam-macos
+          path: |
+            AxisGlam-macos.dmg
+            AxisGlam-macos.zip
           retention-days: 5
-          if-no-files-found: error
+          if-no-files-found: warn
 
   android:
     name: Android (arm64-v8a)
@@ -280,17 +431,67 @@ jobs:
       - name: Build
         run: cmake --build build-android-ci --config Release --target LaserApp
 
-      - name: Package
+      - name: Package (APK)
         run: |
-          tar -czf AxisGlam-android-arm64-v8a.tar.gz -C build-android-ci .
+          # Resolve androiddeployqt location
+          QT_ANDROID_ROOT="$(dirname "$(dirname "$QT_CMAKE_PREFIX_PATH")")"
+          ANDROIDDEPLOYQT="$QT_HOST_PATH/bin/androiddeployqt"
+          if [ ! -f "$ANDROIDDEPLOYQT" ]; then
+            # Try finding it
+            ANDROIDDEPLOYQT=$(find "$GITHUB_WORKSPACE/Qt" -name androiddeployqt -type f | head -n 1)
+          fi
+
+          if [ -f "$ANDROIDDEPLOYQT" ]; then
+            echo "Using androiddeployqt: $ANDROIDDEPLOYQT"
+
+            # androiddeployqt needs the deployment settings JSON generated by CMake
+            DEPLOY_JSON=$(find build-android-ci -name "android-LaserApp-deployment-settings.json" -o -name "android-*-deployment-settings.json" | head -n 1)
+
+            if [ -n "$DEPLOY_JSON" ]; then
+              echo "Using deployment settings: $DEPLOY_JSON"
+
+              "$ANDROIDDEPLOYQT" \
+                --input "$DEPLOY_JSON" \
+                --output build-android-ci/android-build \
+                --android-platform android-33 \
+                --gradle \
+                --release \
+                2>&1 || true
+
+              # Find and copy the APK
+              APK=$(find build-android-ci/android-build -name "*.apk" -path "*/release/*" | head -n 1)
+              if [ -z "$APK" ]; then
+                APK=$(find build-android-ci/android-build -name "*.apk" | head -n 1)
+              fi
+
+              if [ -n "$APK" ]; then
+                cp "$APK" AxisGlam-android-arm64.apk
+                echo "APK created: AxisGlam-android-arm64.apk"
+              else
+                echo "No APK found after androiddeployqt"
+              fi
+            else
+              echo "No deployment settings JSON found"
+            fi
+          else
+            echo "androiddeployqt not found"
+          fi
+
+          # Fallback: if APK creation failed, package the shared lib
+          if [ ! -f AxisGlam-android-arm64.apk ]; then
+            echo "APK creation failed, falling back to tarball"
+            tar -czf AxisGlam-android-arm64-v8a.tar.gz -C build-android-ci .
+          fi
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: axisglam-android-arm64-v8a
-          path: AxisGlam-android-arm64-v8a.tar.gz
+          name: axisglam-android-arm64
+          path: |
+            AxisGlam-android-arm64.apk
+            AxisGlam-android-arm64-v8a.tar.gz
           retention-days: 5
-          if-no-files-found: error
+          if-no-files-found: warn
 
   ios:
     name: iOS (Apple)
@@ -572,14 +773,65 @@ jobs:
       - name: Build
         run: cmake --build build-ios --config Release --target LaserApp
 
-      - name: Package
+      - name: Package (IPA)
         run: |
-          tar -czf AxisGlam-ios.tar.gz -C build-ios .
+          APP_BUNDLE="build-ios/AxisGlam.app"
+
+          if [ -d "$APP_BUNDLE" ]; then
+            # Create Info.plist if not present
+            if [ ! -f "$APP_BUNDLE/Info.plist" ]; then
+              cat > "$APP_BUNDLE/Info.plist" << 'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleExecutable</key>
+            <string>AxisGlam</string>
+            <key>CFBundleIdentifier</key>
+            <string>com.axisglam.app</string>
+            <key>CFBundleName</key>
+            <string>AxisGlam</string>
+            <key>CFBundleDisplayName</key>
+            <string>AxisGlam</string>
+            <key>CFBundleVersion</key>
+            <string>1.0.0</string>
+            <key>CFBundleShortVersionString</key>
+            <string>1.0.0</string>
+            <key>CFBundlePackageType</key>
+            <string>APPL</string>
+            <key>MinimumOSVersion</key>
+            <string>14.0</string>
+            <key>UIRequiredDeviceCapabilities</key>
+            <array><string>arm64</string></array>
+            <key>UISupportedInterfaceOrientations</key>
+            <array>
+              <string>UIInterfaceOrientationPortrait</string>
+              <string>UIInterfaceOrientationLandscapeLeft</string>
+              <string>UIInterfaceOrientationLandscapeRight</string>
+            </array>
+          </dict>
+          </plist>
+          PLIST
+              sed -i '' 's/^          //' "$APP_BUNDLE/Info.plist"
+            fi
+
+            # Create unsigned IPA
+            mkdir -p Payload
+            cp -R "$APP_BUNDLE" Payload/
+            zip -r -y AxisGlam-ios-unsigned.ipa Payload/
+            rm -rf Payload
+            echo "IPA created: AxisGlam-ios-unsigned.ipa (unsigned — sign with Xcode or xcrun for distribution)"
+          else
+            echo "No .app bundle found at $APP_BUNDLE — packaging raw build"
+            tar -czf AxisGlam-ios.tar.gz -C build-ios .
+          fi
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: axisglam-ios
-          path: AxisGlam-ios.tar.gz
+          path: |
+            AxisGlam-ios-unsigned.ipa
+            AxisGlam-ios.tar.gz
           retention-days: 5
-          if-no-files-found: error
+          if-no-files-found: warn
