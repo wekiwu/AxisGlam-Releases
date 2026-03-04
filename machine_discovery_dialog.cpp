@@ -8,7 +8,7 @@
 #include <QListWidget>
 #include <QListWidgetItem>
 #include <QTimer>
-#if !defined(__ANDROID__)
+#if !defined(__ANDROID__) && QT_CONFIG(serialport)
 #include <QSerialPortInfo>
 #endif
 #include <QMessageBox>
@@ -140,7 +140,7 @@ void MachineDiscoveryDialog::startScan() {
 }
 
 void MachineDiscoveryDialog::scanSerialPorts() {
-#if !defined(__ANDROID__)
+#if !defined(__ANDROID__) && QT_CONFIG(serialport)
 	// Get list of available serial ports
 	const auto serialPorts = QSerialPortInfo::availablePorts();
 	portsTotal_ = serialPorts.size();

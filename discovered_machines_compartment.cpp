@@ -6,7 +6,7 @@
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QMessageBox>
-#if !defined(__ANDROID__)
+#if !defined(__ANDROID__) && QT_CONFIG(serialport)
 #include <QSerialPortInfo>
 #endif
 #include <QNetworkInterface>
@@ -415,7 +415,7 @@ void DiscoveredMachinesCompartment::onScanAgain() {
 #endif
 	
 	// Serial port discovery in background thread (desktop only)
-#if !defined(__ANDROID__)
+#if !defined(__ANDROID__) && QT_CONFIG(serialport)
 	auto *portWatcher = new QFutureWatcher<QList<QSerialPortInfo>>(this);
 	connect(portWatcher, &QFutureWatcher<QList<QSerialPortInfo>>::finished, this,
 		[this, portWatcher]() {
