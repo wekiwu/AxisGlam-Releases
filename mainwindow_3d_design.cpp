@@ -1807,6 +1807,36 @@ void MainWindow::switchCanvasForTabType(TabType type) {
             projectTabsOverlay_->raise();
         }
 
+        // Re-anchor tabs for 2D layout (right of left tools, below top ruler).
+        // In 3D mode tabs are moved to (8,8); without this reset they can overlap
+        // 2D rulers/mode pills after switching back.
+        QTimer::singleShot(0, this, [this]() {
+            if (!projectTabsOverlay_ || !canvasContainer_) return;
+
+            projectTabsOverlay_->adjustSize();
+
+            int tx = 8;
+            if (leftToolCompartmentContainer_ && leftToolCompartmentContainer_->isVisible()) {
+                tx = leftToolCompartmentContainer_->x() + leftToolCompartmentContainer_->width() + 6;
+            } else if (vRuler_ && vRuler_->isVisible()) {
+                tx = vRuler_->width() + 6;
+            }
+
+            int ty = 8;
+            if (hRuler_ && hRuler_->isVisible()) {
+                ty = hRuler_->height() + 4;
+            }
+
+            if (compartmentManager_) {
+                compartmentManager_->setCompartmentPosition("ProjectTabs", QPointF(tx, ty), true);
+            } else {
+                projectTabsOverlay_->move(tx, ty);
+            }
+
+            projectTabsOverlay_->show();
+            projectTabsOverlay_->raise();
+        });
+
         update3dDockVisibility(false);
         unifiedWorkspaceMode_ = UnifiedWorkspaceMode::Laser2D;
         if (currentTabIndex_ >= 0 && currentTabIndex_ < projectTabs_.size()
