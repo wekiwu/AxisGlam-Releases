@@ -1772,6 +1772,79 @@ void MainWindow::importSvgIntoNewLayer() {
 
 }
 
+void MainWindow::importSvgIntoNewLayer(const QString &path, bool heuristics) {
+	if (!structuredDoc_.has_value()) {
+		statusBar()->showMessage("Import requires structured edit (simple SVG).", 5000);
+		return;
+	}
+
+	const QString cleanPath = path.trimmed();
+	if (cleanPath.isEmpty()) {
+		statusBar()->showMessage("Import failed: empty path.", 4000);
+		return;
+	}
+
+	QFile f(cleanPath);
+	if (!f.open(QIODevice::ReadOnly)) {
+		QMessageBox::critical(this, "Import Failed", QString("Failed to read file:\n%1").arg(cleanPath));
+		return;
+	}
+
+	const QByteArray fileBytes = f.readAll();
+	const QString ext = QFileInfo(cleanPath).suffix().trimmed().toLower();
+
+	if (ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "bmp" || ext == "webp" || ext == "gif" || ext == "tif" || ext == "tiff") {
+		importImageAtPath(cleanPath);
+		return;
+	}
+
+	auto parsed = laserapp::tryParseStructuredSvg(fileBytes, laserapp::StructuredSvgMode::StrictPreviewOnly, heuristics);
+	if (!parsed.doc.has_value() || parsed.doc->shapes.isEmpty()) {
+		statusBar()->showMessage("Import failed: unsupported SVG content for direct install.", 5000);
+		return;
+	}
+
+	laserapp::SvgDocument after = *structuredDoc_;
+	const int existingLayerCount = after.layers.size();
+	const auto &importDoc = *parsed.doc;
+
+	if (importDoc.layers.isEmpty()) {
+		laserapp::SvgLayer newLayer;
+		newLayer.name = uniqueLayerName(QFileInfo(cleanPath).completeBaseName());
+		newLayer.color = Qt::cyan;
+		after.layers.push_back(newLayer);
+	} else {
+		for (const auto &importLayer : importDoc.layers) {
+			laserapp::SvgLayer newLayer = importLayer;
+			newLayer.name = uniqueLayerName(importLayer.name.isEmpty()
+				? QFileInfo(cleanPath).completeBaseName() : importLayer.name);
+			after.layers.push_back(newLayer);
+		}
+	}
+
+	QVector<int> newIndices;
+	newIndices.reserve(importDoc.shapes.size());
+	for (auto shape : importDoc.shapes) {
+		if (importDoc.layers.isEmpty()) {
+			shape.layerIndex = existingLayerCount;
+		} else {
+			const int importLayerIdx = std::clamp(shape.layerIndex, 0, int(importDoc.layers.size()) - 1);
+			shape.layerIndex = existingLayerCount + importLayerIdx;
+		}
+		newIndices.push_back(after.shapes.size());
+		after.shapes.push_back(std::move(shape));
+	}
+
+	pendingReselectIndices_ = newIndices;
+	separateImageShapesIntoOwnLayers(after);
+	undoStack_.push(new ReplaceDocumentCommand(this, "Import SVG Into New Layer", *structuredDoc_, after));
+	setDirty(true);
+
+	statusBar()->showMessage(QString("Imported SVG: %1 (%2 shapes)")
+		.arg(QFileInfo(cleanPath).fileName())
+		.arg(importDoc.shapes.size()), 5000);
+}
+
 void MainWindow::importImageIntoNewLayer() {
 
 	if (!structuredDoc_.has_value()) {

@@ -24,6 +24,8 @@
 #include <QMimeData>
 #include <QFileInfo>
 #include <QDebug>
+#include <QJsonDocument>
+#include <QJsonObject>
 
 // Qt Widgets
 #include <QMainWindow>
@@ -941,6 +943,8 @@ void MainWindow::dragEnterEvent(QDragEnterEvent *event) {
 	// Accept image files dragged onto the window
 	if (event->mimeData()->hasUrls() || event->mimeData()->hasFormat("image/png") || event->mimeData()->hasFormat("image/jpeg")) {
 		event->acceptProposedAction();
+	} else if (event->mimeData()->hasFormat("application/x-axisglam-catalog-item")) {
+		event->acceptProposedAction();
 	} else if (event->mimeData()->hasText()) {
 		event->acceptProposedAction();
 	}
@@ -957,6 +961,17 @@ void MainWindow::dropEvent(QDropEvent *event) {
 
 	// Handle dropped files with smart type routing
 	const auto mimeData = event->mimeData();
+
+	if (mimeData->hasFormat("application/x-axisglam-catalog-item")) {
+		const QByteArray payload = mimeData->data("application/x-axisglam-catalog-item");
+		QJsonParseError parseError;
+		const QJsonDocument doc = QJsonDocument::fromJson(payload, &parseError);
+		if (parseError.error == QJsonParseError::NoError && doc.isObject()) {
+			installCatalogAsset(doc.object());
+			event->acceptProposedAction();
+			return;
+		}
+	}
 
 	if (mimeData->hasUrls()) {
 		for (const QUrl &url : mimeData->urls()) {
@@ -983,6 +998,19 @@ void MainWindow::dropEvent(QDropEvent *event) {
 			}
 		}
 		event->acceptProposedAction();
+		return;
+	}
+
+	if (mimeData->hasText()) {
+		const QString text = mimeData->text().trimmed();
+		if (text.startsWith(QStringLiteral("http://"), Qt::CaseInsensitive)
+			|| text.startsWith(QStringLiteral("https://"), Qt::CaseInsensitive)) {
+			QJsonObject asset;
+			asset.insert(QStringLiteral("secure_url"), text);
+			installCatalogAsset(asset);
+			event->acceptProposedAction();
+			return;
+		}
 	}
 }
 

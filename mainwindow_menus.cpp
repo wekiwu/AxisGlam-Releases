@@ -2791,6 +2791,12 @@ void MainWindow::createActions() {
 
 		toggleShapeLibraryDockAction_->setChecked(false);
 
+		toggleAssetLibraryDockAction_ = new QAction("Show Asset Library", this);
+
+		toggleAssetLibraryDockAction_->setCheckable(true);
+
+		toggleAssetLibraryDockAction_->setChecked(false);
+
 		toggleAuxiliaryDockAction_ = new QAction("Show Au&xiliary I/O", this);
 		toggleAuxiliaryDockAction_->setCheckable(true);
 		toggleAuxiliaryDockAction_->setChecked(false);

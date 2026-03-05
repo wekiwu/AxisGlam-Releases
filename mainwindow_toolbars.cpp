@@ -583,6 +583,12 @@ void MainWindow::createToolBar() {
 		connect(popOutAct, &QAction::triggered, this, [this]() {
 			showMaterialsLibrary(true);
 		});
+		auto *assetLibAct = materialsMenu->addAction("Open Asset Library");
+		connect(assetLibAct, &QAction::triggered, this, [this]() {
+			if (toggleAssetLibraryDockAction_) {
+				toggleAssetLibraryDockAction_->setChecked(true);
+			}
+		});
 		materialProfileButton_->setMenu(materialsMenu);
 
 

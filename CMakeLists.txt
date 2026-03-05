@@ -465,6 +465,10 @@ set(LASERAPP_SOURCES
     image_crop_helpers.cpp
     geometry_helpers.cpp
     autosave_helpers.cpp
+    cloud_library_client.cpp
+    cloud_library_client.h
+    asset_library_panel.cpp
+    asset_library_panel.h
     hpgl_import.cpp
     clipboard_helpers.cpp
     generator_ui_helpers.cpp

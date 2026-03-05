@@ -137,6 +137,8 @@ class MenuCompartment;
 class AuxiliaryCompartment;
 
 namespace laserapp {
+	class AssetLibraryPanel;
+	class CloudLibraryClient;
 	class MachineControlCompartment;
 	class CamCompartment;
 	class MonitoringDashboard;
@@ -424,6 +426,7 @@ private:
 	void importSvgIntoNewLayer(const QString &path, bool heuristics = false);
 	void importImageIntoNewLayer();  // Prompts for file
 	void importImageIntoNewLayer(const QString &path);
+	void installCatalogAsset(const QJsonObject &catalogItem);
 	void exportGcode();
 	void exportBatchGcodeCsv();
 	void exportSvg();
@@ -554,6 +557,7 @@ private:
 	void createCameraDock();
 	void createAiToolsDock();
 	void createShapeLibraryDock();
+	void createAssetLibraryDock();
 	void createTransportDock();
 	void showTransportManager();
 
@@ -1347,9 +1351,13 @@ private:
 	QAction *toggleMaterialPreviewDockAction_ = nullptr;
 	QAction *toggleAiToolsDockAction_ = nullptr;
 	QAction *toggleShapeLibraryDockAction_ = nullptr;
+	QAction *toggleAssetLibraryDockAction_ = nullptr;
 	QAction *toggleAuxiliaryDockAction_ = nullptr;
 
 	QDockWidget *shapeLibraryDock_ = nullptr;
+	QDockWidget *assetLibraryDock_ = nullptr;
+	laserapp::AssetLibraryPanel *assetLibraryPanel_ = nullptr;
+	laserapp::CloudLibraryClient *cloudLibraryClient_ = nullptr;
 	QAction *showStartScreenAction_ = nullptr;
 	QAction *openExamplesFolderAction_ = nullptr;
 	QAction *defaultNewDocOnStartupAction_ = nullptr;

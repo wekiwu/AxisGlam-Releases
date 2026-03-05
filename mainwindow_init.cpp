@@ -2490,6 +2490,7 @@ MainWindow::MainWindow() {
 
 	createAiToolsDock();
 	createShapeLibraryDock();
+	createAssetLibraryDock();
 
 	// --- Auxiliary I/O Compartment ---
 	{

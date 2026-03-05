@@ -5,6 +5,7 @@
 #include "canvas_3d_widget.h"
 #include "design_3d_dock.h"
 #include "design_3d_manufacture_widget.h"
+#include "asset_library_panel.h"
 #include "menu_compartment.h"
 #include "mesh_ops.h"
 #include "extrude_ops.h"
@@ -1657,6 +1658,13 @@ void MainWindow::record3dSceneChangeForUndo(const QString &sourceLabel, const QS
 
 void MainWindow::switchCanvasForTabType(TabType type) {
     if (!centralStack_) return;
+
+    if (assetLibraryPanel_) {
+        assetLibraryPanel_->setDesignMode(
+            type == TabType::Design3D
+                ? laserapp::AssetLibraryPanel::DesignMode::Mode3D
+                : laserapp::AssetLibraryPanel::DesignMode::Mode2D);
+    }
 
     // Helper: reparent a floating overlay to a new host, preserving position.
     auto migrateOverlay = [](QWidget *overlay, QWidget *targetHost) {

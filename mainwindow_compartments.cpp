@@ -3,6 +3,8 @@
 #include "canvas_3d_widget.h"
 #include "license_manager.h"
 #include "shape_library_panel.h"
+#include "asset_library_panel.h"
+#include "cloud_library_client.h"
 #include "canvas_compartment_manager.h"
 #include "canvas_compartment.h"
 #include "layer_toolbar_compartment.h"
@@ -37,6 +39,8 @@
 #include "sensor_manager.h"
 #include "menu_compartment.h"
 #include "raster_toolchain.h"
+#include "mesh_import.h"
+#include "design_3d_dock.h"
 #include "svg_view.h"
 #include "icons_helpers.h"
 #include "slider_helpers.h"
@@ -52,6 +56,15 @@
 #include <QCheckBox>
 #include <QSettings>
 #include <QGraphicsDropShadowEffect>
+#include <QStatusBar>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QStandardPaths>
+#include <QFile>
+#include <QFileInfo>
+#include <QDir>
+#include <QDateTime>
 
 void MainWindow::createToolCompartments() {
 		// Tool compartment overlay – floats on top of left side of canvas
@@ -505,6 +518,198 @@ void MainWindow::createShapeLibraryDock() {
 		}
 	}
 
+void MainWindow::createAssetLibraryDock() {
+		assetLibraryDock_ = new QDockWidget(QStringLiteral("Asset Library"), this);
+		assetLibraryDock_->setObjectName(QStringLiteral("AssetLibraryDock"));
+		assetLibraryDock_->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
+		assetLibraryDock_->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable);
+
+		assetLibraryPanel_ = new laserapp::AssetLibraryPanel(assetLibraryDock_);
+		cloudLibraryClient_ = new laserapp::CloudLibraryClient(this);
+
+		QSettings settings;
+		const QString apiBaseUrl = settings.value(
+			QStringLiteral("CloudLibrary/apiBaseUrl"),
+			QStringLiteral("https://api.axisglam.com")).toString().trimmed();
+		const QString bearerToken = settings.value(
+			QStringLiteral("CloudLibrary/token"),
+			QString()).toString().trimmed();
+		const QString defaultLibraryId = settings.value(
+			QStringLiteral("CloudLibrary/defaultLibraryId"),
+			QStringLiteral("default-library")).toString();
+		const QString defaultCreatorId = settings.value(
+			QStringLiteral("CloudLibrary/defaultCreatorId"),
+			QStringLiteral("anonymous")).toString();
+
+		cloudLibraryClient_->setApiBaseUrl(apiBaseUrl);
+		cloudLibraryClient_->setBearerToken(bearerToken);
+		assetLibraryPanel_->setCloudClient(cloudLibraryClient_);
+		assetLibraryPanel_->setDefaultLibraryId(defaultLibraryId);
+		assetLibraryPanel_->setDefaultCreatorId(defaultCreatorId);
+		assetLibraryPanel_->setDesignMode(
+			(currentTabIndex_ >= 0 && currentTabIndex_ < projectTabs_.size()
+				&& projectTabs_[currentTabIndex_].tabType == TabType::Design3D)
+				? laserapp::AssetLibraryPanel::DesignMode::Mode3D
+				: laserapp::AssetLibraryPanel::DesignMode::Mode2D);
+
+		connect(cloudLibraryClient_, &laserapp::CloudLibraryClient::operationFailed,
+			this, [this](const QString &message) {
+				if (statusBar()) statusBar()->showMessage(message, 4500);
+			});
+		connect(cloudLibraryClient_, &laserapp::CloudLibraryClient::statusMessage,
+			this, [this](const QString &message) {
+				if (statusBar()) statusBar()->showMessage(message, 2500);
+			});
+
+		connect(assetLibraryPanel_, &laserapp::AssetLibraryPanel::installRequested,
+			this, [this](const QJsonObject &catalogItem) {
+				installCatalogAsset(catalogItem);
+			});
+
+		assetLibraryDock_->setWidget(assetLibraryPanel_);
+		addDockWidget(Qt::LeftDockWidgetArea, assetLibraryDock_);
+		assetLibraryDock_->setFloating(false);
+		assetLibraryDock_->setVisible(false);
+
+		if (toggleAssetLibraryDockAction_) {
+			connect(toggleAssetLibraryDockAction_, &QAction::toggled, this, [this](bool checked) {
+				if (assetLibraryDock_) {
+					assetLibraryDock_->setVisible(checked);
+					if (checked) {
+						assetLibraryDock_->raise();
+						if (assetLibraryPanel_) assetLibraryPanel_->refreshAssets();
+					}
+				}
+			});
+			connect(assetLibraryDock_, &QDockWidget::visibilityChanged, this, [this](bool visible) {
+				if (toggleAssetLibraryDockAction_) {
+					QSignalBlocker blk(toggleAssetLibraryDockAction_);
+					toggleAssetLibraryDockAction_->setChecked(visible);
+				}
+			});
+		}
+}
+
+void MainWindow::installCatalogAsset(const QJsonObject &catalogItem) {
+	const QJsonObject asset = catalogItem.contains(QStringLiteral("asset"))
+		? catalogItem.value(QStringLiteral("asset")).toObject()
+		: catalogItem;
+	const QString secureUrl = asset.value(QStringLiteral("secure_url")).toString().trimmed();
+	if (secureUrl.isEmpty()) {
+		if (statusBar()) statusBar()->showMessage(QStringLiteral("Install failed: asset download URL is missing."), 4500);
+		return;
+	}
+
+	QString fileName = asset.value(QStringLiteral("original_filename")).toString().trimmed();
+	if (fileName.isEmpty()) {
+		fileName = QFileInfo(asset.value(QStringLiteral("public_id")).toString()).fileName().trimmed();
+	}
+	const QString format = asset.value(QStringLiteral("format")).toString().trimmed().toLower();
+	if (QFileInfo(fileName).suffix().isEmpty() && !format.isEmpty()) {
+		fileName += QStringLiteral(".") + format;
+	}
+	if (fileName.trimmed().isEmpty()) {
+		fileName = QStringLiteral("asset_%1").arg(QDateTime::currentMSecsSinceEpoch());
+	}
+
+	QString safeName = fileName;
+	for (QChar &ch : safeName) {
+		if (!(ch.isLetterOrNumber() || ch == QLatin1Char('.') || ch == QLatin1Char('_') || ch == QLatin1Char('-'))) {
+			ch = QLatin1Char('_');
+		}
+	}
+
+	if (statusBar()) statusBar()->showMessage(QStringLiteral("Downloading asset..."), 2500);
+	auto *downloadNam = new QNetworkAccessManager(this);
+	QNetworkRequest req{QUrl(secureUrl)};
+	req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("AxisGlam/1.0"));
+	QNetworkReply *reply = downloadNam->get(req);
+
+	connect(reply, &QNetworkReply::finished, this, [this, reply, downloadNam, safeName]() {
+		QScopedPointer<QNetworkReply, QScopedPointerDeleteLater> guard(reply);
+		downloadNam->deleteLater();
+		if (reply->error() != QNetworkReply::NoError) {
+			if (statusBar()) statusBar()->showMessage(
+				QStringLiteral("Install failed: download error (%1)").arg(reply->errorString()), 5000);
+			return;
+		}
+
+		const QByteArray bytes = reply->readAll();
+		if (bytes.isEmpty()) {
+			if (statusBar()) statusBar()->showMessage(QStringLiteral("Install failed: downloaded file is empty."), 5000);
+			return;
+		}
+
+		const QString tempRoot = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
+		QDir cacheDir(tempRoot + QStringLiteral("/AxisGlamAssetCache"));
+		if (!cacheDir.exists()) {
+			cacheDir.mkpath(QStringLiteral("."));
+		}
+		const QString localPath = cacheDir.filePath(safeName);
+		QFile local(localPath);
+		if (!local.open(QIODevice::WriteOnly)) {
+			if (statusBar()) statusBar()->showMessage(QStringLiteral("Install failed: cannot write temporary file."), 5000);
+			return;
+		}
+		if (local.write(bytes) != bytes.size()) {
+			local.close();
+			if (statusBar()) statusBar()->showMessage(QStringLiteral("Install failed: incomplete file write."), 5000);
+			return;
+		}
+		local.close();
+
+		const bool active3d = (currentTabIndex_ >= 0 && currentTabIndex_ < projectTabs_.size()
+			&& projectTabs_[currentTabIndex_].tabType == TabType::Design3D);
+
+		if (active3d) {
+			auto result = laserapp::loadMeshFromFile(localPath);
+			if (!result.ok()) {
+				if (statusBar()) statusBar()->showMessage(
+					QStringLiteral("Install failed: %1").arg(result.error.isEmpty() ? QStringLiteral("Unsupported 3D format.") : result.error),
+					5500);
+				return;
+			}
+
+			if (!scene3dDoc_.has_value()) {
+				createNew3dTab(QStringLiteral("Asset"));
+			}
+			if (!scene3dDoc_.has_value()) {
+				if (statusBar()) statusBar()->showMessage(QStringLiteral("Install failed: no active 3D scene."), 5000);
+				return;
+			}
+
+			laserapp::TriangleMesh mesh = std::move(result.mesh);
+			laserapp::SceneObject3d obj;
+			obj.name = QFileInfo(localPath).baseName();
+			obj.primitiveType = QStringLiteral("imported");
+			obj.originalMesh = mesh;
+			obj.transformedMesh = mesh;
+			const int newIndex = scene3dDoc_->addObject(std::move(obj));
+			scene3dDoc_->setSelectedIndices({newIndex});
+			if (design3dToolsDock_) {
+				design3dToolsDock_->refreshObjectTree();
+				if (newIndex >= 0) {
+					design3dToolsDock_->showPropertiesTab();
+				}
+			}
+			update3dCanvasFromScene();
+			record3dSceneChangeForUndo(QStringLiteral("Import 3D Asset"), QStringLiteral("asset.import3d"));
+			if (statusBar()) statusBar()->showMessage(QStringLiteral("3D asset installed."), 3500);
+			return;
+		}
+
+		const QString ext = QFileInfo(localPath).suffix().toLower();
+		if (ext == QStringLiteral("png") || ext == QStringLiteral("jpg") || ext == QStringLiteral("jpeg")
+			|| ext == QStringLiteral("bmp") || ext == QStringLiteral("webp")
+			|| ext == QStringLiteral("gif") || ext == QStringLiteral("tif") || ext == QStringLiteral("tiff")) {
+			importImageAtPath(localPath);
+		} else {
+			importSvgIntoNewLayer(localPath, true);
+		}
+		if (statusBar()) statusBar()->showMessage(QStringLiteral("2D asset installed."), 3500);
+	});
+}
+
 void MainWindow::createMachineManagerCompartment() {
 		// Create the machine manager as a floating overlay compartment
 		machineManagerCompartment_ = new MachineManagerCompartment(canvasContainer_);
@@ -783,6 +988,33 @@ void MainWindow::createAiToolsCompartment() {
 			if (toggleAiToolsDockAction_) {
 				QSignalBlocker b(toggleAiToolsDockAction_);
 				toggleAiToolsDockAction_->setChecked(true);
+			}
+		});
+
+		connect(aiToolsCompartment_, &AiToolsCompartment::marketplaceOpenRequested, this, [this]() {
+			if (!assetLibraryDock_) {
+				return;
+			}
+			assetLibraryDock_->setVisible(true);
+			assetLibraryDock_->raise();
+			if (assetLibraryPanel_) {
+				assetLibraryPanel_->refreshAssets();
+			}
+			if (toggleAssetLibraryDockAction_) {
+				QSignalBlocker blk(toggleAssetLibraryDockAction_);
+				toggleAssetLibraryDockAction_->setChecked(true);
+			}
+			if (statusBar()) {
+				statusBar()->showMessage(QStringLiteral("Asset marketplace opened."), 2200);
+			}
+		});
+
+		connect(aiToolsCompartment_, &AiToolsCompartment::marketplaceRefreshRequested, this, [this]() {
+			if (assetLibraryPanel_) {
+				assetLibraryPanel_->refreshAssets();
+			}
+			if (statusBar()) {
+				statusBar()->showMessage(QStringLiteral("Refreshing marketplace catalog..."), 2200);
 			}
 		});
 	}
@@ -1494,7 +1726,8 @@ void MainWindow::createMenuCompartment() {
 					  toggleGrblConnectionDockAction_, toggleGrblMovementDockAction_,
 					  toggleGrblQueueDockAction_, toggleGrblConsoleDockAction_,
 					  toggleAiToolsDockAction_, toggle3dControlsDockAction_,
-					  toggleShapeLibraryDockAction_, toggleAuxiliaryDockAction_,
+					  toggleShapeLibraryDockAction_, toggleAssetLibraryDockAction_,
+					  toggleAuxiliaryDockAction_,
 					  toggleMachineControlPanelAction_, toggleCamOperationsAction_,
 					  toggleMonitoringDashboardAction_, toggleRemoteMonitorAction_,
 					  toggleFleetDashboardAction_, toggleProductionAction_,

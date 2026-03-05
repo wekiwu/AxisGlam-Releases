@@ -19,6 +19,8 @@ signals:
 	/// Emitted when user clicks any AI operation button.
 	/// @param operationIndex  Matches AiToolsPanel::Operation enum value.
 	void operationRequested(int operationIndex);
+	void marketplaceOpenRequested();
+	void marketplaceRefreshRequested();
 
 protected:
 	void createContent() override;

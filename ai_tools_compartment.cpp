@@ -61,6 +61,14 @@ static QLabel *makeSectionLabel(const QString &text, QWidget *parent) {
 	return lbl;
 }
 
+static QPushButton *makeUtilityButton(const QString &text, QWidget *parent) {
+	auto *btn = new QPushButton(text, parent);
+	btn->setStyleSheet(QLatin1String(kButtonStyle));
+	btn->setCursor(Qt::PointingHandCursor);
+	btn->setMinimumHeight(32);
+	return btn;
+}
+
 // ─── Construction ───────────────────────────────────────────────────────────
 
 AiToolsCompartment::AiToolsCompartment(QWidget *parent)
@@ -107,6 +115,22 @@ void AiToolsCompartment::createContent() {
 	layout->addSpacing(2);
 	layout->addWidget(makeButton(QStringLiteral("Inpaint"),       Op::Inpaint,   w, this));
 	layout->addWidget(makeButton(QStringLiteral("AI Vectorize"),  Op::Vectorize, w, this));
+
+	layout->addSpacing(8);
+
+	// ── Marketplace ──
+	layout->addWidget(makeSectionLabel(QStringLiteral("MARKETPLACE"), w));
+	layout->addSpacing(2);
+	auto *openMarketplaceBtn = makeUtilityButton(QStringLiteral("Open Asset Marketplace"), w);
+	auto *refreshMarketplaceBtn = makeUtilityButton(QStringLiteral("Refresh Marketplace Catalog"), w);
+	QObject::connect(openMarketplaceBtn, &QPushButton::clicked, this, [this]() {
+		emit marketplaceOpenRequested();
+	});
+	QObject::connect(refreshMarketplaceBtn, &QPushButton::clicked, this, [this]() {
+		emit marketplaceRefreshRequested();
+	});
+	layout->addWidget(openMarketplaceBtn);
+	layout->addWidget(refreshMarketplaceBtn);
 
 	layout->addStretch();
 }
