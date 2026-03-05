@@ -438,8 +438,7 @@ void MenuCompartment::populateFileSection(
 	QAction *saveAct, QAction *saveAsAct,
 	const QList<QAction*> &importActions,
 	const QList<QAction*> &exportActions,
-	QAction *printAct, QAction *printPreviewAct,
-	QAction *exitAct)
+	QAction *printAct, QAction *printPreviewAct)
 {
 	const QColor a(64, 180, 255), s(255, 255, 255);
 
@@ -495,8 +494,6 @@ void MenuCompartment::populateFileSection(
 
 	addMenuAction(fileMenu, printAct);
 	addMenuAction(fileMenu, printPreviewAct);
-	fileMenu->addSeparator();
-	addMenuAction(fileMenu, exitAct);
 
 	addCategoryRow(QStringLiteral("File"), makeOpenFileIcon(a, s), fileMenu);
 }
@@ -695,12 +692,14 @@ void MenuCompartment::populateLaserSection(
 	addCategoryRow(QStringLiteral("Machine"), makeComputerIcon(a, s), machineMenu);
 }
 
-void MenuCompartment::populateHelpSection(QAction *keyboardShortcutsAct, QAction *examplesAct, QAction *licenseAct)
+void MenuCompartment::populateHelpSection(QAction *keyboardShortcutsAct, QAction *examplesAct, QAction *licenseAct, QAction *exitAct)
 {
 	addSeparator();
 	addRow(keyboardShortcutsAct, QStringLiteral("Keyboard Shortcuts"), QStringLiteral("?"));
 	if (examplesAct)
 		addRow(examplesAct, QStringLiteral("Open Examples Folder"), QString());
+	if (exitAct)
+		addRow(exitAct, QStringLiteral("Exit"), QString());
 	if (licenseAct)
 		addRow(licenseAct, QStringLiteral("License Activation"), QString());
 }

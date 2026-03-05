@@ -23,8 +23,7 @@ public:
 		QAction *saveAct, QAction *saveAsAct,
 		const QList<QAction*> &importActions,
 		const QList<QAction*> &exportActions,
-		QAction *printAct, QAction *printPreviewAct,
-		QAction *exitAct);
+		QAction *printAct, QAction *printPreviewAct);
 
 	void populateEditSection(
 		QAction *undoAct, QAction *redoAct, QAction *undoHistoryAct,
@@ -67,7 +66,7 @@ public:
 		QAction *print3dAct = nullptr,
 		QAction *design3dAct = nullptr);
 
-	void populateHelpSection(QAction *keyboardShortcutsAct, QAction *examplesAct = nullptr, QAction *licenseAct = nullptr);
+	void populateHelpSection(QAction *keyboardShortcutsAct, QAction *examplesAct = nullptr, QAction *licenseAct = nullptr, QAction *exitAct = nullptr);
 
 protected:
 	void createContent() override;

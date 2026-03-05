@@ -278,7 +278,8 @@ void Canvas3dWidget::drawViewportHud() {
         if (toolCompartment_ && toolCompartment_->isVisible()) {
             pillX = qMax(pillX, toolCompartment_->geometry().right() + 8);
         }
-        int pillY = 7;
+        // Push mode pill below the tab overlay (hudReservedTop_ tracks its bottom edge)
+        int pillY = qMax(7, hudReservedTop_ + 6);
         if (viewportCompartment_ && viewportCompartment_->isVisible()) {
             pillY = qMax(pillY, viewportCompartment_->geometry().bottom() + 6);
         }
