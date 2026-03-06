@@ -280,7 +280,7 @@ void MainWindow::createToolBar() {
 			QStringLiteral("3D"),
 			QStringLiteral("3D modeling workspace"));
 		workspaceOverlayManufactureButton_ = makeWorkspaceButton(
-			QStringLiteral("Make"),
+			QStringLiteral("Manufacture"),
 			QStringLiteral("Manufacturing workspace (print/CNC/laser output)"));
 
 		workspaceSwitchLayout->addWidget(workspaceOverlay2dButton_);

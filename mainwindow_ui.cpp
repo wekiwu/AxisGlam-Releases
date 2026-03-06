@@ -352,24 +352,27 @@ void MainWindow::createLayerPaletteBar() {
 		QTimer::singleShot(1500, this, [this]() {
 			if (!layerPaletteOverlay_ || !canvasContainer_) return;
 			int parentW = canvasContainer_->width();
+			int parentH = canvasContainer_->height();
 			const QRect screenGeo = QGuiApplication::primaryScreen()
 				? QGuiApplication::primaryScreen()->availableGeometry() : QRect(0, 0, 800, 600);
 			if (parentW < 100) {
 				parentW = screenGeo.width();
+				parentH = screenGeo.height();
 			}
 			layerPaletteOverlay_->adjustSize();
-			const int pw = layerPaletteOverlay_->width();
-			const int rightX = std::max(10, parentW - pw - 5);
-			layerPaletteOverlay_->move(rightX, 22);
+			const int ph = layerPaletteOverlay_->height();
+			const int leftX = 12;
+			const int bottomY = std::max(10, parentH - ph - 12);
+			layerPaletteOverlay_->move(leftX, bottomY);
 			layerPaletteOverlay_->raise();
 			layerPaletteOverlay_->show();
 		});
 #else
 		compartmentManager_->registerCompartment("LayerPalette", layerPaletteOverlay_, 46);
-		// One-time migration: clear old saved position so new bottom-center default applies
+		// One-time migration: clear old saved position so new bottom-left default applies.
 		{
 			QSettings s("AxisGlam", "AxisGlam");
-			const QString migKey = QStringLiteral("ui/compartments/LayerPalette/migratedBottom");
+			const QString migKey = QStringLiteral("ui/compartments/LayerPalette/migratedBottomLeft");
 			if (!s.value(migKey, false).toBool()) {
 				s.remove(QStringLiteral("ui/compartments/LayerPalette/x"));
 				s.remove(QStringLiteral("ui/compartments/LayerPalette/y"));
@@ -387,20 +390,19 @@ void MainWindow::createLayerPaletteBar() {
 				canvasH = screen ? screen->availableGeometry().height() : 600;
 			}
 			layerPaletteOverlay_->adjustSize();
-			const int paletteW = std::max(layerPaletteOverlay_->sizeHint().width(), layerPaletteOverlay_->width());
 			const int paletteH = std::max(layerPaletteOverlay_->sizeHint().height(), layerPaletteOverlay_->height());
-			const int centerX = std::max(60, (canvasW - paletteW) / 2);
-			const int bottomY = std::max(10, canvasH - paletteH - 30);
-			compartmentManager_->setCompartmentDefaultPosition("LayerPalette", QPointF(centerX, bottomY));
+			const int leftX = 12;
+			const int bottomY = std::max(10, canvasH - paletteH - 12);
+			compartmentManager_->setCompartmentDefaultPosition("LayerPalette", QPointF(leftX, bottomY));
 			// Only reposition if user hasn't dragged it
 			QSettings s("AxisGlam", "AxisGlam");
 			if (!s.contains("ui/compartments/LayerPalette/x")) {
-				layerPaletteOverlay_->move(centerX, bottomY);
+				layerPaletteOverlay_->move(leftX, bottomY);
 			}
 		});
 #endif
 	} else {
-		// Fallback: defer positioning to bottom-center
+		// Fallback: defer positioning to bottom-left
 		QTimer::singleShot(500, this, [this]() {
 			if (!canvasContainer_ || !layerPaletteOverlay_) return;
 			int canvasW = canvasContainer_->width();
@@ -411,11 +413,10 @@ void MainWindow::createLayerPaletteBar() {
 				canvasH = screen ? screen->availableGeometry().height() : 600;
 			}
 			layerPaletteOverlay_->adjustSize();
-			const int paletteW = std::max(layerPaletteOverlay_->sizeHint().width(), layerPaletteOverlay_->width());
 			const int paletteH = std::max(layerPaletteOverlay_->sizeHint().height(), layerPaletteOverlay_->height());
-			const int centerX = std::max(60, (canvasW - paletteW) / 2);
-			const int bottomY = std::max(10, canvasH - paletteH - 30);
-			layerPaletteOverlay_->move(centerX, bottomY);
+			const int leftX = 12;
+			const int bottomY = std::max(10, canvasH - paletteH - 12);
+			layerPaletteOverlay_->move(leftX, bottomY);
 		});
 	}
 
@@ -515,28 +516,10 @@ void MainWindow::setLayerPropertiesVisible(bool visible) {
 
 		if (visible && canvasContainer_) {
 			const int margin = 12;
-			const int gap = 10;
 			const int w = layerToolbarCompartment_->width();
 			const int h = layerToolbarCompartment_->height();
-			int x = 0;
-			int y = 0;
-			QRectF pal;
-			#ifndef Q_OS_ANDROID
-			if (compartmentManager_) {
-				pal = compartmentManager_->compartmentSceneRect("LayerPalette");
-			}
-			#endif
-			if (pal.isValid() && !pal.isEmpty()) {
-				x = int(pal.left()) - gap - w;
-				y = int(pal.center().y()) - (h / 2);
-			} else if (layerPaletteOverlay_ && layerPaletteOverlay_->isVisible()) {
-				const QRect palRect = layerPaletteOverlay_->geometry();
-				x = palRect.left() - gap - w;
-				y = palRect.center().y() - (h / 2);
-			} else {
-				x = canvasContainer_->width() - w - margin;
-				y = (canvasContainer_->height() - h) / 2;
-			}
+			int x = margin;
+			int y = canvasContainer_->height() - h - margin;
 			const int xMax = std::max(margin, canvasContainer_->width() - w - margin);
 			const int yMax = std::max(margin, canvasContainer_->height() - h - margin);
 			x = std::clamp(x, margin, xMax);

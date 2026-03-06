@@ -3,6 +3,8 @@
 #include <QLabel>
 #include <QGraphicsDropShadowEffect>
 #include <QResizeEvent>
+#include <QStyle>
+#include <QApplication>
 
 RightRailCompartment::RightRailCompartment(QWidget *parent)
     : QWidget(parent)
@@ -14,88 +16,97 @@ void RightRailCompartment::buildUi()
 {
     setObjectName(QStringLiteral("RightRailCompartment"));
     setAttribute(Qt::WA_StyledBackground, true);
-    setFixedWidth(kRailWidth);
-    setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
+    setFixedWidth(kContentWidth + kToolbarWidth + 6);
+    setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
+    setMinimumHeight(200);
+    setMaximumHeight(kMaxRailHeight);
     setStyleSheet(QStringLiteral(
         "QWidget#RightRailCompartment {"
         "  background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
-        "    stop:0 rgba(14, 18, 28, 0.94), stop:0.5 rgba(10, 14, 22, 0.92),"
-        "    stop:1 rgba(8, 10, 18, 0.90));"
-        "  border: 1px solid rgba(64, 180, 255, 0.16);"
-        "  border-left: 1px solid rgba(100, 200, 255, 0.22);"
-        "  border-radius: 10px 0px 0px 10px;"
+        "    stop:0 rgba(14, 18, 28, 0.86), stop:1 rgba(8, 10, 18, 0.82));"
+        "  border: 1px solid rgba(64, 180, 255, 0.14);"
+        "  border-radius: 10px;"
         "}"));
 
     auto *shadow = new QGraphicsDropShadowEffect(this);
-    shadow->setBlurRadius(20);
-    shadow->setColor(QColor(20, 100, 200, 60));
-    shadow->setOffset(-3, 0);
+    shadow->setBlurRadius(16);
+    shadow->setColor(QColor(20, 100, 200, 46));
+    shadow->setOffset(-1, 2);
     setGraphicsEffect(shadow);
 
-    auto *root = new QVBoxLayout(this);
-    root->setContentsMargins(0, 6, 0, 0);
-    root->setSpacing(0);
+    auto *root = new QHBoxLayout(this);
+    root->setContentsMargins(4, 4, 4, 4);
+    root->setSpacing(4);
 
-    // --- Tab bar ---
-    auto *tabBar = new QWidget(this);
-    tabBar->setObjectName(QStringLiteral("RightRailTabBar"));
-    tabBar->setAttribute(Qt::WA_StyledBackground, true);
-    tabBar->setStyleSheet(QStringLiteral(
-        "QWidget#RightRailTabBar { background: transparent; }"));
-    tabBarLayout_ = new QHBoxLayout(tabBar);
-    tabBarLayout_->setContentsMargins(6, 0, 6, 0);
-    tabBarLayout_->setSpacing(2);
+    auto *iconRail = new QWidget(this);
+    iconRail->setObjectName(QStringLiteral("RightRailIconRail"));
+    iconRail->setAttribute(Qt::WA_StyledBackground, true);
+    iconRail->setFixedWidth(kToolbarWidth);
+    iconRail->setStyleSheet(QStringLiteral(
+        "QWidget#RightRailIconRail {"
+        "  background: rgba(10, 14, 22, 0.68);"
+        "  border: 1px solid rgba(64, 180, 255, 0.12);"
+        "  border-radius: 8px;"
+        "}"));
+    auto *iconLayout = new QVBoxLayout(iconRail);
+    iconLayout->setContentsMargins(4, 5, 4, 5);
+    iconLayout->setSpacing(5);
 
-    const QStringList tabNames = {
-        QStringLiteral("MAKE"),
-        QStringLiteral("ASSETS"),
-        QStringLiteral("GENERATE"),
-        QStringLiteral("AI")
+    struct TabDef {
+        Tab tab;
+        QString toolTip;
+        QString themeIcon;
+        QStyle::StandardPixmap fallback;
+    };
+    const QVector<TabDef> tabs = {
+        {Assets, QStringLiteral("Assets"), QStringLiteral("folder-documents"), QStyle::SP_DirHomeIcon},
+        {Marketplace, QStringLiteral("Marketplace"), QStringLiteral("shopping-cart"), QStyle::SP_DriveNetIcon},
+        {Generate, QStringLiteral("Generators"), QStringLiteral("tools-wizard"), QStyle::SP_FileDialogNewFolder},
+        {Ai, QStringLiteral("AI Tools"), QStringLiteral("applications-science"), QStyle::SP_ComputerIcon},
     };
 
-    for (int i = 0; i < tabNames.size(); ++i) {
-        auto *btn = new QPushButton(tabNames[i], tabBar);
+    for (const auto &def : tabs) {
+        auto *btn = new QToolButton(iconRail);
         btn->setCheckable(true);
+        btn->setAutoExclusive(true);
         btn->setCursor(Qt::PointingHandCursor);
-        btn->setFixedHeight(28);
-        btn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-        connect(btn, &QPushButton::clicked, this, [this, i]() {
-            switchTab(i);
+        btn->setIcon(chooseIcon(def.themeIcon, def.fallback));
+        btn->setIconSize(QSize(16, 16));
+        btn->setFixedSize(28, 28);
+        btn->setToolTip(def.toolTip);
+        connect(btn, &QToolButton::clicked, this, [this, def]() {
+            switchTab(static_cast<int>(def.tab));
         });
-        tabBarLayout_->addWidget(btn);
+        iconLayout->addWidget(btn);
         tabButtons_.append(btn);
     }
+    iconLayout->addStretch(1);
 
-    root->addWidget(tabBar);
-
-    // --- Divider ---
-    auto *divider = new QFrame(this);
-    divider->setFrameShape(QFrame::HLine);
-    divider->setFixedHeight(1);
-    divider->setStyleSheet(QStringLiteral(
-        "background: rgba(64, 180, 255, 0.18); border: none; margin: 4px 8px;"));
-    root->addWidget(divider);
-
-    // --- Stacked content ---
     stack_ = new QStackedWidget(this);
     stack_->setStyleSheet(QStringLiteral(
-        "QStackedWidget { background: transparent; }"));
+        "QStackedWidget {"
+        "  background: rgba(8, 12, 20, 0.72);"
+        "  border: 1px solid rgba(64, 180, 255, 0.14);"
+        "  border-radius: 8px;"
+        "}"));
+    stack_->setMinimumWidth(kContentWidth);
+    stack_->setMaximumWidth(kContentWidth);
     root->addWidget(stack_, 1);
+    root->addWidget(iconRail, 0, Qt::AlignTop | Qt::AlignRight);
 
-    // Create placeholder containers for each tab
-    for (int i = 0; i < tabNames.size(); ++i) {
+    for (int i = 0; i < tabs.size(); ++i) {
         auto *container = new QWidget(stack_);
         container->setObjectName(QStringLiteral("RightRailTab%1").arg(i));
         auto *layout = new QVBoxLayout(container);
         layout->setContentsMargins(4, 4, 4, 4);
-        layout->setSpacing(0);
+        layout->setSpacing(3);
         stack_->addWidget(container);
     }
 
-    // Default to MAKE tab
-    currentIndex_ = Make;
-    tabButtons_[Make]->setChecked(true);
-    stack_->setCurrentIndex(Make);
+    // Default to ASSETS tab
+    currentIndex_ = Assets;
+    tabButtons_[Assets]->setChecked(true);
+    stack_->setCurrentIndex(Assets);
     updateTabStyles();
 }
 
@@ -144,13 +155,24 @@ QWidget *RightRailCompartment::tabContainer(Tab tab) const
 void RightRailCompartment::clampToParentHeight()
 {
     if (parentWidget()) {
-        const int maxH = parentWidget()->height() - 10;
-        if (height() > maxH) {
-            setFixedHeight(maxH);
-        } else {
-            setMaximumHeight(maxH);
+        const int maxH = qMax(200, parentWidget()->height() - 20);
+        setMaximumHeight(qMin(maxH, kMaxRailHeight));
+        adjustSize();
+    }
+}
+
+QIcon RightRailCompartment::chooseIcon(const QString &themeName, QStyle::StandardPixmap fallback) const
+{
+    if (!themeName.isEmpty()) {
+        const QIcon themed = QIcon::fromTheme(themeName);
+        if (!themed.isNull()) {
+            return themed;
         }
     }
+    if (const QStyle *s = style()) {
+        return s->standardIcon(fallback);
+    }
+    return QApplication::style()->standardIcon(fallback);
 }
 
 void RightRailCompartment::switchTab(int index)
@@ -165,34 +187,27 @@ void RightRailCompartment::switchTab(int index)
 void RightRailCompartment::updateTabStyles()
 {
     const QString activeStyle = QStringLiteral(
-        "QPushButton {"
-        "  background: rgba(64, 180, 255, 0.18);"
+        "QToolButton {"
+        "  background: rgba(64, 180, 255, 0.16);"
         "  color: rgba(180, 220, 255, 1.0);"
-        "  border: 1px solid rgba(64, 180, 255, 0.45);"
-        "  border-radius: 6px;"
-        "  font-size: 10px;"
-        "  font-weight: 700;"
-        "  letter-spacing: 1px;"
-        "  padding: 2px 4px;"
+        "  border: 1px solid rgba(64, 180, 255, 0.38);"
+        "  border-radius: 5px;"
+        "  padding: 1px;"
         "}"
-        "QPushButton:hover {"
-        "  background: rgba(64, 180, 255, 0.25);"
+        "QToolButton:hover {"
+        "  background: rgba(64, 180, 255, 0.22);"
         "}");
 
     const QString inactiveStyle = QStringLiteral(
-        "QPushButton {"
-        "  background: transparent;"
-        "  color: rgba(130, 175, 220, 0.55);"
-        "  border: 1px solid transparent;"
-        "  border-radius: 6px;"
-        "  font-size: 10px;"
-        "  font-weight: 600;"
-        "  letter-spacing: 1px;"
-        "  padding: 2px 4px;"
+        "QToolButton {"
+        "  background: rgba(14, 20, 30, 0.48);"
+        "  border: 1px solid rgba(64, 180, 255, 0.08);"
+        "  border-radius: 5px;"
+        "  padding: 1px;"
         "}"
-        "QPushButton:hover {"
-        "  background: rgba(64, 180, 255, 0.08);"
-        "  color: rgba(180, 220, 255, 0.8);"
+        "QToolButton:hover {"
+        "  background: rgba(64, 180, 255, 0.06);"
+        "  border: 1px solid rgba(64, 180, 255, 0.2);"
         "}");
 
     for (int i = 0; i < tabButtons_.size(); ++i) {

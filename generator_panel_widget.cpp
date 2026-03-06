@@ -17,12 +17,22 @@ void GeneratorPanelWidget::addGenerator(const QString &category, const QString &
 void GeneratorPanelWidget::buildUi()
 {
     auto *root = new QVBoxLayout(this);
-    root->setContentsMargins(6, 6, 6, 6);
-    root->setSpacing(4);
+    root->setContentsMargins(8, 8, 8, 8);
+    root->setSpacing(6);
+
+    introLabel_ = new QLabel(
+        QStringLiteral("Choose a generator template, then adjust settings in the dialog to create production-ready geometry."),
+        this);
+    introLabel_->setWordWrap(true);
+    introLabel_->setStyleSheet(QStringLiteral(
+        "QLabel { color: rgba(176, 208, 236, 0.82); font-size: 11px;"
+        "  background: rgba(24, 36, 56, 0.45); border: 1px solid rgba(64, 180, 255, 0.15);"
+        "  border-radius: 6px; padding: 6px 8px; }"));
+    root->addWidget(introLabel_);
 
     // Search box
     searchBox_ = new QLineEdit(this);
-    searchBox_->setPlaceholderText(QStringLiteral("Search generators..."));
+    searchBox_->setPlaceholderText(QStringLiteral("Search by name or category (e.g. box, gears, ornament)..."));
     searchBox_->setClearButtonEnabled(true);
     searchBox_->setStyleSheet(QStringLiteral(
         "QLineEdit {"
@@ -59,6 +69,17 @@ void GeneratorPanelWidget::buildUi()
     contentLayout_ = new QVBoxLayout(contentWidget);
     contentLayout_->setContentsMargins(0, 2, 0, 2);
     contentLayout_->setSpacing(2);
+
+    emptyStateLabel_ = new QLabel(
+        QStringLiteral("No generators matched your search. Try a broader keyword or clear the filter."),
+        contentWidget);
+    emptyStateLabel_->setWordWrap(true);
+    emptyStateLabel_->setAlignment(Qt::AlignCenter);
+    emptyStateLabel_->setStyleSheet(QStringLiteral(
+        "QLabel { color: rgba(145, 170, 198, 0.85); font-size: 11px;"
+        "  background: rgba(20, 28, 44, 0.55); border: 1px dashed rgba(64, 180, 255, 0.24);"
+        "  border-radius: 6px; padding: 10px; margin: 8px 4px; }"));
+    emptyStateLabel_->setVisible(false);
 
     const QString categoryStyle = QStringLiteral(
         "QLabel {"
@@ -117,6 +138,8 @@ void GeneratorPanelWidget::buildUi()
         buttonRecords_.append({btn, catLabel, div, entry.category, entry.label});
     }
 
+    contentLayout_->addWidget(emptyStateLabel_);
+
     contentLayout_->addStretch();
     scroll->setWidget(contentWidget);
     root->addWidget(scroll, 1);
@@ -132,6 +155,17 @@ void GeneratorPanelWidget::filterGenerators(const QString &text)
             || rec.label.toLower().contains(filter)
             || rec.category.toLower().contains(filter);
         rec.btn->setVisible(matches);
+    }
+
+    bool anyVisible = false;
+    for (const auto &rec : buttonRecords_) {
+        if (rec.btn && rec.btn->isVisible()) {
+            anyVisible = true;
+            break;
+        }
+    }
+    if (emptyStateLabel_) {
+        emptyStateLabel_->setVisible(!anyVisible && !filter.isEmpty());
     }
 
     // Update category label/divider visibility

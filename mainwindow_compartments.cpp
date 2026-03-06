@@ -71,9 +71,11 @@
 #include <QFileInfo>
 #include <QDir>
 #include <QDateTime>
+#include <QDirIterator>
 #include <QFutureWatcher>
 #include <QInputDialog>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QTimer>
 #include <QtConcurrent/QtConcurrentRun>
 
@@ -147,13 +149,13 @@ void MainWindow:: createLayerToolbarCompartment() {
 		layerToolbarCompartment_ = new LayerToolbarCompartment(canvasContainer_);
 		layerToolbarCompartment_->setProperty("compartmentIgnoreDismiss", true);
 		// Set initial position before registration (will be overridden by saved state if it exists)
-		layerToolbarCompartment_->move(921, 24);
+		layerToolbarCompartment_->move(12, 420);
 		
 		// Register with compartment manager
 		if (compartmentManager_) {
 #ifndef Q_OS_ANDROID
 			compartmentManager_->registerCompartment("LayerToolbar", layerToolbarCompartment_, 45);
-			compartmentManager_->setCompartmentDefaultPosition("LayerToolbar", QPointF(921, 24));
+			compartmentManager_->setCompartmentDefaultPosition("LayerToolbar", QPointF(12, 420));
 #endif
 		}
 		
@@ -615,33 +617,7 @@ void MainWindow::createAssetLibraryDock() {
 void MainWindow::createRightRailCompartment() {
 	rightRailCompartment_ = new RightRailCompartment(canvasContainer_);
 
-	// --- MAKE tab: placeholder with Process Job button ---
-	{
-		auto *makePage = new QWidget();
-		auto *makeLayout = new QVBoxLayout(makePage);
-		makeLayout->setContentsMargins(8, 8, 8, 8);
-		makeLayout->setSpacing(8);
-
-		auto *makeTitle = new QLabel(QStringLiteral("JOB SETTINGS"));
-		makeTitle->setStyleSheet(QStringLiteral(
-			"QLabel { color: rgba(64, 180, 255, 0.9); font-size: 11px; font-weight: 700;"
-			"  letter-spacing: 1.5px; padding: 2px 0px; background: transparent; }"));
-		makeLayout->addWidget(makeTitle);
-
-		auto *hint = new QLabel(QStringLiteral(
-			"Select a layer to edit its cut/engrave\nsettings, or click Process Job below."));
-		hint->setWordWrap(true);
-		hint->setStyleSheet(QStringLiteral(
-			"QLabel { color: rgba(180, 200, 220, 0.65); font-size: 11px;"
-			"  background: transparent; padding: 4px; }"));
-		makeLayout->addWidget(hint);
-
-		makeLayout->addStretch(1);
-
-		rightRailCompartment_->setTabContent(RightRailCompartment::Make, makePage);
-	}
-
-	// --- ASSETS tab: embed asset library content ---
+	// --- ASSETS tab: projects + local assets + cloud workflows ---
 	if (builtinAssetBrowser_ || assetLibraryPanel_) {
 		auto *assetsPage = new QWidget();
 		auto *assetsLayout = new QVBoxLayout(assetsPage);
@@ -660,17 +636,257 @@ void MainWindow::createRightRailCompartment() {
 		assetTabs->setMinimumHeight(0);
 		assetTabs->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
 
-		if (builtinAssetBrowser_) {
-			builtinAssetBrowser_->setParent(assetTabs);
-			assetTabs->addTab(builtinAssetBrowser_, QStringLiteral("Built-in"));
+		// Projects: local project files and quick cloud-open action.
+		{
+			auto *projectsPage = new QWidget(assetTabs);
+			auto *projectsLayout = new QVBoxLayout(projectsPage);
+			projectsLayout->setContentsMargins(8, 8, 8, 8);
+			projectsLayout->setSpacing(6);
+
+			auto *projectsHint = new QLabel(
+				QStringLiteral("Open your local AxisGlam projects quickly, or load from cloud."),
+				projectsPage);
+			projectsHint->setWordWrap(true);
+			projectsHint->setStyleSheet(QStringLiteral(
+				"QLabel { color: rgba(180, 210, 235, 0.78); font-size: 11px; padding: 2px 0; }"));
+			projectsLayout->addWidget(projectsHint);
+
+			auto *projectsList = new QListWidget(projectsPage);
+			projectsList->setSelectionMode(QAbstractItemView::SingleSelection);
+			projectsList->setAlternatingRowColors(true);
+			projectsList->setStyleSheet(QStringLiteral(
+				"QListWidget { background: rgba(8, 12, 20, 0.78);"
+				" border: 1px solid rgba(64, 180, 255, 0.16); border-radius: 6px; }"
+				"QListWidget::item { padding: 4px 6px; }"
+				"QListWidget::item:selected { background: rgba(64, 180, 255, 0.24); }"));
+			projectsLayout->addWidget(projectsList, 1);
+
+			auto *projectsButtons = new QHBoxLayout();
+			projectsButtons->setContentsMargins(0, 0, 0, 0);
+			projectsButtons->setSpacing(6);
+
+			auto *refreshProjectsBtn = new QPushButton(QStringLiteral("Refresh"), projectsPage);
+			auto *openSelectedBtn = new QPushButton(QStringLiteral("Open"), projectsPage);
+			auto *browseProjectBtn = new QPushButton(QStringLiteral("Browse..."), projectsPage);
+			auto *openCloudBtn = new QPushButton(QStringLiteral("Open Cloud..."), projectsPage);
+
+			projectsButtons->addWidget(refreshProjectsBtn);
+			projectsButtons->addWidget(openSelectedBtn);
+			projectsButtons->addWidget(browseProjectBtn);
+			projectsButtons->addStretch(1);
+			projectsButtons->addWidget(openCloudBtn);
+			projectsLayout->addLayout(projectsButtons);
+
+			auto refreshProjectsList = [this, projectsList]() {
+				projectsList->clear();
+
+				QSet<QString> seen;
+				auto addPath = [projectsList, &seen](const QString &path) {
+					const QFileInfo fi(path);
+					if (!fi.exists() || !fi.isFile()) return;
+					const QString ext = fi.suffix().toLower();
+					if (ext != QStringLiteral("axisglam") && ext != QStringLiteral("laserapp")) return;
+					const QString canonical = fi.canonicalFilePath();
+					if (canonical.isEmpty() || seen.contains(canonical)) return;
+					seen.insert(canonical);
+
+					auto *item = new QListWidgetItem(
+						QStringLiteral("%1  (%2)").arg(fi.completeBaseName(), fi.lastModified().toString(QStringLiteral("yyyy-MM-dd"))),
+						projectsList);
+					item->setToolTip(canonical);
+					item->setData(Qt::UserRole, canonical);
+				};
+
+				const QStringList recent = loadRecentFiles();
+				for (const QString &path : recent) {
+					addPath(path);
+				}
+
+				QStringList candidateDirs;
+				candidateDirs << QDir::currentPath();
+				candidateDirs << QDir(QDir::currentPath()).filePath(QStringLiteral("AxisGlam"));
+				candidateDirs << QDir::home().filePath(QStringLiteral("AxisGlam"));
+				const QString docsDir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+				if (!docsDir.isEmpty()) {
+					candidateDirs << docsDir;
+					candidateDirs << QDir(docsDir).filePath(QStringLiteral("AxisGlam"));
+				}
+
+				for (const QString &dirPath : candidateDirs) {
+					QDir dir(dirPath);
+					if (!dir.exists()) continue;
+					QDirIterator it(dir.absolutePath(),
+						QStringList() << QStringLiteral("*.axisglam") << QStringLiteral("*.laserapp"),
+						QDir::Files,
+						QDirIterator::Subdirectories);
+					int scanned = 0;
+					while (it.hasNext() && scanned < 300) {
+						addPath(it.next());
+						++scanned;
+					}
+				}
+
+				if (projectsList->count() == 0) {
+					auto *empty = new QListWidgetItem(
+						QStringLiteral("No local projects found. Use Browse... or open a recent project first."),
+						projectsList);
+					empty->setFlags(Qt::NoItemFlags);
+				}
+			};
+
+			refreshProjectsList();
+
+			connect(refreshProjectsBtn, &QPushButton::clicked, this, [refreshProjectsList]() {
+				refreshProjectsList();
+			});
+			connect(openSelectedBtn, &QPushButton::clicked, this, [this, projectsList]() {
+				auto *item = projectsList->currentItem();
+				if (!item) return;
+				const QString path = item->data(Qt::UserRole).toString();
+				if (!path.isEmpty()) {
+					openRecentFile(path);
+				}
+			});
+			connect(projectsList, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem *item) {
+				if (!item) return;
+				const QString path = item->data(Qt::UserRole).toString();
+				if (!path.isEmpty()) {
+					openRecentFile(path);
+				}
+			});
+			connect(browseProjectBtn, &QPushButton::clicked, this, [this]() {
+				const QString path = QFileDialog::getOpenFileName(
+					this,
+					QStringLiteral("Open Project"),
+					QString(),
+					QStringLiteral("AxisGlam Projects (*.axisglam *.laserapp);;All Files (*.*)"));
+				if (!path.isEmpty()) {
+					openFileInNewTab(path);
+				}
+			});
+			connect(openCloudBtn, &QPushButton::clicked, this, [this]() {
+				if (openCloudProjectAction_) {
+					openCloudProjectAction_->trigger();
+				} else {
+					openProjectFromCloud();
+				}
+			});
+
+			assetTabs->addTab(projectsPage, QStringLiteral("Projects"));
 		}
-		if (assetLibraryPanel_) {
-			assetLibraryPanel_->setParent(assetTabs);
-			assetTabs->addTab(assetLibraryPanel_, QStringLiteral("Marketplace"));
+
+		if (builtinAssetBrowser_) {
+			auto *localPage = new QWidget(assetTabs);
+			auto *localLayout = new QVBoxLayout(localPage);
+			localLayout->setContentsMargins(0, 0, 0, 0);
+			localLayout->setSpacing(6);
+
+			auto *localHint = new QLabel(
+				QStringLiteral("Local built-in assets. Click any item to insert into the active design."),
+				localPage);
+			localHint->setWordWrap(true);
+			localHint->setStyleSheet(QStringLiteral(
+				"QLabel { color: rgba(180, 210, 235, 0.72); font-size: 11px; padding: 2px 8px 0 8px; }"));
+			localLayout->addWidget(localHint);
+
+			builtinAssetBrowser_->setParent(localPage);
+			localLayout->addWidget(builtinAssetBrowser_, 1);
+			assetTabs->addTab(localPage, QStringLiteral("Local"));
+		}
+
+		{
+			auto *cloudPage = new QWidget(assetTabs);
+			auto *cloudLayout = new QVBoxLayout(cloudPage);
+			cloudLayout->setContentsMargins(8, 8, 8, 8);
+			cloudLayout->setSpacing(8);
+
+			auto *cloudTitle = new QLabel(QStringLiteral("Cloud Projects"), cloudPage);
+			cloudTitle->setStyleSheet(QStringLiteral(
+				"QLabel { color: rgba(64, 180, 255, 0.95); font-size: 12px; font-weight: 700; letter-spacing: 1.1px; }"));
+			cloudLayout->addWidget(cloudTitle);
+
+			auto *cloudHint = new QLabel(
+				QStringLiteral("Open projects from AxisGlam Cloud or save the current project to your account."),
+				cloudPage);
+			cloudHint->setWordWrap(true);
+			cloudHint->setStyleSheet(QStringLiteral(
+				"QLabel { color: rgba(180, 210, 235, 0.74); font-size: 11px; }"));
+			cloudLayout->addWidget(cloudHint);
+
+			auto *cloudOpenBtn = new QPushButton(QStringLiteral("Open from Cloud..."), cloudPage);
+			auto *cloudSaveBtn = new QPushButton(QStringLiteral("Save Current to Cloud..."), cloudPage);
+			auto *cloudMarketplaceBtn = new QPushButton(QStringLiteral("Browse Marketplace..."), cloudPage);
+
+			cloudLayout->addWidget(cloudOpenBtn);
+			cloudLayout->addWidget(cloudSaveBtn);
+			cloudLayout->addWidget(cloudMarketplaceBtn);
+			cloudLayout->addStretch(1);
+
+			connect(cloudOpenBtn, &QPushButton::clicked, this, [this]() {
+				if (openCloudProjectAction_) {
+					openCloudProjectAction_->trigger();
+				} else {
+					openProjectFromCloud();
+				}
+			});
+			connect(cloudSaveBtn, &QPushButton::clicked, this, [this]() {
+				if (saveCloudProjectAction_) {
+					saveCloudProjectAction_->trigger();
+				} else {
+					saveProjectToCloud();
+				}
+			});
+			connect(cloudMarketplaceBtn, &QPushButton::clicked, this, [this]() {
+				if (rightRailCompartment_) {
+					rightRailCompartment_->setCurrentTab(RightRailCompartment::Marketplace);
+				}
+				if (assetLibraryPanel_) {
+					assetLibraryPanel_->refreshAssets();
+				}
+			});
+
+			assetTabs->addTab(cloudPage, QStringLiteral("Cloud"));
 		}
 
 		assetsLayout->addWidget(assetTabs, 1);
 		rightRailCompartment_->setTabContent(RightRailCompartment::Assets, assetsPage);
+	}
+
+	// --- MARKETPLACE tab: dedicated commercial asset browser ---
+	{
+		auto *marketplacePage = new QWidget();
+		auto *marketplaceLayout = new QVBoxLayout(marketplacePage);
+		marketplaceLayout->setContentsMargins(6, 6, 6, 6);
+		marketplaceLayout->setSpacing(6);
+
+		auto *marketTitle = new QLabel(QStringLiteral("Marketplace"), marketplacePage);
+		marketTitle->setStyleSheet(QStringLiteral(
+			"QLabel { color: rgba(64,180,255,0.84); font-size: 12px; font-weight: 700;"
+			" letter-spacing: 0.8px; padding: 2px 2px; }"));
+		marketplaceLayout->addWidget(marketTitle);
+
+		auto *marketHint = new QLabel(
+			QStringLiteral("Optional catalog of ready-to-use designs.\nOpen it when you want inspiration or a faster start."),
+			marketplacePage);
+		marketHint->setWordWrap(true);
+		marketHint->setStyleSheet(QStringLiteral(
+			"QLabel { color: rgba(180,210,235,0.64); font-size: 10px; padding: 0px 2px 4px 2px; }"));
+		marketplaceLayout->addWidget(marketHint);
+
+		if (assetLibraryPanel_) {
+			assetLibraryPanel_->setParent(marketplacePage);
+			marketplaceLayout->addWidget(assetLibraryPanel_, 1);
+			assetLibraryPanel_->refreshAssets();
+		} else {
+			auto *empty = new QLabel(QStringLiteral("Marketplace is currently unavailable."), marketplacePage);
+			empty->setAlignment(Qt::AlignCenter);
+			empty->setStyleSheet(QStringLiteral(
+				"QLabel { color: rgba(170,190,210,0.66); border: 1px dashed rgba(64,180,255,0.22);"
+				" border-radius: 8px; padding: 12px; }"));
+			marketplaceLayout->addWidget(empty, 1);
+		}
+
+		rightRailCompartment_->setTabContent(RightRailCompartment::Marketplace, marketplacePage);
 	}
 
 	// --- AI tab: full panel with Generate / Edit / Style / Image / Tools ---

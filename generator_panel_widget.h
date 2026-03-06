@@ -27,6 +27,8 @@ public:
 private:
     void filterGenerators(const QString &text);
 
+    QLabel *introLabel_ = nullptr;
+    QLabel *emptyStateLabel_ = nullptr;
     QLineEdit *searchBox_ = nullptr;
     QVBoxLayout *contentLayout_ = nullptr;
     QVector<GeneratorEntry> entries_;

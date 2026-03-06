@@ -108,7 +108,7 @@ private:
 
     // Expression resolution
     void resolveExpressions();
-    ExpressionEvaluator::VarMap buildVarMap() const;
+    blueprint::ExpressionEvaluator::VarMap buildVarMap() const;
 
     // Canvas rendering
     void refreshSketchCanvas();
@@ -143,5 +143,5 @@ private:
     QHash<QString, QGraphicsItem *> entityItems_;
     QVector<QGraphicsItem *> constraintItems_;
 
-    using VarMap = ExpressionEvaluator::VarMap;
+    using VarMap = blueprint::ExpressionEvaluator::VarMap;
 };

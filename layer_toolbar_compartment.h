@@ -45,8 +45,6 @@ private:
 	QSpinBox *passesSpin_ = nullptr;
 	
 	QPushButton *advancedBtn_ = nullptr;
-	
-	void createControlRow(const QString &label, QWidget *control, QVBoxLayout *layout);
 };
 
 #endif // LAYER_TOOLBAR_COMPARTMENT_H

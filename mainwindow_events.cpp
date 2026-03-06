@@ -1587,9 +1587,30 @@ void MainWindow::ensurePanelsVisible() {
 			}
 		};
 
-		// Layers UI should live on the far-right edge.
-		anchorOverlayRight(layerPaletteOverlay_, 8, 8);
-		anchorOverlayRight(layerToolbarCompartment_, 8, 8);
+		auto anchorOverlayBottomLeft = [this](QWidget *w, int marginX, int marginY) {
+			if (!w || !w->isVisible() || w->parentWidget() != canvasContainer_) {
+				return;
+			}
+			const int wh = qMax(40, w->height());
+			const int nx = marginX;
+			const int ny = qMax(marginY, canvasContainer_->height() - wh - marginY);
+			if (nx != w->x() || ny != w->y()) {
+				if (compartmentManager_) {
+					QString id;
+					if (w == layerPaletteOverlay_) id = QStringLiteral("LayerPalette");
+					else if (w == layerToolbarCompartment_) id = QStringLiteral("LayerToolbar");
+					if (!id.isEmpty()) {
+						compartmentManager_->setCompartmentPosition(id, QPointF(nx, ny), true);
+						return;
+					}
+				}
+				w->move(nx, ny);
+			}
+		};
+
+		// Layers UI should live bottom-left.
+		anchorOverlayBottomLeft(layerPaletteOverlay_, 12, 12);
+		anchorOverlayBottomLeft(layerToolbarCompartment_, 12, 12);
 
 		auto clampOverlay = [this](QWidget *w, int marginX, int marginY) {
 			if (!w || !w->isVisible() || w->parentWidget() != canvasContainer_) {

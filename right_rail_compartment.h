@@ -2,23 +2,23 @@
 
 #include <QWidget>
 #include <QStackedWidget>
-#include <QPushButton>
+#include <QToolButton>
+#include <QIcon>
+#include <QStyle>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
-#include <QScrollArea>
 #include <QVector>
 
 /**
- * @brief Unified right-side panel with tab strip (MAKE | ASSETS | GENERATE | AI).
+ * @brief Floating right-side overlay with icon tabs.
  *
- * Job settings, asset library/marketplace, parametric generators, and AI tools
- * in a single, always-visible panel anchored to the right edge of the canvas.
- * Layers live in a separate horizontal bar at the bottom of the canvas.
+ * Keeps canvas visually open by using a compact icon rail and a constrained
+ * content panel for assets, marketplace, generators, and AI tools.
  */
 class RightRailCompartment : public QWidget {
     Q_OBJECT
 public:
-    enum Tab { Make = 0, Assets = 1, Generate = 2, Ai = 3 };
+    enum Tab { Assets = 0, Marketplace = 1, Generate = 2, Ai = 3 };
 
     explicit RightRailCompartment(QWidget *parent = nullptr);
 
@@ -46,11 +46,13 @@ private:
     void buildUi();
     void switchTab(int index);
     void updateTabStyles();
+    QIcon chooseIcon(const QString &themeName, QStyle::StandardPixmap fallback) const;
 
-    static constexpr int kRailWidth = 340;
+    static constexpr int kContentWidth = 308;
+    static constexpr int kToolbarWidth = 40;
+    static constexpr int kMaxRailHeight = 520;
 
-    QHBoxLayout *tabBarLayout_ = nullptr;
-    QVector<QPushButton *> tabButtons_;
+    QVector<QToolButton *> tabButtons_;
     QStackedWidget *stack_ = nullptr;
     int currentIndex_ = 0;
 };

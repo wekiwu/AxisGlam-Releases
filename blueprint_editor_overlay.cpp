@@ -130,9 +130,10 @@ void BlueprintEditorOverlay::commitToCanvas()
         shape.type = laserapp::SvgShapeType::Path;
         shape.path = centerInWorkArea(path);
         shape.layerIndex = layers.isEmpty() ? 0 : layers[0];
-        shape.style.strokeColor = QStringLiteral("#38bdf8");
+        shape.style.stroke = QColor(QStringLiteral("#38bdf8"));
         shape.style.strokeWidth = 0.5;
-        shape.style.fillColor = QStringLiteral("none");
+        shape.style.fillNone = true;
+        shape.style.fill = Qt::transparent;
         newIndices.append(doc.shapes.size());
         doc.shapes.append(shape);
     }
@@ -739,7 +740,7 @@ QString BlueprintEditorOverlay::addArc(const QString &centerPt, double radius,
 //  Expression resolution
 // ═══════════════════════════════════════════════════════════════
 
-ExpressionEvaluator::VarMap BlueprintEditorOverlay::buildVarMap() const
+blueprint::ExpressionEvaluator::VarMap BlueprintEditorOverlay::buildVarMap() const
 {
     VarMap vars;
     for (const auto &p : blueprint_.parameters)
@@ -757,7 +758,7 @@ void BlueprintEditorOverlay::resolveExpressions()
         bool changed = false;
         for (auto &p : blueprint_.parameters) {
             if (p.expression.isEmpty()) continue;
-            auto result = ExpressionEvaluator::evaluate(p.expression, vars);
+            auto result = blueprint::ExpressionEvaluator::evaluate(p.expression, vars);
             if (result.has_value() && std::abs(result.value() - p.value) > 1e-12) {
                 p.value = std::clamp(result.value(), p.minVal, p.maxVal);
                 vars[p.id] = p.value;
@@ -773,45 +774,45 @@ void BlueprintEditorOverlay::resolveExpressions()
             using T = std::decay_t<decltype(v)>;
             if constexpr (std::is_same_v<T, SketchPoint>) {
                 if (!v.xExpr.isEmpty()) {
-                    auto r = ExpressionEvaluator::evaluate(v.xExpr, vars);
+                    auto r = blueprint::ExpressionEvaluator::evaluate(v.xExpr, vars);
                     if (r) v.x = r.value();
                 }
                 if (!v.yExpr.isEmpty()) {
-                    auto r = ExpressionEvaluator::evaluate(v.yExpr, vars);
+                    auto r = blueprint::ExpressionEvaluator::evaluate(v.yExpr, vars);
                     if (r) v.y = r.value();
                 }
             }
             else if constexpr (std::is_same_v<T, SketchCircle>) {
                 if (!v.radiusExpr.isEmpty()) {
-                    auto r = ExpressionEvaluator::evaluate(v.radiusExpr, vars);
+                    auto r = blueprint::ExpressionEvaluator::evaluate(v.radiusExpr, vars);
                     if (r) v.radius = r.value();
                 }
             }
             else if constexpr (std::is_same_v<T, SketchRect>) {
                 if (!v.widthExpr.isEmpty()) {
-                    auto r = ExpressionEvaluator::evaluate(v.widthExpr, vars);
+                    auto r = blueprint::ExpressionEvaluator::evaluate(v.widthExpr, vars);
                     if (r) v.width = r.value();
                 }
                 if (!v.heightExpr.isEmpty()) {
-                    auto r = ExpressionEvaluator::evaluate(v.heightExpr, vars);
+                    auto r = blueprint::ExpressionEvaluator::evaluate(v.heightExpr, vars);
                     if (r) v.height = r.value();
                 }
                 if (!v.cornerRadiusExpr.isEmpty()) {
-                    auto r = ExpressionEvaluator::evaluate(v.cornerRadiusExpr, vars);
+                    auto r = blueprint::ExpressionEvaluator::evaluate(v.cornerRadiusExpr, vars);
                     if (r) v.cornerRadius = r.value();
                 }
             }
             else if constexpr (std::is_same_v<T, SketchArc>) {
                 if (!v.radiusExpr.isEmpty()) {
-                    auto r = ExpressionEvaluator::evaluate(v.radiusExpr, vars);
+                    auto r = blueprint::ExpressionEvaluator::evaluate(v.radiusExpr, vars);
                     if (r) v.radius = r.value();
                 }
                 if (!v.startAngleExpr.isEmpty()) {
-                    auto r = ExpressionEvaluator::evaluate(v.startAngleExpr, vars);
+                    auto r = blueprint::ExpressionEvaluator::evaluate(v.startAngleExpr, vars);
                     if (r) v.startAngleDeg = r.value();
                 }
                 if (!v.sweepAngleExpr.isEmpty()) {
-                    auto r = ExpressionEvaluator::evaluate(v.sweepAngleExpr, vars);
+                    auto r = blueprint::ExpressionEvaluator::evaluate(v.sweepAngleExpr, vars);
                     if (r) v.sweepAngleDeg = r.value();
                 }
             }
@@ -821,7 +822,7 @@ void BlueprintEditorOverlay::resolveExpressions()
     // Resolve dimensional constraints
     for (auto &c : blueprint_.constraints) {
         if (!c.dimExpr.isEmpty()) {
-            auto result = ExpressionEvaluator::evaluate(c.dimExpr, vars);
+            auto result = blueprint::ExpressionEvaluator::evaluate(c.dimExpr, vars);
             if (result) c.dimValue = result.value();
         }
     }

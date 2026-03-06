@@ -1917,7 +1917,7 @@ void MainWindow::syncLayerPaletteUiFromDoc() {
 		const int marginH = 2 + 2; // top + bottom
 		const int marginW = 2 + 2; // left + right
 		const int totalWidth = std::max(50, toolbarHint.width() + marginW);
-		const int totalHeight = std::max(80, toolbarHint.height() + marginH);
+		const int totalHeight = std::max(48, toolbarHint.height() + marginH);
 		layerPaletteOverlay_->setFixedSize(totalWidth, totalHeight);
 	}
 
