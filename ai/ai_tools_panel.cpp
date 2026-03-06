@@ -1,4 +1,4 @@
-#include "ai/ai_tools_panel.h"
+#include "ai_tools_panel.h"
 
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -9,6 +9,7 @@
 #include <QPainter>
 #include <QTimer>
 #include <QFileInfo>
+#include <QSettings>
 
 namespace laserapp::ai {
 
@@ -48,6 +49,17 @@ void AiToolsPanel::setupUi() {
 	statusLabel_ = new QLabel("AI models: Checking...", this);
 	statusLabel_->setStyleSheet("QLabel { color: #888; font-style: italic; }");
 	opLayout->addWidget(statusLabel_);
+
+	preferFreeLocalAiCheck_ = new QCheckBox("Use free local AI tools first (recommended)", this);
+	preferFreeLocalAiCheck_->setToolTip("When enabled, AxisGlam runs built-in ONNX/CPU tools before cloud AI.\nCloud AI may consume energy tokens.");
+	QSettings settings;
+	preferFreeLocalAiCheck_->setChecked(settings.value(QStringLiteral("AI/preferFreeLocalFirst"), true).toBool());
+	opLayout->addWidget(preferFreeLocalAiCheck_);
+
+	aiCostHintLabel_ = new QLabel("Free tools: local ONNX/CPU. Cloud tools may consume AI energy.", this);
+	aiCostHintLabel_->setWordWrap(true);
+	aiCostHintLabel_->setStyleSheet("QLabel { color: #6b7280; font-size: 11px; }");
+	opLayout->addWidget(aiCostHintLabel_);
 
 	mainLayout->addWidget(opGroup);
 
@@ -110,6 +122,14 @@ void AiToolsPanel::setupUi() {
 			onPreviewRequested(currentOperation());
 		} else if (!checked && onCancelRequested) {
 			onCancelRequested();
+		}
+	});
+
+	connect(preferFreeLocalAiCheck_, &QCheckBox::toggled, this, [this](bool checked) {
+		QSettings settings;
+		settings.setValue(QStringLiteral("AI/preferFreeLocalFirst"), checked);
+		if (onSettingsChanged) {
+			onSettingsChanged();
 		}
 	});
 
@@ -811,6 +831,23 @@ void AiToolsPanel::onCancelClicked() {
 
 bool AiToolsPanel::isLivePreviewEnabled() const {
 	return showPreviewCheck_ && showPreviewCheck_->isChecked();
+}
+
+bool AiToolsPanel::preferFreeLocalAi() const {
+	if (!preferFreeLocalAiCheck_) {
+		return true;
+	}
+	return preferFreeLocalAiCheck_->isChecked();
+}
+
+void AiToolsPanel::setPreferFreeLocalAi(bool preferFreeLocal) {
+	if (!preferFreeLocalAiCheck_) {
+		return;
+	}
+	QSignalBlocker blocker(preferFreeLocalAiCheck_);
+	preferFreeLocalAiCheck_->setChecked(preferFreeLocal);
+	QSettings settings;
+	settings.setValue(QStringLiteral("AI/preferFreeLocalFirst"), preferFreeLocal);
 }
 
 AiToolsPanel::Operation AiToolsPanel::currentOperation() const {

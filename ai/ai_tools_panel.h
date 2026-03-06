@@ -173,6 +173,8 @@ public:
 
 	// Check if live preview is enabled
 	bool isLivePreviewEnabled() const;
+	bool preferFreeLocalAi() const;
+	void setPreferFreeLocalAi(bool preferFreeLocal);
 	
 	// Callbacks
 	std::function<void(Operation)> onApplyRequested;
@@ -216,6 +218,8 @@ private:
 	// Operation selection
 	QComboBox *operationCombo_ = nullptr;
 	QLabel *statusLabel_ = nullptr;
+	QCheckBox *preferFreeLocalAiCheck_ = nullptr;
+	QLabel *aiCostHintLabel_ = nullptr;
 	QStackedWidget *settingsStack_ = nullptr;
 
 	// Background removal settings

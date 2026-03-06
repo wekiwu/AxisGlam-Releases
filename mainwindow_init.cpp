@@ -230,6 +230,19 @@ static constexpr const char *kMaterialSetExtrasKey = "laserappMaterialSet";
 // MainWindow constructor implementation
 MainWindow::MainWindow() {
 
+#if !defined(__ANDROID__) && !defined(Q_OS_IOS)
+	// Ensure desktop builds always use the native OS title bar and controls.
+	const Qt::WindowFlags desktopFlags =
+		(windowFlags()
+			| Qt::Window
+			| Qt::WindowTitleHint
+			| Qt::WindowSystemMenuHint
+			| Qt::WindowMinMaxButtonsHint
+			| Qt::WindowCloseButtonHint)
+		& ~Qt::FramelessWindowHint;
+	setWindowFlags(desktopFlags);
+#endif
+
 	setWindowTitle("AxisGlam - SVG Editor");
 
 	setDockOptions(QMainWindow::AllowTabbedDocks | QMainWindow::AllowNestedDocks);
@@ -380,6 +393,17 @@ MainWindow::MainWindow() {
 	preview_->pendingInitialFit_ = true;
 #else
 	preview_->fitToView();
+	{
+		// Guard against huge machine beds yielding a tiny startup zoom (e.g. 3%).
+		const double startupZoom = preview_->transform().m11();
+		if (startupZoom > 0.0 && startupZoom < 0.10) {
+			preview_->resetZoom();
+			const QRectF wa = preview_->workAreaRect();
+			if (wa.isValid() && !wa.isEmpty()) {
+				preview_->centerOn(wa.center());
+			}
+		}
+	}
 #endif
 
 	// Install event filter to close layer properties on canvas click
@@ -2491,6 +2515,8 @@ MainWindow::MainWindow() {
 	createAiToolsDock();
 	createShapeLibraryDock();
 	createAssetLibraryDock();
+
+	createRightRailCompartment();
 
 	// --- Auxiliary I/O Compartment ---
 	{

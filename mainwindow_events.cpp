@@ -6,6 +6,7 @@
 #include "generator_overlay.h"
 #include "auxiliary_manager.h"
 #include "layer_toolbar_compartment.h"
+#include "ai_tools_compartment.h"
 
 // Qt Gui for event handling
 #include <QEvent>
@@ -44,6 +45,7 @@
 #include <QTableWidget>
 #include <QScreen>
 #include <QGuiApplication>
+#include <QWindow>
 #include <QMenuBar>
 
 // Project includes (forward declarations are in mainwindow.h)
@@ -108,6 +110,32 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
 					: available;
 			}
 			projectTabsOverlay_->setFixedSize(targetWidth, overlaySize.height());
+
+			// Keep tabs clear of the burger/tool rail by re-anchoring after every tab layout pass.
+			int tx = 8;
+			int ty = 8;
+			QWidget *parent = projectTabsOverlay_->parentWidget();
+			if (parent == canvasContainer_) {
+				if (leftToolCompartmentContainer_ && leftToolCompartmentContainer_->isVisible()
+					&& leftToolCompartmentContainer_->parentWidget() == canvasContainer_) {
+					tx = leftToolCompartmentContainer_->x() + leftToolCompartmentContainer_->width() + 10;
+				} else if (vRuler_ && vRuler_->isVisible()) {
+					tx = vRuler_->width() + 10;
+				}
+				if (hRuler_ && hRuler_->isVisible()) {
+					ty = hRuler_->height() + 4;
+				}
+			} else if (parent == designCanvas3dContainer_) {
+				tx = 8;
+				ty = 8;
+			}
+
+			if (compartmentManager_ && parent == canvasContainer_) {
+				compartmentManager_->setCompartmentPosition(QStringLiteral("ProjectTabs"), QPointF(tx, ty), true);
+			} else {
+				projectTabsOverlay_->move(tx, ty);
+			}
+			projectTabsOverlay_->raise();
 		});
 	}
 
@@ -860,6 +888,11 @@ void MainWindow::closeEvent(QCloseEvent *event) {
 static constexpr int kDragStripHeight = 36; // px from top of window
 
 void MainWindow::mousePressEvent(QMouseEvent *event) {
+	if (!(windowFlags() & Qt::FramelessWindowHint)) {
+		QMainWindow::mousePressEvent(event);
+		return;
+	}
+
 	if (event->button() == Qt::LeftButton && event->pos().y() <= kDragStripHeight) {
 		// Only start drag if the click isn't on an interactive child widget
 		QWidget *child = childAt(event->pos());
@@ -874,6 +907,11 @@ void MainWindow::mousePressEvent(QMouseEvent *event) {
 }
 
 void MainWindow::mouseMoveEvent(QMouseEvent *event) {
+	if (!(windowFlags() & Qt::FramelessWindowHint)) {
+		QMainWindow::mouseMoveEvent(event);
+		return;
+	}
+
 	if (framelessDragging_) {
 		if (isMaximized()) {
 			// Un-maximize first, then drag from proportional position
@@ -899,6 +937,11 @@ void MainWindow::mouseReleaseEvent(QMouseEvent *event) {
 }
 
 void MainWindow::mouseDoubleClickEvent(QMouseEvent *event) {
+	if (!(windowFlags() & Qt::FramelessWindowHint)) {
+		QMainWindow::mouseDoubleClickEvent(event);
+		return;
+	}
+
 	if (event->button() == Qt::LeftButton && event->pos().y() <= kDragStripHeight) {
 		QWidget *child = childAt(event->pos());
 		if (!child || child == this || qobject_cast<QMenuBar *>(child)) {
@@ -920,7 +963,35 @@ void MainWindow::resizeEvent(QResizeEvent *event) {
 	QMainWindow::resizeEvent(event);
 
 	QTimer::singleShot(0, this, [this]() {
+		sanitizeWindowGeometryForCurrentScreen(false);
 		ensurePanelsVisible();
+
+		if (!projectTabsOverlay_) return;
+
+		int tx = 8;
+		int ty = 8;
+		QWidget *parent = projectTabsOverlay_->parentWidget();
+		if (parent == canvasContainer_) {
+			if (leftToolCompartmentContainer_ && leftToolCompartmentContainer_->isVisible()
+				&& leftToolCompartmentContainer_->parentWidget() == canvasContainer_) {
+				tx = leftToolCompartmentContainer_->x() + leftToolCompartmentContainer_->width() + 10;
+			} else if (vRuler_ && vRuler_->isVisible()) {
+				tx = vRuler_->width() + 10;
+			}
+			if (hRuler_ && hRuler_->isVisible()) {
+				ty = hRuler_->height() + 4;
+			}
+		} else if (parent == designCanvas3dContainer_) {
+			tx = 8;
+			ty = 8;
+		}
+
+		if (compartmentManager_ && parent == canvasContainer_) {
+			compartmentManager_->setCompartmentPosition(QStringLiteral("ProjectTabs"), QPointF(tx, ty), true);
+		} else {
+			projectTabsOverlay_->move(tx, ty);
+		}
+		projectTabsOverlay_->raise();
 	});
 }
 
@@ -932,6 +1003,7 @@ void MainWindow::changeEvent(QEvent *event) {
 	if (event && event->type() == QEvent::WindowStateChange) {
 
 		QTimer::singleShot(0, this, [this]() {
+			sanitizeWindowGeometryForCurrentScreen(false);
 			ensurePanelsVisible();
 		});
 	}
@@ -1113,12 +1185,88 @@ bool MainWindow::restoreWindowStateFromSettings() {
 		ok = restoreGeometry(geometry) || ok;
 	}
 
+#if !defined(__ANDROID__) && !defined(Q_OS_IOS)
+	// Defensive normalization: older saved geometry can restore fullscreen-like desktop state
+	// from previous frameless builds. Always return to native decorated desktop window mode.
+	if (isFullScreen()) {
+		setWindowState(windowState() & ~Qt::WindowFullScreen);
+		showNormal();
+	}
+	const Qt::WindowFlags desktopFlags =
+		(windowFlags()
+			| Qt::Window
+			| Qt::WindowTitleHint
+			| Qt::WindowSystemMenuHint
+			| Qt::WindowMinMaxButtonsHint
+			| Qt::WindowCloseButtonHint)
+		& ~Qt::FramelessWindowHint;
+	if (desktopFlags != windowFlags()) {
+		setWindowFlags(desktopFlags);
+	}
+#endif
+
 	// Don't restore toolbar state - use fresh layout from createToolbar()
 	// if (!state.isEmpty()) {
 	// 	ok = restoreState(state) || ok;
 	// }
 
 	return ok;
+}
+
+void MainWindow::sanitizeWindowGeometryForCurrentScreen(bool enforceMinimumSize) {
+	if (isMinimized() || isMaximized() || isFullScreen()) {
+		return;
+	}
+
+	QScreen *screen = nullptr;
+	if (windowHandle() && windowHandle()->screen()) {
+		screen = windowHandle()->screen();
+	}
+	if (!screen) {
+		screen = QGuiApplication::screenAt(frameGeometry().center());
+	}
+	if (!screen) {
+		screen = QGuiApplication::primaryScreen();
+	}
+	if (!screen) {
+		return;
+	}
+
+	const QRect available = screen->availableGeometry();
+	QRect g = geometry();
+	if (!g.isValid()) {
+		g = available;
+	}
+
+	bool intersectsAnyScreen = false;
+	for (QScreen *s : QGuiApplication::screens()) {
+		if (s && g.intersects(s->availableGeometry())) {
+			intersectsAnyScreen = true;
+			break;
+		}
+	}
+	if (!intersectsAnyScreen) {
+		g.moveTopLeft(available.topLeft() + QPoint(24, 24));
+	}
+
+	const int minWidthPx = qMin(available.width(), qMax(900, (available.width() * 55) / 100));
+	const int minHeightPx = qMin(available.height(), qMax(620, (available.height() * 55) / 100));
+	if (enforceMinimumSize || g.width() < minWidthPx || g.height() < minHeightPx) {
+		g.setWidth(qMax(g.width(), minWidthPx));
+		g.setHeight(qMax(g.height(), minHeightPx));
+	}
+
+	g.setWidth(qMin(g.width(), available.width()));
+	g.setHeight(qMin(g.height(), available.height()));
+
+	const int maxX = qMax(available.left(), available.right() - g.width() + 1);
+	const int maxY = qMax(available.top(), available.bottom() - g.height() + 1);
+	g.moveLeft(qBound(available.left(), g.left(), maxX));
+	g.moveTop(qBound(available.top(), g.top(), maxY));
+
+	if (g != geometry()) {
+		setGeometry(g);
+	}
 }
 
 
@@ -1216,8 +1364,138 @@ void MainWindow::applyDefaultDockLayout() {
 	syncDockToggleActionsFromVisibility();
 }
 
+void MainWindow::registerDockForLayoutSafety(QDockWidget *dock, int preferredSideWidth) {
+	if (!dock) {
+		return;
+	}
+	if (dock->property("axisDockSafetyRegistered").toBool()) {
+		return;
+	}
+
+	dock->setProperty("axisDockSafetyRegistered", true);
+	dock->setProperty("axisPreferredSideWidth", qMax(280, preferredSideWidth));
+
+	connect(dock, &QDockWidget::visibilityChanged, this, [this, dock](bool visible) {
+		if (visible) {
+			enforceDockLayoutSafety(dock);
+		}
+	});
+	connect(dock, &QDockWidget::topLevelChanged, this, [this, dock](bool) {
+		enforceDockLayoutSafety(dock);
+	});
+	connect(dock, &QDockWidget::dockLocationChanged, this,
+		[this, dock](Qt::DockWidgetArea) {
+			enforceDockLayoutSafety(dock);
+		});
+
+	enforceDockLayoutSafety(dock);
+}
+
+QVector<QDockWidget *> MainWindow::dockWidgetsForLayoutSafety() const {
+	QVector<QDockWidget *> docks;
+	const QList<QDockWidget *> all = findChildren<QDockWidget *>();
+	for (QDockWidget *dock : all) {
+		if (dock) {
+			docks.push_back(dock);
+		}
+	}
+	return docks;
+}
+
+void MainWindow::enforceDockLayoutSafety(QDockWidget *triggerDock) {
+	Q_UNUSED(triggerDock)
+	if (isMinimized()) {
+		return;
+	}
+
+	QScreen *screen = nullptr;
+	if (windowHandle() && windowHandle()->screen()) {
+		screen = windowHandle()->screen();
+	}
+	if (!screen) {
+		screen = QGuiApplication::primaryScreen();
+	}
+	if (!screen) {
+		return;
+	}
+
+	const QRect available = screen->availableGeometry();
+	const int maxSideWidth = qMax(320, (available.width() * 45) / 100);
+	const int hardMaxBottomHeight = qMax(180, (available.height() * 50) / 100);
+
+	QList<QDockWidget *> sideDocks;
+	QList<int> sideWidths;
+
+	for (QDockWidget *dock : dockWidgetsForLayoutSafety()) {
+		if (!dock) {
+			continue;
+		}
+
+		if (dock->isFloating()) {
+			QRect fixed = dock->geometry();
+			if (!fixed.isValid()) {
+				fixed = QRect(available.topLeft() + QPoint(24, 24), QSize(420, 300));
+			}
+
+			fixed.setWidth(qMin(fixed.width(), qMax(320, available.width() - 32)));
+			fixed.setHeight(qMin(fixed.height(), qMax(200, available.height() - 32)));
+
+			if (!fixed.intersects(available)) {
+				fixed.moveTopLeft(available.topLeft() + QPoint(24, 24));
+			}
+
+			const int maxX = qMax(available.left(), available.right() - fixed.width() + 1);
+			const int maxY = qMax(available.top(), available.bottom() - fixed.height() + 1);
+			fixed.moveLeft(qBound(available.left(), fixed.left(), maxX));
+			fixed.moveTop(qBound(available.top(), fixed.top(), maxY));
+
+			if (fixed != dock->geometry()) {
+				dock->setGeometry(fixed);
+			}
+			continue;
+		}
+
+		const Qt::DockWidgetArea area = dockWidgetArea(dock);
+		QWidget *dockContent = dock->widget();
+
+		if (area == Qt::LeftDockWidgetArea || area == Qt::RightDockWidgetArea) {
+			const int preferred = qBound(
+				280,
+				dock->property("axisPreferredSideWidth").toInt() > 0
+					? dock->property("axisPreferredSideWidth").toInt()
+					: 380,
+				maxSideWidth);
+
+			dock->setMinimumWidth(260);
+			dock->setMaximumWidth(maxSideWidth);
+			dock->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+			if (dockContent) {
+				dockContent->setMinimumHeight(0);
+				dockContent->setMaximumHeight(QWIDGETSIZE_MAX);
+				dockContent->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Ignored);
+			}
+
+			if (dock->isVisible()) {
+				sideDocks.push_back(dock);
+				sideWidths.push_back(preferred);
+			}
+		} else if (area == Qt::BottomDockWidgetArea) {
+			dock->setMaximumHeight(hardMaxBottomHeight);
+			if (dockContent) {
+				dockContent->setMaximumHeight(QWIDGETSIZE_MAX);
+				dockContent->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+			}
+		}
+	}
+
+	if (!sideDocks.isEmpty()) {
+		resizeDocks(sideDocks, sideWidths, Qt::Horizontal);
+	}
+}
+
 
 void MainWindow::ensurePanelsVisible() {
+	sanitizeWindowGeometryForCurrentScreen(false);
 
 	auto dockGlobalRect = [](QDockWidget *dock) {
 
@@ -1247,17 +1525,19 @@ void MainWindow::ensurePanelsVisible() {
 		return false;
 	};
 
-	const bool anyVisible = dockVisibleOnscreen(operationsDock_)
-		|| dockVisibleOnscreen(materialsDock_)
-		|| dockVisibleOnscreen(transformDock_)
-		|| dockVisibleOnscreen(grblConnectionDock_)
-		|| dockVisibleOnscreen(grblMovementDock_)
-		|| dockVisibleOnscreen(grblQueueDock_)
-		|| dockVisibleOnscreen(grblConsoleDock_);
+	const QVector<QDockWidget *> managedDocks = dockWidgetsForLayoutSafety();
+
+	bool anyVisible = false;
+	for (QDockWidget *dock : managedDocks) {
+		if (dockVisibleOnscreen(dock)) {
+			anyVisible = true;
+			break;
+		}
+	}
 
 	bool needReset = !anyVisible;
 
-	for (QDockWidget *dock : {operationsDock_, materialsDock_, transformDock_, grblConnectionDock_, grblMovementDock_, grblQueueDock_, grblConsoleDock_}) {
+	for (QDockWidget *dock : managedDocks) {
 
 		if (!dock || !dock->isVisible()) continue;
 
@@ -1270,7 +1550,7 @@ void MainWindow::ensurePanelsVisible() {
 
 	if (needReset) {
 
-		for (QDockWidget *dock : {operationsDock_, materialsDock_, transformDock_, grblConnectionDock_, grblMovementDock_, grblQueueDock_, grblConsoleDock_}) {
+		for (QDockWidget *dock : managedDocks) {
 
 			if (dock && dock->isFloating()) {
 				dock->setFloating(false);
@@ -1281,6 +1561,69 @@ void MainWindow::ensurePanelsVisible() {
 		applyDefaultDockLayout();
 	}
 
+	enforceDockLayoutSafety();
+
+	if (canvasContainer_) {
+		auto anchorOverlayRight = [this](QWidget *w, int marginX, int minY) {
+			if (!w || !w->isVisible() || w->parentWidget() != canvasContainer_) {
+				return;
+			}
+			const int ww = qMax(40, w->width());
+			const int wh = qMax(40, w->height());
+			const int nx = qMax(marginX, canvasContainer_->width() - ww - marginX);
+			const int yMax = qMax(minY, canvasContainer_->height() - wh - marginX);
+			const int ny = std::clamp(w->y(), minY, yMax);
+			if (nx != w->x() || ny != w->y()) {
+				if (compartmentManager_) {
+					QString id;
+					if (w == layerPaletteOverlay_) id = QStringLiteral("LayerPalette");
+					else if (w == layerToolbarCompartment_) id = QStringLiteral("LayerToolbar");
+					if (!id.isEmpty()) {
+						compartmentManager_->setCompartmentPosition(id, QPointF(nx, ny), true);
+						return;
+					}
+				}
+				w->move(nx, ny);
+			}
+		};
+
+		// Layers UI should live on the far-right edge.
+		anchorOverlayRight(layerPaletteOverlay_, 8, 8);
+		anchorOverlayRight(layerToolbarCompartment_, 8, 8);
+
+		auto clampOverlay = [this](QWidget *w, int marginX, int marginY) {
+			if (!w || !w->isVisible() || w->parentWidget() != canvasContainer_) {
+				return;
+			}
+			const int ww = qMax(40, w->width());
+			const int wh = qMax(40, w->height());
+			const int xMax = qMax(marginX, canvasContainer_->width() - ww - marginX);
+			const int yMax = qMax(marginY, canvasContainer_->height() - wh - marginY);
+			const int nx = std::clamp(w->x(), marginX, xMax);
+			const int ny = std::clamp(w->y(), marginY, yMax);
+			if (nx != w->x() || ny != w->y()) {
+				if (compartmentManager_) {
+					QString id;
+					if (w == layerPaletteOverlay_) id = QStringLiteral("LayerPalette");
+					else if (w == layerToolbarCompartment_) id = QStringLiteral("LayerToolbar");
+					else if (w == aiToolsCompartment_) id = QStringLiteral("AiTools");
+					else if (w == menuCompartment_) id = QStringLiteral("MenuCompartment");
+					if (!id.isEmpty()) {
+						compartmentManager_->setCompartmentPosition(id, QPointF(nx, ny), true);
+						return;
+					}
+				}
+				w->move(nx, ny);
+			}
+		};
+
+		// Keep right-side overlays (and menu) fully visible within canvas.
+		clampOverlay(layerPaletteOverlay_, 8, 8);
+		clampOverlay(layerToolbarCompartment_, 8, 8);
+		clampOverlay(aiToolsCompartment_, 8, 8);
+		clampOverlay(menuCompartment_, 8, 8);
+	}
+
 	syncDockToggleActionsFromVisibility();
 }
 
@@ -1288,9 +1631,14 @@ void MainWindow::ensurePanelsVisible() {
 void MainWindow::restoreWindowStateOrDefault() {
 
 	const bool restored = restoreWindowStateFromSettings();
+	sanitizeWindowGeometryForCurrentScreen(!restored);
 
 	if (!restored) {
 		applyDefaultDockLayout();
+	}
+
+	for (QDockWidget *dock : dockWidgetsForLayoutSafety()) {
+		registerDockForLayoutSafety(dock);
 	}
 
 	ensurePanelsVisible();

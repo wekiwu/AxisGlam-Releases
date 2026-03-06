@@ -9,6 +9,35 @@
 
 namespace laserapp {
 
+int AndroidUsbSerialBridge::consumePermissionResult(const QString &deviceId) {
+#ifdef Q_OS_ANDROID
+    QJniObject jdeviceId = QJniObject::fromString(deviceId);
+    const jint result = QJniObject::callStaticMethod<jint>(
+        "com/axisglam/laserapp/UsbSerialBridge",
+        "consumePermissionResult",
+        "(Ljava/lang/String;)I",
+        jdeviceId.object<jstring>()
+    );
+    return static_cast<int>(result);
+#else
+    Q_UNUSED(deviceId);
+    return 0;
+#endif
+}
+
+int AndroidUsbSerialBridge::deviceChangeToken() {
+#ifdef Q_OS_ANDROID
+    const jint token = QJniObject::callStaticMethod<jint>(
+        "com/axisglam/laserapp/UsbSerialBridge",
+        "deviceChangeToken",
+        "()I"
+    );
+    return static_cast<int>(token);
+#else
+    return 0;
+#endif
+}
+
 QStringList AndroidUsbSerialBridge::listDeviceIds() {
 #ifdef Q_OS_ANDROID
     QJniObject array = QJniObject::callStaticObjectMethod(
@@ -47,6 +76,38 @@ QStringList AndroidUsbSerialBridge::listDeviceIds() {
     return out;
 #else
     return {};
+#endif
+}
+
+bool AndroidUsbSerialBridge::supportsSerial(const QString &deviceId) {
+#ifdef Q_OS_ANDROID
+    QJniObject jdeviceId = QJniObject::fromString(deviceId);
+    const jboolean result = QJniObject::callStaticMethod<jboolean>(
+        "com/axisglam/laserapp/UsbSerialBridge",
+        "supportsSerial",
+        "(Ljava/lang/String;)Z",
+        jdeviceId.object<jstring>()
+    );
+    return result == JNI_TRUE;
+#else
+    Q_UNUSED(deviceId);
+    return false;
+#endif
+}
+
+bool AndroidUsbSerialBridge::supportsMassStorage(const QString &deviceId) {
+#ifdef Q_OS_ANDROID
+    QJniObject jdeviceId = QJniObject::fromString(deviceId);
+    const jboolean result = QJniObject::callStaticMethod<jboolean>(
+        "com/axisglam/laserapp/UsbSerialBridge",
+        "supportsMassStorage",
+        "(Ljava/lang/String;)Z",
+        jdeviceId.object<jstring>()
+    );
+    return result == JNI_TRUE;
+#else
+    Q_UNUSED(deviceId);
+    return false;
 #endif
 }
 
@@ -113,6 +174,55 @@ void AndroidUsbSerialBridge::closeDevice(int handle) {
 #endif
 }
 
+bool AndroidUsbSerialBridge::isHandleOpen(int handle) {
+#ifdef Q_OS_ANDROID
+    const jboolean result = QJniObject::callStaticMethod<jboolean>(
+        "com/axisglam/laserapp/UsbSerialBridge",
+        "isHandleOpen",
+        "(I)Z",
+        static_cast<jint>(handle)
+    );
+    return result == JNI_TRUE;
+#else
+    Q_UNUSED(handle);
+    return false;
+#endif
+}
+
+bool AndroidUsbSerialBridge::setDataTerminalReady(int handle, bool enabled) {
+#ifdef Q_OS_ANDROID
+    const jboolean result = QJniObject::callStaticMethod<jboolean>(
+        "com/axisglam/laserapp/UsbSerialBridge",
+        "setDataTerminalReady",
+        "(IZ)Z",
+        static_cast<jint>(handle),
+        static_cast<jboolean>(enabled)
+    );
+    return result == JNI_TRUE;
+#else
+    Q_UNUSED(handle);
+    Q_UNUSED(enabled);
+    return false;
+#endif
+}
+
+bool AndroidUsbSerialBridge::setRequestToSend(int handle, bool enabled) {
+#ifdef Q_OS_ANDROID
+    const jboolean result = QJniObject::callStaticMethod<jboolean>(
+        "com/axisglam/laserapp/UsbSerialBridge",
+        "setRequestToSend",
+        "(IZ)Z",
+        static_cast<jint>(handle),
+        static_cast<jboolean>(enabled)
+    );
+    return result == JNI_TRUE;
+#else
+    Q_UNUSED(handle);
+    Q_UNUSED(enabled);
+    return false;
+#endif
+}
+
 int AndroidUsbSerialBridge::writeData(int handle, const QByteArray &data, int timeoutMs) {
 #ifdef Q_OS_ANDROID
     QJniEnvironment env;
@@ -172,6 +282,32 @@ QByteArray AndroidUsbSerialBridge::readData(int handle, int maxLen, int timeoutM
     Q_UNUSED(maxLen);
     Q_UNUSED(timeoutMs);
     return {};
+#endif
+}
+
+bool AndroidUsbSerialBridge::saveAndShareFile(const QString &suggestedName, const QByteArray &data) {
+#ifdef Q_OS_ANDROID
+    QJniObject jname = QJniObject::fromString(suggestedName);
+    QJniEnvironment env;
+    jbyteArray jbytes = env->NewByteArray(data.size());
+    if (!jbytes) {
+        return false;
+    }
+    env->SetByteArrayRegion(jbytes, 0, data.size(), reinterpret_cast<const jbyte *>(data.constData()));
+
+    const jboolean result = QJniObject::callStaticMethod<jboolean>(
+        "com/axisglam/laserapp/UsbSerialBridge",
+        "saveAndShareFile",
+        "(Ljava/lang/String;[B)Z",
+        jname.object<jstring>(),
+        jbytes
+    );
+    env->DeleteLocalRef(jbytes);
+    return result == JNI_TRUE;
+#else
+    Q_UNUSED(suggestedName);
+    Q_UNUSED(data);
+    return false;
 #endif
 }
 

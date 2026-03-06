@@ -3,6 +3,7 @@
 #include "main_parts/dialogs_chunk1.h"
 #include "penbox.h"
 #include "icons_helpers.h"
+#include "ai_tools_compartment.h"
 
 #include <QToolBar>
 #include <QTabBar>
@@ -26,6 +27,18 @@
 #include <QFrame>
 #include <QTimer>
 #include <QSettings>
+
+namespace {
+template <typename Func>
+QMetaObject::Connection connectCheckStateChangedCompat(QCheckBox *check, const QObject *context, Func slot) {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
+	return QObject::connect(check, &QCheckBox::checkStateChanged, context, slot);
+#else
+	return QObject::connect(check, &QCheckBox::stateChanged, context,
+		[slot](int state) { slot(static_cast<Qt::CheckState>(state)); });
+#endif
+}
+}
 #include <QInputDialog>
 
 void MainWindow::createToolBar() {
@@ -631,6 +644,12 @@ void MainWindow::createToolBar() {
 
 			viewToolbar_->addAction(toggle3dViewAction_);
 
+		}
+
+		if (toggleAssetLibraryDockAction_) {
+			toggleAssetLibraryDockAction_->setText(QStringLiteral("Marketplace"));
+			toggleAssetLibraryDockAction_->setToolTip(QStringLiteral("Open or hide the asset marketplace"));
+			viewToolbar_->addAction(toggleAssetLibraryDockAction_);
 		}		// Ensure actions used by the selection toolbar exist before building it.
 
 		if (!toolEditNodesAction_) {
@@ -996,7 +1015,7 @@ void MainWindow::createToolBar() {
 
 		selectionToolbar_->addWidget(outputCheck);
 
-		connect(outputCheck, &QCheckBox::stateChanged, this, [this, outputCheck](int state) {
+		connectCheckStateChangedCompat(outputCheck, this, [this, outputCheck](Qt::CheckState state) {
 
 			if (state == Qt::PartiallyChecked) {
 
@@ -1229,64 +1248,34 @@ void MainWindow::createToolBar() {
 
 
 
-		// AI Tools button (toggle AI Tools dock panel)
+		// AI button (compartment-first; advanced operations are launched from the compartment)
 
 		auto *aiToolsBtn = new QToolButton(selectionToolbar_);
 
 		aiToolsBtn->setIcon(makeAiToolsIcon(QColor(160, 32, 240), QColor(255, 255, 255)));
 
-		aiToolsBtn->setToolTip("AI Tools - Remove background, upscale, enhance images with AI");
+		aiToolsBtn->setToolTip("AI Compartment - Remove background, upscale, enhance images with AI");
 
 		aiToolsBtn->setAutoRaise(true);
 
 		aiToolsBtn->setCheckable(true);
 
-		connect(aiToolsBtn, &QToolButton::clicked, this, [this, aiToolsBtn](bool checked) {
-
-			// Directly set dock visibility instead of going through the toggle action
-
-			// to avoid Qt's dock resizing/un-maximizing the window.
-
-			if (aiToolsDock_) {
-
-				const bool wasMax = isMaximized();
-
-				aiToolsDock_->setVisible(checked);
-
-				if (checked) aiToolsDock_->raise();
-
-				// Restore maximized state if Qt's dock layout un-maximized us
-
-				if (wasMax && !isMaximized()) showMaximized();
-
+		connect(aiToolsBtn, &QToolButton::clicked, this, [this](bool checked) {
+			if (aiToolsCompartment_) {
+				aiToolsCompartment_->setVisible(checked);
+				if (checked) {
+					aiToolsCompartment_->raise();
+				}
 			}
-
-			if (toggleAiToolsDockAction_) {
-
-				QSignalBlocker b(toggleAiToolsDockAction_);
-
-				toggleAiToolsDockAction_->setChecked(checked);
-
-			}
-
 		});
 
 		selectionToolbar_->addWidget(aiToolsBtn);
 
 
 
-		// Sync button state with dock visibility
-
-		if (aiToolsDock_) {
-
-			connect(aiToolsDock_, &QDockWidget::visibilityChanged, aiToolsBtn, [aiToolsBtn](bool visible) {
-
-				QSignalBlocker b(aiToolsBtn);
-
-				aiToolsBtn->setChecked(visible);
-
-			});
-
+		if (aiToolsCompartment_) {
+			QSignalBlocker b(aiToolsBtn);
+			aiToolsBtn->setChecked(aiToolsCompartment_->isVisible());
 		}
 
 

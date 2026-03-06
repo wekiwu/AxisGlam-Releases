@@ -77,15 +77,37 @@ AiToolsCompartment::AiToolsCompartment(QWidget *parent)
 	setCompartmentStyle(QStringLiteral("AI TOOLS"), QColor(160, 80, 255), 230, 700);
 }
 
+void AiToolsCompartment::setCloudStatusText(const QString &text) {
+	if (cloudStatusLabel_) {
+		cloudStatusLabel_->setText(text);
+	}
+}
+
 void AiToolsCompartment::createContent() {
 	auto *layout = contentLayout();
 	auto *w = getContentWidget();
 
 	// ── Image Enhancement ──
 	layout->addWidget(makeSectionLabel(QStringLiteral("IMAGE ENHANCEMENT"), w));
+	auto *freeHintLabel = new QLabel(
+		QStringLiteral("Free to try: built-in ONNX/CPU tools run first by default.\nCloud AI actions may consume energy tokens."),
+		w);
+	freeHintLabel->setWordWrap(true);
+	freeHintLabel->setStyleSheet(QLatin1String(kSectionStyle));
+	layout->addWidget(freeHintLabel);
 	layout->addSpacing(2);
+	auto *generateBtn = makeUtilityButton(QStringLiteral("Generate Image (Cloud AI)"), w);
+	QObject::connect(generateBtn, &QPushButton::clicked, this, [this]() {
+		emit generateImageRequested();
+	});
+	layout->addWidget(generateBtn);
 	layout->addWidget(makeButton(QStringLiteral("Remove Background"), Op::BackgroundRemoval, w, this));
 	layout->addWidget(makeButton(QStringLiteral("Upscale"),           Op::Upscale,           w, this));
+	auto *smartCropBtn = makeUtilityButton(QStringLiteral("Smart Crop (Cloud AI)"), w);
+	QObject::connect(smartCropBtn, &QPushButton::clicked, this, [this]() {
+		emit smartCropRequested();
+	});
+	layout->addWidget(smartCropBtn);
 	layout->addWidget(makeButton(QStringLiteral("Denoise"),           Op::Denoise,           w, this));
 	layout->addWidget(makeButton(QStringLiteral("Colorize"),          Op::Colorize,          w, this));
 	layout->addWidget(makeButton(QStringLiteral("Face Enhance"),      Op::FaceEnhance,       w, this));
@@ -118,9 +140,34 @@ void AiToolsCompartment::createContent() {
 
 	layout->addSpacing(8);
 
+	// ── SVG AI (Cloud) ──
+	layout->addWidget(makeSectionLabel(QStringLiteral("SVG AI (CLOUD)"), w));
+	layout->addSpacing(2);
+	auto *genSvgBtn = makeUtilityButton(QStringLiteral("Generate SVG from Text"), w);
+	QObject::connect(genSvgBtn, &QPushButton::clicked, this, [this]() {
+		emit generateSvgRequested();
+	});
+	layout->addWidget(genSvgBtn);
+	auto *editSvgBtn = makeUtilityButton(QStringLiteral("Edit SVG with AI"), w);
+	QObject::connect(editSvgBtn, &QPushButton::clicked, this, [this]() {
+		emit editSvgRequested();
+	});
+	layout->addWidget(editSvgBtn);
+	auto *styleSvgBtn = makeUtilityButton(QStringLiteral("Style Transfer (SVG)"), w);
+	QObject::connect(styleSvgBtn, &QPushButton::clicked, this, [this]() {
+		emit styleSvgRequested();
+	});
+	layout->addWidget(styleSvgBtn);
+
+	layout->addSpacing(8);
+
 	// ── Marketplace ──
 	layout->addWidget(makeSectionLabel(QStringLiteral("MARKETPLACE"), w));
 	layout->addSpacing(2);
+	cloudStatusLabel_ = new QLabel(QStringLiteral("Cloud AI: checking session..."), w);
+	cloudStatusLabel_->setWordWrap(true);
+	cloudStatusLabel_->setStyleSheet(QLatin1String(kSectionStyle));
+	layout->addWidget(cloudStatusLabel_);
 	auto *openMarketplaceBtn = makeUtilityButton(QStringLiteral("Open Asset Marketplace"), w);
 	auto *refreshMarketplaceBtn = makeUtilityButton(QStringLiteral("Refresh Marketplace Catalog"), w);
 	QObject::connect(openMarketplaceBtn, &QPushButton::clicked, this, [this]() {

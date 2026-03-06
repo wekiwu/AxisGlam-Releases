@@ -75,6 +75,7 @@ private:
 	void applyThumbnailIfReady(QListWidgetItem *item, const QString &publicId);
 	void ensureThumbnailFetch(const QJsonObject &item);
 	QString thumbnailUrlForItem(const QJsonObject &item) const;
+	void requestCatalogPage(bool reset);
 
 	CloudLibraryClient *client_ = nullptr;
 	DesignMode designMode_ = DesignMode::Mode2D;
@@ -87,6 +88,7 @@ private:
 	QToolButton *refreshButton_ = nullptr;
 	QToolButton *uploadButton_ = nullptr;
 	QToolButton *primaryActionButton_ = nullptr;
+	QToolButton *loadMoreButton_ = nullptr;
 	QLabel *catalogCountLabel_ = nullptr;
 	QListWidget *assetsList_ = nullptr;
 	QTabWidget *detailsTabs_ = nullptr;
@@ -133,6 +135,10 @@ private:
 	QNetworkAccessManager *thumbnailManager_ = nullptr;
 	QHash<QString, QPixmap> thumbnailCache_;
 	QHash<QString, bool> thumbnailInFlight_;
+	int catalogOffset_ = 0;
+	int catalogPageSize_ = 200;
+	int catalogTotal_ = 0;
+	bool loadingMore_ = false;
 };
 
 } // namespace laserapp

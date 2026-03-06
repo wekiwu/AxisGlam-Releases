@@ -241,7 +241,20 @@ bool GrblController::autoDetectAndConnect(const QList<int> &baudRates, QString *
 	const QList<int> rates = baudRates.isEmpty() ? QList<int>{115200, 250000, 57600, 38400, 19200, 9600} : baudRates;
 	const auto ports = AndroidUsbSerialBridge::listDeviceIds();
 	QString lastErr;
+	bool permissionPending = false;
 	for (const auto &portName : ports) {
+		if (!AndroidUsbSerialBridge::supportsSerial(portName)) {
+			continue;
+		}
+		if (!AndroidUsbSerialBridge::hasPermission(portName)) {
+			if (!AndroidUsbSerialBridge::requestPermission(portName)) {
+				lastErr = QStringLiteral("failed to request USB permission for %1").arg(portName);
+				continue;
+			}
+			permissionPending = true;
+			lastErr = QStringLiteral("USB permission pending for %1").arg(portName);
+			continue;
+		}
 		for (int baud : rates) {
 			QString localErr;
 			if (connectTo(portName, baud, &localErr)) {
@@ -250,6 +263,9 @@ bool GrblController::autoDetectAndConnect(const QList<int> &baudRates, QString *
 			}
 			lastErr = localErr;
 		}
+	}
+	if (permissionPending && lastErr.isEmpty()) {
+		lastErr = QStringLiteral("USB permission pending");
 	}
 	if (error) *error = lastErr.isEmpty() ? QStringLiteral("no USB devices detected") : lastErr;
 	return false;

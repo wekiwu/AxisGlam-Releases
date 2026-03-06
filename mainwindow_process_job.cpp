@@ -4,6 +4,7 @@
 #include "grbl_controller.h"
 #include "grbl_auto_detector.h"
 #include "machine_manager_compartment.h"
+#include "android_usb_bridge.h"
 #if defined(LASERAPP_USE_QT_SERIALPORT) && LASERAPP_USE_QT_SERIALPORT
 #include <QSerialPort>
 #include <QSerialPortInfo>
@@ -4374,6 +4375,12 @@ void MainWindow::processJob(bool pauseAtEnd) {
 		(xtoolWifiStartMode_ == 1 ? wifiStartUploadOnly : wifiStartStream)->setChecked(true);
 
 		QAction *saveGcodeTab = sendMenuTab->addAction("Save G-code...");
+		QAction *sendOfflineUploadTab = nullptr;
+#ifdef Q_OS_ANDROID
+		sendMenuTab->addSeparator();
+		sendOfflineUploadTab = sendMenuTab->addAction(QStringLiteral("Upload to USB/External Device..."));
+		sendOfflineUploadTab->setToolTip(QStringLiteral("Offline mode: save and share a G-code file to Android Files/USB apps."));
+#endif
 
 		sendMenuBtnTab->setMenu(sendMenuTab);
 
@@ -6542,6 +6549,16 @@ void MainWindow::processJob(bool pauseAtEnd) {
 		};
 
 		auto queueProcessJob = [this, &gcodeActive, &warningsActive, getSelectedMachines](bool startNow) {
+			const SendMethod method = activeMachinePreferredSendMethod();
+			if (method != SendMethod::XtoolWifi && !supportsLiveSerial()) {
+				QMessageBox::information(
+					this,
+					QStringLiteral("Send to Machine"),
+					supportsOfflineUpload()
+						? QStringLiteral("Live serial mode is unavailable for the active machine. Use 'Upload to USB/External Device...' for offline transfer.")
+						: QStringLiteral("Live serial mode is unavailable for the active machine on this device."));
+				return;
+			}
 
 			// Route through active streaming controller if available (Smoothie, etc.)
 			if (auto *ctrl = getActiveController()) {
@@ -6559,7 +6576,6 @@ void MainWindow::processJob(bool pauseAtEnd) {
 			}
 
 			// Route through xTool WiFi if connected
-			const SendMethod method = activeMachinePreferredSendMethod();
 			if (method == SendMethod::XtoolWifi && xtoolWifiConnected_) {
 				sendGcodeToXtoolWifi(gcodeActive, warningsActive);
 				return;
@@ -6620,6 +6636,75 @@ void MainWindow::processJob(bool pauseAtEnd) {
 			}
 
 		};
+
+		auto refreshSendModeUi = [this, sendMenuBtnTab, sendNowTab, queueActionTab, sendXtoolTab,
+			wifiStartStream, wifiStartUploadOnly, saveGcodeTab, sendOfflineUploadTab]() {
+			const SendMethod preferred = activeMachinePreferredSendMethod();
+			const bool wifiMode = preferred == SendMethod::XtoolWifi;
+			const bool liveSerial = supportsLiveSerial();
+			const bool offlineUpload = supportsOfflineUpload();
+
+			sendNowTab->setVisible(wifiMode || liveSerial);
+			queueActionTab->setVisible(liveSerial);
+			sendXtoolTab->setVisible(wifiMode);
+			wifiStartStream->setVisible(wifiMode);
+			wifiStartUploadOnly->setVisible(wifiMode);
+
+#ifdef Q_OS_ANDROID
+			if (sendOfflineUploadTab) {
+				sendOfflineUploadTab->setVisible(offlineUpload);
+			}
+#else
+			Q_UNUSED(sendOfflineUploadTab);
+			Q_UNUSED(offlineUpload);
+#endif
+
+			if (wifiMode) {
+				sendMenuBtnTab->setDefaultAction(sendXtoolTab);
+				sendMenuBtnTab->setText(QStringLiteral("Send Wi-Fi ▾"));
+			} else if (liveSerial) {
+				sendMenuBtnTab->setDefaultAction(sendNowTab);
+				sendMenuBtnTab->setText(QStringLiteral("Send ▾"));
+#ifdef Q_OS_ANDROID
+			} else if (sendOfflineUploadTab && offlineUpload) {
+				sendMenuBtnTab->setDefaultAction(sendOfflineUploadTab);
+				sendMenuBtnTab->setText(QStringLiteral("Upload ▾"));
+#endif
+			} else {
+				sendMenuBtnTab->setDefaultAction(saveGcodeTab);
+				sendMenuBtnTab->setText(QStringLiteral("Export ▾"));
+			}
+		};
+
+		connect(sendMenuTab, &QMenu::aboutToShow, this, refreshSendModeUi);
+		refreshSendModeUi();
+
+#ifdef Q_OS_ANDROID
+		if (sendOfflineUploadTab) {
+			connect(sendOfflineUploadTab, &QAction::triggered, this, [this, &gcodeActive]() {
+				if (gcodeActive.trimmed().isEmpty()) {
+					QMessageBox::information(this, QStringLiteral("Offline Upload"),
+						QStringLiteral("No G-code available to upload. Click Update first."));
+					return;
+				}
+
+				QString base = QFileInfo(currentPath_).completeBaseName().trimmed();
+				if (base.isEmpty()) {
+					base = QStringLiteral("axisglam-job");
+				}
+				const QString suggestedName = QStringLiteral("%1-%2.gcode")
+					.arg(base)
+					.arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")));
+
+				if (!laserapp::AndroidUsbSerialBridge::saveAndShareFile(suggestedName, gcodeActive.toUtf8())) {
+					QMessageBox::warning(this, QStringLiteral("Offline Upload Failed"),
+						QStringLiteral("Could not prepare/share the G-code file on Android."));
+					return;
+				}
+				statusBar()->showMessage(QStringLiteral("G-code exported for offline upload."), 3000);
+			});
+		}
+#endif
 
 		connect(sendNowTab, &QAction::triggered, this, [queueProcessJob]() {
 

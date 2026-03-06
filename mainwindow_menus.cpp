@@ -234,6 +234,52 @@ void MainWindow::createActions() {
 
 
 
+		saveCloudProjectAction_ = new QAction("Save Project to &Cloud…", this);
+
+		saveCloudProjectAction_->setIcon(makeSaveFileIcon(palette().color(QPalette::Highlight), palette().color(QPalette::WindowText)));
+
+		saveCloudProjectAction_->setToolTip("Save the current project to your AxisGlam cloud storage");
+
+		connect(saveCloudProjectAction_, &QAction::triggered, this, &MainWindow::saveProjectToCloud);
+
+
+
+		openCloudProjectAction_ = new QAction("Open Project from C&loud…", this);
+
+		openCloudProjectAction_->setIcon(makeOpenFileIcon(palette().color(QPalette::Highlight), palette().color(QPalette::WindowText)));
+
+		openCloudProjectAction_->setToolTip("Open a project from your AxisGlam cloud storage");
+
+		connect(openCloudProjectAction_, &QAction::triggered, this, &MainWindow::openProjectFromCloud);
+
+
+
+		renameCloudProjectAction_ = new QAction("Rename Cloud Project…", this);
+
+		renameCloudProjectAction_->setToolTip("Rename a project in your AxisGlam cloud storage");
+
+		connect(renameCloudProjectAction_, &QAction::triggered, this, &MainWindow::renameProjectInCloud);
+
+
+
+		duplicateCloudProjectAction_ = new QAction("Duplicate Cloud Project…", this);
+
+		duplicateCloudProjectAction_->setToolTip("Duplicate a project in your AxisGlam cloud storage");
+
+		connect(duplicateCloudProjectAction_, &QAction::triggered, this, &MainWindow::duplicateProjectInCloud);
+
+
+
+		deleteCloudProjectAction_ = new QAction("Delete Cloud Project…", this);
+
+		deleteCloudProjectAction_->setIcon(makeDeleteIcon(palette().color(QPalette::Highlight), palette().color(QPalette::WindowText)));
+
+		deleteCloudProjectAction_->setToolTip("Delete a project from your AxisGlam cloud storage");
+
+		connect(deleteCloudProjectAction_, &QAction::triggered, this, &MainWindow::deleteProjectFromCloud);
+
+
+
 		exitAction_ = new QAction("E&xit", this);
 
 		exitAction_->setToolTip("Close the application");
@@ -332,7 +378,10 @@ void MainWindow::createActions() {
 
 		connect(exportBatchGcodeCsvAction_, &QAction::triggered, this, &MainWindow::exportBatchGcodeCsv);
 
-
+		orderCuttingAction_ = new QAction("Order Professional &Cutting\u2026", this);
+		orderCuttingAction_->setIcon(makeExportIcon(palette().color(QPalette::Highlight), palette().color(QPalette::WindowText)));
+		orderCuttingAction_->setToolTip("No machine? Send your design to a professional cutting service");
+		connect(orderCuttingAction_, &QAction::triggered, this, &MainWindow::showOrderCuttingDialog);
 
 		processJobAction_ = new QAction("&Process Job…", this);
 
@@ -2778,12 +2827,6 @@ void MainWindow::createActions() {
 		toggle3dControlsDockAction_->setChecked(false);
 
 
-
-		toggleAiToolsDockAction_ = new QAction("Show &AI Tools", this);
-
-		toggleAiToolsDockAction_->setCheckable(true);
-
-		toggleAiToolsDockAction_->setChecked(false);
 
 		toggleShapeLibraryDockAction_ = new QAction("Show Shape &Library", this);
 

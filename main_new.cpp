@@ -22,6 +22,7 @@
 #include <QFileInfo>
 #include <QDateTime>
 #include <QTextStream>
+#include <QScreen>
 
 // Project headers - entry point dependencies
 #include "crash_handler.h"
@@ -159,14 +160,36 @@ int main(int argc, char **argv) {
 
 		MainWindow w;
 
-		// Frameless on all platforms — custom title bar via overlay buttons
-		w.setWindowFlag(Qt::FramelessWindowHint, true);
+		// Use native desktop title bar/window controls (minimize/maximize/close).
+		// Mobile keeps fullscreen behavior below.
+		w.setWindowFlag(Qt::FramelessWindowHint, false);
 
 #if defined(__ANDROID__) || defined(Q_OS_IOS)
 		w.showFullScreen();
 #else
-		w.resize(1100, 700);
 		w.showMaximized();
+
+		// Final desktop safety pass: force native title bar after first show.
+		QTimer::singleShot(0, &w, [&w]() {
+			if (w.isFullScreen()) {
+				w.setWindowState(w.windowState() & ~Qt::WindowFullScreen);
+				w.showNormal();
+				w.showMaximized();
+			}
+			const Qt::WindowFlags desktopFlags =
+				(w.windowFlags()
+					| Qt::Window
+					| Qt::WindowTitleHint
+					| Qt::WindowSystemMenuHint
+					| Qt::WindowMinMaxButtonsHint
+					| Qt::WindowCloseButtonHint)
+				& ~Qt::FramelessWindowHint;
+			if (desktopFlags != w.windowFlags()) {
+				w.setWindowFlags(desktopFlags);
+				// Preserve taskbar-safe desktop bounds after flag changes.
+				w.showMaximized();
+			}
+		});
 #endif
 
 		autosave_helpers::logAppEvent(QString("MainWindow shown. visible=%1, active=%2")

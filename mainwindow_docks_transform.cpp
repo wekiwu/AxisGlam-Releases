@@ -41,6 +41,18 @@
 #include <cmath>
 #include <algorithm>
 
+namespace {
+template <typename Func>
+QMetaObject::Connection connectCheckStateChangedCompat(QCheckBox *check, const QObject *context, Func slot) {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
+	return QObject::connect(check, &QCheckBox::checkStateChanged, context, slot);
+#else
+	return QObject::connect(check, &QCheckBox::stateChanged, context,
+		[slot](int state) { slot(static_cast<Qt::CheckState>(state)); });
+#endif
+}
+}
+
 void MainWindow::createTransformDock() {
 
 	transformDock_ = new QDockWidget("Properties", this);
@@ -79,7 +91,7 @@ void MainWindow::createTransformDock() {
 
 	layout->addWidget(objectPropsHeaderRow_);
 
-	connect(outputEnabledCheck_, &QCheckBox::stateChanged, this, [this](int state) {
+	connectCheckStateChangedCompat(outputEnabledCheck_, this, [this](Qt::CheckState state) {
 
 		if (state == Qt::PartiallyChecked) {
 
@@ -2081,7 +2093,7 @@ void MainWindow::createTransformDock() {
 
 	if (rasterInvertCheck_) {
 
-		connect(rasterInvertCheck_, &QCheckBox::stateChanged, this, [this](int state) {
+		connectCheckStateChangedCompat(rasterInvertCheck_, this, [this](Qt::CheckState state) {
 
 			if (syncingRasterUi_) return;
 
@@ -2099,7 +2111,7 @@ void MainWindow::createTransformDock() {
 
 	if (rasterThresholdEnabledCheck_) {
 
-		connect(rasterThresholdEnabledCheck_, &QCheckBox::stateChanged, this, [this](int state) {
+		connectCheckStateChangedCompat(rasterThresholdEnabledCheck_, this, [this](Qt::CheckState state) {
 
 			if (syncingRasterUi_) return;
 
@@ -2117,7 +2129,7 @@ void MainWindow::createTransformDock() {
 
 	if (rasterThresholdAutoCheck_) {
 
-		connect(rasterThresholdAutoCheck_, &QCheckBox::stateChanged, this, [this](int state) {
+		connectCheckStateChangedCompat(rasterThresholdAutoCheck_, this, [this](Qt::CheckState state) {
 
 			if (syncingRasterUi_) return;
 
@@ -2197,7 +2209,7 @@ void MainWindow::createTransformDock() {
 
 	if (rasterToneEnabledCheck_) {
 
-		connect(rasterToneEnabledCheck_, &QCheckBox::stateChanged, this, [this](int state) {
+		connectCheckStateChangedCompat(rasterToneEnabledCheck_, this, [this](Qt::CheckState state) {
 
 			if (syncingRasterUi_) return;
 
@@ -2277,7 +2289,7 @@ void MainWindow::createTransformDock() {
 
 	if (rasterAutoLevelCheck_) {
 
-		connect(rasterAutoLevelCheck_, &QCheckBox::stateChanged, this, [this](int state) {
+		connectCheckStateChangedCompat(rasterAutoLevelCheck_, this, [this](Qt::CheckState state) {
 
 			if (syncingRasterUi_) return;
 
@@ -2547,7 +2559,7 @@ void MainWindow::createTransformDock() {
 
 	if (rasterBidirCheck_) {
 
-		connect(rasterBidirCheck_, &QCheckBox::stateChanged, this, [this](int state) {
+		connectCheckStateChangedCompat(rasterBidirCheck_, this, [this](Qt::CheckState state) {
 
 			if (syncingRasterUi_) return;
 
@@ -2596,7 +2608,7 @@ void MainWindow::createTransformDock() {
 
 	if (hueBandEnabledCheck_) {
 
-		connect(hueBandEnabledCheck_, &QCheckBox::stateChanged, this, [this](int state) {
+		connectCheckStateChangedCompat(hueBandEnabledCheck_, this, [this](Qt::CheckState state) {
 
 			if (syncingHueUi_) return;
 

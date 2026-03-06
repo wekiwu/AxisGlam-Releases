@@ -1,5 +1,6 @@
 #include "mainwindow.h"
 #include "ai/ai_model_runner.h"
+#include "cloud_ai_client.h"
 #include "ai_tools_compartment.h"
 
 // Qt includes
@@ -20,6 +21,7 @@
 #include <QFileInfo>
 #include <QLabel>
 #include <QApplication>
+#include <QSettings>
 #include <QTransform>
 #include <QRectF>
 #include <QPointF>
@@ -195,7 +197,28 @@ void MainWindow::aiUpscaleWithPanelSettings() {
 
 	auto fut = QtConcurrent::run([src, params]() -> AiResult {
 		AiResult r;
-		r.img = laserapp::ai::AiModelRunner::instance().upscaleImage(src, params, &r.error);
+		const QSettings settings;
+		const bool preferFreeLocalFirst = settings.value(QStringLiteral("AI/preferFreeLocalFirst"), true).toBool();
+
+		if (preferFreeLocalFirst) {
+			r.img = laserapp::ai::AiModelRunner::instance().upscaleImage(src, params, &r.error);
+			if (!r.img.isNull()) {
+				return r;
+			}
+		}
+
+		const auto cloud = laserapp::cloud_ai::enhanceImage(src);
+		if (!cloud.image.isNull()) {
+			r.img = cloud.image;
+			return r;
+		}
+
+		if (!preferFreeLocalFirst) {
+			r.img = laserapp::ai::AiModelRunner::instance().upscaleImage(src, params, &r.error);
+		}
+		if (r.img.isNull() && !cloud.error.trimmed().isEmpty()) {
+			r.error = cloud.error;
+		}
 		return r;
 	});
 	auto *watcher = new QFutureWatcher<AiResult>(this);
@@ -692,6 +715,18 @@ void MainWindow::aiGenerateLivePreview(laserapp::ai::AiToolsPanel::Operation op)
 
 
 		QFuture<QVector<laserapp::ai::OcrResult>> future = QtConcurrent::run([srcImg, params]() {
+			const auto cloud = laserapp::cloud_ai::extractText(srcImg);
+			if (cloud.usedCloud) {
+				QVector<laserapp::ai::OcrResult> converted;
+				for (const auto &b : cloud.blocks) {
+					laserapp::ai::OcrResult r;
+					r.text = b.text;
+					r.boundingBox = b.bounds;
+					r.confidence = 1.0f;
+					converted.push_back(r);
+				}
+				return converted;
+			}
 
 			try {
 

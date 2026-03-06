@@ -12,5 +12,13 @@
     "qt.additionalQtPaths": [
         "C:/Qt/6.10.2/msvc2022_64",
         "C:/Qt/6.10.2/android_arm64_v8a"
-    ]
+    ],
+    "python-envs.pythonProjects": [
+        {
+            "path": ".",
+            "envManager": "ms-python.python:venv",
+            "packageManager": "ms-python.python:pip"
+        }
+    ],
+    "python.defaultInterpreterPath": "d:/Github/LaserApp/server/AxisGlam-Server/.venv/Scripts/python.exe"
 }

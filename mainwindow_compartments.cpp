@@ -5,6 +5,8 @@
 #include "shape_library_panel.h"
 #include "asset_library_panel.h"
 #include "cloud_library_client.h"
+#include "cloud_ai_client.h"
+#include "builtin_asset_browser.h"
 #include "canvas_compartment_manager.h"
 #include "canvas_compartment.h"
 #include "layer_toolbar_compartment.h"
@@ -15,6 +17,8 @@
 #include "discovered_machines_compartment.h"
 #include "machine_editor_compartment.h"
 #include "ai_tools_compartment.h"
+#include "right_rail_compartment.h"
+#include "right_rail_ai_panel.h"
 #include "machine_control_compartment.h"
 #include "cam_compartment.h"
 #include "monitoring_dashboard.h"
@@ -56,6 +60,7 @@
 #include <QCheckBox>
 #include <QSettings>
 #include <QGraphicsDropShadowEffect>
+#include <QWindow>
 #include <QStatusBar>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -65,6 +70,11 @@
 #include <QFileInfo>
 #include <QDir>
 #include <QDateTime>
+#include <QFutureWatcher>
+#include <QInputDialog>
+#include <QLineEdit>
+#include <QTimer>
+#include <QtConcurrent/QtConcurrentRun>
 
 void MainWindow::createToolCompartments() {
 		// Tool compartment overlay – floats on top of left side of canvas
@@ -428,50 +438,12 @@ void MainWindow::createAiToolsDock() {
 
 
 
-		// Toggle action wiring
-
-		if (toggleAiToolsDockAction_) {
-
-			QSignalBlocker b(toggleAiToolsDockAction_);
-
-			toggleAiToolsDockAction_->setChecked(false);
-
-			connect(toggleAiToolsDockAction_, &QAction::toggled, this, [this](bool visible) {
-
-				if (aiToolsDock_) {
-
-					aiToolsDock_->setVisible(visible);
-
-					if (visible) {
-
-						aiToolsDock_->raise();
-
-						updateAiToolsPanelForSelection();
-
-					}
-
-				}
-
-			});
-
-		}
+		// Keep dock hidden by default; it is raised only when an operation is requested.
 
 		connect(aiToolsDock_, &QDockWidget::visibilityChanged, this, [this](bool visible) {
-
-			if (toggleAiToolsDockAction_) {
-
-				QSignalBlocker b(toggleAiToolsDockAction_);
-
-				toggleAiToolsDockAction_->setChecked(visible);
-
-			}
-
 			if (visible) {
-
 				updateAiToolsPanelForSelection();
-
 			}
-
 		});
 
 	}
@@ -496,6 +468,7 @@ void MainWindow::createShapeLibraryDock() {
 		
 		shapeLibraryDock_->setWidget(shapePanel);
 		addDockWidget(Qt::LeftDockWidgetArea, shapeLibraryDock_);
+		registerDockForLayoutSafety(shapeLibraryDock_, 380);
 		shapeLibraryDock_->setFloating(false);
 		shapeLibraryDock_->setVisible(false);
 
@@ -523,14 +496,27 @@ void MainWindow::createAssetLibraryDock() {
 		assetLibraryDock_->setObjectName(QStringLiteral("AssetLibraryDock"));
 		assetLibraryDock_->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
 		assetLibraryDock_->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable);
+		assetLibraryDock_->setMinimumWidth(320);
+		assetLibraryDock_->setMinimumHeight(0);
+		assetLibraryDock_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Ignored);
 
 		assetLibraryPanel_ = new laserapp::AssetLibraryPanel(assetLibraryDock_);
 		cloudLibraryClient_ = new laserapp::CloudLibraryClient(this);
 
 		QSettings settings;
-		const QString apiBaseUrl = settings.value(
+		QString apiBaseUrl = settings.value(
 			QStringLiteral("CloudLibrary/apiBaseUrl"),
-			QStringLiteral("https://api.axisglam.com")).toString().trimmed();
+			QStringLiteral("https://www.axisglam.com")).toString().trimmed();
+
+		// Migrate legacy API host to the current TLS-valid production host.
+		QUrl normalizedApiUrl(apiBaseUrl);
+		if (normalizedApiUrl.isValid()
+			&& normalizedApiUrl.host().compare(QStringLiteral("api.axisglam.com"), Qt::CaseInsensitive) == 0) {
+			normalizedApiUrl.setScheme(QStringLiteral("https"));
+			normalizedApiUrl.setHost(QStringLiteral("www.axisglam.com"));
+			apiBaseUrl = normalizedApiUrl.toString(QUrl::RemoveFragment);
+			settings.setValue(QStringLiteral("CloudLibrary/apiBaseUrl"), apiBaseUrl);
+		}
 		const QString bearerToken = settings.value(
 			QStringLiteral("CloudLibrary/token"),
 			QString()).toString().trimmed();
@@ -566,17 +552,52 @@ void MainWindow::createAssetLibraryDock() {
 				installCatalogAsset(catalogItem);
 			});
 
-		assetLibraryDock_->setWidget(assetLibraryPanel_);
-		addDockWidget(Qt::LeftDockWidgetArea, assetLibraryDock_);
+		// Built-in asset browser tab
+		builtinAssetBrowser_ = new laserapp::BuiltinAssetBrowser(nullptr);
+		builtinAssetBrowser_->setCloudClient(cloudLibraryClient_);
+		connect(builtinAssetBrowser_, &laserapp::BuiltinAssetBrowser::assetInsertRequested,
+			this, [this](const QJsonObject &asset) {
+				insertBuiltinAsset(asset);
+			});
+
+		auto *tabs = new QTabWidget();
+		tabs->setMinimumHeight(0);
+		tabs->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Ignored);
+		assetLibraryPanel_->setMinimumHeight(0);
+		assetLibraryPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Ignored);
+		builtinAssetBrowser_->setMinimumHeight(0);
+		builtinAssetBrowser_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Ignored);
+		tabs->addTab(builtinAssetBrowser_, QStringLiteral("Built-in"));
+		tabs->addTab(assetLibraryPanel_, QStringLiteral("Marketplace"));
+
+		assetLibraryDock_->setWidget(tabs);
+		addDockWidget(Qt::RightDockWidgetArea, assetLibraryDock_);
+		registerDockForLayoutSafety(assetLibraryDock_, 360);
 		assetLibraryDock_->setFloating(false);
 		assetLibraryDock_->setVisible(false);
 
 		if (toggleAssetLibraryDockAction_) {
 			connect(toggleAssetLibraryDockAction_, &QAction::toggled, this, [this](bool checked) {
 				if (assetLibraryDock_) {
+					if (checked && dockWidgetArea(assetLibraryDock_) != Qt::RightDockWidgetArea) {
+						removeDockWidget(assetLibraryDock_);
+						addDockWidget(Qt::RightDockWidgetArea, assetLibraryDock_);
+					}
 					assetLibraryDock_->setVisible(checked);
 					if (checked) {
+						QScreen *screen = (windowHandle() && windowHandle()->screen())
+							? windowHandle()->screen()
+							: QGuiApplication::primaryScreen();
+						if (screen) {
+							const QRect available = screen->availableGeometry();
+							const int maxDockWidth = qMax(360, (available.width() * 38) / 100);
+							assetLibraryDock_->setMaximumWidth(maxDockWidth);
+							const int targetWidth = qBound(320, qMin(420, assetLibraryDock_->width()), maxDockWidth);
+							resizeDocks({assetLibraryDock_}, {targetWidth}, Qt::Horizontal);
+						}
+						enforceDockLayoutSafety(assetLibraryDock_);
 						assetLibraryDock_->raise();
+						if (builtinAssetBrowser_) builtinAssetBrowser_->refresh();
 						if (assetLibraryPanel_) assetLibraryPanel_->refreshAssets();
 					}
 				}
@@ -588,6 +609,204 @@ void MainWindow::createAssetLibraryDock() {
 				}
 			});
 		}
+}
+
+void MainWindow::createRightRailCompartment() {
+	rightRailCompartment_ = new RightRailCompartment(canvasContainer_);
+
+	// --- LAYERS tab: embed layer palette bar ---
+	if (layerPaletteBar_) {
+		auto *layersPage = new QWidget();
+		auto *layersLayout = new QVBoxLayout(layersPage);
+		layersLayout->setContentsMargins(2, 2, 2, 2);
+		layersLayout->setSpacing(4);
+
+		// Title label
+		auto *layersTitle = new QLabel(QStringLiteral("LAYERS"));
+		layersTitle->setStyleSheet(QStringLiteral(
+			"QLabel { color: rgba(64, 180, 255, 0.9); font-size: 11px; font-weight: 700;"
+			"  letter-spacing: 1.5px; padding: 2px 4px; background: transparent; }"));
+		layersLayout->addWidget(layersTitle);
+
+		// Re-parent the layer palette bar into this tab
+		layerPaletteBar_->setOrientation(Qt::Horizontal);
+		layerPaletteBar_->setParent(layersPage);
+		layerPaletteBar_->setIconSize(QSize(22, 22));
+		layerPaletteBar_->setToolButtonStyle(Qt::ToolButtonIconOnly);
+		layerPaletteBar_->setStyleSheet(QStringLiteral(
+			"QToolBar { spacing: 3px; padding: 4px; background: transparent; border: none; }"
+			"QToolButton { padding: 4px; border-radius: 6px; min-width: 28px; min-height: 28px;"
+			"  border: 1px solid transparent; }"
+			"QToolButton:checked { background: rgba(64,180,255,0.22);"
+			"  border: 1px solid rgba(64,180,255,0.5); border-radius: 6px; }"
+			"QToolButton:hover { background: rgba(64,180,255,0.10);"
+			"  border: 1px solid rgba(64,180,255,0.25); }"
+		));
+		layersLayout->addWidget(layerPaletteBar_);
+
+		// Spacer to push content up
+		layersLayout->addStretch(1);
+
+		rightRailCompartment_->setTabContent(RightRailCompartment::Layers, layersPage);
+	}
+
+	// --- MAKE tab: placeholder with Process Job button ---
+	{
+		auto *makePage = new QWidget();
+		auto *makeLayout = new QVBoxLayout(makePage);
+		makeLayout->setContentsMargins(8, 8, 8, 8);
+		makeLayout->setSpacing(8);
+
+		auto *makeTitle = new QLabel(QStringLiteral("JOB SETTINGS"));
+		makeTitle->setStyleSheet(QStringLiteral(
+			"QLabel { color: rgba(64, 180, 255, 0.9); font-size: 11px; font-weight: 700;"
+			"  letter-spacing: 1.5px; padding: 2px 0px; background: transparent; }"));
+		makeLayout->addWidget(makeTitle);
+
+		auto *hint = new QLabel(QStringLiteral(
+			"Select a layer to edit its cut/engrave\nsettings, or click Process Job below."));
+		hint->setWordWrap(true);
+		hint->setStyleSheet(QStringLiteral(
+			"QLabel { color: rgba(180, 200, 220, 0.65); font-size: 11px;"
+			"  background: transparent; padding: 4px; }"));
+		makeLayout->addWidget(hint);
+
+		makeLayout->addStretch(1);
+
+		rightRailCompartment_->setTabContent(RightRailCompartment::Make, makePage);
+	}
+
+	// --- ASSETS tab: embed asset library content ---
+	if (builtinAssetBrowser_ || assetLibraryPanel_) {
+		auto *assetsPage = new QWidget();
+		auto *assetsLayout = new QVBoxLayout(assetsPage);
+		assetsLayout->setContentsMargins(0, 0, 0, 0);
+		assetsLayout->setSpacing(0);
+
+		auto *assetTabs = new QTabWidget(assetsPage);
+		assetTabs->setStyleSheet(QStringLiteral(
+			"QTabWidget::pane { border: none; background: transparent; }"
+			"QTabBar::tab { background: rgba(20, 25, 35, 0.8); color: rgba(160, 190, 220, 0.7);"
+			"  padding: 4px 10px; border: 1px solid rgba(64, 180, 255, 0.12);"
+			"  border-bottom: none; border-radius: 4px 4px 0 0; font-size: 10px; }"
+			"QTabBar::tab:selected { background: rgba(40, 60, 90, 0.6);"
+			"  color: rgba(180, 220, 255, 1.0);"
+			"  border-bottom: 2px solid rgba(64, 180, 255, 0.6); }"));
+		assetTabs->setMinimumHeight(0);
+		assetTabs->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
+
+		if (builtinAssetBrowser_) {
+			builtinAssetBrowser_->setParent(assetTabs);
+			assetTabs->addTab(builtinAssetBrowser_, QStringLiteral("Built-in"));
+		}
+		if (assetLibraryPanel_) {
+			assetLibraryPanel_->setParent(assetTabs);
+			assetTabs->addTab(assetLibraryPanel_, QStringLiteral("Marketplace"));
+		}
+
+		assetsLayout->addWidget(assetTabs, 1);
+		rightRailCompartment_->setTabContent(RightRailCompartment::Assets, assetsPage);
+	}
+
+	// --- AI tab: full panel with Generate / Edit / Style / Image / Tools ---
+	{
+		rightRailAiPanel_ = new RightRailAiPanel();
+
+		// SVG generated → import into document
+		connect(rightRailAiPanel_, &RightRailAiPanel::svgGenerated, this,
+			[this](const QString &svg, const QString &label) {
+				importSvgFromString(svg, label);
+				if (statusBar())
+					statusBar()->showMessage(QStringLiteral("AI SVG inserted."), 3500);
+			});
+
+		// Image generated → import as new layer
+		connect(rightRailAiPanel_, &RightRailAiPanel::imageGenerated, this,
+			[this](const QString &path) {
+				importImageIntoNewLayer(path);
+				if (statusBar())
+					statusBar()->showMessage(QStringLiteral("AI image inserted."), 3500);
+			});
+
+		// Image processed (remove bg, enhance, smart crop) → replace selected image href
+		connect(rightRailAiPanel_, &RightRailAiPanel::imageProcessed, this,
+			[this](const QImage &img, const QString &label) {
+				if (lastSelectionIndices_.isEmpty() || !structuredDoc_.has_value())
+					return;
+				const int idx = lastSelectionIndices_.first();
+				if (idx < 0 || idx >= static_cast<int>(structuredDoc_->shapes.size()))
+					return;
+				const auto &shape = structuredDoc_->shapes[static_cast<size_t>(idx)];
+				if (shape.type != laserapp::SvgShapeType::Image)
+					return;
+				const QString originalHref = shape.href;
+				const QString newHref = imageToPngDataUrl(img);
+				if (newHref.trimmed().isEmpty())
+					return;
+				pendingReselectIndices_ = QVector<int>{idx};
+				undoStack_.push(new ImageHrefCommand(this, idx, originalHref, newHref, label));
+				if (statusBar())
+					statusBar()->showMessage(label + QStringLiteral(" complete."), 3000);
+			});
+
+		// OCR text extracted → copy to clipboard
+		connect(rightRailAiPanel_, &RightRailAiPanel::ocrTextExtracted, this,
+			[this](const QString &text) {
+				QGuiApplication::clipboard()->setText(text);
+				if (statusBar())
+					statusBar()->showMessage(
+						QStringLiteral("Extracted text copied to clipboard (%1 chars).").arg(text.length()), 4000);
+			});
+
+		// Selected SVG needed → export current selection
+		connect(rightRailAiPanel_, &RightRailAiPanel::selectedSvgNeeded, this,
+			[this](QString *out) {
+				if (!structuredDoc_.has_value() || lastSelectionIndices_.isEmpty()) {
+					*out = QString();
+					return;
+				}
+				*out = exportSelectedShapesToSvgString();
+			});
+
+		// Selected image needed → load selected image
+		connect(rightRailAiPanel_, &RightRailAiPanel::selectedImageNeeded, this,
+			[this](QImage *out) {
+				if (!structuredDoc_.has_value() || lastSelectionIndices_.isEmpty()) {
+					*out = QImage();
+					return;
+				}
+				const int idx = lastSelectionIndices_.first();
+				if (idx < 0 || idx >= static_cast<int>(structuredDoc_->shapes.size())) {
+					*out = QImage();
+					return;
+				}
+				const auto &shape = structuredDoc_->shapes[static_cast<size_t>(idx)];
+				if (shape.type != laserapp::SvgShapeType::Image) {
+					*out = QImage();
+					return;
+				}
+				*out = loadImageFromHref(shape.href);
+			});
+
+		rightRailCompartment_->setTabContent(RightRailCompartment::Ai, rightRailAiPanel_);
+	}
+
+	// Position at right edge of canvas grid
+	if (auto *cGrid = qobject_cast<QGridLayout*>(canvasContainer_->layout())) {
+		cGrid->addWidget(rightRailCompartment_, 1, 1, Qt::AlignRight | Qt::AlignTop);
+	}
+
+	rightRailCompartment_->setVisible(true);
+	rightRailCompartment_->raise();
+
+	// Hide old layer palette overlay (replaced by LAYERS tab)
+	if (layerPaletteOverlay_) {
+		layerPaletteOverlay_->setVisible(false);
+	}
+	// Hide old asset library dock (replaced by ASSETS tab)
+	if (assetLibraryDock_) {
+		assetLibraryDock_->setVisible(false);
+	}
 }
 
 void MainWindow::installCatalogAsset(const QJsonObject &catalogItem) {
@@ -708,6 +927,60 @@ void MainWindow::installCatalogAsset(const QJsonObject &catalogItem) {
 		}
 		if (statusBar()) statusBar()->showMessage(QStringLiteral("2D asset installed."), 3500);
 	});
+}
+
+void MainWindow::insertBuiltinAsset(const QJsonObject &asset) {
+	if (!structuredDoc_.has_value()) return;
+
+	const QString svgMarkup = asset.value(QStringLiteral("svg")).toString();
+	if (svgMarkup.isEmpty()) return;
+
+	// Wrap raw SVG path/shape markup in a minimal SVG document
+	QByteArray svgData = QStringLiteral(
+		"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 48 48\">%1</svg>")
+		.arg(svgMarkup).toUtf8();
+
+	auto parseResult = laserapp::tryParseStructuredSvg(svgData, laserapp::StructuredSvgMode::BestEffortEditable);
+	if (!parseResult.doc.has_value() || parseResult.doc->shapes.isEmpty()) {
+		if (statusBar())
+			statusBar()->showMessage(QStringLiteral("Failed to parse built-in asset."), 3000);
+		return;
+	}
+
+	laserapp::SvgDocument before = *structuredDoc_;
+	laserapp::SvgDocument after = before;
+
+	laserapp::SvgShape importedShape = parseResult.doc->shapes[0];
+
+	// Scale to 20mm and center on work area
+	QRectF shapeBounds = importedShape.path.boundingRect();
+	if (!shapeBounds.isEmpty()) {
+		double targetSizeMm = 20.0;
+		double scaleFactor = targetSizeMm / qMax(shapeBounds.width(), shapeBounds.height());
+		QTransform xform;
+		xform.translate(-shapeBounds.center().x(), -shapeBounds.center().y());
+		xform.scale(scaleFactor, scaleFactor);
+		importedShape.path = xform.map(importedShape.path);
+	}
+
+	const QRectF wa = workAreaRect();
+	importedShape.translate = wa.center();
+	importedShape.layerIndex = activeLayerIndex_;
+	importedShape.outputEnabled = true;
+	importedShape.style.fillNone = true;
+
+	const int strokeLayer = (activeLayerIndex_ >= 0 && activeLayerIndex_ < after.layers.size())
+		? activeLayerIndex_ : 0;
+	if (strokeLayer < after.layers.size())
+		importedShape.style.stroke = after.layers[strokeLayer].color;
+
+	const QString name = asset.value(QStringLiteral("name")).toString();
+	int newIdx = after.shapes.size();
+	after.shapes.push_back(std::move(importedShape));
+	pendingReselectIndices_ = {newIdx};
+	undoStack_.push(new ReplaceDocumentCommand(this, QStringLiteral("Insert %1").arg(name), before, after));
+	if (statusBar())
+		statusBar()->showMessage(QStringLiteral("Inserted '%1'.").arg(name), 2000);
 }
 
 void MainWindow::createMachineManagerCompartment() {
@@ -976,7 +1249,7 @@ void MainWindow::createAiToolsCompartment() {
 		
 		aiToolsCompartment_->setVisible(false);  // Start hidden, toggle by clicking AI button
 		aiToolsCompartment_->raise();
-		
+
 		// Any button opens the AI Tools dock with the selected operation
 		connect(aiToolsCompartment_, &AiToolsCompartment::operationRequested, this, [this](int opIndex) {
 			if (!aiToolsDock_ || !aiToolsPanel_) return;
@@ -985,10 +1258,6 @@ void MainWindow::createAiToolsCompartment() {
 			aiToolsDock_->setVisible(true);
 			aiToolsDock_->raise();
 			updateAiToolsPanelForSelection();
-			if (toggleAiToolsDockAction_) {
-				QSignalBlocker b(toggleAiToolsDockAction_);
-				toggleAiToolsDockAction_->setChecked(true);
-			}
 		});
 
 		connect(aiToolsCompartment_, &AiToolsCompartment::marketplaceOpenRequested, this, [this]() {
@@ -1017,6 +1286,325 @@ void MainWindow::createAiToolsCompartment() {
 				statusBar()->showMessage(QStringLiteral("Refreshing marketplace catalog..."), 2200);
 			}
 		});
+
+		connect(aiToolsCompartment_, &AiToolsCompartment::generateImageRequested, this, [this]() {
+			bool ok = false;
+			const QString prompt = QInputDialog::getText(
+				this,
+				QStringLiteral("Generate Image (Cloud AI)"),
+				QStringLiteral("Describe the image to generate:"),
+				QLineEdit::Normal,
+				QString(),
+				&ok);
+			if (!ok || prompt.trimmed().isEmpty()) {
+				return;
+			}
+
+			if (statusBar()) {
+				statusBar()->showMessage(QStringLiteral("Generating image with Cloud AI..."), 0);
+			}
+
+			auto future = QtConcurrent::run([prompt]() {
+				return laserapp::cloud_ai::generateImageFromPrompt(prompt);
+			});
+			auto *watcher = new QFutureWatcher<laserapp::cloud_ai::ImageResult>(this);
+			connect(watcher, &QFutureWatcher<laserapp::cloud_ai::ImageResult>::finished, this, [this, watcher]() {
+				const auto result = watcher->result();
+				watcher->deleteLater();
+				if (result.image.isNull()) {
+					if (statusBar()) {
+						statusBar()->showMessage(result.error.isEmpty()
+							? QStringLiteral("Cloud image generation failed.")
+							: result.error,
+							5000);
+					}
+					return;
+				}
+
+				const QString tempPath = QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation))
+					.filePath(QStringLiteral("axisglam-cloud-gen-%1.png").arg(QDateTime::currentMSecsSinceEpoch()));
+				if (!result.image.save(tempPath, "PNG")) {
+					if (statusBar()) {
+						statusBar()->showMessage(QStringLiteral("Failed to save generated image."), 4000);
+					}
+					return;
+				}
+
+				importImageIntoNewLayer(tempPath);
+				if (statusBar()) {
+					statusBar()->showMessage(QStringLiteral("Generated image inserted."), 3500);
+				}
+			});
+			watcher->setFuture(future);
+		});
+
+		connect(aiToolsCompartment_, &AiToolsCompartment::smartCropRequested, this, [this]() {
+			const int idx = selectedImageShapeIndex();
+			if (idx < 0 || !structuredDoc_.has_value() || idx >= structuredDoc_->shapes.size()) {
+				if (statusBar()) {
+					statusBar()->showMessage(QStringLiteral("Select exactly one image for smart crop."), 3500);
+				}
+				return;
+			}
+			const auto &shape = structuredDoc_->shapes[idx];
+			if (shape.type != laserapp::SvgShapeType::Image) {
+				if (statusBar()) {
+					statusBar()->showMessage(QStringLiteral("Selected shape is not an image."), 3500);
+				}
+				return;
+			}
+
+			const QString originalHref = shape.href;
+			const QImage src = loadImageFromHref(shape.href);
+			if (src.isNull()) {
+				if (statusBar()) {
+					statusBar()->showMessage(QStringLiteral("Failed to load selected image."), 3500);
+				}
+				return;
+			}
+
+			if (statusBar()) {
+				statusBar()->showMessage(QStringLiteral("Applying cloud smart crop..."), 0);
+			}
+
+			auto future = QtConcurrent::run([src]() {
+				laserapp::cloud_ai::SmartCropParams p;
+				p.width = 1024;
+				p.height = 1024;
+				p.gravity = QStringLiteral("auto");
+				return laserapp::cloud_ai::smartCrop(src, p);
+			});
+			auto *watcher = new QFutureWatcher<laserapp::cloud_ai::ImageResult>(this);
+			connect(watcher, &QFutureWatcher<laserapp::cloud_ai::ImageResult>::finished, this, [this, watcher, idx, originalHref]() {
+				const auto result = watcher->result();
+				watcher->deleteLater();
+				if (result.image.isNull()) {
+					if (statusBar()) {
+						statusBar()->showMessage(result.error.isEmpty()
+							? QStringLiteral("Cloud smart crop failed.")
+							: result.error,
+							5000);
+					}
+					return;
+				}
+
+				const QString newHref = imageToPngDataUrl(result.image);
+				if (newHref.trimmed().isEmpty()) {
+					if (statusBar()) {
+						statusBar()->showMessage(QStringLiteral("Failed to encode smart-cropped image."), 4000);
+					}
+					return;
+				}
+				pendingReselectIndices_ = QVector<int>{idx};
+				undoStack_.push(new ImageHrefCommand(this, idx, originalHref, newHref, "Cloud Smart Crop"));
+				if (statusBar()) {
+					statusBar()->showMessage(QStringLiteral("Smart crop complete."), 3000);
+				}
+			});
+			watcher->setFuture(future);
+		});
+
+		// ── SVG AI connections ──
+		connect(aiToolsCompartment_, &AiToolsCompartment::generateSvgRequested, this, [this]() {
+			bool ok = false;
+			const QString prompt = QInputDialog::getText(
+				this,
+				QStringLiteral("Generate SVG (Cloud AI)"),
+				QStringLiteral("Describe the SVG design to generate:"),
+				QLineEdit::Normal,
+				QString(),
+				&ok);
+			if (!ok || prompt.trimmed().isEmpty()) {
+				return;
+			}
+
+			if (statusBar()) {
+				statusBar()->showMessage(QStringLiteral("Generating SVG with Cloud AI..."), 0);
+			}
+
+			auto future = QtConcurrent::run([prompt]() {
+				return laserapp::cloud_ai::generateSvg(prompt);
+			});
+			auto *watcher = new QFutureWatcher<laserapp::cloud_ai::SvgResult>(this);
+			connect(watcher, &QFutureWatcher<laserapp::cloud_ai::SvgResult>::finished, this, [this, watcher]() {
+				const auto result = watcher->result();
+				watcher->deleteLater();
+				if (result.svg.isEmpty()) {
+					if (statusBar()) {
+						statusBar()->showMessage(result.error.isEmpty()
+							? QStringLiteral("Cloud SVG generation failed.")
+							: result.error,
+							5000);
+					}
+					return;
+				}
+
+				importSvgFromString(result.svg, QStringLiteral("AI Generated SVG"));
+				if (statusBar()) {
+					statusBar()->showMessage(QStringLiteral("AI-generated SVG inserted."), 3500);
+				}
+			});
+			watcher->setFuture(future);
+		});
+
+		connect(aiToolsCompartment_, &AiToolsCompartment::editSvgRequested, this, [this]() {
+			if (!structuredDoc_.has_value() || lastSelectionIndices_.isEmpty()) {
+				if (statusBar()) {
+					statusBar()->showMessage(QStringLiteral("Select one or more shapes to edit with AI."), 3500);
+				}
+				return;
+			}
+
+			const QString currentSvg = exportSelectedShapesToSvgString();
+			if (currentSvg.isEmpty()) {
+				if (statusBar()) {
+					statusBar()->showMessage(QStringLiteral("Could not export selected shapes as SVG."), 3500);
+				}
+				return;
+			}
+
+			bool ok = false;
+			const QString instruction = QInputDialog::getText(
+				this,
+				QStringLiteral("Edit SVG with AI"),
+				QStringLiteral("Describe how to modify the selected shapes:"),
+				QLineEdit::Normal,
+				QString(),
+				&ok);
+			if (!ok || instruction.trimmed().isEmpty()) {
+				return;
+			}
+
+			if (statusBar()) {
+				statusBar()->showMessage(QStringLiteral("AI is editing your SVG..."), 0);
+			}
+
+			auto future = QtConcurrent::run([currentSvg, instruction]() {
+				return laserapp::cloud_ai::editSvg(currentSvg, instruction);
+			});
+			auto *watcher = new QFutureWatcher<laserapp::cloud_ai::SvgResult>(this);
+			connect(watcher, &QFutureWatcher<laserapp::cloud_ai::SvgResult>::finished, this, [this, watcher]() {
+				const auto result = watcher->result();
+				watcher->deleteLater();
+				if (result.svg.isEmpty()) {
+					if (statusBar()) {
+						statusBar()->showMessage(result.error.isEmpty()
+							? QStringLiteral("Cloud SVG edit failed.")
+							: result.error,
+							5000);
+					}
+					return;
+				}
+
+				importSvgFromString(result.svg, QStringLiteral("AI Edit SVG"));
+				if (statusBar()) {
+					statusBar()->showMessage(QStringLiteral("AI-edited SVG inserted."), 3500);
+				}
+			});
+			watcher->setFuture(future);
+		});
+
+		connect(aiToolsCompartment_, &AiToolsCompartment::styleSvgRequested, this, [this]() {
+			if (!structuredDoc_.has_value() || lastSelectionIndices_.isEmpty()) {
+				if (statusBar()) {
+					statusBar()->showMessage(QStringLiteral("Select shapes to apply SVG style transfer."), 3500);
+				}
+				return;
+			}
+
+			const QString currentSvg = exportSelectedShapesToSvgString();
+			if (currentSvg.isEmpty()) {
+				if (statusBar()) {
+					statusBar()->showMessage(QStringLiteral("Could not export selected shapes as SVG."), 3500);
+				}
+				return;
+			}
+
+			QStringList styles = {
+				QStringLiteral("geometric"), QStringLiteral("organic"),
+				QStringLiteral("art-deco"),  QStringLiteral("minimalist"),
+				QStringLiteral("tribal"),    QStringLiteral("vintage"),
+				QStringLiteral("celtic"),    QStringLiteral("japanese"),
+				QStringLiteral("steampunk"), QStringLiteral("circuit")
+			};
+			bool ok = false;
+			const QString style = QInputDialog::getItem(
+				this,
+				QStringLiteral("SVG Style Transfer (Cloud AI)"),
+				QStringLiteral("Choose an artistic style:"),
+				styles,
+				0,
+				false,
+				&ok);
+			if (!ok || style.isEmpty()) {
+				return;
+			}
+
+			if (statusBar()) {
+				statusBar()->showMessage(QStringLiteral("Applying %1 style with Cloud AI...").arg(style), 0);
+			}
+
+			auto future = QtConcurrent::run([currentSvg, style]() {
+				return laserapp::cloud_ai::styleSvg(currentSvg, style);
+			});
+			auto *watcher = new QFutureWatcher<laserapp::cloud_ai::SvgResult>(this);
+			connect(watcher, &QFutureWatcher<laserapp::cloud_ai::SvgResult>::finished, this, [this, watcher]() {
+				const auto result = watcher->result();
+				watcher->deleteLater();
+				if (result.svg.isEmpty()) {
+					if (statusBar()) {
+						statusBar()->showMessage(result.error.isEmpty()
+							? QStringLiteral("Cloud SVG style transfer failed.")
+							: result.error,
+							5000);
+					}
+					return;
+				}
+
+				importSvgFromString(result.svg, QStringLiteral("AI Style Transfer"));
+				if (statusBar()) {
+					statusBar()->showMessage(QStringLiteral("Style transfer complete."), 3500);
+				}
+			});
+			watcher->setFuture(future);
+		});
+
+		auto refreshCloudStatus = [this]() {
+			if (!aiToolsCompartment_) {
+				return;
+			}
+			auto future = QtConcurrent::run([]() {
+				return laserapp::cloud_ai::fetchSessionInfo();
+			});
+			auto *watcher = new QFutureWatcher<laserapp::cloud_ai::SessionInfo>(this);
+			connect(watcher, &QFutureWatcher<laserapp::cloud_ai::SessionInfo>::finished, this, [this, watcher]() {
+				const auto s = watcher->result();
+				watcher->deleteLater();
+				if (aiToolsCompartment_) {
+					if (s.authenticated) {
+						aiToolsCompartment_->setCloudStatusText(
+							QStringLiteral("Cloud AI: %1 tier • %2 energy")
+								.arg(s.tier.isEmpty() ? QStringLiteral("unknown") : s.tier,
+									QString::number(s.totalEnergy)));
+					} else {
+						aiToolsCompartment_->setCloudStatusText(
+							s.error.isEmpty()
+								? QStringLiteral("Cloud AI: not authenticated")
+								: QStringLiteral("Cloud AI: %1").arg(s.error));
+					}
+				}
+				if (rightRailAiPanel_ && s.authenticated) {
+					rightRailAiPanel_->setCloudStatus(s.tier, s.totalEnergy);
+				}
+			});
+			watcher->setFuture(future);
+		};
+
+		refreshCloudStatus();
+		auto *cloudStatusTimer = new QTimer(this);
+		cloudStatusTimer->setInterval(30000);
+		connect(cloudStatusTimer, &QTimer::timeout, this, refreshCloudStatus);
+		cloudStatusTimer->start();
 	}
 
 void MainWindow::createHeightMapCompartment() {
@@ -1611,7 +2199,7 @@ void MainWindow::createCncCompartments() {
 void MainWindow::createMenuCompartment() {
 	menuCompartment_ = new MenuCompartment(canvasContainer_);
 	menuCompartment_->setProperty("compartmentIgnoreDismiss", true);
-	menuCompartment_->move(60, 10);
+	menuCompartment_->move(60, 72);
 
 	QAction *design3dAction = findChild<QAction*>(QStringLiteral("design3dAction"));
 	QAction *licenseAction = findChild<QAction*>(QStringLiteral("licenseAction"));
@@ -1622,9 +2210,10 @@ void MainWindow::createMenuCompartment() {
 		newAction_, openAction_, openGcodeProcessAction_,
 		recentFilesMenu_,
 		saveAction_, saveAsAction_,
-		{importIntoLayerAction_, importImageIntoLayerAction_},
+		{importIntoLayerAction_, importImageIntoLayerAction_, openCloudProjectAction_, renameCloudProjectAction_, duplicateCloudProjectAction_},
 		{exportGcodeAction_, exportBatchGcodeCsvAction_,
-		 exportSvgAction_, exportSelectionToSvgAction_, exportSvgTextOutlinedAction_, exportDspInterchangeAction_, uploadDspAction_},
+		 exportSvgAction_, exportSelectionToSvgAction_, exportSvgTextOutlinedAction_, exportDspInterchangeAction_, uploadDspAction_, saveCloudProjectAction_, deleteCloudProjectAction_,
+		 orderCuttingAction_},
 		printDesignAction_, printPreviewDesignAction_);
 
 	// Populate EDIT section
@@ -1721,11 +2310,10 @@ void MainWindow::createMenuCompartment() {
 		showKerfPreviewAction_, showPathOrderAction_, lighterCanvasAction_,
 		/* units */ {unitsMmAction_, unitsInAction_},
 		/* panels */ {toggleToolsBarAction_, toggleOperationsDockAction_,
-					  toggleMaterialsDockAction_, togglePropertiesDockAction_,
 					  toggleCameraDockAction_,
 					  toggleGrblConnectionDockAction_, toggleGrblMovementDockAction_,
 					  toggleGrblQueueDockAction_, toggleGrblConsoleDockAction_,
-					  toggleAiToolsDockAction_, toggle3dControlsDockAction_,
+					  toggle3dControlsDockAction_,
 					  toggleShapeLibraryDockAction_, toggleAssetLibraryDockAction_,
 					  toggleAuxiliaryDockAction_,
 					  toggleMachineControlPanelAction_, toggleCamOperationsAction_,
@@ -1756,7 +2344,7 @@ void MainWindow::createMenuCompartment() {
 	// Register with compartment manager
 	if (compartmentManager_) {
 		compartmentManager_->registerCompartment(QStringLiteral("MenuCompartment"), menuCompartment_, 70);
-		compartmentManager_->setCompartmentDefaultPosition(QStringLiteral("MenuCompartment"), QPointF(60, 10));
+		compartmentManager_->setCompartmentDefaultPosition(QStringLiteral("MenuCompartment"), QPointF(60, 72));
 	}
 
 	menuCompartment_->setVisible(false);
@@ -1764,6 +2352,29 @@ void MainWindow::createMenuCompartment() {
 	// Connect hamburger button to toggle menu compartment
 	if (menuHamburgerBtn_) {
 		connect(menuHamburgerBtn_, &QToolButton::toggled, this, [this](bool checked) {
+			if (checked && menuCompartment_) {
+				int menuX = menuCompartment_->x();
+				int menuY = menuCompartment_->y();
+
+				if (hRuler_ && hRuler_->isVisible()) {
+					menuY = qMax(menuY, hRuler_->height() + 8);
+				}
+
+				if (projectTabsOverlay_ && projectTabsOverlay_->isVisible()
+					&& projectTabsOverlay_->parentWidget() == menuCompartment_->parentWidget()) {
+					menuY = qMax(menuY, projectTabsOverlay_->y() + projectTabsOverlay_->height() + 8);
+				}
+
+				if (compartmentManager_) {
+					compartmentManager_->setCompartmentPosition(
+						QStringLiteral("MenuCompartment"),
+						QPointF(menuX, menuY),
+						true);
+				} else {
+					menuCompartment_->move(menuX, menuY);
+				}
+			}
+
 			if (compartmentManager_) {
 				compartmentManager_->setCompartmentVisible(QStringLiteral("MenuCompartment"), checked);
 			}
@@ -1999,11 +2610,12 @@ void MainWindow::createDefaultCompartment() {
 		};
 
 		// Selection & editing
+		mainLayout->addWidget(makeGroupLabel(QStringLiteral("SELECT")));
 		auto *selBtn = addToolBtn(mainLayout, "select", "Select (V)", toolSelectAction_);
 		wireToolBtn(selBtn, toolSelectAction_, SvgView::Tool::Select);
 		
 		mainLayout->addWidget(makeGroupDivider());
-		mainLayout->addWidget(makeGroupLabel(QStringLiteral("DRAW")));
+		mainLayout->addWidget(makeGroupLabel(QStringLiteral("SHAPES")));
 
 		// Shapes
 		auto *rectBtn = addToolBtn(mainLayout, "rect", "Rectangle (R)", toolRectAction_);
@@ -2021,7 +2633,7 @@ void MainWindow::createDefaultCompartment() {
 		wireToolBtn(lineBtn, toolLineAction_, SvgView::Tool::Line);
 		
 		mainLayout->addWidget(makeGroupDivider());
-		mainLayout->addWidget(makeGroupLabel(QStringLiteral("PATH")));
+		mainLayout->addWidget(makeGroupLabel(QStringLiteral("DRAW")));
 
 		// Drawing
 		auto *pencilBtn = addToolBtn(mainLayout, "pencil", "Pencil (P)", toolPencilAction_);
@@ -2064,6 +2676,24 @@ void MainWindow::createDefaultCompartment() {
 		if (importImageIntoLayerAction_) {
 			connect(importBtn, &QToolButton::clicked, importImageIntoLayerAction_, &QAction::trigger);
 		}
+
+		auto openMarketplaceFromLeftToolbar = [this]() {
+			if (toggleAssetLibraryDockAction_) {
+				toggleAssetLibraryDockAction_->setChecked(true);
+			} else if (assetLibraryDock_) {
+				assetLibraryDock_->setVisible(true);
+				assetLibraryDock_->raise();
+			}
+			if (assetLibraryPanel_) {
+				assetLibraryPanel_->refreshAssets();
+			}
+			if (statusBar()) {
+				statusBar()->showMessage(QStringLiteral("Asset marketplace opened."), 2200);
+			}
+		};
+
+		auto *marketplaceBtn = addToolBtn(mainLayout, "trace", "Marketplace", nullptr);
+		connect(marketplaceBtn, &QToolButton::clicked, this, openMarketplaceFromLeftToolbar);
 		
 		// Sync visual active state: when any tool action changes, update all buttons
 		for (auto &entry : toolBtns) {
@@ -2296,6 +2926,9 @@ void MainWindow::createDefaultCompartment() {
 		if (cropToShapeAction_) addIconBtn(shapeLayout, cropToShapeAction_->icon(), "Crop to Shape", cropToShapeAction_);
 		reversePathBtn_ = addIconBtn(shapeLayout, makeArrowDownIcon(boolAccent, boolStroke), "Reverse Path", reversePathAction_);
 		releasePathBtn_ = addIconBtn(shapeLayout, makeArrowUpIcon(boolAccent, boolStroke), "Release Path", releasePathAction_);
+
+		auto *shapeMarketplaceBtn = addToolBtn(shapeLayout, "trace", "Marketplace", nullptr);
+		connect(shapeMarketplaceBtn, &QToolButton::clicked, this, openMarketplaceFromLeftToolbar);
 		
 		shapeLayout->addStretch();
 		
@@ -2350,10 +2983,91 @@ void MainWindow::createDefaultCompartment() {
 			aiToolsCompartment_->setVisible(!isVisible);
 			if (!isVisible) aiToolsCompartment_->raise();
 		});
+
+		auto *imageMarketplaceBtn = addToolBtn(imageLayout, "trace", "Marketplace", nullptr);
+		connect(imageMarketplaceBtn, &QToolButton::clicked, this, openMarketplaceFromLeftToolbar);
 		
 		imageLayout->addStretch();
 		
 		toolGroupStack_->setCurrentIndex(0);
+
+		// Keep extra panel shortcuts on Android only; desktop UI uses burger menu + compartments.
+#ifdef Q_OS_ANDROID
+		auto *panelDivider = new QFrame(defaultCompartment_);
+		panelDivider->setFixedHeight(1);
+		panelDivider->setStyleSheet(compartment_style::kDividerStyle);
+		layout->addWidget(panelDivider);
+
+		auto *panelLabel = new QLabel(QStringLiteral("PANELS"), defaultCompartment_);
+		panelLabel->setAlignment(Qt::AlignCenter);
+		panelLabel->setStyleSheet(compartment_style::kGroupLabelStyle);
+		layout->addWidget(panelLabel);
+
+		auto *panelRow = new QHBoxLayout();
+		panelRow->setContentsMargins(0, 0, 0, 0);
+		panelRow->setSpacing(4);
+
+		auto makePanelShortcut = [&](const QString &text, const QString &tooltip, std::function<void()> onClick) {
+			auto *btn = new QToolButton(defaultCompartment_);
+			btn->setText(text);
+			btn->setToolTip(tooltip);
+			btn->setFixedSize(36, 28);
+			btn->setCursor(Qt::PointingHandCursor);
+			btn->setStyleSheet(
+				"QToolButton {"
+				"  background: rgba(12, 18, 28, 0.50);"
+				"  border: 1px solid rgba(64, 180, 255, 0.18);"
+				"  border-radius: 7px;"
+				"  color: rgba(190, 220, 255, 0.9);"
+				"  font-size: 10px;"
+				"  font-weight: 700;"
+				"  padding: 0px;"
+				"}"
+				"QToolButton:hover {"
+				"  background: rgba(64, 180, 255, 0.16);"
+				"  border: 1px solid rgba(64, 180, 255, 0.38);"
+				"}"
+				"QToolButton:pressed {"
+				"  background: rgba(64, 180, 255, 0.25);"
+				"}");
+			connect(btn, &QToolButton::clicked, this, [this, onClick]() {
+				onClick();
+				if (statusBar()) {
+					statusBar()->showMessage(QStringLiteral("Panel shortcut opened."), 1600);
+				}
+			});
+			panelRow->addWidget(btn);
+			return btn;
+		};
+
+		makePanelShortcut(QStringLiteral("LYR"), QStringLiteral("Toggle Layer Properties Panel"), [this]() {
+			if (!layerToolbarCompartment_) return;
+			const bool vis = layerToolbarCompartment_->isVisible();
+			layerToolbarCompartment_->setVisible(!vis);
+			if (!vis) layerToolbarCompartment_->raise();
+		});
+
+		makePanelShortcut(QStringLiteral("MAT"), QStringLiteral("Toggle Materials Library Panel"), [this]() {
+			if (!compartmentManager_) return;
+			const bool vis = compartmentManager_->isCompartmentVisible("MaterialsLibrary");
+			compartmentManager_->setCompartmentVisible("MaterialsLibrary", !vis);
+		});
+
+		makePanelShortcut(QStringLiteral("CNC"), QStringLiteral("Toggle Machine Manager Panel"), [this]() {
+			if (!compartmentManager_) return;
+			const bool vis = compartmentManager_->isCompartmentVisible("MachineManager");
+			compartmentManager_->setCompartmentVisible("MachineManager", !vis);
+		});
+
+		makePanelShortcut(QStringLiteral("AI"), QStringLiteral("Toggle AI Compartment"), [this]() {
+			if (!aiToolsCompartment_) return;
+			const bool vis = aiToolsCompartment_->isVisible();
+			aiToolsCompartment_->setVisible(!vis);
+			if (!vis) aiToolsCompartment_->raise();
+		});
+
+		layout->addLayout(panelRow);
+#endif
 		
 		leftToolCompartmentStack_->addWidget(defaultCompartment_);
 	}
@@ -2487,7 +3201,7 @@ void MainWindow::createRasterCompartment() {
 		// AI Tools button
 		auto *aiBtn = new QPushButton("AI", rasterCompartment_);
 		aiBtn->setIcon(toolIconFor("ai", palette()));
-		aiBtn->setToolTip("Toggle AI Tools - Remove background, upscale, enhance");
+		aiBtn->setToolTip("Toggle AI Compartment - Remove background, upscale, enhance");
 		aiBtn->setStyleSheet(
 			"QPushButton {"
 			"  background: rgba(160, 80, 255, 0.12);"

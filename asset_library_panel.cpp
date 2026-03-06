@@ -163,12 +163,18 @@ AssetLibraryPanel::AssetLibraryPanel(QWidget *parent)
 	primaryActionButton_->setToolTip(QStringLiteral("One-click install or buy for selected asset"));
 	primaryActionButton_->setEnabled(false);
 
+	loadMoreButton_ = new QToolButton(actionRow);
+	loadMoreButton_->setText(QStringLiteral("More"));
+	loadMoreButton_->setToolTip(QStringLiteral("Load more marketplace results"));
+	loadMoreButton_->setEnabled(false);
+
 	actionLayout->addWidget(searchEdit_, 1);
 	actionLayout->addWidget(accessFilterCombo_);
 	actionLayout->addWidget(sortCombo_);
 	actionLayout->addWidget(refreshButton_);
 	actionLayout->addWidget(uploadButton_);
 	actionLayout->addWidget(primaryActionButton_);
+	actionLayout->addWidget(loadMoreButton_);
 	root->addWidget(actionRow);
 
 	catalogCountLabel_ = new QLabel(this);
@@ -302,9 +308,30 @@ AssetLibraryPanel::AssetLibraryPanel(QWidget *parent)
 	root->addWidget(statusLabel_);
 
 	setMinimumWidth(340);
+	setStyleSheet(QStringLiteral(
+		"QLineEdit, QComboBox, QListWidget {"
+		" color: rgba(226, 232, 240, 0.98);"
+		" background: rgba(8, 12, 20, 0.88);"
+		" border: 1px solid rgba(56, 189, 248, 0.20);"
+		" }"
+		"QListWidget::item {"
+		" color: rgba(226, 232, 240, 0.98);"
+		" min-height: 22px;"
+		" }"
+		"QListWidget::item:selected {"
+		" background: rgba(56, 189, 248, 0.24);"
+		" color: rgba(255, 255, 255, 1.0);"
+		" }"
+	));
 
 	QSettings settings;
-	libraryIdEdit_->setText(settings.value(QStringLiteral("CloudLibrary/defaultLibraryId"), QStringLiteral("default-library")).toString());
+	QString savedLibraryId = settings.value(
+		QStringLiteral("CloudLibrary/defaultLibraryId"),
+		QStringLiteral("retro_pack_01")).toString().trimmed();
+	if (savedLibraryId.isEmpty()) {
+		savedLibraryId = QStringLiteral("retro_pack_01");
+	}
+	libraryIdEdit_->setText(savedLibraryId);
 	creatorIdEdit_->setText(settings.value(QStringLiteral("CloudLibrary/defaultCreatorId"), QStringLiteral("anonymous")).toString());
 	consumerEmailEdit_->setText(settings.value(QStringLiteral("CloudLibrary/consumerEmail"), QString()).toString());
 	const QString accessFilter = settings.value(QStringLiteral("CloudLibrary/accessFilter"), QStringLiteral("all")).toString();
@@ -321,6 +348,7 @@ AssetLibraryPanel::AssetLibraryPanel(QWidget *parent)
 	connect(refreshButton_, &QToolButton::clicked, this, &AssetLibraryPanel::refreshAssets);
 	connect(searchEdit_, &QLineEdit::textChanged, this, [this]() { scheduleRefresh(260); });
 	connect(searchEdit_, &QLineEdit::returnPressed, this, [this]() { refreshAssets(); });
+	connect(loadMoreButton_, &QToolButton::clicked, this, [this]() { requestCatalogPage(false); });
 	connect(accessFilterCombo_, &QComboBox::currentIndexChanged, this, [this]() {
 		QSettings settings;
 		settings.setValue(QStringLiteral("CloudLibrary/accessFilter"), currentAccessFilter());
@@ -448,20 +476,65 @@ void AssetLibraryPanel::setCloudClient(CloudLibraryClient *client) {
 	});
 	connect(client_, &CloudLibraryClient::catalogListed, this, [this](const QJsonArray &items, int total) {
 		catalogLoading_ = false;
+		loadingMore_ = false;
+		catalogTotal_ = qMax(0, total);
 		updateLoadingPulseState();
 		if (refreshButton_) {
 			refreshButton_->setText(QStringLiteral("Refresh"));
 			refreshButton_->setEnabled(true);
 		}
-		allAssets_.clear();
+		if (catalogOffset_ <= 0) {
+			allAssets_.clear();
+		}
 		for (const QJsonValue &value : items) {
-			if (value.isObject()) allAssets_.append(value.toObject());
+			if (!value.isObject()) {
+				continue;
+			}
+			const QJsonObject obj = value.toObject();
+			if (catalogOffset_ > 0) {
+				const QJsonObject listing = obj.value(QStringLiteral("listing")).toObject();
+				QString publicId = listing.value(QStringLiteral("public_id")).toString().trimmed();
+				if (publicId.isEmpty()) {
+					const QJsonObject assetPayload = obj.contains(QStringLiteral("asset"))
+						? obj.value(QStringLiteral("asset")).toObject()
+						: obj;
+					publicId = assetPayload.value(QStringLiteral("public_id")).toString().trimmed();
+				}
+				bool duplicate = false;
+				if (!publicId.isEmpty()) {
+					for (const QJsonObject &existing : allAssets_) {
+						const QJsonObject exListing = existing.value(QStringLiteral("listing")).toObject();
+						QString exId = exListing.value(QStringLiteral("public_id")).toString().trimmed();
+						if (exId.isEmpty()) {
+							const QJsonObject exAsset = existing.contains(QStringLiteral("asset"))
+								? existing.value(QStringLiteral("asset")).toObject()
+								: existing;
+							exId = exAsset.value(QStringLiteral("public_id")).toString().trimmed();
+						}
+						if (exId == publicId) {
+							duplicate = true;
+							break;
+						}
+					}
+				}
+				if (duplicate) {
+					continue;
+				}
+			}
+			allAssets_.append(obj);
 		}
 		rebuildFilteredList();
 		updatePrimaryActionButton();
 		if (catalogCountLabel_) {
 			catalogCountLabel_->setText(QStringLiteral("Catalog: %1 available  •  %2 shown")
-				.arg(QString::number(total), QString::number(allAssets_.size())));
+				.arg(QString::number(total), QString::number(assetsList_ ? assetsList_->count() : allAssets_.size())));
+		}
+		if (loadMoreButton_) {
+			const bool hasMore = allAssets_.size() < catalogTotal_;
+			loadMoreButton_->setEnabled(hasMore && !catalogLoading_ && !loadingMore_);
+			loadMoreButton_->setText(hasMore
+				? QStringLiteral("More (%1 left)").arg(QString::number(catalogTotal_ - allAssets_.size()))
+				: QStringLiteral("All loaded"));
 		}
 
 		if (!pendingCheckoutPublicId_.isEmpty()) {
@@ -479,7 +552,9 @@ void AssetLibraryPanel::setCloudClient(CloudLibraryClient *client) {
 				}
 			}
 		}
-		updateStatus(QStringLiteral("Loaded %1 catalog item(s) (%2 total).").arg(allAssets_.size()).arg(total));
+		updateStatus(QStringLiteral("Loaded %1 catalog item(s) (%2 total).")
+			.arg(QString::number(assetsList_ ? assetsList_->count() : allAssets_.size()))
+			.arg(QString::number(total)));
 		loadCollabDataForSelection();
 	});
 	connect(client_, &CloudLibraryClient::checkoutReady, this,
@@ -524,6 +599,7 @@ void AssetLibraryPanel::setCloudClient(CloudLibraryClient *client) {
 	});
 	connect(client_, &CloudLibraryClient::operationFailed, this, [this](const QString &message) {
 		catalogLoading_ = false;
+		loadingMore_ = false;
 		commentsLoading_ = false;
 		versionsLoading_ = false;
 		membersLoading_ = false;
@@ -532,6 +608,13 @@ void AssetLibraryPanel::setCloudClient(CloudLibraryClient *client) {
 		if (refreshButton_) {
 			refreshButton_->setText(QStringLiteral("Refresh"));
 			refreshButton_->setEnabled(true);
+		}
+		if (loadMoreButton_) {
+			const bool hasMore = allAssets_.size() < catalogTotal_;
+			loadMoreButton_->setEnabled(hasMore);
+			loadMoreButton_->setText(hasMore
+				? QStringLiteral("More (%1 left)").arg(QString::number(catalogTotal_ - allAssets_.size()))
+				: QStringLiteral("All loaded"));
 		}
 		commentPostInFlight_ = false;
 		versionAddInFlight_ = false;
@@ -690,6 +773,10 @@ QString AssetLibraryPanel::creatorId() const {
 }
 
 void AssetLibraryPanel::refreshAssets() {
+	requestCatalogPage(true);
+}
+
+void AssetLibraryPanel::requestCatalogPage(bool reset) {
 	if (!client_) {
 		if (refreshButton_) {
 			refreshButton_->setText(QStringLiteral("Refresh"));
@@ -698,23 +785,31 @@ void AssetLibraryPanel::refreshAssets() {
 		updateStatus(QStringLiteral("Cloud client not configured."));
 		return;
 	}
-	if (libraryId().isEmpty()) {
-		if (refreshButton_) {
-			refreshButton_->setText(QStringLiteral("Refresh"));
-			refreshButton_->setEnabled(true);
+	if (reset) {
+		catalogOffset_ = 0;
+		showCatalogLoadingState();
+		updateStatus(libraryId().isEmpty()
+			? QStringLiteral("Refreshing catalog from all libraries...")
+			: QStringLiteral("Refreshing catalog..."));
+		loadingMore_ = false;
+	} else {
+		catalogOffset_ = allAssets_.size();
+		loadingMore_ = true;
+		if (loadMoreButton_) {
+			loadMoreButton_->setEnabled(false);
+			loadMoreButton_->setText(QStringLiteral("Loading..."));
 		}
-		updateStatus(QStringLiteral("Enter a Library ID first."));
-		return;
+		updateStatus(QStringLiteral("Loading more marketplace assets..."));
 	}
-	showCatalogLoadingState();
-	updateStatus(QStringLiteral("Refreshing catalog..."));
 	client_->searchCatalog(
 		libraryId(),
 		searchEdit_ ? searchEdit_->text() : QString(),
 		currentAccessFilter(),
 		consumerEmailEdit_ ? consumerEmailEdit_->text().trimmed() : QString(),
 		currentAssetTypeFilter(),
-		currentSortKey());
+		currentSortKey(),
+		catalogPageSize_,
+		catalogOffset_);
 }
 
 void AssetLibraryPanel::scheduleRefresh(int delayMs) {
@@ -856,27 +951,8 @@ void AssetLibraryPanel::appendAssetItem(const QJsonObject &asset) {
 	auto *item = new QListWidgetItem(summary, assetsList_);
 	item->setData(Qt::UserRole, asset);
 	item->setToolTip(assetPayload.value(QStringLiteral("secure_url")).toString());
-	item->setHidden(true);
 	applyThumbnailIfReady(item, publicId);
 	ensureThumbnailFetch(asset);
-
-	const int revealRow = assetsList_->count() - 1;
-	const int revealDelayMs = qMin(220, revealRow * 22);
-	QTimer::singleShot(revealDelayMs, this, [this, revealRow]() {
-		if (!assetsList_) {
-			return;
-		}
-		if (revealRow < 0 || revealRow >= assetsList_->count()) {
-			return;
-		}
-		QListWidgetItem *revealItem = assetsList_->item(revealRow);
-		if (!revealItem) {
-			return;
-		}
-		if (revealItem->flags() & Qt::ItemIsEnabled) {
-			revealItem->setHidden(false);
-		}
-	});
 }
 
 void AssetLibraryPanel::rebuildFilteredList() {
@@ -910,14 +986,20 @@ bool AssetLibraryPanel::isAssetAllowedInCurrentMode(const QJsonObject &asset) co
 	static const QSet<QString> k2dExt = {
 		QStringLiteral("svg"), QStringLiteral("png"), QStringLiteral("jpg"),
 		QStringLiteral("jpeg"), QStringLiteral("webp"), QStringLiteral("bmp"),
-		QStringLiteral("gif"), QStringLiteral("tif"), QStringLiteral("tiff")
+		QStringLiteral("gif"), QStringLiteral("tif"), QStringLiteral("tiff"),
+		QStringLiteral("axisglam"), QStringLiteral("laserapp")
 	};
 	static const QSet<QString> k3dExt = {
 		QStringLiteral("stl"), QStringLiteral("obj"), QStringLiteral("3mf"),
 		QStringLiteral("ply"), QStringLiteral("glb"), QStringLiteral("gltf"),
 		QStringLiteral("fbx"), QStringLiteral("step"), QStringLiteral("stp"),
-		QStringLiteral("iges"), QStringLiteral("igs"), QStringLiteral("dae")
+		QStringLiteral("iges"), QStringLiteral("igs"), QStringLiteral("dae"),
+		QStringLiteral("axisglam"), QStringLiteral("laserapp")
 	};
+
+	if (extension.isEmpty()) {
+		return true;
+	}
 
 	if (designMode_ == DesignMode::Mode3D) {
 		return k3dExt.contains(extension);

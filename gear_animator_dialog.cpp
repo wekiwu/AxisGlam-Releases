@@ -27,6 +27,18 @@
 #include <utility>
 
 namespace {
+template <typename Func>
+QMetaObject::Connection connectCheckStateChangedCompat(QCheckBox *check, const QObject *context, Func slot) {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
+	return QObject::connect(check, &QCheckBox::checkStateChanged, context, slot);
+#else
+	return QObject::connect(check, &QCheckBox::stateChanged, context,
+		[slot](int state) { slot(static_cast<Qt::CheckState>(state)); });
+#endif
+}
+}
+
+namespace {
 struct PlanetarySolveResult {
 	int ringTeeth = 0;
 	int sunTeeth = 0;
@@ -1025,11 +1037,11 @@ void GearAnimatorDialog::connectSignals() {
 	connect(speedSpin_, QOverload<double>::of(&QDoubleSpinBox::valueChanged), 
 			this, &GearAnimatorDialog::onSpeedChanged);
 
-	connect(pitchCirclesCheck_, &QCheckBox::stateChanged, this, &GearAnimatorDialog::onShowOption);
-	connect(baseCirclesCheck_, &QCheckBox::stateChanged, this, &GearAnimatorDialog::onShowOption);
-	connect(involutesCheck_, &QCheckBox::stateChanged, this, &GearAnimatorDialog::onShowOption);
-	connect(contactPointsCheck_, &QCheckBox::stateChanged, this, &GearAnimatorDialog::onShowOption);
-	connect(centerMarkersCheck_, &QCheckBox::stateChanged, this, &GearAnimatorDialog::onShowOption);
+	connectCheckStateChangedCompat(pitchCirclesCheck_, this, [this](Qt::CheckState state) { onShowOption(static_cast<int>(state)); });
+	connectCheckStateChangedCompat(baseCirclesCheck_, this, [this](Qt::CheckState state) { onShowOption(static_cast<int>(state)); });
+	connectCheckStateChangedCompat(involutesCheck_, this, [this](Qt::CheckState state) { onShowOption(static_cast<int>(state)); });
+	connectCheckStateChangedCompat(contactPointsCheck_, this, [this](Qt::CheckState state) { onShowOption(static_cast<int>(state)); });
+	connectCheckStateChangedCompat(centerMarkersCheck_, this, [this](Qt::CheckState state) { onShowOption(static_cast<int>(state)); });
 
 	auto wireBoreShape = [&](QComboBox *combo, QDoubleSpinBox *dFlat) {
 		connect(combo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,

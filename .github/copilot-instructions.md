@@ -129,6 +129,16 @@ AxisGlam builds and ships on **5 platforms**. All C++ code must compile cleanly 
 - **License server**: `D:\Github\LaserApp\server\AxisGlam-Server\license_server.py` — Flask app handling license activation, Stripe checkout, and static file serving.
 - **Deployment**: Railway (see `railway.json`, `Procfile`, `nixpacks.toml`).
 
+## Legal & Compliance (Always-On)
+
+- **Compliance is mandatory at all times.** For marketplace/import/library tasks, always prefer the most restrictive safe behavior.
+- **Only ingest assets with clear commercial-use permissions.** Accept explicit permissive/public-domain licenses (e.g., CC0, MIT, Apache-2.0, BSD, ISC, Unlicense) or trusted government/free-use sources with published terms.
+- **Do not ingest assets with unknown, missing, conflicting, or unclear license/provenance.** Skip first; do not assume permission.
+- **Respect attribution/notice obligations.** If a source requires attribution or notices, preserve attribution metadata and associated source/license links.
+- **Keep source allowlists enforced.** Do not add new import sources without explicit approval and license review.
+- **When uncertain, stop and ask.** Do not proceed with ambiguous legal status.
+- **Never bypass policy for speed.** Legal safety takes priority over asset volume.
+
 ## GitHub Repositories
 
 | Repo | Visibility | Purpose |

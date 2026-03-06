@@ -186,7 +186,7 @@ public:
     void applyPreset(Preset preset);
 
     // Available serial ports (for future RTU mode)
-    QStringList availablePorts() const;
+    QStringList availablePorts() const override;
 
 signals:
     void registerReadComplete(quint16 address, QVector<quint16> values);

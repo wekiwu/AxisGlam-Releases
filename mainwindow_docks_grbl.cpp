@@ -19,6 +19,7 @@
 #include "icons_helpers.h"
 #include "tool_button_helpers.h"
 #include "slider_helpers.h"
+#include "android_usb_bridge.h"
 #include "accessory_controls_widget.h"
 #include "sensor_readout_widget.h"
 #include "camera_manager.h"
@@ -2361,6 +2362,46 @@ void MainWindow::createGrblDock() {
 
 		connect(grblRefreshPortsButton_, &QPushButton::clicked, this, refreshPorts);
 
+#if defined(LASERAPP_USE_ANDROID_SERIAL)
+		auto *permissionAutoConnectTimer = new QTimer(this);
+		permissionAutoConnectTimer->setSingleShot(true);
+		permissionAutoConnectTimer->setInterval(700);
+		connect(permissionAutoConnectTimer, &QTimer::timeout, this, [this, permissionAutoConnectTimer]() {
+			if (!grblPortCombo_ || !grblConnectButton_ || grbl_.isConnected()) {
+				return;
+			}
+
+			const QString pendingPort = permissionAutoConnectTimer->property("pendingPort").toString().trimmed();
+			int attemptsLeft = permissionAutoConnectTimer->property("attemptsLeft").toInt();
+			if (pendingPort.isEmpty() || attemptsLeft <= 0) {
+				permissionAutoConnectTimer->setProperty("pendingPort", QString());
+				permissionAutoConnectTimer->setProperty("attemptsLeft", 0);
+				return;
+			}
+
+			if (laserapp::AndroidUsbSerialBridge::hasPermission(pendingPort)) {
+				permissionAutoConnectTimer->setProperty("pendingPort", QString());
+				permissionAutoConnectTimer->setProperty("attemptsLeft", 0);
+				statusBar()->showMessage(QStringLiteral("USB permission granted. Connecting..."), 2500);
+				const QString currentPort = extractPortName(grblPortCombo_->currentText());
+				if (currentPort.compare(pendingPort, Qt::CaseInsensitive) != 0) {
+					grblPortCombo_->setCurrentText(pendingPort);
+				}
+				grblConnectButton_->click();
+				return;
+			}
+
+			--attemptsLeft;
+			permissionAutoConnectTimer->setProperty("attemptsLeft", attemptsLeft);
+			if (attemptsLeft > 0) {
+				permissionAutoConnectTimer->start();
+			} else {
+				permissionAutoConnectTimer->setProperty("pendingPort", QString());
+				statusBar()->showMessage(QStringLiteral("USB permission still pending. Tap Connect after approving permission."), 4000);
+			}
+		});
+#endif
+
 		rebuildGrblControllerCombo();
 
 		if (grblControllerCombo_) {
@@ -2482,6 +2523,21 @@ void MainWindow::createGrblDock() {
 		}
 
 		refreshPorts();
+
+#if defined(LASERAPP_USE_ANDROID_SERIAL)
+		// Refresh Android USB list when attach/detach or permission state changes.
+		int lastUsbToken = laserapp::AndroidUsbSerialBridge::deviceChangeToken();
+		auto *usbRefreshTimer = new QTimer(this);
+		usbRefreshTimer->setInterval(1500);
+		connect(usbRefreshTimer, &QTimer::timeout, this, [this, refreshPorts, lastUsbToken]() mutable {
+			const int token = laserapp::AndroidUsbSerialBridge::deviceChangeToken();
+			if (token != lastUsbToken) {
+				lastUsbToken = token;
+				refreshPorts();
+			}
+		});
+		usbRefreshTimer->start();
+#endif
 
 
 
@@ -2953,6 +3009,26 @@ void MainWindow::createGrblDock() {
 				}
 
 				if (!grbl_.connectTo(port, baud, &err)) {
+
+					const bool permissionWait = err.contains(QStringLiteral("permission"), Qt::CaseInsensitive)
+						&& (err.contains(QStringLiteral("timed out"), Qt::CaseInsensitive)
+							|| err.contains(QStringLiteral("pending"), Qt::CaseInsensitive));
+					if (permissionWait) {
+						statusBar()->showMessage(QStringLiteral("USB permission pending. Approve the Android dialog, then tap Connect again."), 7000);
+						QTimer::singleShot(1200, this, [this] {
+							if (grblRefreshPortsButton_) {
+								grblRefreshPortsButton_->click();
+							}
+						});
+
+#if defined(LASERAPP_USE_ANDROID_SERIAL)
+						if (permissionAutoConnectTimer) {
+							permissionAutoConnectTimer->setProperty("pendingPort", port);
+							permissionAutoConnectTimer->setProperty("attemptsLeft", 8);
+							permissionAutoConnectTimer->start();
+						}
+#endif
+					}
 
 					QMessageBox::critical(this, "GRBL Connect Failed",
 						err.isEmpty() ? QStringLiteral("Could not open serial port %1. Check that the device is connected and not in use by another application.").arg(port) : err);
@@ -3595,6 +3671,84 @@ void MainWindow::createGrblDock() {
 
 	bool MainWindow::activeMachinePrefersWifiSend() const {
 		return activeMachinePreferredSendMethod() == SendMethod::XtoolWifi;
+	}
+
+	bool MainWindow::supportsLiveSerial() const {
+		const QString activeName = ProfilesManager::instance().activeMachineName().trimmed();
+		if (activeName.isEmpty()) return false;
+
+		const auto mp = ProfilesManager::instance().machineByName(activeName);
+		if (mp.name.trimmed().isEmpty()) return false;
+
+		const QJsonObject ex = mp.extras;
+		const QString mt = ex.value(QStringLiteral("machineType")).toString().trimmed().toLower();
+		const bool looksSerialFamily = mt.startsWith(QStringLiteral("grbl"))
+			|| mt == QStringLiteral("smoothie")
+			|| mt == QStringLiteral("grbl_laser")
+			|| mt == QStringLiteral("grbl_spindle")
+			|| mt == QStringLiteral("grbl_blade");
+
+		if (!looksSerialFamily) {
+			return false;
+		}
+
+#ifdef Q_OS_ANDROID
+		const bool hasConnectedActiveController =
+			grblActiveIndex_ >= 0
+			&& grblActiveIndex_ < grblSessions_.size()
+			&& grblSessions_[grblActiveIndex_]
+			&& grblSessions_[grblActiveIndex_]->controller
+			&& grblSessions_[grblActiveIndex_]->controller->isConnected();
+		if (hasConnectedActiveController) {
+			return true;
+		}
+		const QStringList deviceIds = laserapp::AndroidUsbSerialBridge::listDeviceIds();
+		for (const QString &id : deviceIds) {
+			if (laserapp::AndroidUsbSerialBridge::supportsSerial(id)) {
+				return true;
+			}
+		}
+		return false;
+#else
+		return true;
+#endif
+	}
+
+	bool MainWindow::supportsOfflineUpload() const {
+		const QString activeName = ProfilesManager::instance().activeMachineName().trimmed();
+		if (activeName.isEmpty()) return false;
+
+		const auto mp = ProfilesManager::instance().machineByName(activeName);
+		if (mp.name.trimmed().isEmpty()) return false;
+
+		const QJsonObject ex = mp.extras;
+		const QString mt = ex.value(QStringLiteral("machineType")).toString().trimmed().toLower();
+		if (ex.value(QStringLiteral("supportsOfflineUpload")).toBool(false)) {
+			return true;
+		}
+
+		const bool isUploadOrientedController =
+			mt == QStringLiteral("ruida_dsp")
+			|| mt == QStringLiteral("k40")
+			|| mt == QStringLiteral("moshiboard")
+			|| mt == QStringLiteral("newly_draw")
+			|| mt == QStringLiteral("galvo_ezcad");
+
+		if (isUploadOrientedController) {
+			return true;
+		}
+
+#ifdef Q_OS_ANDROID
+		const QStringList deviceIds = laserapp::AndroidUsbSerialBridge::listDeviceIds();
+		for (const QString &id : deviceIds) {
+			if (laserapp::AndroidUsbSerialBridge::supportsMassStorage(id)) {
+				return true;
+			}
+		}
+		return false;
+#else
+		return false;
+#endif
 	}
 
 	void MainWindow::startSilentAutoConnectRetry() {

@@ -191,12 +191,27 @@ void MainWindow::applyProjectMetadataToCurrent(const laserapp::ProjectMetadata &
 	showPropertiesPanel_ = metadata.showPropertiesPanel;
 
 	if (preview_) {
+		const double minReasonableViewportScale = 0.35; // 35%
+		const double maxReasonableViewportScale = 64.0; // 6400%
+		bool appliedStoredScale = false;
+
 		if (metadata.viewportScale > 0.0) {
-			QTransform t = preview_->transform();
-			t.setMatrix(metadata.viewportScale, t.m12(), t.m13(),
-						t.m21(), metadata.viewportScale, t.m23(),
-						t.m31(), t.m32(), t.m33());
-			preview_->setTransform(t);
+			if (metadata.viewportScale >= minReasonableViewportScale) {
+				const double clampedScale = qBound(minReasonableViewportScale,
+					metadata.viewportScale,
+					maxReasonableViewportScale);
+				QTransform t = preview_->transform();
+				t.setMatrix(clampedScale, t.m12(), t.m13(),
+							t.m21(), clampedScale, t.m23(),
+							t.m31(), t.m32(), t.m33());
+				preview_->setTransform(t);
+				appliedStoredScale = true;
+			}
+		}
+
+		if (!appliedStoredScale) {
+			// Best default UX for unknown/corrupted scale is to frame content to viewport.
+			preview_->fitToView();
 		}
 
 		if (!metadata.viewportCenter.isNull()) {

@@ -3,7 +3,9 @@
 
 #include "mainwindow.h"
 
+#include "order_cutting_dialog.h"
 #include "project_serializer.h"
+#include "cloud_ai_client.h"
 #include "license_manager.h"
 #include "dxf_import.h"
 #include "hpgl_import.h"
@@ -23,6 +25,7 @@
 #include <QImage>
 #include <QBuffer>
 #include <QMessageBox>
+#include <QInputDialog>
 #include <QSettings>
 #include <QDir>
 #include <QStandardPaths>
@@ -1186,6 +1189,428 @@ bool MainWindow::saveAs() {
 
 }
 
+void MainWindow::saveProjectToCloud() {
+
+	if (!LicenseManager::instance().isLicensed() && !LicenseManager::instance().isTrialActive()) {
+		QMessageBox::warning(this, QStringLiteral("License Required"),
+			QStringLiteral("Cloud save requires a valid license. Please activate your license or start a trial."));
+		return;
+	}
+
+	if (!structuredDoc_.has_value()) {
+		QMessageBox::warning(this, QStringLiteral("Cloud Save"),
+			QStringLiteral("Cloud save requires a structured project document."));
+		return;
+	}
+
+	laserapp::SvgDocument doc = *structuredDoc_;
+	if (doc.width.isEmpty() || doc.height.isEmpty()) {
+		const QRectF wa = preview_ ? preview_->workAreaRect() : workAreaRect();
+		if (doc.width.isEmpty()) doc.width = QString::number(wa.width(), 'g', 12) + QStringLiteral("mm");
+		if (doc.height.isEmpty()) doc.height = QString::number(wa.height(), 'g', 12) + QStringLiteral("mm");
+		if (doc.viewBox.isEmpty()) {
+			doc.viewBox = QStringLiteral("0 0 %1 %2")
+				.arg(QString::number(wa.width(), 'g', 12))
+				.arg(QString::number(wa.height(), 'g', 12));
+		}
+	}
+
+	laserapp::ProjectMetadata metadata = buildProjectMetadataForCurrent(doc);
+
+	QByteArray scene3dData;
+#if !defined(__ANDROID__)
+	if (scene3dDoc_.has_value() && scene3dDoc_->objectCount() > 0) {
+		scene3dData = scene3dDoc_->serialize();
+	} else {
+		for (const auto &tab : projectTabs_) {
+			if (tab.tabType == TabType::Design3D && tab.liveScene3dDoc.has_value()
+				&& tab.liveScene3dDoc->objectCount() > 0) {
+				scene3dData = tab.liveScene3dDoc->serialize();
+				break;
+			}
+		}
+	}
+#endif
+
+	const QByteArray bytes = laserapp::serializeProject(doc, metadata, scene3dData);
+	if (bytes.isEmpty()) {
+		QMessageBox::critical(this, QStringLiteral("Cloud Save Failed"),
+			QStringLiteral("Project data is empty and cannot be uploaded."));
+		return;
+	}
+
+	QString defaultName = QFileInfo(currentPath_).completeBaseName();
+	if (defaultName.trimmed().isEmpty()) {
+		defaultName = QStringLiteral("project-%1").arg(QDateTime::currentDateTimeUtc().toString(QStringLiteral("yyyyMMdd-HHmmss")));
+	}
+
+	bool ok = false;
+	const QString projectName = QInputDialog::getText(
+		this,
+		QStringLiteral("Save Project to Cloud"),
+		QStringLiteral("Project name:"),
+		QLineEdit::Normal,
+		defaultName,
+		&ok).trimmed();
+
+	if (!ok || projectName.isEmpty()) {
+		return;
+	}
+
+	statusBar()->showMessage(QStringLiteral("Saving project to cloud..."), 2000);
+	QString error;
+	if (!laserapp::cloud_ai::saveProject(projectName, bytes, &error)) {
+		QMessageBox::critical(this, QStringLiteral("Cloud Save Failed"),
+			error.isEmpty() ? QStringLiteral("Failed to save project to cloud.") : error);
+		return;
+	}
+
+	statusBar()->showMessage(QStringLiteral("Saved '%1' to cloud.").arg(projectName), 4000);
+}
+
+void MainWindow::openProjectFromCloud() {
+
+	statusBar()->showMessage(QStringLiteral("Fetching cloud projects..."), 1500);
+	const auto listResult = laserapp::cloud_ai::listProjects();
+	if (!listResult.error.isEmpty()) {
+		QMessageBox::critical(this, QStringLiteral("Cloud Open Failed"), listResult.error);
+		return;
+	}
+
+	if (listResult.projects.isEmpty()) {
+		QMessageBox::information(this, QStringLiteral("Cloud Projects"),
+			QStringLiteral("No cloud projects found for this account."));
+		return;
+	}
+
+	QStringList labels;
+	labels.reserve(listResult.projects.size());
+	for (const auto &p : listResult.projects) {
+		const QString sizeText = p.bytes > 0 ? QStringLiteral(" (%1 KB)").arg(QString::number(double(p.bytes) / 1024.0, 'f', 1)) : QString();
+		labels.push_back(p.name + sizeText);
+	}
+
+	bool ok = false;
+	const QString chosen = QInputDialog::getItem(
+		this,
+		QStringLiteral("Open Project from Cloud"),
+		QStringLiteral("Select a project:"),
+		labels,
+		0,
+		false,
+		&ok);
+
+	if (!ok || chosen.isEmpty()) {
+		return;
+	}
+
+	int selectedIndex = labels.indexOf(chosen);
+	if (selectedIndex < 0 || selectedIndex >= listResult.projects.size()) {
+		selectedIndex = 0;
+	}
+
+	const auto &selected = listResult.projects[selectedIndex];
+	const auto loadResult = laserapp::cloud_ai::loadProject(selected.projectId);
+	if (!loadResult.error.isEmpty()) {
+		QMessageBox::critical(this, QStringLiteral("Cloud Open Failed"), loadResult.error);
+		return;
+	}
+
+	if (!loadResult.data.trimmed().startsWith('{')) {
+		QMessageBox::critical(this, QStringLiteral("Cloud Open Failed"),
+			QStringLiteral("Cloud project data is not a valid AxisGlam project."));
+		return;
+	}
+
+	auto deserializeResult = laserapp::deserializeProject(loadResult.data);
+	if (!deserializeResult.error.isEmpty()) {
+		QMessageBox::critical(this, QStringLiteral("Cloud Open Failed"),
+			QStringLiteral("Failed to deserialize cloud project:\n%1").arg(deserializeResult.error));
+		return;
+	}
+
+	if (!deserializeResult.doc.has_value()) {
+		QMessageBox::critical(this, QStringLiteral("Cloud Open Failed"),
+			QStringLiteral("Cloud project contains no document data."));
+		return;
+	}
+
+	laserapp::SvgDocument doc = *deserializeResult.doc;
+	currentPath_.clear();
+
+	const auto &metadata = deserializeResult.metadata;
+	for (int i = 0; i < metadata.layerVisibleStates.size() && i < doc.layers.size(); i++) {
+		doc.layers[i].visible = metadata.layerVisibleStates[i];
+	}
+	for (int i = 0; i < metadata.layerLockedStates.size() && i < doc.layers.size(); i++) {
+		doc.layers[i].locked = metadata.layerLockedStates[i];
+	}
+
+	const QString svgText = laserapp::documentToSvg(doc);
+	editor_->blockSignals(true);
+	editor_->setPlainText(svgText);
+	editor_->blockSignals(false);
+
+	setDirty(false);
+	promptFitOnNextPreview_ = false;
+	showStructuredDoc(doc);
+	applyProjectMetadataToCurrent(metadata);
+
+	if (metadata.documentUnits.compare(QStringLiteral("inches"), Qt::CaseInsensitive) == 0) {
+		lastGcodeSettings_.mmPerSvgUnit = 25.4;
+	} else {
+		lastGcodeSettings_.mmPerSvgUnit = 1.0;
+	}
+
+#if !defined(__ANDROID__)
+	if (!deserializeResult.scene3dData.isEmpty()) {
+		auto scene3dDoc = laserapp::Scene3dDocument::deserialize(deserializeResult.scene3dData);
+		if (scene3dDoc.objectCount() > 0) {
+			const QString title3d = selected.name + QStringLiteral(" (3D)");
+			const int idx3d = createNew3dTab(title3d);
+			if (idx3d >= 0 && idx3d < projectTabs_.size()) {
+				projectTabs_[idx3d].payload = deserializeResult.scene3dData;
+				projectTabs_[idx3d].liveScene3dDoc = scene3dDoc;
+				projectTabs_[idx3d].liveScene3dSnapshot = deserializeResult.scene3dData;
+				scene3dDoc_ = scene3dDoc;
+				lastScene3dSnapshot_ = deserializeResult.scene3dData;
+				update3dCanvasFromScene();
+			}
+		}
+	}
+#endif
+
+	syncCurrentTabInfo();
+	updateWindowTitleFromTab();
+	statusBar()->showMessage(QStringLiteral("Opened cloud project '%1'.").arg(selected.name), 4000);
+}
+
+void MainWindow::renameProjectInCloud() {
+
+	const auto listResult = laserapp::cloud_ai::listProjects();
+	if (!listResult.error.isEmpty()) {
+		QMessageBox::critical(this, QStringLiteral("Rename Cloud Project"), listResult.error);
+		return;
+	}
+
+	if (listResult.projects.isEmpty()) {
+		QMessageBox::information(this, QStringLiteral("Rename Cloud Project"),
+			QStringLiteral("No cloud projects found for this account."));
+		return;
+	}
+
+	QStringList names;
+	names.reserve(listResult.projects.size());
+	for (const auto &p : listResult.projects) {
+		names.push_back(p.name);
+	}
+
+	bool ok = false;
+	const QString chosen = QInputDialog::getItem(
+		this,
+		QStringLiteral("Rename Cloud Project"),
+		QStringLiteral("Select a project to rename:"),
+		names,
+		0,
+		false,
+		&ok);
+
+	if (!ok || chosen.isEmpty()) {
+		return;
+	}
+
+	const int idx = names.indexOf(chosen);
+	if (idx < 0 || idx >= listResult.projects.size()) {
+		return;
+	}
+
+	const auto &selected = listResult.projects[idx];
+	const QString newName = QInputDialog::getText(
+		this,
+		QStringLiteral("Rename Cloud Project"),
+		QStringLiteral("New project name:"),
+		QLineEdit::Normal,
+		selected.name,
+		&ok).trimmed();
+
+	if (!ok || newName.isEmpty()) {
+		return;
+	}
+
+	QString error;
+	if (!laserapp::cloud_ai::renameProject(selected.projectId, newName, &error)) {
+		const bool nameConflict = error.contains(QStringLiteral("already exists"), Qt::CaseInsensitive);
+		if (nameConflict) {
+			const QString suggested = QStringLiteral("%1-%2")
+				.arg(newName)
+				.arg(QDateTime::currentDateTimeUtc().toString(QStringLiteral("yyyyMMdd-HHmmss")));
+			if (QMessageBox::question(
+					this,
+					QStringLiteral("Rename Cloud Project"),
+					QStringLiteral("A project with that name already exists. Try '%1' instead?").arg(suggested),
+					QMessageBox::Yes | QMessageBox::No,
+					QMessageBox::Yes) == QMessageBox::Yes) {
+				if (!laserapp::cloud_ai::renameProject(selected.projectId, suggested, &error)) {
+					QMessageBox::critical(this, QStringLiteral("Rename Cloud Project"),
+						error.isEmpty() ? QStringLiteral("Failed to rename cloud project.") : error);
+					return;
+				}
+				statusBar()->showMessage(QStringLiteral("Renamed cloud project to '%1'.").arg(suggested), 4000);
+				return;
+			}
+		}
+
+		QMessageBox::critical(this, QStringLiteral("Rename Cloud Project"),
+			error.isEmpty() ? QStringLiteral("Failed to rename cloud project.") : error);
+		return;
+	}
+
+	statusBar()->showMessage(QStringLiteral("Renamed cloud project to '%1'.").arg(newName), 4000);
+}
+
+void MainWindow::duplicateProjectInCloud() {
+
+	const auto listResult = laserapp::cloud_ai::listProjects();
+	if (!listResult.error.isEmpty()) {
+		QMessageBox::critical(this, QStringLiteral("Duplicate Cloud Project"), listResult.error);
+		return;
+	}
+
+	if (listResult.projects.isEmpty()) {
+		QMessageBox::information(this, QStringLiteral("Duplicate Cloud Project"),
+			QStringLiteral("No cloud projects found for this account."));
+		return;
+	}
+
+	QStringList names;
+	names.reserve(listResult.projects.size());
+	for (const auto &p : listResult.projects) {
+		names.push_back(p.name);
+	}
+
+	bool ok = false;
+	const QString chosen = QInputDialog::getItem(
+		this,
+		QStringLiteral("Duplicate Cloud Project"),
+		QStringLiteral("Select a project to duplicate:"),
+		names,
+		0,
+		false,
+		&ok);
+
+	if (!ok || chosen.isEmpty()) {
+		return;
+	}
+
+	const int idx = names.indexOf(chosen);
+	if (idx < 0 || idx >= listResult.projects.size()) {
+		return;
+	}
+
+	const auto &selected = listResult.projects[idx];
+	const QString defaultName = selected.name + QStringLiteral("-copy");
+	const QString newName = QInputDialog::getText(
+		this,
+		QStringLiteral("Duplicate Cloud Project"),
+		QStringLiteral("Duplicate project name:"),
+		QLineEdit::Normal,
+		defaultName,
+		&ok).trimmed();
+
+	if (!ok || newName.isEmpty()) {
+		return;
+	}
+
+	QString error;
+	if (!laserapp::cloud_ai::duplicateProject(selected.projectId, newName, &error)) {
+		const bool nameConflict = error.contains(QStringLiteral("already exists"), Qt::CaseInsensitive);
+		if (nameConflict) {
+			const QString suggested = QStringLiteral("%1-%2")
+				.arg(newName)
+				.arg(QDateTime::currentDateTimeUtc().toString(QStringLiteral("yyyyMMdd-HHmmss")));
+			if (QMessageBox::question(
+					this,
+					QStringLiteral("Duplicate Cloud Project"),
+					QStringLiteral("A project with that name already exists. Create '%1' instead?").arg(suggested),
+					QMessageBox::Yes | QMessageBox::No,
+					QMessageBox::Yes) == QMessageBox::Yes) {
+				if (!laserapp::cloud_ai::duplicateProject(selected.projectId, suggested, &error)) {
+					QMessageBox::critical(this, QStringLiteral("Duplicate Cloud Project"),
+						error.isEmpty() ? QStringLiteral("Failed to duplicate cloud project.") : error);
+					return;
+				}
+				statusBar()->showMessage(QStringLiteral("Duplicated cloud project as '%1'.").arg(suggested), 4000);
+				return;
+			}
+		}
+
+		QMessageBox::critical(this, QStringLiteral("Duplicate Cloud Project"),
+			error.isEmpty() ? QStringLiteral("Failed to duplicate cloud project.") : error);
+		return;
+	}
+
+	statusBar()->showMessage(QStringLiteral("Duplicated cloud project as '%1'.").arg(newName), 4000);
+}
+
+void MainWindow::deleteProjectFromCloud() {
+
+	const auto listResult = laserapp::cloud_ai::listProjects();
+	if (!listResult.error.isEmpty()) {
+		QMessageBox::critical(this, QStringLiteral("Delete Cloud Project"), listResult.error);
+		return;
+	}
+
+	if (listResult.projects.isEmpty()) {
+		QMessageBox::information(this, QStringLiteral("Delete Cloud Project"),
+			QStringLiteral("No cloud projects found for this account."));
+		return;
+	}
+
+	QStringList names;
+	names.reserve(listResult.projects.size());
+	for (const auto &p : listResult.projects) {
+		names.push_back(p.name);
+	}
+
+	bool ok = false;
+	const QString chosen = QInputDialog::getItem(
+		this,
+		QStringLiteral("Delete Cloud Project"),
+		QStringLiteral("Select a project to delete:"),
+		names,
+		0,
+		false,
+		&ok);
+
+	if (!ok || chosen.isEmpty()) {
+		return;
+	}
+
+	const int idx = names.indexOf(chosen);
+	if (idx < 0 || idx >= listResult.projects.size()) {
+		return;
+	}
+
+	const auto &selected = listResult.projects[idx];
+	if (QMessageBox::question(
+			this,
+			QStringLiteral("Delete Cloud Project"),
+			QStringLiteral("Delete cloud project '%1'? This cannot be undone.").arg(selected.name),
+			QMessageBox::Yes | QMessageBox::No,
+			QMessageBox::No) != QMessageBox::Yes) {
+		return;
+	}
+
+	QString error;
+	if (!laserapp::cloud_ai::deleteProject(selected.projectId, &error)) {
+		QMessageBox::critical(this, QStringLiteral("Delete Cloud Project"),
+			error.isEmpty() ? QStringLiteral("Failed to delete cloud project.") : error);
+		return;
+	}
+
+	statusBar()->showMessage(QStringLiteral("Deleted cloud project '%1'.").arg(selected.name), 4000);
+}
+
 // ============================================================
 // RECENT FILES MANAGEMENT
 // ============================================================
@@ -1845,6 +2270,82 @@ void MainWindow::importSvgIntoNewLayer(const QString &path, bool heuristics) {
 		.arg(importDoc.shapes.size()), 5000);
 }
 
+void MainWindow::importSvgFromString(const QString &svgString, const QString &undoLabel) {
+	if (!structuredDoc_.has_value()) {
+		statusBar()->showMessage(QStringLiteral("Import requires structured edit (simple SVG)."), 5000);
+		return;
+	}
+	if (svgString.trimmed().isEmpty()) {
+		statusBar()->showMessage(QStringLiteral("Import failed: empty SVG data."), 4000);
+		return;
+	}
+
+	const QByteArray fileBytes = svgString.toUtf8();
+	auto parsed = laserapp::tryParseStructuredSvg(fileBytes, laserapp::StructuredSvgMode::StrictPreviewOnly, false);
+	if (!parsed.doc.has_value() || parsed.doc->shapes.isEmpty()) {
+		statusBar()->showMessage(QStringLiteral("Import failed: unsupported SVG content."), 5000);
+		return;
+	}
+
+	laserapp::SvgDocument after = *structuredDoc_;
+	const int existingLayerCount = after.layers.size();
+	const auto &importDoc = *parsed.doc;
+
+	if (importDoc.layers.isEmpty()) {
+		laserapp::SvgLayer newLayer;
+		newLayer.name = uniqueLayerName(undoLabel);
+		newLayer.color = Qt::cyan;
+		after.layers.push_back(newLayer);
+	} else {
+		for (const auto &importLayer : importDoc.layers) {
+			laserapp::SvgLayer newLayer = importLayer;
+			newLayer.name = uniqueLayerName(importLayer.name.isEmpty() ? undoLabel : importLayer.name);
+			after.layers.push_back(newLayer);
+		}
+	}
+
+	QVector<int> newIndices;
+	newIndices.reserve(importDoc.shapes.size());
+	for (auto shape : importDoc.shapes) {
+		if (importDoc.layers.isEmpty()) {
+			shape.layerIndex = existingLayerCount;
+		} else {
+			const int importLayerIdx = std::clamp(shape.layerIndex, 0, int(importDoc.layers.size()) - 1);
+			shape.layerIndex = existingLayerCount + importLayerIdx;
+		}
+		newIndices.push_back(after.shapes.size());
+		after.shapes.push_back(std::move(shape));
+	}
+
+	pendingReselectIndices_ = newIndices;
+	separateImageShapesIntoOwnLayers(after);
+	undoStack_.push(new ReplaceDocumentCommand(this, undoLabel, *structuredDoc_, after));
+	setDirty(true);
+
+	statusBar()->showMessage(QStringLiteral("%1: %2 shapes imported.")
+		.arg(undoLabel).arg(importDoc.shapes.size()), 5000);
+}
+
+QString MainWindow::exportSelectedShapesToSvgString() const {
+	if (!structuredDoc_.has_value() || lastSelectionIndices_.isEmpty()) {
+		return QString();
+	}
+
+	laserapp::SvgDocument tmp = *structuredDoc_;
+	tmp.shapes.clear();
+	for (int idx : lastSelectionIndices_) {
+		if (idx >= 0 && idx < structuredDoc_->shapes.size()) {
+			tmp.shapes.push_back(structuredDoc_->shapes[idx]);
+		}
+	}
+
+	if (tmp.shapes.isEmpty()) {
+		return QString();
+	}
+
+	return laserapp::documentToSvg(tmp);
+}
+
 void MainWindow::importImageIntoNewLayer() {
 
 	if (!structuredDoc_.has_value()) {
@@ -1865,6 +2366,20 @@ void MainWindow::importImageIntoNewLayer() {
 	}
 
 	importImageAtPath(path);
+}
+
+void MainWindow::importImageIntoNewLayer(const QString &path) {
+	if (!structuredDoc_.has_value()) {
+		statusBar()->showMessage("Import requires structured edit (simple SVG).", 5000);
+		return;
+	}
+
+	const QString cleanPath = path.trimmed();
+	if (cleanPath.isEmpty()) {
+		return;
+	}
+
+	importImageAtPath(cleanPath);
 }
 
 void MainWindow::exportSvgTextOutlined(bool forceSavePath) {
@@ -1958,6 +2473,12 @@ void MainWindow::exportSvg() {
 
 	statusBar()->showMessage(QStringLiteral("SVG exported."), 5000);
 	addToRecentFiles(path);
+}
+
+void MainWindow::showOrderCuttingDialog() {
+	const laserapp::SvgDocument *doc = structuredDoc_.has_value() ? &(*structuredDoc_) : nullptr;
+	OrderCuttingDialog dlg(doc, this);
+	dlg.exec();
 }
 
 void MainWindow::exportSelectionToSvg() {

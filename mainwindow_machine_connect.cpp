@@ -35,6 +35,17 @@
 #include <QDateTime>
 #include <QTextCursor>
 
+namespace {
+double sanitizeCanvasSizeMm(double valueMm, double fallbackMm) {
+	constexpr double kMinCanvasMm = 10.0;
+	constexpr double kMaxCanvasMm = 10000.0;
+	if (!std::isfinite(valueMm)) {
+		return qBound(kMinCanvasMm, fallbackMm, kMaxCanvasMm);
+	}
+	return qBound(kMinCanvasMm, valueMm, kMaxCanvasMm);
+}
+}
+
 // ============================================================================
 // Machine Connection & Controller Management
 // (Extracted from mainwindow_grbl_jobs.cpp)
@@ -728,9 +739,16 @@ void MainWindow::loadMachineType() {
 
 		// Machine details are optional (older settings files won't have them).
 
-		lastGcodeSettings_.canvasWidthMm = s.value("machine/canvasWidthMm", lastGcodeSettings_.canvasWidthMm).toDouble();
-
-		lastGcodeSettings_.canvasHeightMm = s.value("machine/canvasHeightMm", lastGcodeSettings_.canvasHeightMm).toDouble();
+		const double loadedCanvasWidth = s.value("machine/canvasWidthMm", lastGcodeSettings_.canvasWidthMm).toDouble();
+		const double loadedCanvasHeight = s.value("machine/canvasHeightMm", lastGcodeSettings_.canvasHeightMm).toDouble();
+		lastGcodeSettings_.canvasWidthMm = sanitizeCanvasSizeMm(loadedCanvasWidth, lastGcodeSettings_.canvasWidthMm);
+		lastGcodeSettings_.canvasHeightMm = sanitizeCanvasSizeMm(loadedCanvasHeight, lastGcodeSettings_.canvasHeightMm);
+		if (!qFuzzyCompare(lastGcodeSettings_.canvasWidthMm + 1.0, loadedCanvasWidth + 1.0)) {
+			s.setValue("machine/canvasWidthMm", lastGcodeSettings_.canvasWidthMm);
+		}
+		if (!qFuzzyCompare(lastGcodeSettings_.canvasHeightMm + 1.0, loadedCanvasHeight + 1.0)) {
+			s.setValue("machine/canvasHeightMm", lastGcodeSettings_.canvasHeightMm);
+		}
 
 		lastGcodeSettings_.beamWidthMm = s.value("machine/beamWidthMm", lastGcodeSettings_.beamWidthMm).toDouble();
 
@@ -1199,9 +1217,13 @@ void MainWindow::applyMachineProfileToCurrentSettings(const QString &profileName
 
 		}
 
-		if (mp.workspaceWidthMm > 0.0) lastGcodeSettings_.canvasWidthMm = mp.workspaceWidthMm;
+		if (mp.workspaceWidthMm > 0.0) {
+			lastGcodeSettings_.canvasWidthMm = sanitizeCanvasSizeMm(mp.workspaceWidthMm, lastGcodeSettings_.canvasWidthMm);
+		}
 
-		if (mp.workspaceHeightMm > 0.0) lastGcodeSettings_.canvasHeightMm = mp.workspaceHeightMm;
+		if (mp.workspaceHeightMm > 0.0) {
+			lastGcodeSettings_.canvasHeightMm = sanitizeCanvasSizeMm(mp.workspaceHeightMm, lastGcodeSettings_.canvasHeightMm);
+		}
 
 		const auto ex = mp.extras;
 

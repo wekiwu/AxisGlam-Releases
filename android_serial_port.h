@@ -41,7 +41,7 @@ public:
     int baudRate() const;
 
     bool open();
-    void close();
+    void close() override;
     bool isOpen() const;
 
     qint64 write(const QByteArray &data);
@@ -73,6 +73,7 @@ private:
     SerialPortError lastError_ = NoError;
     QString lastErrorString_;
     QTimer *pollTimer_ = nullptr;
+    QByteArray readBuffer_;
 
     void setError(SerialPortError err, const QString &description);
 };

@@ -27,17 +27,18 @@ public:
 protected:
 	void mousePressEvent(QMouseEvent *e) override {
 		dragging_ = true;
-		lastX_ = e->globalX();
+		lastX_ = static_cast<int>(e->globalPosition().x());
 		e->accept();
 	}
 
 	void mouseMoveEvent(QMouseEvent *e) override {
 		if (dragging_ && spinBox_) {
-			const int delta = e->globalX() - lastX_;
+			const int currentX = static_cast<int>(e->globalPosition().x());
+			const int delta = currentX - lastX_;
 			const int step = spinBox_->singleStep();
 			const int change = (delta / 3) * step; // Drag 3 pixels per step
 			spinBox_->setValue(spinBox_->value() + change);
-			lastX_ = e->globalX();
+			lastX_ = currentX;
 		}
 		e->accept();
 	}

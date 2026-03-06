@@ -135,10 +135,13 @@ class MachineEditorCompartment;
 class AiToolsCompartment;
 class MenuCompartment;
 class AuxiliaryCompartment;
+class RightRailCompartment;
+class RightRailAiPanel;
 
 namespace laserapp {
 	class AssetLibraryPanel;
 	class CloudLibraryClient;
+	class BuiltinAssetBrowser;
 	class MachineControlCompartment;
 	class CamCompartment;
 	class MonitoringDashboard;
@@ -422,16 +425,25 @@ private:
 	bool openFileInNewTab(const QString &path);
 	bool save();
 	bool saveAs();
+	void saveProjectToCloud();
+	void openProjectFromCloud();
+	void renameProjectInCloud();
+	void duplicateProjectInCloud();
+	void deleteProjectFromCloud();
 	void importSvgIntoNewLayer();  // Prompts for file
 	void importSvgIntoNewLayer(const QString &path, bool heuristics = false);
+	void importSvgFromString(const QString &svgString, const QString &undoLabel);
+	QString exportSelectedShapesToSvgString() const;
 	void importImageIntoNewLayer();  // Prompts for file
 	void importImageIntoNewLayer(const QString &path);
 	void installCatalogAsset(const QJsonObject &catalogItem);
+	void insertBuiltinAsset(const QJsonObject &asset);
 	void exportGcode();
 	void exportBatchGcodeCsv();
 	void exportSvg();
 	void exportSelectionToSvg();
 	void exportSvgTextOutlined(bool forceSavePath = false);
+	void showOrderCuttingDialog();
 	bool newDocumentFromTemplate();
 
 	// Job operations
@@ -546,6 +558,7 @@ private:
 	void createDiscoveredMachinesCompartment();
 	void createMachineEditorCompartment();
 	void createAiToolsCompartment();
+	void createRightRailCompartment();
 	void createHeightMapCompartment();
 	void createMenuCompartment();
 	void createMachineControlCompartment();
@@ -665,6 +678,8 @@ private:
 	laserapp::LaserController *getActiveController() const;
 	SendMethod activeMachinePreferredSendMethod() const;
 	bool activeMachinePrefersWifiSend() const;
+	bool supportsLiveSerial() const;
+	bool supportsOfflineUpload() const;
 	void showFrameSettingsDialog();
 	void enqueueFrameSelectionJob();
 	void enqueueFrameRectJob();
@@ -757,8 +772,12 @@ private:
 	void showMaterialsLibrary(bool visible);
 	void syncDockToggleActionsFromVisibility();
 	void applyDefaultDockLayout();
+	void registerDockForLayoutSafety(QDockWidget *dock, int preferredSideWidth = 380);
+	void enforceDockLayoutSafety(QDockWidget *triggerDock = nullptr);
+	QVector<QDockWidget *> dockWidgetsForLayoutSafety() const;
 	void ensurePanelsVisible();
 	void restoreWindowStateOrDefault();
+	void sanitizeWindowGeometryForCurrentScreen(bool enforceMinimumSize);
 	void normalizeTopToolbars();
 
 	// UI Helper methods
@@ -1153,6 +1172,11 @@ private:
 	QAction *importImageIntoLayerAction_ = nullptr;
 	QAction *saveAction_ = nullptr;
 	QAction *saveAsAction_ = nullptr;
+	QAction *saveCloudProjectAction_ = nullptr;
+	QAction *openCloudProjectAction_ = nullptr;
+	QAction *renameCloudProjectAction_ = nullptr;
+	QAction *duplicateCloudProjectAction_ = nullptr;
+	QAction *deleteCloudProjectAction_ = nullptr;
 	QAction *exportSvgAction_ = nullptr;
 	QAction *exportSelectionToSvgAction_ = nullptr;
 	QAction *exportSvgTextOutlinedAction_ = nullptr;
@@ -1160,6 +1184,7 @@ private:
 	QAction *uploadDspAction_ = nullptr;
 	QAction *exportGcodeAction_ = nullptr;
 	QAction *exportBatchGcodeCsvAction_ = nullptr;
+	QAction *orderCuttingAction_ = nullptr;
 	QAction *processJobAction_ = nullptr;
 	QAction *printDesignAction_ = nullptr;
 	QAction *printPreviewDesignAction_ = nullptr;
@@ -1349,7 +1374,6 @@ private:
 	QAction *toggleCameraDockAction_ = nullptr;
 	QAction *toggle3dControlsDockAction_ = nullptr;
 	QAction *toggleMaterialPreviewDockAction_ = nullptr;
-	QAction *toggleAiToolsDockAction_ = nullptr;
 	QAction *toggleShapeLibraryDockAction_ = nullptr;
 	QAction *toggleAssetLibraryDockAction_ = nullptr;
 	QAction *toggleAuxiliaryDockAction_ = nullptr;
@@ -1358,6 +1382,7 @@ private:
 	QDockWidget *assetLibraryDock_ = nullptr;
 	laserapp::AssetLibraryPanel *assetLibraryPanel_ = nullptr;
 	laserapp::CloudLibraryClient *cloudLibraryClient_ = nullptr;
+	laserapp::BuiltinAssetBrowser *builtinAssetBrowser_ = nullptr;
 	QAction *showStartScreenAction_ = nullptr;
 	QAction *openExamplesFolderAction_ = nullptr;
 	QAction *defaultNewDocOnStartupAction_ = nullptr;
@@ -1492,8 +1517,8 @@ private:
 	DiscoveredMachinesCompartment *discoveredMachinesCompartment_ = nullptr;
 	MachineEditorCompartment *machineEditorCompartment_ = nullptr;
 	AiToolsCompartment *aiToolsCompartment_ = nullptr;
-	QWidget *fileOpsCompartment_ = nullptr;
-	QWidget *profilesCompartment_ = nullptr;
+	RightRailCompartment *rightRailCompartment_ = nullptr;
+	RightRailAiPanel *rightRailAiPanel_ = nullptr;
 	MenuCompartment *menuCompartment_ = nullptr;
 	QToolButton *menuHamburgerBtn_ = nullptr;
 

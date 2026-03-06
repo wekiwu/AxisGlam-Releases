@@ -3,6 +3,7 @@
 #include "crop_helpers.h"
 #include "image_split_preview.h"
 #include "ai/ai_model_runner.h"
+#include "cloud_ai_client.h"
 #include "load_image_from_href.h"
 #include "image_to_png_data_url.h"
 #include "image_crop_helpers.h"
@@ -17,6 +18,7 @@
 #include <QFileInfo>
 #include <QUrl>
 #include <QBuffer>
+#include <QSettings>
 
 // Qt Gui
 #include <QPainterPath>
@@ -393,8 +395,28 @@ void MainWindow::aiRemoveBackgroundFromSelectedImage() {
 	auto fut = QtConcurrent::run([src]() -> AiResult {
 
 		AiResult r;
+		const QSettings settings;
+		const bool preferFreeLocalFirst = settings.value(QStringLiteral("AI/preferFreeLocalFirst"), true).toBool();
 
-		r.img = laserapp::ai::AiModelRunner::instance().removeBackgroundU2Net(src, &r.error);
+		if (preferFreeLocalFirst) {
+			r.img = laserapp::ai::AiModelRunner::instance().removeBackgroundU2Net(src, &r.error);
+			if (!r.img.isNull()) {
+				return r;
+			}
+		}
+
+		const auto cloud = laserapp::cloud_ai::removeBackground(src);
+		if (!cloud.image.isNull()) {
+			r.img = cloud.image;
+			return r;
+		}
+
+		if (!preferFreeLocalFirst) {
+			r.img = laserapp::ai::AiModelRunner::instance().removeBackgroundU2Net(src, &r.error);
+		}
+		if (r.img.isNull() && !cloud.error.trimmed().isEmpty()) {
+			r.error = cloud.error;
+		}
 
 		return r;
 
@@ -521,8 +543,28 @@ void MainWindow::aiRemoveBackgroundFromSelectedImage(const laserapp::ai::Backgro
 	auto fut = QtConcurrent::run([src, params]() -> AiResult {
 
 		AiResult r;
+		const QSettings settings;
+		const bool preferFreeLocalFirst = settings.value(QStringLiteral("AI/preferFreeLocalFirst"), true).toBool();
 
-		r.img = laserapp::ai::AiModelRunner::instance().removeBackgroundU2Net(src, params, &r.error);
+		if (preferFreeLocalFirst) {
+			r.img = laserapp::ai::AiModelRunner::instance().removeBackgroundU2Net(src, params, &r.error);
+			if (!r.img.isNull()) {
+				return r;
+			}
+		}
+
+		const auto cloud = laserapp::cloud_ai::removeBackground(src);
+		if (!cloud.image.isNull()) {
+			r.img = cloud.image;
+			return r;
+		}
+
+		if (!preferFreeLocalFirst) {
+			r.img = laserapp::ai::AiModelRunner::instance().removeBackgroundU2Net(src, params, &r.error);
+		}
+		if (r.img.isNull() && !cloud.error.trimmed().isEmpty()) {
+			r.error = cloud.error;
+		}
 
 		return r;
 
@@ -669,8 +711,28 @@ void MainWindow::aiUpscaleSelectedImage2x() {
 	auto fut = QtConcurrent::run([src]() -> AiResult {
 
 		AiResult r;
+		const QSettings settings;
+		const bool preferFreeLocalFirst = settings.value(QStringLiteral("AI/preferFreeLocalFirst"), true).toBool();
 
-		r.img = laserapp::ai::AiModelRunner::instance().upscaleImage2x(src, &r.error);
+		if (preferFreeLocalFirst) {
+			r.img = laserapp::ai::AiModelRunner::instance().upscaleImage2x(src, &r.error);
+			if (!r.img.isNull()) {
+				return r;
+			}
+		}
+
+		const auto cloud = laserapp::cloud_ai::enhanceImage(src);
+		if (!cloud.image.isNull()) {
+			r.img = cloud.image;
+			return r;
+		}
+
+		if (!preferFreeLocalFirst) {
+			r.img = laserapp::ai::AiModelRunner::instance().upscaleImage2x(src, &r.error);
+		}
+		if (r.img.isNull() && !cloud.error.trimmed().isEmpty()) {
+			r.error = cloud.error;
+		}
 
 		return r;
 

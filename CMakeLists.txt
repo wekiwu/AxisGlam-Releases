@@ -467,6 +467,8 @@ set(LASERAPP_SOURCES
     autosave_helpers.cpp
     cloud_library_client.cpp
     cloud_library_client.h
+    cloud_ai_client.cpp
+    cloud_ai_client.h
     asset_library_panel.cpp
     asset_library_panel.h
     hpgl_import.cpp
@@ -494,6 +496,8 @@ set(LASERAPP_SOURCES
     cam_operation.cpp
     cam_project.cpp
     slicer_bridge.cpp
+    builtin_asset_browser.cpp
+    builtin_asset_browser.h
     builtin_slicer.cpp
     print_3d_dialog.cpp
     print_3d_dialog_ui.cpp
@@ -567,6 +571,9 @@ set(LASERAPP_SOURCES
     zip_extractor.cpp
     canvas_compartment_manager.cpp
     canvas_compartment.cpp
+    right_rail_compartment.cpp
+    right_rail_ai_panel.cpp
+    order_cutting_dialog.cpp
     generator_overlay.cpp
     box_generator_overlay.cpp
     kerf_test_overlay.cpp

@@ -5,6 +5,8 @@
 
 namespace laserapp {
 
+static constexpr int kMaxAndroidReadBufferBytes = 256 * 1024;
+
 AndroidSerialPort::AndroidSerialPort(QObject *parent)
     : QIODevice(parent)
 {
@@ -66,8 +68,9 @@ bool AndroidSerialPort::open()
             setError(PermissionError, "Failed to request USB permission");
             return false;
         }
-        // Permission dialog shown; this will fail, app must retry after permission granted
-        setError(PermissionError, "USB permission pending");
+
+        // Non-blocking permission flow: caller retries after Android permission result.
+        setError(PermissionError, "USB permission pending. Confirm the Android USB permission dialog, then retry.");
         return false;
     }
 
@@ -83,6 +86,7 @@ bool AndroidSerialPort::open()
     #endif
 
     // Start polling for incoming data
+    readBuffer_.clear();
     pollTimer_->start();
 
     return true;
@@ -102,6 +106,7 @@ void AndroidSerialPort::close()
     #endif
 
     handle_ = -1;
+    readBuffer_.clear();
     clearError();
 }
 
@@ -114,6 +119,12 @@ qint64 AndroidSerialPort::write(const QByteArray &data)
 {
     if (!isOpen()) {
         setError(WriteError, "Port not open");
+        return -1;
+    }
+
+    if (!AndroidUsbSerialBridge::isHandleOpen(handle_)) {
+        setError(ResourceError, "USB device disconnected");
+        close();
         return -1;
     }
 
@@ -135,10 +146,12 @@ QByteArray AndroidSerialPort::readAll()
     if (!isOpen()) {
         return {};
     }
-
-    // Try to read up to 4KB at once
-    QByteArray data = AndroidUsbSerialBridge::readData(handle_, 4096, 0);
-    return data;
+    if (readBuffer_.isEmpty()) {
+        return {};
+    }
+    QByteArray out = readBuffer_;
+    readBuffer_.clear();
+    return out;
 }
 
 bool AndroidSerialPort::flush()
@@ -149,16 +162,22 @@ bool AndroidSerialPort::flush()
 
 void AndroidSerialPort::setDataTerminalReady(bool set)
 {
-    // DTR/RTS control would require extending the JNI bridge
-    // Most USB-serial libraries support this; stub for now
-    Q_UNUSED(set);
-    qWarning() << "AndroidSerialPort: DTR control not yet implemented";
+    if (!isOpen()) {
+        return;
+    }
+    if (!AndroidUsbSerialBridge::setDataTerminalReady(handle_, set)) {
+        qWarning() << "AndroidSerialPort: failed to set DTR" << set;
+    }
 }
 
 void AndroidSerialPort::setRequestToSend(bool set)
 {
-    Q_UNUSED(set);
-    qWarning() << "AndroidSerialPort: RTS control not yet implemented";
+    if (!isOpen()) {
+        return;
+    }
+    if (!AndroidUsbSerialBridge::setRequestToSend(handle_, set)) {
+        qWarning() << "AndroidSerialPort: failed to set RTS" << set;
+    }
 }
 
 AndroidSerialPort::SerialPortError AndroidSerialPort::error() const
@@ -183,8 +202,20 @@ void AndroidSerialPort::pollRead()
         return;
     }
 
-    QByteArray data = readAll();
+    if (!AndroidUsbSerialBridge::isHandleOpen(handle_)) {
+        setError(ResourceError, "USB device disconnected");
+        close();
+        return;
+    }
+
+    const QByteArray data = AndroidUsbSerialBridge::readData(handle_, 4096, 0);
     if (!data.isEmpty()) {
+        readBuffer_.append(data);
+        if (readBuffer_.size() > kMaxAndroidReadBufferBytes) {
+            const int overflow = readBuffer_.size() - kMaxAndroidReadBufferBytes;
+            readBuffer_.remove(0, overflow);
+            qWarning() << "AndroidSerialPort: dropped" << overflow << "bytes due to read buffer cap";
+        }
         emit readyRead();
     }
 }
@@ -201,10 +232,10 @@ void AndroidSerialPort::setError(SerialPortError err, const QString &description
 }
 
 qint64 AndroidSerialPort::readData(char *data, qint64 maxlen) {
-    QByteArray buffer = readAll();
-    qint64 len = qMin((qint64)buffer.size(), maxlen);
+    const qint64 len = qMin((qint64)readBuffer_.size(), maxlen);
     if (len > 0) {
-        memcpy(data, buffer.constData(), len);
+        memcpy(data, readBuffer_.constData(), len);
+        readBuffer_.remove(0, static_cast<int>(len));
     }
     return len;
 }

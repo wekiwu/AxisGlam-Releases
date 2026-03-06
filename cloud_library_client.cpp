@@ -104,7 +104,9 @@ void CloudLibraryClient::searchCatalog(const QString &libraryId,
 	const QString &accessFilter,
 	const QString &consumerEmail,
 	const QString &assetType,
-	const QString &sort) {
+	const QString &sort,
+	int limit,
+	int offset) {
 	if (apiBaseUrl_.isEmpty()) {
 		emit operationFailed(QStringLiteral("Cloud API URL is not configured."));
 		return;
@@ -136,7 +138,8 @@ void CloudLibraryClient::searchCatalog(const QString &libraryId,
 	if (!sortKey.isEmpty()) {
 		q.addQueryItem(QStringLiteral("sort"), sortKey);
 	}
-	q.addQueryItem(QStringLiteral("limit"), QStringLiteral("200"));
+	q.addQueryItem(QStringLiteral("limit"), QString::number(qMax(1, limit)));
+	q.addQueryItem(QStringLiteral("offset"), QString::number(qMax(0, offset)));
 	url.setQuery(q);
 
 	QNetworkRequest req(url);
@@ -710,6 +713,45 @@ void CloudLibraryClient::uploadAsset(const QString &filePath, const QString &lib
 				emit statusMessage(QStringLiteral("Asset uploaded."));
 			});
 		});
+	});
+}
+
+void CloudLibraryClient::fetchBuiltinAssets(const QString &query, const QString &category, int limit) {
+	if (apiBaseUrl_.isEmpty()) {
+		emit operationFailed(QStringLiteral("Cloud API URL is not configured."));
+		return;
+	}
+
+	QUrl url(QStringLiteral("%1/api/v1/assets/builtin").arg(apiBaseUrl_));
+	QUrlQuery urlQuery;
+	urlQuery.addQueryItem(QStringLiteral("limit"), QString::number(limit));
+	if (!query.trimmed().isEmpty())
+		urlQuery.addQueryItem(QStringLiteral("q"), query.trimmed());
+	if (!category.trimmed().isEmpty() && category.trimmed().toLower() != QStringLiteral("all"))
+		urlQuery.addQueryItem(QStringLiteral("category"), category.trimmed());
+	url.setQuery(urlQuery);
+
+	QNetworkRequest req(url);
+	applyAuthHeader(req);
+	QNetworkReply *reply = networkManager_->get(req);
+
+	connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+		QScopedPointer<QNetworkReply, QScopedPointerDeleteLater> guard(reply);
+		if (reply->error() != QNetworkReply::NoError) {
+			handleNetworkError(reply, QStringLiteral("Fetch built-in assets"));
+			return;
+		}
+		const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+		const QJsonObject root = doc.object();
+		if (!root.value(QStringLiteral("success")).toBool()) {
+			emit operationFailed(root.value(QStringLiteral("message")).toString(QStringLiteral("Unknown error")));
+			return;
+		}
+		const QJsonObject data = root.value(QStringLiteral("data")).toObject();
+		const QJsonArray items = data.value(QStringLiteral("items")).toArray();
+		const int total = data.value(QStringLiteral("total")).toInt();
+		const QJsonArray categories = data.value(QStringLiteral("categories")).toArray();
+		emit builtinAssetsFetched(items, total, categories);
 	});
 }
 

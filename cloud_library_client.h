@@ -28,7 +28,9 @@ public:
 		const QString &accessFilter,
 		const QString &consumerEmail,
 		const QString &assetType = QString(),
-		const QString &sort = QStringLiteral("newest"));
+		const QString &sort = QStringLiteral("newest"),
+		int limit = 200,
+		int offset = 0);
 	void createCatalogCheckout(const QString &publicId,
 		const QString &consumerEmail,
 		const QString &successUrl = QString(),
@@ -41,10 +43,12 @@ public:
 	void upsertMember(const QString &libraryId, const QString &userEmail, const QString &role, const QString &addedBy);
 	void reportAsset(const QString &publicId, const QString &reporterEmail, const QString &reason, const QString &details);
 	void uploadAsset(const QString &filePath, const QString &libraryId, const QString &creatorId);
+	void fetchBuiltinAssets(const QString &query = QString(), const QString &category = QString(), int limit = 1000);
 
 signals:
 	void assetsListed(const QString &libraryId, const QJsonArray &assets);
 	void catalogListed(const QJsonArray &items, int total);
+	void builtinAssetsFetched(const QJsonArray &items, int total, const QJsonArray &categories);
 	void checkoutReady(const QString &publicId, const QString &checkoutUrl, bool checkoutRequired, const QString &secureUrl);
 	void commentsListed(const QString &publicId, const QJsonArray &comments);
 	void commentPosted(const QJsonObject &comment);

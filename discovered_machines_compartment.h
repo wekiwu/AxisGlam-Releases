@@ -38,7 +38,7 @@ signals:
 	void manualCreateRequested();
 
 private:
-	void createContent();
+	void createContent() override;
 	void setupDiscoveredSection();
 	QString getSignalBars(int confidence);
 	void updateEmptyState();

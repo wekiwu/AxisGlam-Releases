@@ -30,6 +30,18 @@
 #include <QIcon>
 #include <QStyle>
 
+namespace {
+template <typename Func>
+QMetaObject::Connection connectCheckStateChangedCompat(QCheckBox *check, const QObject *context, Func slot) {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
+	return QObject::connect(check, &QCheckBox::checkStateChanged, context, slot);
+#else
+	return QObject::connect(check, &QCheckBox::stateChanged, context,
+		[slot](int state) { slot(static_cast<Qt::CheckState>(state)); });
+#endif
+}
+}
+
 // createRunJobCompartment() was removed — the Run Job panel is no longer
 // shown in the main window. The Process Job dialog is the workhorse for
 // job processing. Job computation state is maintained by refreshRunJobDock()
@@ -1235,7 +1247,7 @@ void MainWindow::createRasterSettingsDock() {
 
 		if (rasterQuickInvertCheck_) {
 
-			connect(rasterQuickInvertCheck_, &QCheckBox::stateChanged, this, [this](int state) {
+			connectCheckStateChangedCompat(rasterQuickInvertCheck_, this, [this](Qt::CheckState state) {
 
 				if (syncingRasterUi_) return;
 
@@ -1253,7 +1265,7 @@ void MainWindow::createRasterSettingsDock() {
 
 		if (rasterQuickBidirCheck_) {
 
-			connect(rasterQuickBidirCheck_, &QCheckBox::stateChanged, this, [this](int state) {
+			connectCheckStateChangedCompat(rasterQuickBidirCheck_, this, [this](Qt::CheckState state) {
 
 				if (syncingRasterUi_) return;
 
@@ -1341,7 +1353,7 @@ void MainWindow::createRasterSettingsDock() {
 
 		if (rasterQuickThresholdAutoCheck_) {
 
-			connect(rasterQuickThresholdAutoCheck_, &QCheckBox::stateChanged, this, [this](int state) {
+			connectCheckStateChangedCompat(rasterQuickThresholdAutoCheck_, this, [this](Qt::CheckState state) {
 
 				if (syncingRasterUi_) return;
 

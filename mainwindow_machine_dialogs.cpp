@@ -306,7 +306,7 @@ void MainWindow::selectMachineType(bool forceDialog) {
 
 		canvasW->setDecimals(1);
 
-		canvasW->setRange(10.0, 100000.0);
+		canvasW->setRange(10.0, 10000.0);
 
 		canvasW->setSuffix(" mm");
 
@@ -320,7 +320,7 @@ void MainWindow::selectMachineType(bool forceDialog) {
 
 		canvasH->setDecimals(1);
 
-		canvasH->setRange(10.0, 100000.0);
+		canvasH->setRange(10.0, 10000.0);
 
 		canvasH->setSuffix(" mm");
 
@@ -1414,9 +1414,9 @@ void MainWindow::selectMachineType(bool forceDialog) {
 
 		}
 
-		lastGcodeSettings_.canvasWidthMm = std::max(10.0, canvasW->value());
+		lastGcodeSettings_.canvasWidthMm = qBound(10.0, canvasW->value(), 10000.0);
 
-		lastGcodeSettings_.canvasHeightMm = std::max(10.0, canvasH->value());
+		lastGcodeSettings_.canvasHeightMm = qBound(10.0, canvasH->value(), 10000.0);
 
 		lastGcodeSettings_.beamWidthMm = std::max(0.001, beamW->value());
 
