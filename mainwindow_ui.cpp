@@ -300,7 +300,7 @@ void MainWindow::createLayerPaletteBar() {
 	layerPaletteBar_->setContextMenuPolicy(Qt::NoContextMenu);  // Disable any default context menus
 	layerPaletteBar_->setMovable(false);
 	layerPaletteBar_->setFloatable(false);
-	layerPaletteBar_->setOrientation(Qt::Vertical);
+	layerPaletteBar_->setOrientation(Qt::Horizontal);
 	layerPaletteBar_->setIconSize(QSize(18, 18));
 	layerPaletteBar_->setToolButtonStyle(Qt::ToolButtonIconOnly);
 	layerPaletteBar_->setStyleSheet(QStringLiteral(
@@ -366,10 +366,10 @@ void MainWindow::createLayerPaletteBar() {
 		});
 #else
 		compartmentManager_->registerCompartment("LayerPalette", layerPaletteOverlay_, 46);
-		// One-time migration: clear old saved position so new right-side default applies
+		// One-time migration: clear old saved position so new bottom-center default applies
 		{
 			QSettings s("AxisGlam", "AxisGlam");
-			const QString migKey = QStringLiteral("ui/compartments/LayerPalette/migratedRight");
+			const QString migKey = QStringLiteral("ui/compartments/LayerPalette/migratedBottom");
 			if (!s.value(migKey, false).toBool()) {
 				s.remove(QStringLiteral("ui/compartments/LayerPalette/x"));
 				s.remove(QStringLiteral("ui/compartments/LayerPalette/y"));
@@ -380,29 +380,42 @@ void MainWindow::createLayerPaletteBar() {
 		QTimer::singleShot(500, this, [this]() {
 			if (!canvasContainer_ || !layerPaletteOverlay_ || !compartmentManager_) return;
 			int canvasW = canvasContainer_->width();
+			int canvasH = canvasContainer_->height();
 			if (canvasW < 100) {
-				canvasW = QGuiApplication::primaryScreen() ? QGuiApplication::primaryScreen()->availableGeometry().width() : 800;
+				const auto screen = QGuiApplication::primaryScreen();
+				canvasW = screen ? screen->availableGeometry().width() : 800;
+				canvasH = screen ? screen->availableGeometry().height() : 600;
 			}
+			layerPaletteOverlay_->adjustSize();
 			const int paletteW = std::max(layerPaletteOverlay_->sizeHint().width(), layerPaletteOverlay_->width());
-			const int rightX = std::max(60, canvasW - paletteW - 10);
-			compartmentManager_->setCompartmentDefaultPosition("LayerPalette", QPointF(rightX, 22));
+			const int paletteH = std::max(layerPaletteOverlay_->sizeHint().height(), layerPaletteOverlay_->height());
+			const int centerX = std::max(60, (canvasW - paletteW) / 2);
+			const int bottomY = std::max(10, canvasH - paletteH - 30);
+			compartmentManager_->setCompartmentDefaultPosition("LayerPalette", QPointF(centerX, bottomY));
 			// Only reposition if user hasn't dragged it
 			QSettings s("AxisGlam", "AxisGlam");
 			if (!s.contains("ui/compartments/LayerPalette/x")) {
-				layerPaletteOverlay_->move(rightX, 22);
+				layerPaletteOverlay_->move(centerX, bottomY);
 			}
 		});
 #endif
 	} else {
-		// Fallback: defer positioning
+		// Fallback: defer positioning to bottom-center
 		QTimer::singleShot(500, this, [this]() {
 			if (!canvasContainer_ || !layerPaletteOverlay_) return;
 			int canvasW = canvasContainer_->width();
+			int canvasH = canvasContainer_->height();
 			if (canvasW < 100) {
-				canvasW = QGuiApplication::primaryScreen() ? QGuiApplication::primaryScreen()->availableGeometry().width() : 800;
+				const auto screen = QGuiApplication::primaryScreen();
+				canvasW = screen ? screen->availableGeometry().width() : 800;
+				canvasH = screen ? screen->availableGeometry().height() : 600;
 			}
+			layerPaletteOverlay_->adjustSize();
 			const int paletteW = std::max(layerPaletteOverlay_->sizeHint().width(), layerPaletteOverlay_->width());
-			layerPaletteOverlay_->move(std::max(60, canvasW - paletteW - 10), 22);
+			const int paletteH = std::max(layerPaletteOverlay_->sizeHint().height(), layerPaletteOverlay_->height());
+			const int centerX = std::max(60, (canvasW - paletteW) / 2);
+			const int bottomY = std::max(10, canvasH - paletteH - 30);
+			layerPaletteOverlay_->move(centerX, bottomY);
 		});
 	}
 

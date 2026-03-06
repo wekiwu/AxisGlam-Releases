@@ -65,6 +65,7 @@
 #include "wreath_overlay.h"
 #include "nesting_ornament_overlay.h"
 #include "geodesic_ornament_overlay.h"
+#include "blueprint_editor_overlay.h"
 
 // ---- GeneratorOverlayHost interface implementation ----
 
@@ -290,6 +291,8 @@ GeneratorOverlay *MainWindow::createGeneratorOverlay(const QString &id) {
 		overlay = new NestingOrnamentOverlay(this, canvasContainer_);
 	} else if (id == QStringLiteral("geodesic-ornament")) {
 		overlay = new GeodesicOrnamentOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("blueprint")) {
+		overlay = new BlueprintEditorOverlay(this, canvasContainer_);
 	}
 
 	if (overlay) {

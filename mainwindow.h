@@ -137,6 +137,8 @@ class MenuCompartment;
 class AuxiliaryCompartment;
 class RightRailCompartment;
 class RightRailAiPanel;
+class GeneratorPanelWidget;
+class BlueprintEditorOverlay;
 
 namespace laserapp {
 	class AssetLibraryPanel;
@@ -1322,6 +1324,7 @@ private:
 	QAction *generateWreathAction_ = nullptr;
 	QAction *generateNestingOrnamentAction_ = nullptr;
 	QAction *generateGeodesicOrnamentAction_ = nullptr;
+	QAction *createBlueprintAction_ = nullptr;
 	QAction *toggleRuidaEmulatorAction_ = nullptr;
 
 	// Actions - Tools
@@ -1519,6 +1522,8 @@ private:
 	AiToolsCompartment *aiToolsCompartment_ = nullptr;
 	RightRailCompartment *rightRailCompartment_ = nullptr;
 	RightRailAiPanel *rightRailAiPanel_ = nullptr;
+	GeneratorPanelWidget *generatorPanel_ = nullptr;
+	BlueprintEditorOverlay *blueprintEditorOverlay_ = nullptr;
 	MenuCompartment *menuCompartment_ = nullptr;
 	QToolButton *menuHamburgerBtn_ = nullptr;
 

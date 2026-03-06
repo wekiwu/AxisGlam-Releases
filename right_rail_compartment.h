@@ -9,15 +9,16 @@
 #include <QVector>
 
 /**
- * @brief Unified right-side panel with tab strip (MAKE | LAYERS | ASSETS | AI).
+ * @brief Unified right-side panel with tab strip (MAKE | ASSETS | GENERATE | AI).
  *
- * Replaces the separate floating layer palette, asset library dock, and AI tools
- * compartment with a single, always-visible panel anchored to the right edge of the canvas.
+ * Job settings, asset library/marketplace, parametric generators, and AI tools
+ * in a single, always-visible panel anchored to the right edge of the canvas.
+ * Layers live in a separate horizontal bar at the bottom of the canvas.
  */
 class RightRailCompartment : public QWidget {
     Q_OBJECT
 public:
-    enum Tab { Make = 0, Layers = 1, Assets = 2, Ai = 3 };
+    enum Tab { Make = 0, Assets = 1, Generate = 2, Ai = 3 };
 
     explicit RightRailCompartment(QWidget *parent = nullptr);
 

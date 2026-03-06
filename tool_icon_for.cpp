@@ -734,6 +734,47 @@ QIcon toolIconFor(const QString &tool, const QPalette &pal) {
         p.setPen(QPen(electricBlue(), 1.8));
         p.setBrush(QColor(125, 249, 255, 120));
         p.drawPath(blade);
+    } else if (t == "generate") {
+        // Generate: sparkle/magic wand icon
+        QColor sparkleColor = QColor(160, 32, 240); // Purple
+        QColor accentColor = QColor(255, 180, 60);   // Gold sparkle
+
+        // Magic wand diagonal
+        QPen wandPen(QColor(200, 200, 255, 220), 2.5);
+        wandPen.setCapStyle(Qt::RoundCap);
+        p.setPen(wandPen);
+        p.drawLine(QPointF(14, 50), QPointF(40, 18));
+
+        // Wand tip glow
+        QRadialGradient tipGlow(40, 18, 10);
+        tipGlow.setColorAt(0, QColor(160, 32, 240, 180));
+        tipGlow.setColorAt(0.6, QColor(160, 32, 240, 60));
+        tipGlow.setColorAt(1, Qt::transparent);
+        p.setPen(Qt::NoPen);
+        p.setBrush(tipGlow);
+        p.drawEllipse(QPointF(40, 18), 10, 10);
+
+        // Large sparkle at wand tip (4-pointed star)
+        auto drawSparkle = [&](double cx, double cy, double sz, const QColor &col) {
+            QPainterPath star;
+            star.moveTo(cx, cy - sz);
+            star.lineTo(cx + sz * 0.25, cy - sz * 0.25);
+            star.lineTo(cx + sz, cy);
+            star.lineTo(cx + sz * 0.25, cy + sz * 0.25);
+            star.lineTo(cx, cy + sz);
+            star.lineTo(cx - sz * 0.25, cy + sz * 0.25);
+            star.lineTo(cx - sz, cy);
+            star.lineTo(cx - sz * 0.25, cy - sz * 0.25);
+            star.closeSubpath();
+            p.setPen(Qt::NoPen);
+            p.setBrush(col);
+            p.drawPath(star);
+        };
+
+        drawSparkle(40, 16, 7, QColor(255, 255, 255, 220));
+        drawSparkle(26, 12, 4, accentColor);
+        drawSparkle(48, 30, 3.5, accentColor);
+        drawSparkle(34, 34, 3, QColor(125, 249, 255, 180));
     } else {
         // Default: futuristic cursor arrow
         QColor defaultColor = neonBlue();

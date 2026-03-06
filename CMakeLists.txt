@@ -573,6 +573,11 @@ set(LASERAPP_SOURCES
     canvas_compartment.cpp
     right_rail_compartment.cpp
     right_rail_ai_panel.cpp
+    generator_panel_widget.cpp
+    blueprint_types.cpp
+    blueprint_expression.cpp
+    blueprint_constraint_solver.cpp
+    blueprint_editor_overlay.cpp
     order_cutting_dialog.cpp
     generator_overlay.cpp
     box_generator_overlay.cpp

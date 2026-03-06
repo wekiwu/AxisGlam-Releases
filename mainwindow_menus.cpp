@@ -1887,6 +1887,12 @@ void MainWindow::createActions() {
 			showGeneratorOverlay(QStringLiteral("geodesic-ornament"));
 		});
 
+		createBlueprintAction_ = new QAction("&Create Blueprint…", this);
+		createBlueprintAction_->setEnabled(false);
+		connect(createBlueprintAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("blueprint"));
+		});
+
 		toggleRuidaEmulatorAction_ = new QAction("Ruida &Emulator Server", this);
 		toggleRuidaEmulatorAction_->setCheckable(true);
 		toggleRuidaEmulatorAction_->setChecked(false);

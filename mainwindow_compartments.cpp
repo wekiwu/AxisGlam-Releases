@@ -19,6 +19,7 @@
 #include "ai_tools_compartment.h"
 #include "right_rail_compartment.h"
 #include "right_rail_ai_panel.h"
+#include "generator_panel_widget.h"
 #include "machine_control_compartment.h"
 #include "cam_compartment.h"
 #include "monitoring_dashboard.h"
@@ -614,42 +615,6 @@ void MainWindow::createAssetLibraryDock() {
 void MainWindow::createRightRailCompartment() {
 	rightRailCompartment_ = new RightRailCompartment(canvasContainer_);
 
-	// --- LAYERS tab: embed layer palette bar ---
-	if (layerPaletteBar_) {
-		auto *layersPage = new QWidget();
-		auto *layersLayout = new QVBoxLayout(layersPage);
-		layersLayout->setContentsMargins(2, 2, 2, 2);
-		layersLayout->setSpacing(4);
-
-		// Title label
-		auto *layersTitle = new QLabel(QStringLiteral("LAYERS"));
-		layersTitle->setStyleSheet(QStringLiteral(
-			"QLabel { color: rgba(64, 180, 255, 0.9); font-size: 11px; font-weight: 700;"
-			"  letter-spacing: 1.5px; padding: 2px 4px; background: transparent; }"));
-		layersLayout->addWidget(layersTitle);
-
-		// Re-parent the layer palette bar into this tab
-		layerPaletteBar_->setOrientation(Qt::Horizontal);
-		layerPaletteBar_->setParent(layersPage);
-		layerPaletteBar_->setIconSize(QSize(22, 22));
-		layerPaletteBar_->setToolButtonStyle(Qt::ToolButtonIconOnly);
-		layerPaletteBar_->setStyleSheet(QStringLiteral(
-			"QToolBar { spacing: 3px; padding: 4px; background: transparent; border: none; }"
-			"QToolButton { padding: 4px; border-radius: 6px; min-width: 28px; min-height: 28px;"
-			"  border: 1px solid transparent; }"
-			"QToolButton:checked { background: rgba(64,180,255,0.22);"
-			"  border: 1px solid rgba(64,180,255,0.5); border-radius: 6px; }"
-			"QToolButton:hover { background: rgba(64,180,255,0.10);"
-			"  border: 1px solid rgba(64,180,255,0.25); }"
-		));
-		layersLayout->addWidget(layerPaletteBar_);
-
-		// Spacer to push content up
-		layersLayout->addStretch(1);
-
-		rightRailCompartment_->setTabContent(RightRailCompartment::Layers, layersPage);
-	}
-
 	// --- MAKE tab: placeholder with Process Job button ---
 	{
 		auto *makePage = new QWidget();
@@ -791,6 +756,103 @@ void MainWindow::createRightRailCompartment() {
 		rightRailCompartment_->setTabContent(RightRailCompartment::Ai, rightRailAiPanel_);
 	}
 
+	// --- GENERATE tab: parametric generator catalog ---
+	{
+		generatorPanel_ = new GeneratorPanelWidget();
+
+		// Codes & Labels
+		generatorPanel_->addGenerator(QStringLiteral("Codes"), QStringLiteral("QR Code"), generateQrCodeAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Codes"), QStringLiteral("Barcode"), generateBarcodeAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Codes"), QStringLiteral("Data Matrix"), generateDataMatrixAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Codes"), QStringLiteral("Aztec"), generateAztecAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Codes"), QStringLiteral("Micro QR"), generateMicroQrAction_);
+
+		// Decorative & Patterns
+		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Map Sign"), generateMapSignAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Ornament / Keychain"), generateOrnamentAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Puzzle"), generatePuzzleAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Spirograph"), generateSpirographAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Honeycomb"), generateHoneycombAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Wave / Lattice"), generateWaveLatticeAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Voronoi"), generateVoronoiAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Celtic Knot"), generateCelticKnotAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Coaster"), generateCoasterAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Maze"), generateMazeAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Fractal"), generateFractalAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Mandala"), generateMandalaAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Geometric Star"), generateGeometricStarAction_);
+
+		// Gears & Mechanical
+		generatorPanel_->addGenerator(QStringLiteral("Mechanical"), QStringLiteral("Gear Generator"), showGearAnimatorAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Mechanical"), QStringLiteral("Planetary Gears"), generatePlanetaryGearAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Mechanical"), QStringLiteral("Gear Train Solver"), generateGearTrainSolverAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Mechanical"), QStringLiteral("Bearing"), generateBearingAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Mechanical"), QStringLiteral("Shaft"), generateShaftAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Mechanical"), QStringLiteral("Mounting Plate"), generateMountingPlateAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Mechanical"), QStringLiteral("Pulley"), generatePulleyAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Mechanical"), QStringLiteral("Cam Profile"), generateCamProfileAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Mechanical"), QStringLiteral("Flexure Spring"), generateFlexureSpringAction_);
+
+		// Boxes & Enclosures
+		generatorPanel_->addGenerator(QStringLiteral("Boxes"), QStringLiteral("Box"), generateBoxAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Boxes"), QStringLiteral("Cardboard Box"), generateCardboardBoxAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Boxes"), QStringLiteral("Hinged Lid Box"), generateHingedLidBoxAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Boxes"), QStringLiteral("Sliding Lid Box"), generateSlidingLidBoxAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Boxes"), QStringLiteral("Electronics Enclosure"), generateElectronicsEnclosureAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Boxes"), QStringLiteral("Storage Bin"), generateStorageBinAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Boxes"), QStringLiteral("Divider Tray"), generateDividerTrayAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Boxes"), QStringLiteral("Lamp Box"), generateLampBoxAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Boxes"), QStringLiteral("Gridfinity Bin"), generateGridfinityAction_);
+
+		// Joinery
+		generatorPanel_->addGenerator(QStringLiteral("Joinery"), QStringLiteral("Dovetail Joint"), generateDovetailJointAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Joinery"), QStringLiteral("Slot / Tab Joint"), generateSlotTabJointAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Joinery"), QStringLiteral("Cross-Lap Joint"), generateCrossLapJointAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Joinery"), QStringLiteral("Living Hinge"), generateLivingHingeAction_);
+
+		// Products & Furniture
+		generatorPanel_->addGenerator(QStringLiteral("Products"), QStringLiteral("Phone Stand"), generatePhoneStandAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Products"), QStringLiteral("Shelf"), generateShelfAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Products"), QStringLiteral("Nameplate"), generateNameplateAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Products"), QStringLiteral("Picture Frame"), generatePictureFrameAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Products"), QStringLiteral("Easel Stand"), generateEaselAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Products"), QStringLiteral("Laptop Stand"), generateLaptopStandAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Products"), QStringLiteral("Clock Face"), generateClockFaceAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Products"), QStringLiteral("Pegboard"), generatePegboardAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Products"), QStringLiteral("Console Panel"), generateConsolePanelAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Products"), QStringLiteral("Spool"), generateSpoolAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Products"), QStringLiteral("Wall Hook Rack"), generateWallHookAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Products"), QStringLiteral("Dice Tower"), generateDiceTowerAction_);
+
+		// Ornaments & Seasonal
+		generatorPanel_->addGenerator(QStringLiteral("Ornaments"), QStringLiteral("Snowflake"), generateSnowflakeAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Ornaments"), QStringLiteral("Interlocking Bauble"), generateInterlockingBaubleAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Ornaments"), QStringLiteral("Shadow Box Ornament"), generateShadowBoxOrnamentAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Ornaments"), QStringLiteral("Name Ornament"), generateNameOrnamentAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Ornaments"), QStringLiteral("3D Christmas Tree"), generateChristmasTree3dAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Ornaments"), QStringLiteral("Articulated Figure"), generateArticulatedFigureAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Ornaments"), QStringLiteral("Wreath"), generateWreathAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Ornaments"), QStringLiteral("Nesting Ornament"), generateNestingOrnamentAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Ornaments"), QStringLiteral("Geodesic Ornament"), generateGeodesicOrnamentAction_);
+
+		// Test & Utility
+		generatorPanel_->addGenerator(QStringLiteral("Utility"), QStringLiteral("Kerf Test"), generateKerfTestAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Utility"), QStringLiteral("Material Test Grid"), generateMaterialTestAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Utility"), QStringLiteral("Ruler / Scale"), generateRulerScaleAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Utility"), QStringLiteral("Stencil Text"), generateStencilTextAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Utility"), QStringLiteral("SquiggleCam"), generateSquiggleCamAction_);
+
+		// 3D & Special
+		generatorPanel_->addGenerator(QStringLiteral("Special"), QStringLiteral("Slice Mesh (STL/OBJ)"), generate3dSlicesAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Special"), QStringLiteral("UV Subsurface Engraving"), ssleLaserAction_);
+
+		// Blueprints — user-defined parametric generators
+		generatorPanel_->addGenerator(QStringLiteral("Blueprints"), QStringLiteral("Create Blueprint"), createBlueprintAction_);
+
+		generatorPanel_->buildUi();
+		rightRailCompartment_->setTabContent(RightRailCompartment::Generate, generatorPanel_);
+	}
+
 	// Position at right edge of canvas grid
 	if (auto *cGrid = qobject_cast<QGridLayout*>(canvasContainer_->layout())) {
 		cGrid->addWidget(rightRailCompartment_, 1, 1, Qt::AlignRight | Qt::AlignTop);
@@ -799,9 +861,10 @@ void MainWindow::createRightRailCompartment() {
 	rightRailCompartment_->setVisible(true);
 	rightRailCompartment_->raise();
 
-	// Hide old layer palette overlay (replaced by LAYERS tab)
+	// Show layer palette overlay at the bottom (horizontal bar)
 	if (layerPaletteOverlay_) {
-		layerPaletteOverlay_->setVisible(false);
+		layerPaletteOverlay_->setVisible(true);
+		layerPaletteOverlay_->raise();
 	}
 	// Hide old asset library dock (replaced by ASSETS tab)
 	if (assetLibraryDock_) {
@@ -2676,24 +2739,6 @@ void MainWindow::createDefaultCompartment() {
 		if (importImageIntoLayerAction_) {
 			connect(importBtn, &QToolButton::clicked, importImageIntoLayerAction_, &QAction::trigger);
 		}
-
-		auto openMarketplaceFromLeftToolbar = [this]() {
-			if (toggleAssetLibraryDockAction_) {
-				toggleAssetLibraryDockAction_->setChecked(true);
-			} else if (assetLibraryDock_) {
-				assetLibraryDock_->setVisible(true);
-				assetLibraryDock_->raise();
-			}
-			if (assetLibraryPanel_) {
-				assetLibraryPanel_->refreshAssets();
-			}
-			if (statusBar()) {
-				statusBar()->showMessage(QStringLiteral("Asset marketplace opened."), 2200);
-			}
-		};
-
-		auto *marketplaceBtn = addToolBtn(mainLayout, "trace", "Marketplace", nullptr);
-		connect(marketplaceBtn, &QToolButton::clicked, this, openMarketplaceFromLeftToolbar);
 		
 		// Sync visual active state: when any tool action changes, update all buttons
 		for (auto &entry : toolBtns) {
@@ -2926,6 +2971,20 @@ void MainWindow::createDefaultCompartment() {
 		if (cropToShapeAction_) addIconBtn(shapeLayout, cropToShapeAction_->icon(), "Crop to Shape", cropToShapeAction_);
 		reversePathBtn_ = addIconBtn(shapeLayout, makeArrowDownIcon(boolAccent, boolStroke), "Reverse Path", reversePathAction_);
 		releasePathBtn_ = addIconBtn(shapeLayout, makeArrowUpIcon(boolAccent, boolStroke), "Release Path", releasePathAction_);
+
+		auto openMarketplaceFromLeftToolbar = [this]() {
+			if (rightRailCompartment_) {
+				rightRailCompartment_->setCurrentTab(RightRailCompartment::Assets);
+				rightRailCompartment_->setVisible(true);
+				rightRailCompartment_->raise();
+			}
+			if (assetLibraryPanel_) {
+				assetLibraryPanel_->refreshAssets();
+			}
+			if (statusBar()) {
+				statusBar()->showMessage(QStringLiteral("Asset marketplace opened."), 2200);
+			}
+		};
 
 		auto *shapeMarketplaceBtn = addToolBtn(shapeLayout, "trace", "Marketplace", nullptr);
 		connect(shapeMarketplaceBtn, &QToolButton::clicked, this, openMarketplaceFromLeftToolbar);

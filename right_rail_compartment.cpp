@@ -48,8 +48,8 @@ void RightRailCompartment::buildUi()
 
     const QStringList tabNames = {
         QStringLiteral("MAKE"),
-        QStringLiteral("LAYERS"),
         QStringLiteral("ASSETS"),
+        QStringLiteral("GENERATE"),
         QStringLiteral("AI")
     };
 
@@ -92,10 +92,10 @@ void RightRailCompartment::buildUi()
         stack_->addWidget(container);
     }
 
-    // Default to LAYERS tab
-    currentIndex_ = Layers;
-    tabButtons_[Layers]->setChecked(true);
-    stack_->setCurrentIndex(Layers);
+    // Default to MAKE tab
+    currentIndex_ = Make;
+    tabButtons_[Make]->setChecked(true);
+    stack_->setCurrentIndex(Make);
     updateTabStyles();
 }
 
