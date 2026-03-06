@@ -119,13 +119,9 @@ OrderCuttingDialog::OrderCuttingDialog(const laserapp::SvgDocument *doc, QWidget
 	auto *infoGroup = new QGroupBox(QStringLiteral("Your Design"));
 	auto *infoLay = new QHBoxLayout(infoGroup);
 
-	double w = doc_ ? doc_->width : 0;
-	double h = doc_ ? doc_->height : 0;
-	int shapeCount = 0;
-	if (doc_) {
-		for (const auto &layer : doc_->layers)
-			shapeCount += static_cast<int>(layer.shapes.size());
-	}
+	double w = doc_ ? doc_->width.toDouble() : 0;
+	double h = doc_ ? doc_->height.toDouble() : 0;
+	int shapeCount = doc_ ? static_cast<int>(doc_->shapes.size()) : 0;
 
 	sizeLabel_ = new QLabel(QStringLiteral("Size: %1 x %2 mm  |  %3 shapes")
 								.arg(w, 0, 'f', 1).arg(h, 0, 'f', 1).arg(shapeCount));
