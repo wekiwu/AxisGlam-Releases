@@ -4,6 +4,7 @@
 #include "mainwindow.h"
 #include "svg_view.h"
 #include "layer_toolbar_compartment.h"
+#include "themed_overlay_widget.h"
 #include "commands.h"
 
 // Qt includes for UI creation
@@ -43,7 +44,7 @@ void MainWindow::createStatusBar() {
 
 	sb->setStyleSheet(darkUi
 		? QStringLiteral("QStatusBar { background: rgba(28, 34, 44, 0.98); border-top: 1px solid rgba(150,170,196,0.28); }")
-		: QStringLiteral("QStatusBar { background: rgba(236, 244, 252, 0.96); border-top: 1px solid rgba(36,120,185,0.18); }")
+		: QStringLiteral("QStatusBar { background: rgba(224, 232, 242, 0.96); border-top: 1px solid rgba(36,120,185,0.18); }")
 	);
 
 #ifdef Q_OS_ANDROID
@@ -86,25 +87,20 @@ void MainWindow::createStatusBar() {
 
 		label->setFixedHeight(fm.height() + 6);
 
-		label->setStyleSheet(
-
-			QString("QLabel {"
-
-			" color: #e6edf3;"
-
-			" background-color: rgba(30, 100, 200, 180);"
-
-			" border: 1px solid rgba(80, 160, 255, 0.35);"
-
-			" border-radius: %1px;"
-
-			" padding: 2px %2px;"
-
-			" font-size: %3px;"
-
-			" }").arg(chipRadius).arg(chipPadH).arg(chipFontSize)
-
-		);
+		const bool chipDark = label->palette().color(QPalette::Window).lightness() < 128;
+		label->setStyleSheet(chipDark
+			? QString("QLabel {"
+			  " color: #e6edf3;"
+			  " background-color: rgba(30, 100, 200, 180);"
+			  " border: 1px solid rgba(80, 160, 255, 0.35);"
+			  " border-radius: %1px; padding: 2px %2px; font-size: %3px;"
+			  " }").arg(chipRadius).arg(chipPadH).arg(chipFontSize)
+			: QString("QLabel {"
+			  " color: #1a2b42;"
+			  " background-color: rgba(30, 100, 200, 100);"
+			  " border: 1px solid rgba(30, 100, 200, 0.30);"
+			  " border-radius: %1px; padding: 2px %2px; font-size: %3px;"
+			  " }").arg(chipRadius).arg(chipPadH).arg(chipFontSize));
 
 		return label;
 
@@ -274,32 +270,19 @@ void MainWindow::createLayerPaletteBar() {
 		return;
 	}
 
-	layerPaletteOverlay_ = new QWidget(canvasContainer_);
+layerPaletteOverlay_ = new ThemedOverlayWidget(canvasContainer_);
 	layerPaletteOverlay_->setObjectName(QStringLiteral("LayerPaletteOverlay"));
-	layerPaletteOverlay_->setAttribute(Qt::WA_StyledBackground, true);
 	layerPaletteOverlay_->setAttribute(Qt::WA_AcceptTouchEvents, true);
 	layerPaletteOverlay_->setProperty("compartmentDragAll", true);
 	layerPaletteOverlay_->setProperty("compartmentIgnoreDismiss", true);
 	layerPaletteOverlay_->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Minimum);
-	layerPaletteOverlay_->setStyleSheet(darkUi
-		? QStringLiteral(
-			"QWidget#LayerPaletteOverlay {"
-			" background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
-			"   stop:0 rgba(18, 22, 32, 0.95), stop:0.5 rgba(12, 16, 24, 0.93),"
-			"   stop:1 rgba(8, 10, 18, 0.90));"
-			" border: 1px solid rgba(64, 180, 255, 0.18);"
-			" border-top: 1px solid rgba(100, 200, 255, 0.25);"
-			" border-radius: 12px;"
-			"}")
-		: QStringLiteral(
-			"QWidget#LayerPaletteOverlay {"
-			" background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
-			"   stop:0 rgba(250, 253, 255, 0.96), stop:0.5 rgba(240, 247, 253, 0.95),"
-			"   stop:1 rgba(232, 242, 251, 0.94));"
-			" border: 1px solid rgba(36, 120, 185, 0.20);"
-			" border-top: 1px solid rgba(88, 162, 220, 0.30);"
-			" border-radius: 12px;"
-			"}"));
+	layerPaletteOverlay_->setThemes(
+		{ QColor(18,22,32,242), QColor(12,16,24,237), QColor(8,10,18,230), 0.5,
+		  QColor(64,180,255,46), QColor(100,200,255,64) },
+		{ QColor(235,240,247,245), QColor(228,234,242,242), QColor(220,230,240,240), 0.5,
+		  QColor(36,120,185,51), QColor(88,162,220,77) },
+		12);
+	layerPaletteOverlay_->setDarkTheme(darkUi);
 
 	auto *overlayLayout = new QVBoxLayout(layerPaletteOverlay_);
 	overlayLayout->setContentsMargins(2, 2, 2, 2);
@@ -314,10 +297,10 @@ void MainWindow::createLayerPaletteBar() {
 	layerPaletteBar_->setOrientation(Qt::Horizontal);
 	layerPaletteBar_->setIconSize(QSize(18, 18));
 	layerPaletteBar_->setToolButtonStyle(Qt::ToolButtonIconOnly);
-	layerPaletteBar_->setStyleSheet(QStringLiteral(
-		"QToolBar { spacing: 2px; padding: 2px 2px; background: transparent; border: none; }"
+	layerPaletteBar_->setStyleSheet(
+		QStringLiteral("QToolBar { spacing: 2px; padding: 2px 2px; background: transparent; border: none; }"
 		"QToolButton { padding: 2px; border-radius: 6px; min-width: 22px; min-height: 22px;"
-		"  background: palette(base); border: 1px solid transparent; }"
+		"  background: ") + (darkUi ? QStringLiteral("rgba(20, 28, 40, 0.65)") : QStringLiteral("rgba(220, 230, 240, 0.70)")) + QStringLiteral("; border: 1px solid transparent; }"
 		"QToolButton:checked { background: rgba(64,180,255,0.18);"
 		"  border: 1px solid rgba(64,180,255,0.5);"
 		"  border-radius: 6px; }"
@@ -327,10 +310,10 @@ void MainWindow::createLayerPaletteBar() {
 
 	if (layerPaletteCompactMode_) {
 		layerPaletteBar_->setIconSize(QSize(16, 16));
-		layerPaletteBar_->setStyleSheet(QStringLiteral(
-			"QToolBar { spacing: 2px; padding: 2px 2px; background: transparent; border: none; }"
+		layerPaletteBar_->setStyleSheet(
+			QStringLiteral("QToolBar { spacing: 2px; padding: 2px 2px; background: transparent; border: none; }"
 			"QToolButton { padding: 2px; border-radius: 5px; min-width: 18px; min-height: 18px;"
-			"  background: palette(base); border: 1px solid transparent; }"
+			"  background: ") + (darkUi ? QStringLiteral("rgba(20, 28, 40, 0.65)") : QStringLiteral("rgba(220, 230, 240, 0.70)")) + QStringLiteral("; border: 1px solid transparent; }"
 			"QToolButton:checked { background: rgba(64,180,255,0.18);"
 			"  border: 1px solid rgba(64,180,255,0.5);"
 			"  border-radius: 5px; }"
@@ -348,11 +331,12 @@ void MainWindow::createLayerPaletteBar() {
 	rebuildLayerPaletteBarBase();
 	syncLayerPaletteUiFromDoc();
 
-	// Shadow for layers palette
+	// Shadow for layers palette - theme-aware
 	{
+		const bool darkUi = palette().color(QPalette::Window).lightness() < 128;
 		auto *shadow = new QGraphicsDropShadowEffect(layerPaletteOverlay_);
 		shadow->setBlurRadius(20);
-		shadow->setColor(QColor(20, 100, 200, 50));
+		shadow->setColor(darkUi ? QColor(20, 100, 200, 50) : QColor(80, 100, 120, 45));
 		shadow->setOffset(-2, 3);
 		layerPaletteOverlay_->setGraphicsEffect(shadow);
 	}

@@ -8,6 +8,9 @@
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QVector>
+#include <QPainter>
+#include <QPainterPath>
+#include <QLinearGradient>
 
 /**
  * @brief Floating right-side overlay with icon tabs.
@@ -21,7 +24,7 @@ public:
     enum Tab { Assets = 0, Marketplace = 1, Generate = 2, Ai = 3 };
 
     explicit RightRailCompartment(QWidget *parent = nullptr);
-    void refreshThemeStyling();
+    void refreshThemeStyling(bool dark);
     void setCollapsed(bool collapsed);
     bool isCollapsed() const { return collapsed_; }
 
@@ -44,6 +47,7 @@ signals:
 protected:
     void resizeEvent(QResizeEvent *event) override;
     void showEvent(QShowEvent *event) override;
+    void paintEvent(QPaintEvent *event) override;
 
 private:
     void buildUi();
@@ -62,4 +66,5 @@ private:
     QStackedWidget *stack_ = nullptr;
     int currentIndex_ = 0;
     bool collapsed_ = false;
+    bool isDark_ = true;
 };

@@ -4,6 +4,8 @@
 #include <QMenu>
 #include <QFrame>
 #include <QHBoxLayout>
+#include <QPalette>
+#include <QShowEvent>
 #include <QVBoxLayout>
 #include <QSet>
 #include <functional>
@@ -15,145 +17,156 @@ static void addMenuAction(QMenu *menu, QAction *action)
 	menu->addAction(action);
 }
 
-// ─── Styles ─────────────────────────────────────────────────
+// ─── Theme-aware style helpers ──────────────────────────────
 
-// Full-width menu row button
-static const char *kRowStyle =
-	"QToolButton {"
-	"  background: transparent;"
-	"  border: none;"
-	"  border-radius: 5px;"
-	"  padding: 4px 8px;"
-	"  color: rgba(220, 225, 235, 0.92);"
-	"  font-size: 12px;"
-	"  text-align: left;"
-	"}"
-	"QToolButton:hover {"
-	"  background: rgba(64, 180, 255, 0.10);"
-	"}"
-	"QToolButton:pressed {"
-	"  background: rgba(64, 180, 255, 0.20);"
-	"}"
-	"QToolButton:checked {"
-	"  background: rgba(64, 180, 255, 0.14);"
-	"  color: rgba(100, 200, 255, 1.0);"
-	"}"
-	"QToolButton::menu-indicator { image: none; width: 0; height: 0; }";
+static QString rowStyle(bool dark) {
+	return QStringLiteral(
+		"QToolButton {"
+		"  background: transparent; border: none; border-radius: 5px;"
+		"  padding: 4px 8px; font-size: 12px; text-align: left;"
+		"  color: %1;"
+		"}"
+		"QToolButton:hover { background: %2; }"
+		"QToolButton:pressed { background: %3; }"
+		"QToolButton:checked { background: %4; color: %5; }"
+		"QToolButton::menu-indicator { image: none; width: 0; height: 0; }")
+		.arg(dark ? QStringLiteral("rgba(220,225,235,0.92)") : QStringLiteral("rgba(26,36,50,0.92)"),
+			 dark ? QStringLiteral("rgba(64,180,255,0.10)")  : QStringLiteral("rgba(0,100,200,0.06)"),
+			 dark ? QStringLiteral("rgba(64,180,255,0.20)")  : QStringLiteral("rgba(0,100,200,0.12)"),
+			 dark ? QStringLiteral("rgba(64,180,255,0.14)")  : QStringLiteral("rgba(0,100,200,0.10)"),
+			 dark ? QStringLiteral("rgba(100,200,255,1.0)")  : QStringLiteral("rgba(0,90,170,1.0)"));
+}
 
-// Category row button (slightly larger, bolder)
-static const char *kCategoryStyle =
-	"QToolButton {"
-	"  background: transparent;"
-	"  border: none;"
-	"  border-radius: 5px;"
-	"  padding: 5px 8px;"
-	"  color: rgba(220, 225, 235, 0.92);"
-	"  font-size: 12px;"
-	"  font-weight: 500;"
-	"  text-align: left;"
-	"}"
-	"QToolButton:hover {"
-	"  background: rgba(64, 180, 255, 0.10);"
-	"}"
-	"QToolButton:pressed {"
-	"  background: rgba(64, 180, 255, 0.20);"
-	"}"
-	"QToolButton::menu-indicator { image: none; width: 0; height: 0; }";
+static QString categoryStyle(bool dark) {
+	return QStringLiteral(
+		"QToolButton {"
+		"  background: transparent; border: none; border-radius: 5px;"
+		"  padding: 5px 8px; font-size: 12px; font-weight: 500; text-align: left;"
+		"  color: %1;"
+		"}"
+		"QToolButton:hover { background: %2; }"
+		"QToolButton:pressed { background: %3; }"
+		"QToolButton::menu-indicator { image: none; width: 0; height: 0; }")
+		.arg(dark ? QStringLiteral("rgba(220,225,235,0.92)") : QStringLiteral("rgba(26,36,50,0.92)"),
+			 dark ? QStringLiteral("rgba(64,180,255,0.10)")  : QStringLiteral("rgba(0,100,200,0.06)"),
+			 dark ? QStringLiteral("rgba(64,180,255,0.20)")  : QStringLiteral("rgba(0,100,200,0.12)"));
+}
 
-// Quick-action button (top bar, icon + label under)
-static const char *kQuickStyle =
-	"QToolButton {"
-	"  background: rgba(64, 180, 255, 0.04);"
-	"  border: 1px solid rgba(64, 180, 255, 0.10);"
-	"  border-radius: 8px;"
-	"  padding: 4px 2px 3px 2px;"
-	"  color: rgba(200, 210, 225, 0.85);"
-	"  font-size: 9px;"
-	"}"
-	"QToolButton:hover {"
-	"  background: rgba(64, 180, 255, 0.12);"
-	"  border: 1px solid rgba(64, 180, 255, 0.30);"
-	"  color: rgba(220, 235, 255, 1.0);"
-	"}"
-	"QToolButton:pressed {"
-	"  background: rgba(64, 180, 255, 0.22);"
-	"}";
+static QString quickStyle(bool dark) {
+	return QStringLiteral(
+		"QToolButton {"
+		"  background: %1; border: 1px solid %2; border-radius: 8px;"
+		"  padding: 4px 2px 3px 2px; font-size: 9px; color: %3;"
+		"}"
+		"QToolButton:hover { background: %4; border: 1px solid %5; color: %6; }"
+		"QToolButton:pressed { background: %7; }")
+		.arg(dark ? QStringLiteral("rgba(64,180,255,0.04)")  : QStringLiteral("rgba(0,100,200,0.04)"),
+			 dark ? QStringLiteral("rgba(64,180,255,0.10)")  : QStringLiteral("rgba(0,100,200,0.10)"),
+			 dark ? QStringLiteral("rgba(200,210,225,0.85)") : QStringLiteral("rgba(26,48,72,0.85)"),
+			 dark ? QStringLiteral("rgba(64,180,255,0.12)")  : QStringLiteral("rgba(0,100,200,0.08)"),
+			 dark ? QStringLiteral("rgba(64,180,255,0.30)")  : QStringLiteral("rgba(0,100,200,0.25)"),
+			 dark ? QStringLiteral("rgba(220,235,255,1.0)")  : QStringLiteral("rgba(0,60,140,1.0)"),
+			 dark ? QStringLiteral("rgba(64,180,255,0.22)")  : QStringLiteral("rgba(0,100,200,0.16)"));
+}
 
-// Accent button for Process Job
-static const char *kAccentRowStyle =
-	"QToolButton {"
-	"  background: rgba(40, 170, 80, 0.12);"
-	"  border: 1px solid rgba(40, 200, 90, 0.25);"
-	"  border-radius: 5px;"
-	"  padding: 5px 8px;"
-	"  color: rgba(100, 240, 140, 0.95);"
-	"  font-size: 12px;"
-	"  font-weight: 600;"
-	"  text-align: left;"
-	"}"
-	"QToolButton:hover {"
-	"  background: rgba(40, 200, 90, 0.18);"
-	"  border: 1px solid rgba(40, 220, 100, 0.45);"
-	"  color: rgba(140, 255, 170, 1.0);"
-	"}"
-	"QToolButton:pressed {"
-	"  background: rgba(40, 200, 90, 0.28);"
-	"}"
-	"QToolButton::menu-indicator { image: none; width: 0; height: 0; }";
+static QString accentRowStyle(bool dark) {
+	return QStringLiteral(
+		"QToolButton {"
+		"  background: %1; border: 1px solid %2; border-radius: 5px;"
+		"  padding: 5px 8px; font-size: 12px; font-weight: 600; text-align: left;"
+		"  color: %3;"
+		"}"
+		"QToolButton:hover { background: %4; border: 1px solid %5; color: %6; }"
+		"QToolButton:pressed { background: %7; }"
+		"QToolButton::menu-indicator { image: none; width: 0; height: 0; }")
+		.arg(dark ? QStringLiteral("rgba(40,170,80,0.12)")   : QStringLiteral("rgba(34,160,70,0.10)"),
+			 dark ? QStringLiteral("rgba(40,200,90,0.25)")   : QStringLiteral("rgba(34,160,70,0.30)"),
+			 dark ? QStringLiteral("rgba(100,240,140,0.95)") : QStringLiteral("rgba(20,100,50,0.95)"),
+			 dark ? QStringLiteral("rgba(40,200,90,0.18)")   : QStringLiteral("rgba(34,180,70,0.14)"),
+			 dark ? QStringLiteral("rgba(40,220,100,0.45)")  : QStringLiteral("rgba(34,160,70,0.50)"),
+			 dark ? QStringLiteral("rgba(140,255,170,1.0)")  : QStringLiteral("rgba(16,80,40,1.0)"),
+			 dark ? QStringLiteral("rgba(40,200,90,0.28)")   : QStringLiteral("rgba(34,180,70,0.20)"));
+}
 
-// Shortcut hint label
-static const char *kShortcutStyle =
-	"QLabel {"
-	"  color: rgba(64, 180, 255, 0.35);"
-	"  font-size: 10px;"
-	"  font-weight: 400;"
-	"  background: transparent;"
-	"  border: none;"
-	"  padding: 0;"
-	"}";
+static QString shortcutStyle(bool dark) {
+	return QStringLiteral("QLabel { color: %1; font-size: 10px; font-weight: 400;"
+		" background: transparent; border: none; padding: 0; }")
+		.arg(dark ? QStringLiteral("rgba(64,180,255,0.35)") : QStringLiteral("rgba(0,100,200,0.30)"));
+}
 
-// Submenu arrow label
-static const char *kArrowStyle =
-	"QLabel {"
-	"  color: rgba(64, 180, 255, 0.40);"
-	"  font-size: 12px;"
-	"  background: transparent;"
-	"  border: none;"
-	"  padding: 0;"
-	"}";
+static QString arrowStyle(bool dark) {
+	return QStringLiteral("QLabel { color: %1; font-size: 12px;"
+		" background: transparent; border: none; padding: 0; }")
+		.arg(dark ? QStringLiteral("rgba(64,180,255,0.40)") : QStringLiteral("rgba(0,100,200,0.35)"));
+}
 
-// Dark-themed popup QMenu
-static const char *kMenuStyle =
-	"QMenu {"
-	"  background: rgba(16, 20, 30, 0.97);"
-	"  border: 1px solid rgba(64, 180, 255, 0.18);"
-	"  border-radius: 8px;"
-	"  padding: 4px 0px;"
-	"}"
-	"QMenu::item {"
-	"  padding: 6px 24px 6px 12px;"
-	"  color: rgba(210, 218, 230, 0.90);"
-	"  font-size: 12px;"
-	"}"
-	"QMenu::item:selected {"
-	"  background: rgba(64, 180, 255, 0.12);"
-	"  color: rgba(220, 235, 255, 1.0);"
-	"}"
-	"QMenu::item:disabled {"
-	"  color: rgba(150, 160, 175, 0.45);"
-	"}"
-	"QMenu::separator {"
-	"  height: 1px;"
-	"  background: rgba(64, 180, 255, 0.12);"
-	"  margin: 3px 8px;"
-	"}"
-	"QMenu::icon {"
-	"  padding-left: 8px;"
-	"}"
-	"QMenu::right-arrow {"
-	"  width: 12px;"
-	"  height: 12px;"
-	"}";
+static QString menuPopupStyle(bool dark) {
+	return QStringLiteral(
+		"QMenu { background: %1; border: 1px solid %2; border-radius: 8px; padding: 4px 0px; }"
+		"QMenu::item { padding: 6px 24px 6px 12px; color: %3; font-size: 12px; }"
+		"QMenu::item:selected { background: %4; color: %5; }"
+		"QMenu::item:disabled { color: %6; }"
+		"QMenu::separator { height: 1px; background: %7; margin: 3px 8px; }"
+		"QMenu::icon { padding-left: 8px; }"
+		"QMenu::right-arrow { width: 12px; height: 12px; }")
+		.arg(dark ? QStringLiteral("rgba(16,20,30,0.97)")    : QStringLiteral("rgba(255,255,255,0.98)"),
+			 dark ? QStringLiteral("rgba(64,180,255,0.18)")  : QStringLiteral("rgba(36,120,185,0.22)"),
+			 dark ? QStringLiteral("rgba(210,218,230,0.90)") : QStringLiteral("rgba(26,36,50,0.90)"),
+			 dark ? QStringLiteral("rgba(64,180,255,0.12)")  : QStringLiteral("rgba(0,100,200,0.08)"),
+			 dark ? QStringLiteral("rgba(220,235,255,1.0)")  : QStringLiteral("rgba(0,60,140,1.0)"),
+			 dark ? QStringLiteral("rgba(150,160,175,0.45)") : QStringLiteral("rgba(100,110,125,0.55)"),
+			 dark ? QStringLiteral("rgba(64,180,255,0.12)")  : QStringLiteral("rgba(0,100,200,0.08)"));
+}
+
+static QString searchFieldStyle(bool dark) {
+	return QStringLiteral(
+		"QLineEdit {"
+		"  background: %1; border: 1px solid %2; border-radius: 6px;"
+		"  color: %3; padding: 5px 8px; margin: 2px 6px 4px 6px;"
+		"}"
+		"QLineEdit:focus { border: 1px solid %4; }")
+		.arg(dark ? QStringLiteral("rgba(12,18,28,0.55)")    : QStringLiteral("rgba(255,255,255,0.85)"),
+			 dark ? QStringLiteral("rgba(64,180,255,0.20)")  : QStringLiteral("rgba(36,120,185,0.25)"),
+			 dark ? QStringLiteral("rgba(220,230,245,0.95)") : QStringLiteral("rgba(26,36,50,0.95)"),
+			 dark ? QStringLiteral("rgba(64,180,255,0.45)")  : QStringLiteral("rgba(0,100,200,0.50)"));
+}
+
+static QString searchResultStyle(bool dark) {
+	return QStringLiteral("QLabel { color: %1; font-size: 10px; padding: 0px 8px 3px 8px; }")
+		.arg(dark ? QStringLiteral("rgba(160,185,210,0.80)") : QStringLiteral("rgba(60,80,105,0.80)"));
+}
+
+static QString separatorStyle(bool dark) {
+	return QStringLiteral("background: %1; border: none; margin: 2px 10px;")
+		.arg(dark ? QStringLiteral("rgba(64,180,255,0.10)") : QStringLiteral("rgba(0,100,200,0.08)"));
+}
+
+// Compartment panel background
+static QString menuContentBgStyle(bool dark) {
+	return dark
+		? QStringLiteral(
+			"QWidget#ContentWidget {"
+			"  background: qlineargradient(x1:0,y1:0,x2:0,y2:1,"
+			"    stop:0 rgba(18,22,32,0.95), stop:0.5 rgba(12,16,24,0.93),"
+			"    stop:1 rgba(8,10,18,0.90));"
+			"  border: 1px solid rgba(64,180,255,0.18);"
+			"  border-top: 1px solid rgba(64,180,255,0.25);"
+			"  border-radius: 12px;"
+			"}"
+			"QLabel { color: rgba(64,180,255,0.85); font-size: 9px; font-weight: 700;"
+			"  letter-spacing: 1.5px; background: transparent; border: none; }")
+		: QStringLiteral(
+			"QWidget#ContentWidget {"
+			"  background: qlineargradient(x1:0,y1:0,x2:0,y2:1,"
+			"    stop:0 rgba(237,242,247,0.97), stop:0.5 rgba(230,236,244,0.96),"
+			"    stop:1 rgba(224,232,242,0.94));"
+			"  border: 1px solid rgba(36,120,185,0.22);"
+			"  border-top: 1px solid rgba(88,162,220,0.30);"
+			"  border-radius: 12px;"
+			"}"
+			"QLabel { color: rgba(36,120,185,0.85); font-size: 9px; font-weight: 700;"
+			"  letter-spacing: 1.5px; background: transparent; border: none; }");
+}
 
 // ─────────────────────────────────────────────────────────────
 
@@ -166,33 +179,19 @@ MenuCompartment::MenuCompartment(QWidget *parent)
 
 void MenuCompartment::createContent()
 {
+	const bool dark = palette().color(QPalette::Window).lightness() < 128;
+
 	searchEdit_ = new QLineEdit(getContentWidget());
-	searchEdit_->setPlaceholderText(QStringLiteral("Search menu…"));
+	searchEdit_->setPlaceholderText(QStringLiteral("Search menu\u2026"));
 	searchEdit_->setClearButtonEnabled(true);
-	searchEdit_->setStyleSheet(QStringLiteral(
-		"QLineEdit {"
-		"  background: rgba(12, 18, 28, 0.55);"
-		"  border: 1px solid rgba(64, 180, 255, 0.20);"
-		"  border-radius: 6px;"
-		"  color: rgba(220, 230, 245, 0.95);"
-		"  padding: 5px 8px;"
-		"  margin: 2px 6px 4px 6px;"
-		"}"
-		"QLineEdit:focus {"
-		"  border: 1px solid rgba(64, 180, 255, 0.45);"
-		"}"));
+	searchEdit_->setStyleSheet(searchFieldStyle(dark));
 	connect(searchEdit_, &QLineEdit::textChanged, this, [this](const QString &text) {
 		applyFilterText(text);
 	});
 	contentLayout()->addWidget(searchEdit_);
 
 	searchResultLabel_ = new QLabel(getContentWidget());
-	searchResultLabel_->setStyleSheet(QStringLiteral(
-		"QLabel {"
-		"  color: rgba(160, 185, 210, 0.80);"
-		"  font-size: 10px;"
-		"  padding: 0px 8px 3px 8px;"
-		"}"));
+	searchResultLabel_->setStyleSheet(searchResultStyle(dark));
 	searchResultLabel_->setVisible(false);
 	contentLayout()->addWidget(searchResultLabel_);
 
@@ -204,6 +203,56 @@ void MenuCompartment::createContent()
 	sectionsLayout_->setSpacing(1);
 
 	contentLayout()->addWidget(scrollContent_);
+}
+
+void MenuCompartment::refreshThemeStyling()
+{
+	const bool dark = palette().color(QPalette::Window).lightness() < 128;
+
+	// Panel background
+	if (auto *cw = getContentWidget())
+		cw->setStyleSheet(menuContentBgStyle(dark));
+
+	// Search field
+	if (searchEdit_)
+		searchEdit_->setStyleSheet(searchFieldStyle(dark));
+	if (searchResultLabel_)
+		searchResultLabel_->setStyleSheet(searchResultStyle(dark));
+
+	// Child buttons and labels tagged with mcStyle property
+	const auto buttons = findChildren<QToolButton *>();
+	for (QToolButton *btn : buttons) {
+		const QString cat = btn->property("mcStyle").toString();
+		if (cat == QLatin1String("row"))         btn->setStyleSheet(rowStyle(dark));
+		else if (cat == QLatin1String("category")) btn->setStyleSheet(categoryStyle(dark));
+		else if (cat == QLatin1String("quick"))    btn->setStyleSheet(quickStyle(dark));
+		else if (cat == QLatin1String("accent"))   btn->setStyleSheet(accentRowStyle(dark));
+	}
+
+	const auto labels = findChildren<QLabel *>();
+	for (QLabel *lbl : labels) {
+		const QString cat = lbl->property("mcStyle").toString();
+		if (cat == QLatin1String("shortcut")) lbl->setStyleSheet(shortcutStyle(dark));
+		else if (cat == QLatin1String("arrow")) lbl->setStyleSheet(arrowStyle(dark));
+	}
+
+	// Separators
+	const auto frames = findChildren<QFrame *>();
+	for (QFrame *f : frames)
+		f->setStyleSheet(separatorStyle(dark));
+
+	// Popup menus
+	const auto menus = findChildren<QMenu *>();
+	for (QMenu *m : menus) {
+		if (m->property("mcStyle").toString() == QLatin1String("menu"))
+			m->setStyleSheet(menuPopupStyle(dark));
+	}
+}
+
+void MenuCompartment::showEvent(QShowEvent *event)
+{
+	CanvasCompartment::showEvent(event);
+	refreshThemeStyling();
 }
 
 void MenuCompartment::applyFilterText(const QString &text)
@@ -297,7 +346,9 @@ void MenuCompartment::applyFilterText(const QString &text)
 QMenu* MenuCompartment::createStyledMenu(QWidget *parent)
 {
 	auto *menu = new QMenu(parent);
-	menu->setStyleSheet(kMenuStyle);
+	const bool dark = palette().color(QPalette::Window).lightness() < 128;
+	menu->setStyleSheet(menuPopupStyle(dark));
+	menu->setProperty("mcStyle", QStringLiteral("menu"));
 	return menu;
 }
 
@@ -317,11 +368,10 @@ void MenuCompartment::addSubmenu(QMenu *parent, const QString &title,
 
 void MenuCompartment::addSeparator()
 {
+	const bool dark = palette().color(QPalette::Window).lightness() < 128;
 	auto *line = new QFrame(scrollContent_);
 	line->setFixedHeight(1);
-	line->setStyleSheet(
-		QStringLiteral("background: rgba(64, 180, 255, 0.10);"
-					   "border: none; margin: 2px 10px;"));
+	line->setStyleSheet(separatorStyle(dark));
 	sectionsLayout_->addWidget(line);
 }
 
@@ -346,7 +396,9 @@ QToolButton* MenuCompartment::addRow(QAction *action, const QString &label,
 	btn->setCursor(Qt::PointingHandCursor);
 	btn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 	btn->setFixedHeight(30);
-	btn->setStyleSheet(kRowStyle);
+	const bool dark = palette().color(QPalette::Window).lightness() < 128;
+	btn->setStyleSheet(rowStyle(dark));
+	btn->setProperty("mcStyle", QStringLiteral("row"));
 
 	if (!label.isEmpty()) {
 		btn->setText(label);
@@ -356,7 +408,8 @@ QToolButton* MenuCompartment::addRow(QAction *action, const QString &label,
 
 	if (!shortcut.isEmpty()) {
 		auto *sc = new QLabel(shortcut, row);
-		sc->setStyleSheet(kShortcutStyle);
+		sc->setStyleSheet(shortcutStyle(dark));
+		sc->setProperty("mcStyle", QStringLiteral("shortcut"));
 		sc->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
 		sc->setFixedHeight(30);
 		sc->setAttribute(Qt::WA_TransparentForMouseEvents, true);
@@ -393,13 +446,16 @@ QToolButton* MenuCompartment::addCategoryRow(const QString &label,
 	btn->setCursor(Qt::PointingHandCursor);
 	btn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 	btn->setFixedHeight(32);
-	btn->setStyleSheet(kCategoryStyle);
+	const bool dark = palette().color(QPalette::Window).lightness() < 128;
+	btn->setStyleSheet(categoryStyle(dark));
+	btn->setProperty("mcStyle", QStringLiteral("category"));
 	btn->setMenu(menu);
 
 	hbox->addWidget(btn, 1);
 
 	auto *arrow = new QLabel(QStringLiteral("\u203A"), row);
-	arrow->setStyleSheet(kArrowStyle);
+	arrow->setStyleSheet(arrowStyle(dark));
+	arrow->setProperty("mcStyle", QStringLiteral("arrow"));
 	arrow->setFixedSize(16, 32);
 	arrow->setAlignment(Qt::AlignCenter);
 	arrow->setAttribute(Qt::WA_TransparentForMouseEvents, true);
@@ -422,7 +478,9 @@ QToolButton* MenuCompartment::addQuickAction(QHBoxLayout *rowLayout,
 	btn->setAutoRaise(true);
 	btn->setCursor(Qt::PointingHandCursor);
 	btn->setFixedSize(50, 46);
-	btn->setStyleSheet(kQuickStyle);
+	const bool dark = palette().color(QPalette::Window).lightness() < 128;
+	btn->setStyleSheet(quickStyle(dark));
+	btn->setProperty("mcStyle", QStringLiteral("quick"));
 	btn->setText(label);
 
 	rowLayout->addWidget(btn);
@@ -649,7 +707,9 @@ void MenuCompartment::populateLaserSection(
 		btn->setCursor(Qt::PointingHandCursor);
 		btn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 		btn->setFixedHeight(32);
-		btn->setStyleSheet(kAccentRowStyle);
+		const bool darkTheme = palette().color(QPalette::Window).lightness() < 128;
+		btn->setStyleSheet(accentRowStyle(darkTheme));
+		btn->setProperty("mcStyle", QStringLiteral("accent"));
 		btn->setText(QStringLiteral("Process Job…"));
 		hbox->addWidget(btn, 1);
 		sectionsLayout_->addWidget(row);

@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "mainwindow.h"
+#include "themed_overlay_widget.h"
 #include "design_3d_dialog.h"
 #include "scene_3d_document.h"
 #include "canvas_3d_widget.h"

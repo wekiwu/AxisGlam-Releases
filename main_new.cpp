@@ -130,10 +130,12 @@ int main(int argc, char **argv) {
 
 		{
 			QSettings s("AxisGlam", "AxisGlam");
-			const QString storedTheme = s.value(QStringLiteral("ui/theme"), QStringLiteral("light")).toString().trimmed().toLower();
-			const AxisGlamTheme appTheme = (storedTheme == QStringLiteral("dark"))
-				? AxisGlamTheme::Dark
-				: AxisGlamTheme::Light;
+			// canvasBackgroundLight is the authoritative theme flag on desktop
+			// (persisted by the toggle handler in mainwindow_events.cpp).
+			const bool canvasLight = s.value(QStringLiteral("view/canvasBackgroundLight"), false).toBool();
+			const AxisGlamTheme appTheme = canvasLight
+				? AxisGlamTheme::Light
+				: AxisGlamTheme::Dark;
 			applyAxisGlamTheme(app, appTheme);
 		}
 

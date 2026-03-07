@@ -31,10 +31,36 @@ void MainWindow::setChipActive(QLabel *label, bool active, const QColor &accent)
 				.arg(accent.red()).arg(accent.green()).arg(accent.blue()))
 		: (darkUi
 			? QStringLiteral("QLabel { color: rgba(188, 200, 214, 0.72); background-color: rgba(18, 24, 34, 140); border: 1px solid rgba(98, 120, 146, 0.34); border-radius: 10px; padding: 2px 8px; font-size: 11px; }")
-			: QStringLiteral("QLabel { color: rgba(52, 72, 98, 0.88); background-color: rgba(236, 244, 252, 0.95); border: 1px solid rgba(120, 150, 182, 0.52); border-radius: 10px; padding: 2px 8px; font-size: 11px; }"));
+			: QStringLiteral("QLabel { color: rgba(52, 72, 98, 0.88); background-color: rgba(224, 232, 242, 0.95); border: 1px solid rgba(120, 150, 182, 0.52); border-radius: 10px; padding: 2px 8px; font-size: 11px; }"));
 
 	label->setStyleSheet(base);
 
+}
+
+void MainWindow::refreshStatusChipThemes() {
+	// Re-apply theme-sensitive styles to every status-bar chip.
+	// updateSnapGridStatus() handles snap / grid / canvas-background pills.
+	updateSnapGridStatus();
+
+	// Info pills (always active, neutral blue accent)
+	const QColor infoAccent(79, 170, 255);
+	setChipActive(docStatusLabel_, true, infoAccent);
+	setChipActive(zoomStatusLabel_, true, infoAccent);
+
+	// Mode pill
+	if (modeStatusLabel_ && preview_)
+		updateToolModeStatus(preview_->tool());
+	else
+		setChipActive(modeStatusLabel_, true, QColor(168, 85, 247));
+
+	// Machine pill
+	updateMachineStatus();
+
+	// Material pill
+	if (materialLibraryStatusLabel_) {
+		const QString name = ProfilesManager::instance().activeMaterialName().trimmed();
+		setChipActive(materialLibraryStatusLabel_, !name.isEmpty());
+	}
 }
 
 QString MainWindow::statusUnitSuffix() const {

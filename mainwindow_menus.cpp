@@ -2,6 +2,7 @@
 // Extracted from main.cpp to improve compilation performance
 
 #include "mainwindow.h"
+#include "themed_overlay_widget.h"
 #include "auxiliary_dock_widget.h"
 #include "height_map_compartment.h"
 #include "license_manager.h"

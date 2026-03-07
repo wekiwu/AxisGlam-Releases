@@ -7,7 +7,9 @@ enum class AxisGlamTheme {
 	Dark,
 };
 
-// Applies the selected app-wide theme palette and base stylesheet.
+// Applies the selected app-wide theme palette (Fusion style).
+// Does NOT call app.setStyleSheet() — Fusion style paints
+// QMainWindow backgrounds from QPalette::Window automatically.
 void applyAxisGlamTheme(QApplication &app, AxisGlamTheme theme);
 
 // Backward-compatible helper (kept for existing call sites).

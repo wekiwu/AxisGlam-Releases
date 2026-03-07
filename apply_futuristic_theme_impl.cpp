@@ -40,14 +40,14 @@ void applyAxisGlamTheme(QApplication &app, AxisGlamTheme theme) {
         p.setColor(QPalette::Shadow, QColor(0, 0, 0));
         p.setColor(QPalette::PlaceholderText, QColor(150, 168, 190));
     } else {
-        p.setColor(QPalette::Window, QColor(250, 253, 255));
+        p.setColor(QPalette::Window, QColor(237, 242, 247));
         p.setColor(QPalette::WindowText, QColor(26, 36, 50));
-        p.setColor(QPalette::Base, QColor(255, 255, 255));
-        p.setColor(QPalette::AlternateBase, QColor(238, 244, 250));
+        p.setColor(QPalette::Base, QColor(245, 248, 252));
+        p.setColor(QPalette::AlternateBase, QColor(230, 236, 244));
         p.setColor(QPalette::Text, QColor(26, 36, 50));
-        p.setColor(QPalette::Button, QColor(232, 240, 248));
+        p.setColor(QPalette::Button, QColor(220, 230, 240));
         p.setColor(QPalette::ButtonText, QColor(26, 36, 50));
-        p.setColor(QPalette::ToolTipBase, QColor(255, 255, 255));
+        p.setColor(QPalette::ToolTipBase, QColor(245, 248, 252));
         p.setColor(QPalette::ToolTipText, QColor(26, 36, 50));
         p.setColor(QPalette::Highlight, QColor(0, 122, 204));
         p.setColor(QPalette::HighlightedText, QColor(255, 255, 255));
@@ -61,17 +61,16 @@ void applyAxisGlamTheme(QApplication &app, AxisGlamTheme theme) {
 
     app.setPalette(p);
 
-    // Force all widgets to re-read the updated palette by re-applying a
-    // minimal app-level stylesheet.  This triggers un-polish / re-polish,
-    // which is necessary for complete theme propagation.
-    //
-    // The layout disruption that previously pushed the status bar
-    // off-screen was caused by normalizeTopToolbars() re-showing hidden
-    // toolbars (fixed separately), NOT by this stylesheet call.  With
-    // those toolbars staying hidden and layout()->activate() in the
-    // toggle handlers, the re-polish is safe.
-    app.setStyleSheet(QStringLiteral(
-        "QMainWindow { background: palette(window); }"));
+    // Use a hardcoded-color app stylesheet (NOT palette(window)) so
+    // the global QStyleSheetStyle proxy exists for consistent layout
+    // sizing.  Using palette() here causes stale-resolution issues.
+    const QString bg = dark ? QStringLiteral("#12161e")
+                            : QStringLiteral("#edf2f7");
+    app.setStyleSheet(QStringLiteral("QMainWindow { background: %1; }").arg(bg));
+
+    // Re-assert palette: setStyleSheet triggers Fusion's standardPalette
+    // during repolish, which can clobber our custom palette roles.
+    app.setPalette(p);
 }
 
 void applyFuturisticThemeImpl(QApplication &app) {

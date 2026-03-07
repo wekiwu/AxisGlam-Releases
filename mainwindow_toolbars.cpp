@@ -4,6 +4,7 @@
 #include "penbox.h"
 #include "icons_helpers.h"
 #include "ai_tools_compartment.h"
+#include "themed_overlay_widget.h"
 
 #include <QToolBar>
 #include <QTabBar>
@@ -89,34 +90,22 @@ void MainWindow::createToolBar() {
 
 
 		// Project tabs as floating overlay on canvas
-		projectTabsOverlay_ = new QWidget(canvasContainer_);
+		projectTabsOverlay_ = new ThemedOverlayWidget(canvasContainer_);
 		projectTabsOverlay_->setObjectName(QStringLiteral("ProjectTabsOverlay"));
-		projectTabsOverlay_->setAttribute(Qt::WA_StyledBackground, true);
 		projectTabsOverlay_->setProperty("compartmentIgnoreDismiss", true);
-		projectTabsOverlay_->setStyleSheet(
-			darkUi
-				? QStringLiteral(
-					"#ProjectTabsOverlay {"
-					" background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
-					"   stop:0 rgba(22, 30, 44, 0.88), stop:1 rgba(16, 22, 34, 0.85));"
-					" border: 1px solid rgba(80, 160, 255, 0.16);"
-					" border-top: 1px solid rgba(100, 190, 255, 0.22);"
-					" border-radius: 10px;"
-					"}")
-				: QStringLiteral(
-					"#ProjectTabsOverlay {"
-					" background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
-					"   stop:0 rgba(249, 252, 255, 0.96), stop:1 rgba(236, 244, 252, 0.94));"
-					" border: 1px solid rgba(36, 120, 185, 0.20);"
-					" border-top: 1px solid rgba(88, 162, 220, 0.30);"
-					" border-radius: 10px;"
-					"}")
-		);
+		projectTabsOverlay_->setThemes(
+			{ QColor(22,30,44,224), {}, QColor(16,22,34,217), -1.0,
+			  QColor(80,160,255,41), QColor(100,190,255,56) },
+			{ QColor(235,240,247,245), {}, QColor(224,232,242,240), -1.0,
+			  QColor(36,120,185,51), QColor(88,162,220,77) },
+			10);
+		projectTabsOverlay_->setDarkTheme(darkUi);
 		{
+			const bool darkUi = palette().color(QPalette::Window).lightness() < 128;
 			auto *shadow = new QGraphicsDropShadowEffect(projectTabsOverlay_);
 			shadow->setBlurRadius(16);
 			shadow->setOffset(0, 3);
-			shadow->setColor(QColor(0, 0, 0, 120));
+			shadow->setColor(darkUi ? QColor(0, 0, 0, 120) : QColor(80, 100, 120, 60));
 			projectTabsOverlay_->setGraphicsEffect(shadow);
 		}
 
@@ -162,7 +151,7 @@ void MainWindow::createToolBar() {
 			) : QStringLiteral(
 			"QTabBar { background: transparent; border: none; }"
 			"QTabBar::tab {"
-			" background: rgba(232, 240, 248, 0.95);"
+			" background: rgba(220, 230, 240, 0.95);"
 			" color: #4e6787;"
 			" border: 1px solid rgba(36, 120, 185, 0.14);"
 			" border-bottom: 2px solid transparent;"

@@ -68,8 +68,11 @@ public:
 
 	void populateHelpSection(QAction *keyboardShortcutsAct, QAction *examplesAct = nullptr, QAction *licenseAct = nullptr, QAction *exitAct = nullptr);
 
+	void refreshThemeStyling();
+
 protected:
 	void createContent() override;
+	void showEvent(QShowEvent *event) override;
 
 private:
 	QWidget *scrollContent_ = nullptr;

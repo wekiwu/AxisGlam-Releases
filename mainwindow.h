@@ -84,6 +84,7 @@ class QTreeWidget;
 class ReorderableOperationsTable;
 class QAbstractButton;
 class QGroupBox;
+#include "themed_overlay_widget.h"
 class QTabWidget;
 class QStackedLayout;
 class QPropertyAnimation;
@@ -535,6 +536,7 @@ private:
 	void reorderLayersByMove(int fromIndex, int toIndex);
 	QColor nextLayerColor(int index) const;
 	void updateSnapGridStatus();
+	void refreshStatusChipThemes();
 	void updateSelectionOverlayInfo();
 	void setChipActive(QLabel *label, bool active, const QColor &accent = QColor(34, 197, 94));
 	QString statusUnitSuffix() const;
@@ -1465,7 +1467,7 @@ private:
 	// Toolbars
 	QToolBar *mainToolbar_ = nullptr;
 	QToolBar *machineToolbar_ = nullptr;
-	QWidget *projectTabsOverlay_ = nullptr;
+	ThemedOverlayWidget *projectTabsOverlay_ = nullptr;
 	QToolButton *workspaceOverlay2dButton_ = nullptr;
 	QToolButton *workspaceOverlay3dButton_ = nullptr;
 	QToolButton *workspaceOverlayManufactureButton_ = nullptr;
@@ -1486,7 +1488,7 @@ private:
 	QLabel *cameraStatusChip_ = nullptr;
 
 	// Tool compartment system
-	QWidget *leftToolCompartmentContainer_ = nullptr;
+	ThemedOverlayWidget *leftToolCompartmentContainer_ = nullptr;
 	QStackedWidget *leftToolCompartmentStack_ = nullptr;
 	QWidget *defaultCompartment_ = nullptr;
 	QWidget *rasterCompartment_ = nullptr;
@@ -1902,7 +1904,7 @@ private:
 	QAbstractButton *autoMapAndApplyMaterialButton_ = nullptr;
 	QAbstractButton *autoMapSettingsButton_ = nullptr;
 	QToolBar *layerPaletteBar_ = nullptr;
-	QWidget *layerPaletteOverlay_ = nullptr;
+	ThemedOverlayWidget *layerPaletteOverlay_ = nullptr;
 	QActionGroup *layerPaletteGroup_ = nullptr;
 	QVector<QAction *> layerPaletteActions_;
 	QAction *layerPaletteSpacerAction_ = nullptr;

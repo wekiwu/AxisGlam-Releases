@@ -8,6 +8,7 @@
 #include "cloud_ai_client.h"
 #include "builtin_asset_browser.h"
 #include "canvas_compartment_manager.h"
+#include "themed_overlay_widget.h"
 #include "canvas_compartment.h"
 #include "layer_toolbar_compartment.h"
 #include "advanced_layer_properties_compartment.h"
@@ -91,38 +92,25 @@
 void MainWindow::createToolCompartments() {
 		const bool darkUi = palette().color(QPalette::Window).lightness() < 128;
 		// Tool compartment overlay – floats on top of left side of canvas
-		leftToolCompartmentContainer_ = new QWidget(canvasContainer_);
+		leftToolCompartmentContainer_ = new ThemedOverlayWidget(canvasContainer_);
 		leftToolCompartmentContainer_->setObjectName(QStringLiteral("ToolCompartmentOverlay"));
-		leftToolCompartmentContainer_->setAttribute(Qt::WA_StyledBackground, true);
-		leftToolCompartmentContainer_->setStyleSheet(
-			darkUi
-				? QStringLiteral(
-					"QWidget#ToolCompartmentOverlay {"
-					"  background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
-					"    stop:0 rgba(14, 18, 28, 0.92), stop:0.5 rgba(10, 14, 22, 0.90),"
-					"    stop:1 rgba(8, 10, 18, 0.88));"
-					"  border: 1px solid rgba(64, 180, 255, 0.16);"
-					"  border-top: 1px solid rgba(100, 200, 255, 0.22);"
-					"  border-radius: 10px;"
-					"}")
-				: QStringLiteral(
-					"QWidget#ToolCompartmentOverlay {"
-					"  background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
-					"    stop:0 rgba(248, 252, 255, 0.96), stop:1 rgba(236, 244, 252, 0.94));"
-					"  border: 1px solid rgba(36, 120, 185, 0.20);"
-					"  border-top: 1px solid rgba(88, 162, 220, 0.30);"
-					"  border-radius: 10px;"
-					"}"));
+		leftToolCompartmentContainer_->setThemes(
+			{ QColor(14,18,28,234), QColor(10,14,22,230), QColor(8,10,18,224), 0.5,
+			  QColor(64,180,255,41), QColor(100,200,255,56) },
+			{ QColor(235,240,247,245), {}, QColor(224,232,242,240), -1.0,
+			  QColor(36,120,185,51), QColor(88,162,220,77) },
+			10);
+		leftToolCompartmentContainer_->setDarkTheme(darkUi);
 		
 		const int kCompartmentWidth = compartment_style::kCompartmentWidth;
 		leftToolCompartmentContainer_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
 		leftToolCompartmentContainer_->setFixedWidth(kCompartmentWidth);
 		
-		// Add shadow effect - subtle blue glow
+		// Add shadow effect - theme-aware
 		{
 			auto *shadow = new QGraphicsDropShadowEffect(leftToolCompartmentContainer_);
 			shadow->setBlurRadius(compartment_style::kShadowBlurRadius);
-			shadow->setColor(QColor(20, 100, 200, 60));
+			shadow->setColor(darkUi ? QColor(20, 100, 200, 60) : QColor(80, 100, 120, 50));
 			shadow->setOffset(compartment_style::kShadowOffsetX,
 			                  compartment_style::kShadowOffsetY);
 			leftToolCompartmentContainer_->setGraphicsEffect(shadow);
@@ -2884,6 +2872,11 @@ void MainWindow::createDefaultCompartment() {
 		shapeLayout->setSpacing(2);
 		toolGroupStack_->addWidget(shapeToolsGroup_);
 		
+		// Theme-aware button background: dark uses deep blue, light uses frosted white
+		const QString btnBg = darkUi
+			? QStringLiteral("rgba(20, 28, 40, 0.65)")
+			: QStringLiteral("rgba(220, 230, 240, 0.70)");
+
 		// Helper to add a tool-switching button that directly calls setTool
 		auto addToolBtn = [&](QVBoxLayout *targetLayout, const QString &iconName, const QString &tooltip, QAction * /*action*/) {
 			auto *btn = new QToolButton(defaultCompartment_);
@@ -2893,9 +2886,9 @@ void MainWindow::createDefaultCompartment() {
 			btn->setFixedSize(40, 40);
 			btn->setCheckable(false);
 			btn->setCursor(Qt::PointingHandCursor);
-			btn->setStyleSheet(QStringLiteral(
-				"QToolButton {"
-				"  background: palette(base);"
+			btn->setStyleSheet(
+				QStringLiteral("QToolButton {"
+				"  background: ") + btnBg + QStringLiteral(";"
 				"  border: 1px solid rgba(64, 180, 255, 0.14);"
 				"  border-radius: 8px;"
 				"  padding: 2px;"
@@ -2928,9 +2921,9 @@ void MainWindow::createDefaultCompartment() {
 			btn->setFixedSize(40, 40);
 			btn->setCheckable(false);
 			btn->setCursor(Qt::PointingHandCursor);
-			btn->setStyleSheet(QStringLiteral(
-				"QToolButton {"
-				"  background: palette(base);"
+			btn->setStyleSheet(
+				QStringLiteral("QToolButton {"
+				"  background: ") + btnBg + QStringLiteral(";"
 				"  border: 1px solid rgba(64, 180, 255, 0.14);"
 				"  border-radius: 8px;"
 				"  padding: 2px;"
@@ -3161,61 +3154,29 @@ void MainWindow::createDefaultCompartment() {
 		}
 		connect(appThemeToggleBtn_, &QToolButton::toggled, this, [this](bool darkOn) {
 			auto *app = qobject_cast<QApplication *>(QCoreApplication::instance());
-			if (!app) {
-				return;
-			}
+			if (!app) return;
 
-			applyAxisGlamTheme(*app, darkOn ? AxisGlamTheme::Dark : AxisGlamTheme::Light);
 			QSettings s("AxisGlam", "AxisGlam");
 			s.setValue(QStringLiteral("ui/theme"), darkOn ? QStringLiteral("dark") : QStringLiteral("light"));
 
-			if (auto *sb = statusBar()) {
-				sb->setStyleSheet(darkOn
-					? QStringLiteral("QStatusBar { background: rgba(28, 34, 44, 0.98); border-top: 1px solid rgba(150,170,196,0.28); }")
-					: QStringLiteral("QStatusBar { background: rgba(236, 244, 252, 0.96); border-top: 1px solid rgba(36,120,185,0.18); }"));
-			}
+			// Remove old effects — their cached source pixmaps hold stale renderings.
+			if (leftToolCompartmentContainer_) leftToolCompartmentContainer_->setGraphicsEffect(nullptr);
+			if (projectTabsOverlay_)           projectTabsOverlay_->setGraphicsEffect(nullptr);
+			if (layerPaletteOverlay_)          layerPaletteOverlay_->setGraphicsEffect(nullptr);
+			if (rightRailCompartment_)         rightRailCompartment_->setGraphicsEffect(nullptr);
 
-			if (leftToolCompartmentContainer_) {
-				leftToolCompartmentContainer_->setStyleSheet(darkOn
-					? QStringLiteral(
-						"QWidget#ToolCompartmentOverlay {"
-						"  background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
-						"    stop:0 rgba(14, 18, 28, 0.92), stop:0.5 rgba(10, 14, 22, 0.90),"
-						"    stop:1 rgba(8, 10, 18, 0.88));"
-						"  border: 1px solid rgba(64, 180, 255, 0.16);"
-						"  border-top: 1px solid rgba(100, 200, 255, 0.22);"
-						"  border-radius: 10px;"
-						"}")
-					: QStringLiteral(
-						"QWidget#ToolCompartmentOverlay {"
-						"  background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
-						"    stop:0 rgba(248, 252, 255, 0.96), stop:1 rgba(236, 244, 252, 0.94));"
-						"  border: 1px solid rgba(36, 120, 185, 0.20);"
-						"  border-top: 1px solid rgba(88, 162, 220, 0.30);"
-						"  border-radius: 10px;"
-						"}"));
-			}
+			// Apply global palette.
+			applyAxisGlamTheme(*app, darkOn ? AxisGlamTheme::Dark : AxisGlamTheme::Light);
 
-			if (projectTabsOverlay_) {
-				projectTabsOverlay_->setStyleSheet(darkOn
-					? QStringLiteral(
-						"#ProjectTabsOverlay {"
-						" background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
-						"   stop:0 rgba(22, 30, 44, 0.88), stop:1 rgba(16, 22, 34, 0.85));"
-						" border: 1px solid rgba(80, 160, 255, 0.16);"
-						" border-top: 1px solid rgba(100, 190, 255, 0.22);"
-						" border-radius: 10px;"
-						"}")
-					: QStringLiteral(
-						"#ProjectTabsOverlay {"
-						" background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
-						"   stop:0 rgba(249, 252, 255, 0.96), stop:1 rgba(236, 244, 252, 0.94));"
-						" border: 1px solid rgba(36, 120, 185, 0.20);"
-						" border-top: 1px solid rgba(88, 162, 220, 0.30);"
-						" border-radius: 10px;"
-						"}"));
-			}
+			// Overlay backgrounds are painted directly via ThemedOverlayWidget::paintEvent.
+			// No stylesheets involved — just flip the theme flag on each overlay.
+			if (leftToolCompartmentContainer_) leftToolCompartmentContainer_->setDarkTheme(darkOn);
+			if (projectTabsOverlay_)           projectTabsOverlay_->setDarkTheme(darkOn);
+			if (layerPaletteOverlay_)          layerPaletteOverlay_->setDarkTheme(darkOn);
+			// rightRailCompartment_ handled by refreshThemeStyling() below
 
+			// projectTabsBar_ doesn't use property selectors (too complex
+			// with close-button icon URL), so use setStyleSheet for it
 			if (projectTabsBar_) {
 				projectTabsBar_->setStyleSheet(darkOn
 					? QStringLiteral(
@@ -3239,7 +3200,7 @@ void MainWindow::createDefaultCompartment() {
 					: QStringLiteral(
 						"QTabBar { background: transparent; border: none; }"
 						"QTabBar::tab {"
-						" background: rgba(232, 240, 248, 0.95);"
+						" background: rgba(220, 230, 240, 0.95);"
 						" color: #4e6787;"
 						" border: 1px solid rgba(36, 120, 185, 0.14);"
 						" border-bottom: 2px solid transparent;"
@@ -3256,30 +3217,33 @@ void MainWindow::createDefaultCompartment() {
 						"}"));
 			}
 
-			if (rightRailCompartment_) rightRailCompartment_->refreshThemeStyling();
-			if (layerToolbarCompartment_) layerToolbarCompartment_->refreshThemeStyling();
-			if (advancedLayerPropertiesCompartment_) advancedLayerPropertiesCompartment_->refreshThemeStyling();
-			if (layerPaletteOverlay_) {
-				layerPaletteOverlay_->setStyleSheet(darkOn
-					? QStringLiteral(
-						"QWidget#LayerPaletteOverlay {"
-						" background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
-						"   stop:0 rgba(18, 22, 32, 0.95), stop:0.5 rgba(12, 16, 24, 0.93),"
-						"   stop:1 rgba(8, 10, 18, 0.90));"
-						" border: 1px solid rgba(64, 180, 255, 0.18);"
-						" border-top: 1px solid rgba(100, 200, 255, 0.25);"
-						" border-radius: 12px;"
-						"}")
-					: QStringLiteral(
-						"QWidget#LayerPaletteOverlay {"
-						" background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
-						"   stop:0 rgba(250, 253, 255, 0.96), stop:0.5 rgba(240, 247, 253, 0.95),"
-						"   stop:1 rgba(232, 242, 251, 0.94));"
-						" border: 1px solid rgba(36, 120, 185, 0.20);"
-						" border-top: 1px solid rgba(88, 162, 220, 0.30);"
-						" border-radius: 12px;"
-						"}"));
+			// Swap button/bar background colors
+			if (leftToolCompartmentContainer_) {
+				const QString darkBg = QStringLiteral("rgba(20, 28, 40, 0.65)");
+				const QString lightBg = QStringLiteral("rgba(220, 230, 240, 0.70)");
+				const auto btns = leftToolCompartmentContainer_->findChildren<QToolButton*>();
+				for (auto *btn : btns) {
+					QString qss = btn->styleSheet();
+					if (darkOn)
+						qss.replace(lightBg, darkBg);
+					else
+						qss.replace(darkBg, lightBg);
+					btn->setStyleSheet(qss);
+				}
 			}
+
+			if (layerPaletteBar_) {
+				QString qss = layerPaletteBar_->styleSheet();
+				const QString darkBg = QStringLiteral("rgba(20, 28, 40, 0.65)");
+				const QString lightBg = QStringLiteral("rgba(220, 230, 240, 0.70)");
+				if (darkOn)
+					qss.replace(lightBg, darkBg);
+				else
+					qss.replace(darkBg, lightBg);
+				layerPaletteBar_->setStyleSheet(qss);
+			}
+
+			// --- Post-palette updates ---
 			if (appThemeToggleBtn_) {
 				appThemeToggleBtn_->setText(darkOn
 					? QString::fromUtf8("\xf0\x9f\x8c\x99")
@@ -3288,15 +3252,41 @@ void MainWindow::createDefaultCompartment() {
 					? QStringLiteral("App theme: Dark (click to switch to Light)")
 					: QStringLiteral("App theme: Light (click to switch to Dark)"));
 			}
-			updateSnapGridStatus();
 
-			// After the palette change, force the QMainWindow layout to
-			// recalculate immediately so toolbars, central widget, and
-			// status bar settle within the existing (maximized) bounds.
-			// invalidate() only marks dirty; activate() forces the
-			// recalculation.
+			if (auto *sb = statusBar()) {
+				sb->setStyleSheet(darkOn
+					? QStringLiteral("QStatusBar { background: rgba(28, 34, 44, 0.98); border-top: 1px solid rgba(150,170,196,0.28); }")
+					: QStringLiteral("QStatusBar { background: rgba(224, 232, 242, 0.96); border-top: 1px solid rgba(36,120,185,0.18); }"));
+			}
+
+			if (rightRailCompartment_) rightRailCompartment_->refreshThemeStyling(darkOn);
+			if (layerToolbarCompartment_) layerToolbarCompartment_->refreshThemeStyling();
+			if (advancedLayerPropertiesCompartment_) advancedLayerPropertiesCompartment_->refreshThemeStyling();
+			refreshStatusChipThemes();
+
 			if (auto *lo = layout())
 				lo->activate();
+
+			// Recreate shadow effects after the event loop processes
+			// the pending paint events from the theme changes above.
+			QTimer::singleShot(50, this, [this, darkOn]() {
+				auto addShadow = [](QWidget *w, const QColor &col, qreal blur, qreal dx, qreal dy) {
+					if (!w) return;
+					auto *fx = new QGraphicsDropShadowEffect(w);
+					fx->setBlurRadius(blur);
+					fx->setColor(col);
+					fx->setOffset(dx, dy);
+					w->setGraphicsEffect(fx);
+				};
+				const QColor leftShadow  = darkOn ? QColor(20, 100, 200, 60) : QColor(80, 100, 120, 50);
+				const QColor tabsShadow  = darkOn ? QColor(0, 0, 0, 120)     : QColor(80, 100, 120, 60);
+				const QColor layerShadow = darkOn ? QColor(20, 100, 200, 50) : QColor(80, 100, 120, 45);
+				const QColor railShadow  = darkOn ? QColor(20, 100, 200, 46) : QColor(80, 100, 120, 40);
+				addShadow(leftToolCompartmentContainer_, leftShadow, 20, 0, 3);
+				addShadow(projectTabsOverlay_, tabsShadow, 16, 0, 3);
+				addShadow(layerPaletteOverlay_, layerShadow, 20, -2, 3);
+				addShadow(rightRailCompartment_, railShadow, 16, -1, 2);
+			});
 		});
 
 		// Machine (opens machine manager compartment)
@@ -3358,9 +3348,9 @@ void MainWindow::createDefaultCompartment() {
 			alignMenuBtn->setIconSize(QSize(18, 18));
 			alignMenuBtn->setFixedSize(40, 40);
 			alignMenuBtn->setCursor(Qt::PointingHandCursor);
-			alignMenuBtn->setStyleSheet(QStringLiteral(
-				"QToolButton {"
-				"  background: palette(base);"
+			alignMenuBtn->setStyleSheet(
+				QStringLiteral("QToolButton {"
+				"  background: ") + btnBg + QStringLiteral(";"
 				"  border: 1px solid rgba(64, 180, 255, 0.14);"
 				"  border-radius: 8px;"
 				"  padding: 2px;"
@@ -3402,9 +3392,9 @@ void MainWindow::createDefaultCompartment() {
 			arrangeMenuBtn->setIconSize(QSize(18, 18));
 			arrangeMenuBtn->setFixedSize(40, 40);
 			arrangeMenuBtn->setCursor(Qt::PointingHandCursor);
-			arrangeMenuBtn->setStyleSheet(QStringLiteral(
-				"QToolButton {"
-				"  background: palette(base);"
+			arrangeMenuBtn->setStyleSheet(
+				QStringLiteral("QToolButton {"
+				"  background: ") + btnBg + QStringLiteral(";"
 				"  border: 1px solid rgba(64, 180, 255, 0.14);"
 				"  border-radius: 8px;"
 				"  padding: 2px;"

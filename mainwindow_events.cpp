@@ -1,4 +1,5 @@
 #include "mainwindow.h"
+#include "themed_overlay_widget.h"
 #include "menu_compartment.h"
 #include "canvas_3d_widget.h"
 #include "shortcut_overlay.h"
@@ -8,6 +9,8 @@
 #include "layer_toolbar_compartment.h"
 #include "ai_tools_compartment.h"
 #include "apply_futuristic_theme.h"
+#include "right_rail_compartment.h"
+#include "advanced_layer_properties_compartment.h"
 
 // Qt Gui for event handling
 #include <QEvent>
@@ -27,6 +30,7 @@
 #include <QMimeData>
 #include <QFileInfo>
 #include <QDebug>
+#include <QGraphicsDropShadowEffect>
 #include <QJsonDocument>
 #include <QJsonObject>
 
@@ -332,18 +336,124 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
 				if (app) {
 					applyAxisGlamTheme(*app, darkOn ? AxisGlamTheme::Dark : AxisGlamTheme::Light);
 				}
+
+				// Update overlay compartment backgrounds (ThemedOverlayWidget)
+				if (leftToolCompartmentContainer_) {
+					leftToolCompartmentContainer_->setGraphicsEffect(nullptr);
+					leftToolCompartmentContainer_->setDarkTheme(darkOn);
+				}
+				if (projectTabsOverlay_) {
+					projectTabsOverlay_->setGraphicsEffect(nullptr);
+					projectTabsOverlay_->setDarkTheme(darkOn);
+				}
+				if (layerPaletteOverlay_) {
+					layerPaletteOverlay_->setGraphicsEffect(nullptr);
+					layerPaletteOverlay_->setDarkTheme(darkOn);
+				}
+				if (rightRailCompartment_) {
+					rightRailCompartment_->setGraphicsEffect(nullptr);
+					rightRailCompartment_->refreshThemeStyling(darkOn);
+				}
+
+				// Update projectTabsBar_ stylesheet
+				if (projectTabsBar_) {
+					projectTabsBar_->setStyleSheet(darkOn
+						? QStringLiteral(
+							"QTabBar { background: transparent; border: none; }"
+							"QTabBar::tab {"
+							" background: rgba(22, 30, 44, 0.82);"
+							" color: #8aa3c7;"
+							" border: 1px solid rgba(80, 160, 255, 0.12);"
+							" border-bottom: 2px solid transparent;"
+							" border-radius: 7px;"
+							" padding: 5px 12px;"
+							" font-size: 11px;"
+							" font-weight: 500;"
+							"}"
+							"QTabBar::tab:selected {"
+							" background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 rgba(56, 88, 132, 0.95), stop:1 rgba(38, 64, 100, 0.95));"
+							" color: #eef6ff;"
+							" border: 1px solid rgba(80, 160, 255, 0.45);"
+							" border-bottom: 2px solid rgba(120, 200, 255, 0.9);"
+							"}")
+						: QStringLiteral(
+							"QTabBar { background: transparent; border: none; }"
+							"QTabBar::tab {"
+							" background: rgba(220, 230, 240, 0.95);"
+							" color: #4e6787;"
+							" border: 1px solid rgba(36, 120, 185, 0.14);"
+							" border-bottom: 2px solid transparent;"
+							" border-radius: 7px;"
+							" padding: 5px 12px;"
+							" font-size: 11px;"
+							" font-weight: 500;"
+							"}"
+							"QTabBar::tab:selected {"
+							" background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 rgba(72,132,204,0.95), stop:1 rgba(52,104,176,0.95));"
+							" color: #ffffff;"
+							" border: 1px solid rgba(36, 120, 185, 0.50);"
+							" border-bottom: 2px solid rgba(114, 178, 232, 0.92);"
+							"}"));
+				}
+
+				// Swap button backgrounds in left tool compartment
+				if (leftToolCompartmentContainer_) {
+					const QString darkBg = QStringLiteral("rgba(20, 28, 40, 0.65)");
+					const QString lightBg = QStringLiteral("rgba(220, 230, 240, 0.70)");
+					const auto btns = leftToolCompartmentContainer_->findChildren<QToolButton*>();
+					for (auto *btn : btns) {
+						QString qss = btn->styleSheet();
+						if (darkOn)
+							qss.replace(lightBg, darkBg);
+						else
+							qss.replace(darkBg, lightBg);
+						btn->setStyleSheet(qss);
+					}
+				}
+
+				// Swap layer palette bar background
+				if (layerPaletteBar_) {
+					QString qss = layerPaletteBar_->styleSheet();
+					const QString darkBg = QStringLiteral("rgba(20, 28, 40, 0.65)");
+					const QString lightBg = QStringLiteral("rgba(220, 230, 240, 0.70)");
+					if (darkOn)
+						qss.replace(lightBg, darkBg);
+					else
+						qss.replace(darkBg, lightBg);
+					layerPaletteBar_->setStyleSheet(qss);
+				}
+
 				if (auto *sb = statusBar()) {
 					sb->setStyleSheet(darkOn
 						? QStringLiteral("QStatusBar { background: rgba(28, 34, 44, 0.98); border-top: 1px solid rgba(150,170,196,0.28); }")
-						: QStringLiteral("QStatusBar { background: rgba(236, 244, 252, 0.96); border-top: 1px solid rgba(36,120,185,0.18); }"));
+						: QStringLiteral("QStatusBar { background: rgba(224, 232, 242, 0.96); border-top: 1px solid rgba(36,120,185,0.18); }"));
 				}
-				QSettings sTheme("AxisGlam", "AxisGlam");
-				sTheme.setValue(QStringLiteral("ui/theme"), darkOn ? QStringLiteral("dark") : QStringLiteral("light"));
+				if (layerToolbarCompartment_) layerToolbarCompartment_->refreshThemeStyling();
+				if (advancedLayerPropertiesCompartment_) advancedLayerPropertiesCompartment_->refreshThemeStyling();
+				refreshStatusChipThemes();
 
-				// Force immediate layout recalculation within maximized bounds.
-				// invalidate() only marks dirty; activate() forces it.
 				if (auto *lo = layout())
 					lo->activate();
+
+				// Recreate shadow effects after paint completes
+				QTimer::singleShot(50, this, [this, darkOn]() {
+					auto addShadow = [](QWidget *w, const QColor &col, qreal blur, qreal dx, qreal dy) {
+						if (!w) return;
+						auto *fx = new QGraphicsDropShadowEffect(w);
+						fx->setBlurRadius(blur);
+						fx->setColor(col);
+						fx->setOffset(dx, dy);
+						w->setGraphicsEffect(fx);
+					};
+					const QColor leftShadow  = darkOn ? QColor(20, 100, 200, 60) : QColor(80, 100, 120, 50);
+					const QColor tabsShadow  = darkOn ? QColor(0, 0, 0, 120)     : QColor(80, 100, 120, 60);
+					const QColor layerShadow = darkOn ? QColor(20, 100, 200, 50) : QColor(80, 100, 120, 45);
+					const QColor railShadow  = darkOn ? QColor(20, 100, 200, 46) : QColor(80, 100, 120, 40);
+					addShadow(leftToolCompartmentContainer_, leftShadow, 20, 0, 3);
+					addShadow(projectTabsOverlay_, tabsShadow, 16, 0, 3);
+					addShadow(layerPaletteOverlay_, layerShadow, 20, -2, 3);
+					addShadow(rightRailCompartment_, railShadow, 16, -1, 2);
+				});
 			}
 			if (bgToggleBtn_) {
 				QSignalBlocker b(bgToggleBtn_);

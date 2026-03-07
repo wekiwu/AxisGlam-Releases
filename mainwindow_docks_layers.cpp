@@ -1,4 +1,5 @@
 #include "mainwindow.h"
+#include "themed_overlay_widget.h"
 #include "icons_helpers.h"
 #include "layer_item_delegate.h"
 #include "reorderable_operations_table.h"
