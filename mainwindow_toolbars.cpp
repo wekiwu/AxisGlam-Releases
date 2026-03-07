@@ -42,6 +42,7 @@ QMetaObject::Connection connectCheckStateChangedCompat(QCheckBox *check, const Q
 #include <QInputDialog>
 
 void MainWindow::createToolBar() {
+		const bool darkUi = palette().color(QPalette::Window).lightness() < 128;
 
 		// Top toolbars are split into logical rows to avoid overflow and improve scanning.
 
@@ -92,14 +93,25 @@ void MainWindow::createToolBar() {
 		projectTabsOverlay_->setObjectName(QStringLiteral("ProjectTabsOverlay"));
 		projectTabsOverlay_->setAttribute(Qt::WA_StyledBackground, true);
 		projectTabsOverlay_->setProperty("compartmentIgnoreDismiss", true);
-		projectTabsOverlay_->setStyleSheet(QStringLiteral(
-			"#ProjectTabsOverlay {"
-			" background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
-			"   stop:0 rgba(22, 30, 44, 0.88), stop:1 rgba(16, 22, 34, 0.85));"
-			" border: 1px solid rgba(80, 160, 255, 0.16);"
-			" border-top: 1px solid rgba(100, 190, 255, 0.22);"
-			" border-radius: 10px;"
-			"}"));
+		projectTabsOverlay_->setStyleSheet(
+			darkUi
+				? QStringLiteral(
+					"#ProjectTabsOverlay {"
+					" background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
+					"   stop:0 rgba(22, 30, 44, 0.88), stop:1 rgba(16, 22, 34, 0.85));"
+					" border: 1px solid rgba(80, 160, 255, 0.16);"
+					" border-top: 1px solid rgba(100, 190, 255, 0.22);"
+					" border-radius: 10px;"
+					"}")
+				: QStringLiteral(
+					"#ProjectTabsOverlay {"
+					" background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
+					"   stop:0 rgba(249, 252, 255, 0.96), stop:1 rgba(236, 244, 252, 0.94));"
+					" border: 1px solid rgba(36, 120, 185, 0.20);"
+					" border-top: 1px solid rgba(88, 162, 220, 0.30);"
+					" border-radius: 10px;"
+					"}")
+		);
 		{
 			auto *shadow = new QGraphicsDropShadowEffect(projectTabsOverlay_);
 			shadow->setBlurRadius(16);
@@ -138,8 +150,8 @@ void MainWindow::createToolBar() {
 		projectTabsBar_->setElideMode(Qt::ElideMiddle);
 		projectTabsBar_->setUsesScrollButtons(true);
 		projectTabsBar_->setExpanding(false);
-		projectTabsBar_->setStyleSheet(
-			QStringLiteral(
+		const QString projectTabsStyle =
+			(darkUi ? QStringLiteral(
 			"QTabBar { background: transparent; border: none; }"
 			"QTabBar::tab {"
 			" background: rgba(22, 30, 44, 0.82);"
@@ -147,7 +159,16 @@ void MainWindow::createToolBar() {
 			" border: 1px solid rgba(80, 160, 255, 0.12);"
 			" border-bottom: 2px solid transparent;"
 			" border-radius: 7px;"
-			)
+			) : QStringLiteral(
+			"QTabBar { background: transparent; border: none; }"
+			"QTabBar::tab {"
+			" background: rgba(232, 240, 248, 0.95);"
+			" color: #4e6787;"
+			" border: 1px solid rgba(36, 120, 185, 0.14);"
+			" border-bottom: 2px solid transparent;"
+			" border-radius: 7px;"
+			" }"
+			))
 #if defined(__ANDROID__) || defined(Q_OS_IOS)
 			+ QStringLiteral(
 			" padding: 4px 10px 4px 8px;"
@@ -163,7 +184,7 @@ void MainWindow::createToolBar() {
 			" font-size: 12px;"
 			)
 #endif
-			+ QStringLiteral(
+			+ (darkUi ? QStringLiteral(
 			" font-weight: 500;"
 			"}"
 			"QTabBar::tab:selected {"
@@ -178,20 +199,37 @@ void MainWindow::createToolBar() {
 			" color: #c8d4e6;"
 			" border: 1px solid rgba(80, 160, 255, 0.22);"
 			"}"
+			) : QStringLiteral(
+			" font-weight: 500;"
+			"}"
+			"QTabBar::tab:selected {"
+			" background: qlineargradient(x1:0,y1:0,x2:0,y2:1,"
+			"   stop:0 rgba(72,132,204,0.95), stop:1 rgba(52,104,176,0.95));"
+			" color: #ffffff;"
+			" border: 1px solid rgba(36, 120, 185, 0.50);"
+			" border-bottom: 2px solid rgba(114, 178, 232, 0.92);"
+			"}"
+			"QTabBar::tab:hover:!selected {"
+			" background: rgba(218, 232, 246, 0.98);"
+			" color: #324c6e;"
+			" border: 1px solid rgba(36, 120, 185, 0.24);"
+			"}"
+			))
+			+ QStringLiteral(
 			"QTabBar::tab:last {"
 			" min-width: 0px;"
 			" padding: 5px 9px;"
 			" font-size: 14px;"
 			" font-weight: bold;"
-			" color: rgba(160, 174, 192, 0.65);"
-			" background: rgba(255, 255, 255, 0.05);"
-			" border: 1px solid rgba(255, 255, 255, 0.07);"
+			" color: rgba(98, 122, 148, 0.78);"
+			" background: rgba(255, 255, 255, 0.45);"
+			" border: 1px solid rgba(36, 120, 185, 0.12);"
 			" border-bottom: 2px solid transparent;"
 			"}"
 			"QTabBar::tab:last:hover {"
-			" color: #d0d8e8;"
-			" background: rgba(40, 60, 90, 0.85);"
-			" border: 1px solid rgba(80, 160, 255, 0.28);"
+			" color: #355274;"
+			" background: rgba(214, 230, 246, 0.95);"
+			" border: 1px solid rgba(36, 120, 185, 0.28);"
 			"}"
 			"QTabBar::close-button {"
 			" image: url(%1);"
@@ -213,7 +251,8 @@ void MainWindow::createToolBar() {
 			" width: 0px; max-width: 0px; padding: 0px; margin: 0px;"
 			" image: none;"
 			"}"
-		).arg(s_closeIconUrl));
+			);
+		projectTabsBar_->setStyleSheet(projectTabsStyle.arg(s_closeIconUrl));
 
 		tabsLayout->addWidget(projectTabsBar_);
 
@@ -223,7 +262,9 @@ void MainWindow::createToolBar() {
 		modeSeparator->setFixedWidth(1);
 		modeSeparator->setFixedHeight(24);
 		modeSeparator->setStyleSheet(QStringLiteral(
-			"background: rgba(80, 160, 255, 0.18); border: none;"));
+			"background: %1; border: none;")
+			.arg(darkUi ? QStringLiteral("rgba(80, 160, 255, 0.18)")
+				: QStringLiteral("rgba(36, 120, 185, 0.22)")));
 		tabsLayout->addSpacing(6);
 		tabsLayout->addWidget(modeSeparator, 0, Qt::AlignVCenter);
 		tabsLayout->addSpacing(2);
@@ -233,7 +274,7 @@ void MainWindow::createToolBar() {
 		workspaceSwitchLayout->setContentsMargins(4, 0, 0, 0);
 		workspaceSwitchLayout->setSpacing(2);
 
-		auto makeWorkspaceButton = [this](const QString &text, const QString &toolTip) {
+		auto makeWorkspaceButton = [this, darkUi](const QString &text, const QString &toolTip) {
 			auto *btn = new QToolButton(projectTabsOverlay_);
 			btn->setText(text);
 			btn->setToolTip(toolTip);
@@ -241,7 +282,7 @@ void MainWindow::createToolBar() {
 			btn->setAutoExclusive(true);
 			btn->setCursor(Qt::PointingHandCursor);
 			btn->setToolButtonStyle(Qt::ToolButtonTextOnly);
-			btn->setStyleSheet(QStringLiteral(
+			btn->setStyleSheet(darkUi ? QStringLiteral(
 				"QToolButton {"
 				"  color: rgba(156, 174, 200, 0.90);"
 				"  background: rgba(20, 28, 42, 0.65);"
@@ -268,8 +309,34 @@ void MainWindow::createToolBar() {
 				"  color: rgba(120, 138, 160, 0.65);"
 				"  background: rgba(16, 22, 34, 0.45);"
 				"  border: 1px solid rgba(60, 80, 110, 0.18);"
+				"}") : QStringLiteral(
+				"QToolButton {"
+				"  color: rgba(66, 88, 116, 0.95);"
+				"  background: rgba(236, 242, 249, 0.92);"
+				"  border: 1px solid rgba(36, 120, 185, 0.18);"
+				"  border-radius: 5px;"
+				"  padding: 4px 10px;"
+				"  min-width: 32px;"
+				"  font-size: 11px;"
+				"  font-weight: 600;"
+				"  letter-spacing: 0.3px;"
 				"}"
-			));
+				"QToolButton:hover {"
+				"  color: rgba(32, 58, 86, 0.96);"
+				"  background: rgba(218, 232, 246, 0.98);"
+				"  border: 1px solid rgba(36, 120, 185, 0.30);"
+				"}"
+				"QToolButton:checked {"
+				"  color: rgba(255, 255, 255, 0.98);"
+				"  background: qlineargradient(x1:0,y1:0,x2:0,y2:1,"
+				"    stop:0 rgba(72,132,204,0.94), stop:1 rgba(52,104,176,0.94));"
+				"  border: 1px solid rgba(36, 120, 185, 0.55);"
+				"}"
+				"QToolButton:disabled {"
+				"  color: rgba(120, 138, 160, 0.65);"
+				"  background: rgba(226, 234, 242, 0.78);"
+				"  border: 1px solid rgba(140, 160, 184, 0.22);"
+				"}"));
 			return btn;
 		};
 

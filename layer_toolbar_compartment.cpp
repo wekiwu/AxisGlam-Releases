@@ -3,44 +3,65 @@
 #include <QLabel>
 #include <QPushButton>
 #include <QVBoxLayout>
+#include <QPalette>
 
 LayerToolbarCompartment::LayerToolbarCompartment(QWidget *parent)
 	: CanvasCompartment(parent) {
 	createContent();
 	setCompartmentStyle(QString(), QColor(64, 180, 255), 860, 94);
-	// Apply modern styling to input fields
+	refreshThemeStyling();
+}
+
+void LayerToolbarCompartment::refreshThemeStyling() {
+	const bool dark = palette().color(QPalette::Window).lightness() < 128;
+	if (dark) {
+		setStyleSheet(
+			"QLabel#CompartmentHeader { color: rgba(207,227,255,0.9); font-size: 9px; "
+			"  font-weight: 700; letter-spacing: 1.1px; } "
+			"QWidget#ContentWidget { background: rgba(0,0,0,0.6); "
+			"  border: 1px solid rgba(79,170,255,0.25); border-radius: 10px; } "
+			"QLabel#FieldLabel { color: rgba(207,227,255,0.9); font-size: 9px; "
+			"  font-weight: 600; letter-spacing: 0px; } "
+			"QWidget#FieldBlock { background: rgba(0,0,0,0.2); border: 1px solid rgba(79,170,255,0.15); "
+			"  border-radius: 7px; } "
+			"QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox { "
+			"  background: rgba(0,0,0,0.4); border: 1px solid rgba(79,170,255,0.2); "
+			"  border-radius: 5px; padding: 2px 6px; color: #cfe3ff; font-size: 10px; "
+			"  min-height: 24px; max-height: 24px; } "
+			"QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus { "
+			"  border-color: rgba(79,170,255,0.5); } "
+			"QComboBox::drop-down { border: none; width: 16px; } "
+			"QPushButton#AdvancedBtn { "
+			"  background: rgba(79,170,255,0.15); color: rgba(207,227,255,0.9); "
+			"  border: 1px solid rgba(79,170,255,0.3); border-radius: 5px; "
+			"  font-size: 9px; font-weight: 600; padding: 4px 8px; min-height: 24px; }"
+			"QPushButton#AdvancedBtn:hover { background: rgba(79,170,255,0.25); }"
+			"QPushButton#AdvancedBtn:pressed { background: rgba(79,170,255,0.35); }");
+		return;
+	}
+
 	setStyleSheet(
-		"QLabel#CompartmentHeader { color: rgba(207,227,255,0.9); font-size: 9px; "
+		"QLabel#CompartmentHeader { color: rgba(20,42,70,0.95); font-size: 9px; "
 		"  font-weight: 700; letter-spacing: 1.1px; } "
-		"QWidget#ContentWidget { background: rgba(0,0,0,0.6); "
-		"  border: 1px solid rgba(79,170,255,0.25); border-radius: 10px; } "
-		"QLabel#FieldLabel { color: rgba(207,227,255,0.9); font-size: 9px; "
+		"QWidget#ContentWidget { background: rgba(255,255,255,0.94); "
+		"  border: 1px solid rgba(36,120,185,0.28); border-radius: 10px; } "
+		"QLabel#FieldLabel { color: rgba(24,48,77,0.9); font-size: 9px; "
 		"  font-weight: 600; letter-spacing: 0px; } "
-		"QLabel#SectionLabel { color: rgba(79,170,255,0.7); font-size: 9px; "
-		"  font-weight: 600; letter-spacing: 0.5px; } "
-		"QFrame#SectionDivider { border-top: 1px solid rgba(79,170,255,0.25); } "
-		"QWidget#FieldBlock { background: rgba(0,0,0,0.2); border: 1px solid rgba(79,170,255,0.15); "
+		"QWidget#FieldBlock { background: rgba(244,250,255,0.9); border: 1px solid rgba(36,120,185,0.18); "
 		"  border-radius: 7px; } "
 		"QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox { "
-		"  background: rgba(0,0,0,0.4); border: 1px solid rgba(79,170,255,0.2); "
-	"  border-radius: 5px; padding: 2px 6px; color: #cfe3ff; font-size: 10px; "
-	"  min-height: 24px; max-height: 24px; "
-		"} "
+		"  background: rgba(255,255,255,0.98); border: 1px solid rgba(36,120,185,0.2); "
+		"  border-radius: 5px; padding: 2px 6px; color: #1a2f49; font-size: 10px; "
+		"  min-height: 24px; max-height: 24px; } "
 		"QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus { "
-		"  border-color: rgba(79,170,255,0.5); } "
+		"  border-color: rgba(36,120,185,0.58); } "
 		"QComboBox::drop-down { border: none; width: 16px; } "
-		"QCheckBox { color: rgba(255,255,255,0.75); font-size: 10px; spacing: 5px; } "
-		"QCheckBox::indicator { width: 13px; height: 13px; border-radius: 3px; "
-		"  border: 1px solid rgba(79,170,255,0.3); background: rgba(0,0,0,0.3); } "
-		"QCheckBox::indicator:checked { background: rgba(79,170,255,0.45); "
-		"  border-color: rgba(79,170,255,0.65); }"
 		"QPushButton#AdvancedBtn { "
-		"  background: rgba(79,170,255,0.15); color: rgba(207,227,255,0.9); "
-		"  border: 1px solid rgba(79,170,255,0.3); border-radius: 5px; "
+		"  background: rgba(36,120,185,0.12); color: rgba(24,48,77,0.92); "
+		"  border: 1px solid rgba(36,120,185,0.35); border-radius: 5px; "
 		"  font-size: 9px; font-weight: 600; padding: 4px 8px; min-height: 24px; }"
-		"QPushButton#AdvancedBtn:hover { background: rgba(79,170,255,0.25); }"
-		"QPushButton#AdvancedBtn:pressed { background: rgba(79,170,255,0.35); }"
-	);
+		"QPushButton#AdvancedBtn:hover { background: rgba(36,120,185,0.2); }"
+		"QPushButton#AdvancedBtn:pressed { background: rgba(36,120,185,0.3); }");
 }
 
 void LayerToolbarCompartment::createContent() {

@@ -38,6 +38,10 @@ QString probeTypeDisplayName(ProbeType t);
 struct ProbeConfig {
 	ProbeType type = ProbeType::ZSurfaceTouch;
 
+	// Probing command family (G38.2/G38.3/G38.4/G38.5)
+	// Default is G38.2 (toward, error on miss).
+	QString probeCommand = QStringLiteral("G38.2");
+
 	// Movement
 	double seekFeedRate = 200.0;      // mm/min, initial fast approach
 	double probeFeedRate = 50.0;      // mm/min, slow precision probe

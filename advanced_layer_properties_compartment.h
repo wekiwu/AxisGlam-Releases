@@ -9,6 +9,7 @@ class AdvancedLayerPropertiesCompartment : public CanvasCompartment {
 	Q_OBJECT
 public:
 	explicit AdvancedLayerPropertiesCompartment(QWidget *parent = nullptr);
+	void refreshThemeStyling();
 	
 	// Accessors for main window to wire up connections
 	QCheckBox* wobbleCheck() const { return wobbleCheck_; }

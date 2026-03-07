@@ -23,6 +23,7 @@
 #include <QDateTime>
 #include <QTextStream>
 #include <QScreen>
+#include <QWindow>
 
 // Project headers - entry point dependencies
 #include "crash_handler.h"
@@ -127,7 +128,14 @@ int main(int argc, char **argv) {
 		const QString appDataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
 		QDir().mkpath(appDataDir);
 
-		applyFuturisticThemeImpl(app);
+		{
+			QSettings s("AxisGlam", "AxisGlam");
+			const QString storedTheme = s.value(QStringLiteral("ui/theme"), QStringLiteral("light")).toString().trimmed().toLower();
+			const AxisGlamTheme appTheme = (storedTheme == QStringLiteral("dark"))
+				? AxisGlamTheme::Dark
+				: AxisGlamTheme::Light;
+			applyAxisGlamTheme(app, appTheme);
+		}
 
 		// Initialize default compartment positions in QSettings (for first-time launch)
 		{
@@ -158,38 +166,30 @@ int main(int argc, char **argv) {
 			s.sync();  // Ensure written to disk
 		}
 
+		// One-time cleanup: nuke stale saved geometry that may contain
+		// poisoned data from previous frameless/fullscreen builds.
+		{
+			QSettings s("AxisGlam", "AxisGlam");
+			static const QString kCleanupKey = QStringLiteral("internal/geometryCleanupV3");
+			if (!s.value(kCleanupKey, false).toBool()) {
+				s.remove(QStringLiteral("MainWindow/geometry"));
+				s.remove(QStringLiteral("MainWindow/state"));
+				s.setValue(kCleanupKey, true);
+				s.sync();
+			}
+		}
+
 		MainWindow w;
 
-		// Use native desktop title bar/window controls (minimize/maximize/close).
-		// Mobile keeps fullscreen behavior below.
-		w.setWindowFlag(Qt::FramelessWindowHint, false);
+		// Window flags are set in the MainWindow constructor (mainwindow_init.cpp).
+		// Geometry is restored in restoreWindowStateOrDefault() (mainwindow_events.cpp).
+		// Do NOT add extra setWindowFlags / setGeometry / timer passes here — they
+		// fight with the window manager and push the title bar off screen.
 
 #if defined(__ANDROID__) || defined(Q_OS_IOS)
 		w.showFullScreen();
 #else
 		w.showMaximized();
-
-		// Final desktop safety pass: force native title bar after first show.
-		QTimer::singleShot(0, &w, [&w]() {
-			if (w.isFullScreen()) {
-				w.setWindowState(w.windowState() & ~Qt::WindowFullScreen);
-				w.showNormal();
-				w.showMaximized();
-			}
-			const Qt::WindowFlags desktopFlags =
-				(w.windowFlags()
-					| Qt::Window
-					| Qt::WindowTitleHint
-					| Qt::WindowSystemMenuHint
-					| Qt::WindowMinMaxButtonsHint
-					| Qt::WindowCloseButtonHint)
-				& ~Qt::FramelessWindowHint;
-			if (desktopFlags != w.windowFlags()) {
-				w.setWindowFlags(desktopFlags);
-				// Preserve taskbar-safe desktop bounds after flag changes.
-				w.showMaximized();
-			}
-		});
 #endif
 
 		autosave_helpers::logAppEvent(QString("MainWindow shown. visible=%1, active=%2")

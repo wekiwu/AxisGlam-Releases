@@ -3654,8 +3654,18 @@ void MainWindow::createGrblDock() {
 		
 		// Check for other controller types that need special handling
 		// Smoothie supports G-code streaming, so route through the controller
-		if (mt == QStringLiteral("smoothie")) {
+		if (mt == QStringLiteral("smoothie") ||
+		    mt == QStringLiteral("industrial")) {
 			return SendMethod::GcodeController;
+		}
+		if (mt == QStringLiteral("centroid") ||
+		    mt == QStringLiteral("centroid_cnc") ||
+		    mt == QStringLiteral("rottler") ||
+		    mt == QStringLiteral("rottler_cnc") ||
+		    mt == QStringLiteral("cnc_mill_4axis") ||
+		    mt == QStringLiteral("cnc_mill_5axis") ||
+		    mt == QStringLiteral("cnc_mill_6axis")) {
+			return SendMethod::GrblSerial;
 		}
 		if (mt == QStringLiteral("galvo_ezcad") ||
 		    mt == QStringLiteral("industrial") ||
@@ -3686,7 +3696,14 @@ void MainWindow::createGrblDock() {
 			|| mt == QStringLiteral("smoothie")
 			|| mt == QStringLiteral("grbl_laser")
 			|| mt == QStringLiteral("grbl_spindle")
-			|| mt == QStringLiteral("grbl_blade");
+			|| mt == QStringLiteral("grbl_blade")
+			|| mt == QStringLiteral("centroid")
+			|| mt == QStringLiteral("centroid_cnc")
+			|| mt == QStringLiteral("rottler")
+			|| mt == QStringLiteral("rottler_cnc")
+			|| mt == QStringLiteral("cnc_mill_4axis")
+			|| mt == QStringLiteral("cnc_mill_5axis")
+			|| mt == QStringLiteral("cnc_mill_6axis");
 
 		if (!looksSerialFamily) {
 			return false;

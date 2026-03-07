@@ -12,6 +12,7 @@
 #include <QPointF>
 #include <QTransform>
 #include <QColor>
+#include <QPalette>
 
 // ============================================================
 // HELPER FUNCTIONS
@@ -20,14 +21,17 @@
 void MainWindow::setChipActive(QLabel *label, bool active, const QColor &accent) {
 
 	if (!label) return;
+	const bool darkUi = label->palette().color(QPalette::Window).lightness() < 128;
 
 	const QString base = active
-
-		? QString("QLabel { color: #e6edf3; background-color: rgba(%1,%2,%3,0.25); border: 1px solid rgba(%1,%2,%3,0.6); border-radius: 10px; padding: 2px 8px; font-size: 11px; }")
-
-			.arg(accent.red()).arg(accent.green()).arg(accent.blue())
-
-		: QStringLiteral("QLabel { color: rgba(180, 190, 200, 0.5); background-color: rgba(20, 24, 32, 120); border: 1px solid rgba(100, 110, 120, 0.2); border-radius: 10px; padding: 2px 8px; font-size: 11px; }");
+		? (darkUi
+			? QString("QLabel { color: #e6edf3; background-color: rgba(%1,%2,%3,0.25); border: 1px solid rgba(%1,%2,%3,0.62); border-radius: 10px; padding: 2px 8px; font-size: 11px; }")
+				.arg(accent.red()).arg(accent.green()).arg(accent.blue())
+			: QString("QLabel { color: #1a2b42; background-color: rgba(%1,%2,%3,0.22); border: 1px solid rgba(%1,%2,%3,0.64); border-radius: 10px; padding: 2px 8px; font-size: 11px; }")
+				.arg(accent.red()).arg(accent.green()).arg(accent.blue()))
+		: (darkUi
+			? QStringLiteral("QLabel { color: rgba(188, 200, 214, 0.72); background-color: rgba(18, 24, 34, 140); border: 1px solid rgba(98, 120, 146, 0.34); border-radius: 10px; padding: 2px 8px; font-size: 11px; }")
+			: QStringLiteral("QLabel { color: rgba(52, 72, 98, 0.88); background-color: rgba(236, 244, 252, 0.95); border: 1px solid rgba(120, 150, 182, 0.52); border-radius: 10px; padding: 2px 8px; font-size: 11px; }"));
 
 	label->setStyleSheet(base);
 

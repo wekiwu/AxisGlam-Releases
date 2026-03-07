@@ -5,6 +5,7 @@
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QGroupBox>
+#include <QInputDialog>
 
 namespace laserapp {
 
@@ -169,7 +170,23 @@ void CncControlsWidget::buildUi()
 	toolChangeBtn_->setStyleSheet(QLatin1String(kButtonStyle));
 	toolChangeBtn_->setCursor(Qt::PointingHandCursor);
 	connect(toolChangeBtn_, &QPushButton::clicked, this, [this]() {
-		emit toolChangeRequested(0);
+		bool ok = false;
+		const int currentTool = qMax(1, toolLabel_ ? toolLabel_->text().mid(1).toInt() : 1);
+		const int toolNumber = QInputDialog::getInt(this,
+			QStringLiteral("Tool Change"),
+			QStringLiteral("Tool number:"),
+			currentTool,
+			1,
+			999,
+			1,
+			&ok);
+		if (!ok) return;
+
+		emit toolChangeRequested(toolNumber);
+		updateActiveTool(toolNumber);
+		if (controller_) {
+			controller_->sendCommand(QStringLiteral("T%1 M6").arg(toolNumber));
+		}
 	});
 
 	toolRow->addWidget(toolLabel_);

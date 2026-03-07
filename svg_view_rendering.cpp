@@ -301,7 +301,14 @@ void SvgView::drawBackground(QPainter *p, const QRectF &rect) {
 	if (canvasBackgroundLight_) {
 		bg = QBrush(QColor(240, 242, 245));  // Light gray background
 	} else {
-		bg = palette().brush(QPalette::Base);  // Dark background from theme
+		QColor base = palette().color(QPalette::Base);
+		// In dark app theme, pure-black artwork can disappear on a very dark canvas.
+		// Keep dark-mode canvas in a dark gray band that preserves contrast
+		// against black artwork while remaining clearly distinct from light mode.
+		if (base.lightness() < 95) {
+			base = QColor(38, 44, 54);
+		}
+		bg = QBrush(base);
 	}
 	p->fillRect(rect, bg);
 
@@ -311,23 +318,38 @@ void SvgView::drawBackground(QPainter *p, const QRectF &rect) {
 		const qreal desiredMinor = kGridTargetMinorPx * unitsPerPx;
 		const qreal minor = pickNiceGridStep(baseStep, desiredMinor);
 		const qreal major = 5.0 * minor;
+		const bool lightCanvas = canvasBackgroundLight_;
+
+		// Keep grid neutral and readable in both themes. Light mode is toned down
+		// to avoid glare; dark mode avoids neon lines while staying visible.
+		QColor effectiveGridColor = gridColor_;
+		QColor effectiveAxisColor;
+		if (lightCanvas) {
+			effectiveGridColor = QColor(112, 148, 176);
+			effectiveAxisColor = QColor(176, 110, 140);
+		} else {
+			effectiveGridColor = QColor(132, 154, 176);
+			effectiveAxisColor = QColor(214, 132, 166);
+		}
 
 		// Apply fade animation alpha
 		const int baseOpacity = std::clamp(gridOpacity_, 0, 100);
-		const int minorAlpha = int(baseOpacity * 0.45 * gridFadeAlpha_);
-		const int majorAlpha = int(baseOpacity * 0.85 * gridFadeAlpha_);
-		const int axisAlpha = int(110 * gridFadeAlpha_);
+		const qreal minorFactor = lightCanvas ? 0.26 : 0.34;
+		const qreal majorFactor = lightCanvas ? 0.44 : 0.62;
+		const int minorAlpha = int(baseOpacity * minorFactor * gridFadeAlpha_);
+		const int majorAlpha = int(baseOpacity * majorFactor * gridFadeAlpha_);
+		const int axisAlpha = int((lightCanvas ? 70 : 92) * gridFadeAlpha_);
 		const int glowIntensity = std::clamp(gridGlowIntensity_, 0, 100);
 
-		QPen minorPen(QColor(gridColor_.red(), gridColor_.green(), gridColor_.blue(), minorAlpha));
+		QPen minorPen(QColor(effectiveGridColor.red(), effectiveGridColor.green(), effectiveGridColor.blue(), minorAlpha));
 		minorPen.setCosmetic(true);
 		minorPen.setWidthF(0);
 
-		QPen majorPen(QColor(gridColor_.red(), gridColor_.green(), gridColor_.blue(), majorAlpha));
+		QPen majorPen(QColor(effectiveGridColor.red(), effectiveGridColor.green(), effectiveGridColor.blue(), majorAlpha));
 		majorPen.setCosmetic(true);
 		majorPen.setWidthF(0);
 
-		QPen axisPen(QColor(255, 90, 140, axisAlpha));
+		QPen axisPen(QColor(effectiveAxisColor.red(), effectiveAxisColor.green(), effectiveAxisColor.blue(), axisAlpha));
 		axisPen.setCosmetic(true);
 		axisPen.setWidthF(0);
 
@@ -340,8 +362,8 @@ void SvgView::drawBackground(QPainter *p, const QRectF &rect) {
 		if (glowIntensity > 0) {
 			p->save();
 			p->setRenderHint(QPainter::Antialiasing, true);
-			const int glowAlpha = int(glowIntensity * 0.3 * gridFadeAlpha_);
-			QPen glowPen(QColor(gridColor_.red(), gridColor_.green(), gridColor_.blue(), glowAlpha));
+			const int glowAlpha = int(glowIntensity * (lightCanvas ? 0.14 : 0.20) * gridFadeAlpha_);
+			QPen glowPen(QColor(effectiveGridColor.red(), effectiveGridColor.green(), effectiveGridColor.blue(), glowAlpha));
 			glowPen.setCosmetic(true);
 			glowPen.setWidthF(1.5);
 			p->setPen(glowPen);

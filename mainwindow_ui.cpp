@@ -37,13 +37,13 @@
 void MainWindow::createStatusBar() {
 
 	auto *sb = statusBar();
+	const bool darkUi = palette().color(QPalette::Window).lightness() < 128;
 
 	sb->setSizeGripEnabled(true);
 
-	sb->setStyleSheet(
-
-		"QStatusBar { background: #0f141c; border-top: 1px solid rgba(255,255,255,0.06); }"
-
+	sb->setStyleSheet(darkUi
+		? QStringLiteral("QStatusBar { background: rgba(28, 34, 44, 0.98); border-top: 1px solid rgba(150,170,196,0.28); }")
+		: QStringLiteral("QStatusBar { background: rgba(236, 244, 252, 0.96); border-top: 1px solid rgba(36,120,185,0.18); }")
 	);
 
 #ifdef Q_OS_ANDROID
@@ -146,7 +146,7 @@ void MainWindow::createStatusBar() {
 	snapStatusLabel_->setCursor(Qt::PointingHandCursor);
 	snapStatusLabel_->setToolTip("Click to cycle snap modes:\nOff → Grid → Objects → Off");
 	gridStatusLabel_ = makeChip("Grid: -", "Toggle grid visibility", 8);
-	canvasBackgroundStatusLabel_ = makeChip("Light", "Toggle between light and dark canvas background", 7);
+	canvasBackgroundStatusLabel_ = makeChip("Light", "Toggle light/dark app theme (and canvas background)", 7);
 	canvasBackgroundStatusLabel_->setMinimumWidth(70);
 #endif
 
@@ -268,6 +268,7 @@ void MainWindow::createStatusBar() {
 // ============================================================
 
 void MainWindow::createLayerPaletteBar() {
+	const bool darkUi = palette().color(QPalette::Window).lightness() < 128;
 
 	if (layerPaletteBar_) {
 		return;
@@ -280,15 +281,25 @@ void MainWindow::createLayerPaletteBar() {
 	layerPaletteOverlay_->setProperty("compartmentDragAll", true);
 	layerPaletteOverlay_->setProperty("compartmentIgnoreDismiss", true);
 	layerPaletteOverlay_->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Minimum);
-	layerPaletteOverlay_->setStyleSheet(
-		"QWidget#LayerPaletteOverlay {"
-		" background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
-		"   stop:0 rgba(18, 22, 32, 0.95), stop:0.5 rgba(12, 16, 24, 0.93),"
-		"   stop:1 rgba(8, 10, 18, 0.90));"
-		" border: 1px solid rgba(64, 180, 255, 0.18);"
-		" border-top: 1px solid rgba(100, 200, 255, 0.25);"
-		" border-radius: 12px;"
-		"}");
+	layerPaletteOverlay_->setStyleSheet(darkUi
+		? QStringLiteral(
+			"QWidget#LayerPaletteOverlay {"
+			" background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
+			"   stop:0 rgba(18, 22, 32, 0.95), stop:0.5 rgba(12, 16, 24, 0.93),"
+			"   stop:1 rgba(8, 10, 18, 0.90));"
+			" border: 1px solid rgba(64, 180, 255, 0.18);"
+			" border-top: 1px solid rgba(100, 200, 255, 0.25);"
+			" border-radius: 12px;"
+			"}")
+		: QStringLiteral(
+			"QWidget#LayerPaletteOverlay {"
+			" background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
+			"   stop:0 rgba(250, 253, 255, 0.96), stop:0.5 rgba(240, 247, 253, 0.95),"
+			"   stop:1 rgba(232, 242, 251, 0.94));"
+			" border: 1px solid rgba(36, 120, 185, 0.20);"
+			" border-top: 1px solid rgba(88, 162, 220, 0.30);"
+			" border-radius: 12px;"
+			"}"));
 
 	auto *overlayLayout = new QVBoxLayout(layerPaletteOverlay_);
 	overlayLayout->setContentsMargins(2, 2, 2, 2);
@@ -306,7 +317,7 @@ void MainWindow::createLayerPaletteBar() {
 	layerPaletteBar_->setStyleSheet(QStringLiteral(
 		"QToolBar { spacing: 2px; padding: 2px 2px; background: transparent; border: none; }"
 		"QToolButton { padding: 2px; border-radius: 6px; min-width: 22px; min-height: 22px;"
-		"  border: 1px solid transparent; }"
+		"  background: palette(base); border: 1px solid transparent; }"
 		"QToolButton:checked { background: rgba(64,180,255,0.18);"
 		"  border: 1px solid rgba(64,180,255,0.5);"
 		"  border-radius: 6px; }"
@@ -319,7 +330,7 @@ void MainWindow::createLayerPaletteBar() {
 		layerPaletteBar_->setStyleSheet(QStringLiteral(
 			"QToolBar { spacing: 2px; padding: 2px 2px; background: transparent; border: none; }"
 			"QToolButton { padding: 2px; border-radius: 5px; min-width: 18px; min-height: 18px;"
-			"  border: 1px solid transparent; }"
+			"  background: palette(base); border: 1px solid transparent; }"
 			"QToolButton:checked { background: rgba(64,180,255,0.18);"
 			"  border: 1px solid rgba(64,180,255,0.5);"
 			"  border-radius: 5px; }"
@@ -361,7 +372,11 @@ void MainWindow::createLayerPaletteBar() {
 			}
 			layerPaletteOverlay_->adjustSize();
 			const int ph = layerPaletteOverlay_->height();
-			const int leftX = 12;
+			int leftX = 12;
+			if (leftToolCompartmentContainer_ && leftToolCompartmentContainer_->isVisible() &&
+				leftToolCompartmentContainer_->parentWidget() == canvasContainer_) {
+				leftX = qMax(leftX, leftToolCompartmentContainer_->geometry().right() + 10);
+			}
 			const int bottomY = std::max(10, parentH - ph - 12);
 			layerPaletteOverlay_->move(leftX, bottomY);
 			layerPaletteOverlay_->raise();
@@ -391,7 +406,11 @@ void MainWindow::createLayerPaletteBar() {
 			}
 			layerPaletteOverlay_->adjustSize();
 			const int paletteH = std::max(layerPaletteOverlay_->sizeHint().height(), layerPaletteOverlay_->height());
-			const int leftX = 12;
+			int leftX = 12;
+			if (leftToolCompartmentContainer_ && leftToolCompartmentContainer_->isVisible() &&
+				leftToolCompartmentContainer_->parentWidget() == canvasContainer_) {
+				leftX = qMax(leftX, leftToolCompartmentContainer_->geometry().right() + 10);
+			}
 			const int bottomY = std::max(10, canvasH - paletteH - 12);
 			compartmentManager_->setCompartmentDefaultPosition("LayerPalette", QPointF(leftX, bottomY));
 			// Only reposition if user hasn't dragged it
@@ -414,7 +433,11 @@ void MainWindow::createLayerPaletteBar() {
 			}
 			layerPaletteOverlay_->adjustSize();
 			const int paletteH = std::max(layerPaletteOverlay_->sizeHint().height(), layerPaletteOverlay_->height());
-			const int leftX = 12;
+			int leftX = 12;
+			if (leftToolCompartmentContainer_ && leftToolCompartmentContainer_->isVisible() &&
+				leftToolCompartmentContainer_->parentWidget() == canvasContainer_) {
+				leftX = qMax(leftX, leftToolCompartmentContainer_->geometry().right() + 10);
+			}
 			const int bottomY = std::max(10, canvasH - paletteH - 12);
 			layerPaletteOverlay_->move(leftX, bottomY);
 		});
@@ -519,6 +542,10 @@ void MainWindow::setLayerPropertiesVisible(bool visible) {
 			const int w = layerToolbarCompartment_->width();
 			const int h = layerToolbarCompartment_->height();
 			int x = margin;
+			if (leftToolCompartmentContainer_ && leftToolCompartmentContainer_->isVisible() &&
+				leftToolCompartmentContainer_->parentWidget() == canvasContainer_) {
+				x = qMax(x, leftToolCompartmentContainer_->geometry().right() + 10);
+			}
 			int y = canvasContainer_->height() - h - margin;
 			const int xMax = std::max(margin, canvasContainer_->width() - w - margin);
 			const int yMax = std::max(margin, canvasContainer_->height() - h - margin);

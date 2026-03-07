@@ -233,13 +233,12 @@ MainWindow::MainWindow() {
 #if !defined(__ANDROID__) && !defined(Q_OS_IOS)
 	// Ensure desktop builds always use the native OS title bar and controls.
 	const Qt::WindowFlags desktopFlags =
-		(windowFlags()
-			| Qt::Window
-			| Qt::WindowTitleHint
-			| Qt::WindowSystemMenuHint
-			| Qt::WindowMinMaxButtonsHint
-			| Qt::WindowCloseButtonHint)
-		& ~Qt::FramelessWindowHint;
+		Qt::Window
+		| Qt::WindowTitleHint
+		| Qt::WindowSystemMenuHint
+		| Qt::WindowMinimizeButtonHint
+		| Qt::WindowMaximizeButtonHint
+		| Qt::WindowCloseButtonHint;
 	setWindowFlags(desktopFlags);
 #endif
 

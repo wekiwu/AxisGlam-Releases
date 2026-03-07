@@ -1,8 +1,8 @@
 #include "ruler_widget.h"
 #include <QPainter>
 #include <QMouseEvent>
+#include <QPalette>
 #include <QtMath>
-#include <vector>
 
 RulerWidget::RulerWidget(Orientation orientation, QWidget* parent)
     : QWidget(parent), orientation_(orientation) {
@@ -29,15 +29,17 @@ void RulerWidget::paintEvent(QPaintEvent*) {
     p.setRenderHint(QPainter::TextAntialiasing, true);
     p.setRenderHint(QPainter::Antialiasing, false);
 
-    // Modern color scheme matching the new theme
-    const QColor bg(18, 21, 30);  // Matches main window background
-    const QColor border(16, 185, 210, 60);  // Cyan accent border
-    const QColor tickMajor(235, 240, 250);  // Bright white for major ticks
-    const QColor tickMinor(120, 135, 160);  // Subtle gray for minor ticks
-    const QColor textCol(235, 240, 250);  // Bright readable text
+    // Theme-aware ruler colors. Keep light mode soft (not dark, not glaring)
+    // and keep dark mode clearly differentiated from light.
+    const bool darkUi = palette().color(QPalette::Window).lightness() < 128;
+    const QColor bg = darkUi ? QColor(36, 42, 50) : QColor(236, 241, 247);
+    const QColor border = darkUi ? QColor(125, 148, 172, 90) : QColor(146, 164, 184, 140);
+    const QColor tickMajor = darkUi ? QColor(220, 228, 238) : QColor(72, 86, 102);
+    const QColor tickMinor = darkUi ? QColor(150, 164, 180) : QColor(130, 143, 158);
+    const QColor textCol = darkUi ? QColor(224, 232, 242) : QColor(70, 84, 100);
 
     p.fillRect(rect(), bg);
-    p.setPen(QPen(border, 2));
+    p.setPen(QPen(border, 1));
     if (orientation_ == Horizontal) {
         p.drawLine(0, height() - 1, width(), height() - 1);
     } else {
@@ -109,7 +111,7 @@ void RulerWidget::paintEvent(QPaintEvent*) {
 
     // Font: lighter and smaller to reduce "squished" look.
     QFont f = font();
-    f.setPointSizeF(9.0);
+    f.setPointSizeF(8.5);
     f.setBold(false);
     p.setFont(f);
 

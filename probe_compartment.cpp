@@ -310,6 +310,7 @@ ProbeConfig ProbeCompartment::buildConfig() const
 	c.retractDistance   = retractSpin_->value();
 	c.maxTravelDistance = maxTravelSpin_->value();
 	c.touchPlateThickness = plateThickSpin_->value();
+	c.probeCommand      = probeCommandCombo_ ? probeCommandCombo_->currentData().toString() : QStringLiteral("G38.2");
 	c.targetWorkOffset  = targetWcsCombo_->currentData().toInt();
 	c.gridRows          = gridRowsSpin_->value();
 	c.gridCols          = gridColsSpin_->value();
@@ -320,8 +321,20 @@ ProbeConfig ProbeCompartment::buildConfig() const
 
 void ProbeCompartment::onStartProbe()
 {
+	const ProbeConfig cfg = buildConfig();
+
+	// Fallback path: when no live LaserController is bound (legacy GRBL flow),
+	// still generate probe G-code and route it through sendGcodeRequested.
 	if (!controller_ || !controller_->isConnected()) {
-		resultText_->setText(QStringLiteral("Error: Not connected to machine"));
+		workflow_->setConfig(cfg);
+		const QStringList lines = workflow_->generateProbeGcode();
+		if (lines.isEmpty()) {
+			resultText_->setText(QStringLiteral("Error: Unable to generate probe G-code"));
+			return;
+		}
+		emit sendGcodeRequested(lines);
+		appendResult(QStringLiteral("Generated %1 probe lines and queued to machine sender")
+			.arg(lines.size()));
 		return;
 	}
 
@@ -330,7 +343,7 @@ void ProbeCompartment::onStartProbe()
 	resultText_->clear();
 	resultText_->append(QStringLiteral("Starting probe..."));
 
-	workflow_->start(buildConfig());
+	workflow_->start(cfg);
 }
 
 void ProbeCompartment::onCancelProbe()

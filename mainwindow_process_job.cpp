@@ -2646,7 +2646,57 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 			p.end();
 
-			return QIcon(pm);
+			QImage img = pm.toImage().convertToFormat(QImage::Format_ARGB32_Premultiplied);
+			const int imgW = img.width();
+			const int imgH = img.height();
+			qint64 lumSum = 0;
+			int opaqueCount = 0;
+			for (int y = 0; y < imgH; ++y) {
+				const QRgb *row = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+				for (int x = 0; x < imgW; ++x) {
+					const int a = qAlpha(row[x]);
+					if (a < 40) continue;
+					const int lum = (qRed(row[x]) * 299 + qGreen(row[x]) * 587 + qBlue(row[x]) * 114) / 1000;
+					lumSum += lum;
+					++opaqueCount;
+				}
+			}
+			const int avgLum = (opaqueCount > 0) ? int(lumSum / opaqueCount) : 255;
+			const QColor outline = (avgLum < 132) ? QColor(255, 255, 255, 220) : QColor(0, 0, 0, 215);
+
+			QImage outlined(imgW, imgH, QImage::Format_ARGB32_Premultiplied);
+			outlined.fill(Qt::transparent);
+			auto alphaAt = [&](int x, int y) -> int {
+				if (x < 0 || y < 0 || x >= imgW || y >= imgH) return 0;
+				return qAlpha(reinterpret_cast<const QRgb *>(img.constScanLine(y))[x]);
+			};
+
+			for (int y = 0; y < imgH; ++y) {
+				QRgb *dst = reinterpret_cast<QRgb *>(outlined.scanLine(y));
+				for (int x = 0; x < imgW; ++x) {
+					if (alphaAt(x, y) > 0) continue;
+					bool nearOpaque = false;
+					for (int dy = -1; dy <= 1 && !nearOpaque; ++dy) {
+						for (int dx = -1; dx <= 1; ++dx) {
+							if (dx == 0 && dy == 0) continue;
+							if (alphaAt(x + dx, y + dy) > 48) {
+								nearOpaque = true;
+								break;
+							}
+						}
+					}
+					if (nearOpaque) {
+						dst[x] = qRgba(outline.red(), outline.green(), outline.blue(), outline.alpha());
+					}
+				}
+			}
+
+			QPainter po(&outlined);
+			po.setCompositionMode(QPainter::CompositionMode_SourceOver);
+			po.drawImage(0, 0, img);
+			po.end();
+
+			return QIcon(QPixmap::fromImage(outlined));
 
 		};
 

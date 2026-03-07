@@ -188,6 +188,16 @@ void MainWindow::selectMachineType(bool forceDialog) {
 
 		combo->addItem(machineTypeDisplayName(laserapp::MachineType::GrblBlade), machineTypeToString(laserapp::MachineType::GrblBlade));
 
+		combo->addItem(QStringLiteral("CNC Mill (4-Axis)"), QStringLiteral("cnc_mill_4axis"));
+
+		combo->addItem(QStringLiteral("CNC Mill (5-Axis)"), QStringLiteral("cnc_mill_5axis"));
+
+		combo->addItem(QStringLiteral("CNC Mill (6-Axis)"), QStringLiteral("cnc_mill_6axis"));
+
+		combo->addItem(QStringLiteral("Centroid CNC"), QStringLiteral("centroid"));
+
+		combo->addItem(QStringLiteral("Rottler CNC"), QStringLiteral("rottler"));
+
 		{
 
 			const int idx = combo->findData(machineTypeToString(machineType_));
@@ -214,7 +224,7 @@ void MainWindow::selectMachineType(bool forceDialog) {
 
 				// All backends with real controller implementations
 
-				const bool isImplemented = (info.id == QStringLiteral("grbl") || info.id == QStringLiteral("ruida") || info.id == QStringLiteral("smoothie") || info.id == QStringLiteral("galvo") || info.id == QStringLiteral("industrial") || info.id == QStringLiteral("k40") || info.id == QStringLiteral("moshi") || info.id == QStringLiteral("newly"));
+				const bool isImplemented = (info.id == QStringLiteral("grbl") || info.id == QStringLiteral("ruida") || info.id == QStringLiteral("smoothie") || info.id == QStringLiteral("galvo") || info.id == QStringLiteral("industrial") || info.id == QStringLiteral("k40") || info.id == QStringLiteral("moshi") || info.id == QStringLiteral("newly") || info.id == QStringLiteral("chained"));
 
 				const QString label = isImplemented ? info.displayName
 

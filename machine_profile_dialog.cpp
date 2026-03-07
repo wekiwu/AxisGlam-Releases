@@ -220,6 +220,10 @@ bool editMachineProfileDialog(QWidget *parent, ProfilesManager::MachineProfile &
 	typeCombo->addItem(machineTypeDisplayName(laserapp::MachineType::GalvoEzcad), QStringLiteral("galvo_ezcad"));
 	typeCombo->addItem(machineTypeDisplayName(laserapp::MachineType::Smoothie), QStringLiteral("smoothie"));
 	typeCombo->addItem(machineTypeDisplayName(laserapp::MachineType::Industrial), QStringLiteral("industrial"));
+	typeCombo->addItem(QStringLiteral("Centroid CNC"), QStringLiteral("centroid"));
+	typeCombo->addItem(QStringLiteral("Rottler CNC"), QStringLiteral("rottler"));
+	typeCombo->addItem(QStringLiteral("CNC Mill (5-Axis)"), QStringLiteral("cnc_mill_5axis"));
+	typeCombo->addItem(QStringLiteral("CNC Mill (6-Axis)"), QStringLiteral("cnc_mill_6axis"));
 	{
 		const QString mt = mp.extras.value(QStringLiteral("machineType")).toString().trimmed().toLower();
 		const int idx = mt.isEmpty() ? typeCombo->findData(QStringLiteral("grbl_laser")) : typeCombo->findData(mt);

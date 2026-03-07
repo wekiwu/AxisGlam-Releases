@@ -5,6 +5,7 @@
 #include <QResizeEvent>
 #include <QStyle>
 #include <QApplication>
+#include <QPalette>
 
 RightRailCompartment::RightRailCompartment(QWidget *parent)
     : QWidget(parent)
@@ -20,13 +21,6 @@ void RightRailCompartment::buildUi()
     setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
     setMinimumHeight(200);
     setMaximumHeight(kMaxRailHeight);
-    setStyleSheet(QStringLiteral(
-        "QWidget#RightRailCompartment {"
-        "  background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
-        "    stop:0 rgba(14, 18, 28, 0.86), stop:1 rgba(8, 10, 18, 0.82));"
-        "  border: 1px solid rgba(64, 180, 255, 0.14);"
-        "  border-radius: 10px;"
-        "}"));
 
     auto *shadow = new QGraphicsDropShadowEffect(this);
     shadow->setBlurRadius(16);
@@ -38,19 +32,22 @@ void RightRailCompartment::buildUi()
     root->setContentsMargins(4, 4, 4, 4);
     root->setSpacing(4);
 
-    auto *iconRail = new QWidget(this);
-    iconRail->setObjectName(QStringLiteral("RightRailIconRail"));
-    iconRail->setAttribute(Qt::WA_StyledBackground, true);
-    iconRail->setFixedWidth(kToolbarWidth);
-    iconRail->setStyleSheet(QStringLiteral(
-        "QWidget#RightRailIconRail {"
-        "  background: rgba(10, 14, 22, 0.68);"
-        "  border: 1px solid rgba(64, 180, 255, 0.12);"
-        "  border-radius: 8px;"
-        "}"));
-    auto *iconLayout = new QVBoxLayout(iconRail);
+    iconRail_ = new QWidget(this);
+    iconRail_->setObjectName(QStringLiteral("RightRailIconRail"));
+    iconRail_->setAttribute(Qt::WA_StyledBackground, true);
+    iconRail_->setFixedWidth(kToolbarWidth);
+    auto *iconLayout = new QVBoxLayout(iconRail_);
     iconLayout->setContentsMargins(4, 5, 4, 5);
     iconLayout->setSpacing(5);
+
+    collapseBtn_ = new QToolButton(iconRail_);
+    collapseBtn_->setCursor(Qt::PointingHandCursor);
+    collapseBtn_->setFixedSize(28, 28);
+    collapseBtn_->setAutoRaise(false);
+    connect(collapseBtn_, &QToolButton::clicked, this, [this]() {
+        setCollapsed(!collapsed_);
+    });
+    iconLayout->addWidget(collapseBtn_);
 
     struct TabDef {
         Tab tab;
@@ -66,7 +63,7 @@ void RightRailCompartment::buildUi()
     };
 
     for (const auto &def : tabs) {
-        auto *btn = new QToolButton(iconRail);
+        auto *btn = new QToolButton(iconRail_);
         btn->setCheckable(true);
         btn->setAutoExclusive(true);
         btn->setCursor(Qt::PointingHandCursor);
@@ -83,16 +80,10 @@ void RightRailCompartment::buildUi()
     iconLayout->addStretch(1);
 
     stack_ = new QStackedWidget(this);
-    stack_->setStyleSheet(QStringLiteral(
-        "QStackedWidget {"
-        "  background: rgba(8, 12, 20, 0.72);"
-        "  border: 1px solid rgba(64, 180, 255, 0.14);"
-        "  border-radius: 8px;"
-        "}"));
     stack_->setMinimumWidth(kContentWidth);
     stack_->setMaximumWidth(kContentWidth);
     root->addWidget(stack_, 1);
-    root->addWidget(iconRail, 0, Qt::AlignTop | Qt::AlignRight);
+    root->addWidget(iconRail_, 0, Qt::AlignTop | Qt::AlignRight);
 
     for (int i = 0; i < tabs.size(); ++i) {
         auto *container = new QWidget(stack_);
@@ -107,7 +98,79 @@ void RightRailCompartment::buildUi()
     currentIndex_ = Assets;
     tabButtons_[Assets]->setChecked(true);
     stack_->setCurrentIndex(Assets);
+    refreshThemeStyling();
+    setCollapsed(true);
+}
+
+void RightRailCompartment::refreshThemeStyling()
+{
+    const bool dark = palette().color(QPalette::Window).lightness() < 128;
+
+    if (dark) {
+        setStyleSheet(QStringLiteral(
+            "QWidget#RightRailCompartment {"
+            "  background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
+            "    stop:0 rgba(14, 18, 28, 0.86), stop:1 rgba(8, 10, 18, 0.82));"
+            "  border: 1px solid rgba(64, 180, 255, 0.14);"
+            "  border-radius: 10px;"
+            "}"));
+        if (iconRail_) {
+            iconRail_->setStyleSheet(QStringLiteral(
+                "QWidget#RightRailIconRail {"
+                "  background: rgba(10, 14, 22, 0.68);"
+                "  border: 1px solid rgba(64, 180, 255, 0.12);"
+                "  border-radius: 8px;"
+                "}"));
+        }
+        if (stack_) {
+            stack_->setStyleSheet(QStringLiteral(
+                "QStackedWidget {"
+                "  background: rgba(8, 12, 20, 0.72);"
+                "  border: 1px solid rgba(64, 180, 255, 0.14);"
+                "  border-radius: 8px;"
+                "}"));
+        }
+    } else {
+        setStyleSheet(QStringLiteral(
+            "QWidget#RightRailCompartment {"
+            "  background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
+            "    stop:0 rgba(250, 253, 255, 0.94), stop:1 rgba(241, 247, 253, 0.92));"
+            "  border: 1px solid rgba(36, 120, 185, 0.2);"
+            "  border-radius: 10px;"
+            "}"));
+        if (iconRail_) {
+            iconRail_->setStyleSheet(QStringLiteral(
+                "QWidget#RightRailIconRail {"
+                "  background: rgba(236, 244, 252, 0.96);"
+                "  border: 1px solid rgba(36, 120, 185, 0.18);"
+                "  border-radius: 8px;"
+                "}"));
+        }
+        if (stack_) {
+            stack_->setStyleSheet(QStringLiteral(
+                "QStackedWidget {"
+                "  background: rgba(255, 255, 255, 0.95);"
+                "  border: 1px solid rgba(36, 120, 185, 0.16);"
+                "  border-radius: 8px;"
+                "}"));
+        }
+    }
+
     updateTabStyles();
+    updateCollapseButtonVisual();
+}
+
+void RightRailCompartment::setCollapsed(bool collapsed)
+{
+    collapsed_ = collapsed;
+    if (stack_) {
+        stack_->setVisible(!collapsed_);
+    }
+    const int collapsedWidth = kToolbarWidth + 8;
+    const int expandedWidth = kContentWidth + kToolbarWidth + 6;
+    setFixedWidth(collapsed_ ? collapsedWidth : expandedWidth);
+    updateCollapseButtonVisual();
+    adjustSize();
 }
 
 void RightRailCompartment::setTabContent(Tab tab, QWidget *widget)
@@ -178,6 +241,9 @@ QIcon RightRailCompartment::chooseIcon(const QString &themeName, QStyle::Standar
 void RightRailCompartment::switchTab(int index)
 {
     if (index < 0 || index >= stack_->count()) return;
+    if (collapsed_) {
+        setCollapsed(false);
+    }
     currentIndex_ = index;
     stack_->setCurrentIndex(index);
     updateTabStyles();
@@ -186,34 +252,67 @@ void RightRailCompartment::switchTab(int index)
 
 void RightRailCompartment::updateTabStyles()
 {
+    const bool dark = palette().color(QPalette::Window).lightness() < 128;
     const QString activeStyle = QStringLiteral(
         "QToolButton {"
-        "  background: rgba(64, 180, 255, 0.16);"
-        "  color: rgba(180, 220, 255, 1.0);"
-        "  border: 1px solid rgba(64, 180, 255, 0.38);"
+        "  background: %1;"
+        "  color: %2;"
+        "  border: 1px solid %3;"
         "  border-radius: 5px;"
         "  padding: 1px;"
         "}"
         "QToolButton:hover {"
-        "  background: rgba(64, 180, 255, 0.22);"
-        "}");
+        "  background: %4;"
+        "}")
+        .arg(dark ? QStringLiteral("rgba(64, 180, 255, 0.16)") : QStringLiteral("rgba(36, 120, 185, 0.16)"))
+        .arg(dark ? QStringLiteral("rgba(180, 220, 255, 1.0)") : QStringLiteral("rgba(28, 56, 92, 0.95)"))
+        .arg(dark ? QStringLiteral("rgba(64, 180, 255, 0.38)") : QStringLiteral("rgba(36, 120, 185, 0.38)"))
+        .arg(dark ? QStringLiteral("rgba(64, 180, 255, 0.22)") : QStringLiteral("rgba(36, 120, 185, 0.22)"));
 
     const QString inactiveStyle = QStringLiteral(
         "QToolButton {"
-        "  background: rgba(14, 20, 30, 0.48);"
-        "  border: 1px solid rgba(64, 180, 255, 0.08);"
+        "  background: %1;"
+        "  border: 1px solid %2;"
         "  border-radius: 5px;"
         "  padding: 1px;"
         "}"
         "QToolButton:hover {"
-        "  background: rgba(64, 180, 255, 0.06);"
-        "  border: 1px solid rgba(64, 180, 255, 0.2);"
-        "}");
+        "  background: %3;"
+        "  border: 1px solid %4;"
+        "}")
+        .arg(dark ? QStringLiteral("rgba(14, 20, 30, 0.48)") : QStringLiteral("rgba(236, 244, 252, 0.9)"))
+        .arg(dark ? QStringLiteral("rgba(64, 180, 255, 0.08)") : QStringLiteral("rgba(36, 120, 185, 0.10)"))
+        .arg(dark ? QStringLiteral("rgba(64, 180, 255, 0.06)") : QStringLiteral("rgba(36, 120, 185, 0.10)"))
+        .arg(dark ? QStringLiteral("rgba(64, 180, 255, 0.2)") : QStringLiteral("rgba(36, 120, 185, 0.22)"));
 
     for (int i = 0; i < tabButtons_.size(); ++i) {
         tabButtons_[i]->setChecked(i == currentIndex_);
         tabButtons_[i]->setStyleSheet(i == currentIndex_ ? activeStyle : inactiveStyle);
     }
+}
+
+void RightRailCompartment::updateCollapseButtonVisual()
+{
+    if (!collapseBtn_) return;
+    collapseBtn_->setIcon(style()->standardIcon(collapsed_ ? QStyle::SP_ArrowLeft : QStyle::SP_ArrowRight));
+    collapseBtn_->setToolTip(collapsed_ ? QStringLiteral("Expand right panel") : QStringLiteral("Collapse right panel"));
+
+    const bool dark = palette().color(QPalette::Window).lightness() < 128;
+    collapseBtn_->setStyleSheet(QStringLiteral(
+        "QToolButton {"
+        "  background: %1;"
+        "  border: 1px solid %2;"
+        "  border-radius: 5px;"
+        "  padding: 1px;"
+        "}"
+        "QToolButton:hover {"
+        "  background: %3;"
+        "  border: 1px solid %4;"
+        "}")
+        .arg(dark ? QStringLiteral("rgba(14, 20, 30, 0.58)") : QStringLiteral("rgba(236, 244, 252, 0.96)"))
+        .arg(dark ? QStringLiteral("rgba(64, 180, 255, 0.16)") : QStringLiteral("rgba(36, 120, 185, 0.18)"))
+        .arg(dark ? QStringLiteral("rgba(64, 180, 255, 0.10)") : QStringLiteral("rgba(36, 120, 185, 0.12)"))
+        .arg(dark ? QStringLiteral("rgba(64, 180, 255, 0.28)") : QStringLiteral("rgba(36, 120, 185, 0.30)")));
 }
 
 void RightRailCompartment::resizeEvent(QResizeEvent *event)

@@ -1140,15 +1140,36 @@ laserapp::LaserController* MainWindow::getActiveController() const {
 			return ctrl;
 	}
 
+	QString mt;
+	{
+		const QString activeName = ProfilesManager::instance().activeMachineName().trimmed();
+		if (!activeName.isEmpty()) {
+			const auto mp = ProfilesManager::instance().machineByName(activeName);
+			mt = mp.extras.value(QStringLiteral("machineType")).toString().trimmed().toLower();
+		}
+	}
+
 	const SendMethod method = activeMachinePreferredSendMethod();
 	switch (method) {
 		case SendMethod::Ruida:
 			return ruidaController_;
 		case SendMethod::GcodeController:
-			// Explicit streaming controller (Smoothie, etc.) — return it even if not connected
-			// so callers can check connectionState() themselves
+			// Explicit controller mode (Smoothie/Industrial/Galvo/etc.) — return by
+			// active machine profile first, then fallback by connected state.
+			if (mt == QStringLiteral("smoothie") && smoothieController_)
+				return smoothieController_;
+			if (mt == QStringLiteral("industrial") && industrialController_)
+				return industrialController_;
+			if (mt == QStringLiteral("galvo_ezcad") && galvoController_)
+				return galvoController_;
+			if (mt == QStringLiteral("ruida_dsp") && ruidaController_)
+				return ruidaController_;
 			if (smoothieController_)
 				return smoothieController_;
+			if (industrialController_)
+				return industrialController_;
+			if (galvoController_)
+				return galvoController_;
 			break;
 		case SendMethod::GrblSerial:
 		case SendMethod::XtoolWifi:

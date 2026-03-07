@@ -12,6 +12,7 @@
 #include <QPointF>
 #include <QTransform>
 #include <QTimer>
+#include <QMetaObject>
 #include <QUndoStack>
 #include <QUndoGroup>
 #include <QElapsedTimer>
@@ -781,6 +782,8 @@ private:
 	void restoreWindowStateOrDefault();
 	void sanitizeWindowGeometryForCurrentScreen(bool enforceMinimumSize);
 	void normalizeTopToolbars();
+	void installWindowGeometryWatchdog();
+	void rebindScreenGeometryWatchdog();
 
 	// UI Helper methods
 	void createMaterialsDock();
@@ -1472,6 +1475,9 @@ private:
 	QToolButton *machineProfileButton_ = nullptr;
 	QToolBar *leftToolsBar_ = nullptr;
 	ToolPaletteWidget *toolPalette_ = nullptr;
+	QTimer *windowGeometryWatchdogTimer_ = nullptr;
+	QVector<QMetaObject::Connection> screenGeometryWatchConnections_;
+	bool windowGeometryWatchdogInstalled_ = false;
 
 	// Status labels
 	QLabel *machineStatusLabel_ = nullptr;
@@ -1508,6 +1514,7 @@ private:
 	QToolButton *snapToggleBtn_ = nullptr;
 	QToolButton *gridToggleBtn_ = nullptr;
 	QToolButton *bgToggleBtn_ = nullptr;
+	QToolButton *appThemeToggleBtn_ = nullptr;
 	QToolButton *machineToggleBtn_ = nullptr;
 	QToolButton *materialToggleBtn_ = nullptr;
 

@@ -3,37 +3,66 @@
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QPalette>
 #include <QVBoxLayout>
 
 AdvancedLayerPropertiesCompartment::AdvancedLayerPropertiesCompartment(QWidget *parent)
 	: CanvasCompartment(parent) {
 	createContent();
 	setCompartmentStyle(QString(), QColor(64, 180, 255), 290, 280);
-	// Apply modern styling to input fields
+	refreshThemeStyling();
+}
+
+void AdvancedLayerPropertiesCompartment::refreshThemeStyling() {
+	const bool dark = palette().color(QPalette::Window).lightness() < 128;
+	if (dark) {
+		setStyleSheet(
+			"QLabel#CompartmentHeader { color: rgba(207,227,255,0.9); font-size: 9px; "
+			"  font-weight: 700; letter-spacing: 1.1px; } "
+			"QWidget#ContentWidget { background: rgba(0,0,0,0.6); "
+			"  border: 1px solid rgba(79,170,255,0.25); border-radius: 10px; } "
+			"QLabel#FieldLabel { color: rgba(207,227,255,0.9); font-size: 10px; "
+			"  font-weight: 600; letter-spacing: 0px; } "
+			"QLabel#SectionLabel { color: rgba(79,170,255,0.7); font-size: 9px; "
+			"  font-weight: 600; letter-spacing: 0.5px; } "
+			"QFrame#SectionDivider { border-top: 1px solid rgba(79,170,255,0.25); } "
+			"QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox { "
+			"  background: rgba(0,0,0,0.4); border: 1px solid rgba(79,170,255,0.2); "
+			"  border-radius: 5px; padding: 2px 6px; color: #cfe3ff; font-size: 10px; "
+			"  min-height: 22px; max-height: 22px; } "
+			"QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus { "
+			"  border-color: rgba(79,170,255,0.5); } "
+			"QComboBox::drop-down { border: none; width: 16px; } "
+			"QCheckBox { color: rgba(255,255,255,0.75); font-size: 10px; spacing: 5px; } "
+			"QCheckBox::indicator { width: 13px; height: 13px; border-radius: 3px; "
+			"  border: 1px solid rgba(79,170,255,0.3); background: rgba(0,0,0,0.3); } "
+			"QCheckBox::indicator:checked { background: rgba(79,170,255,0.45); "
+			"  border-color: rgba(79,170,255,0.65); }");
+		return;
+	}
+
 	setStyleSheet(
-		"QLabel#CompartmentHeader { color: rgba(207,227,255,0.9); font-size: 9px; "
+		"QLabel#CompartmentHeader { color: rgba(20,42,70,0.95); font-size: 9px; "
 		"  font-weight: 700; letter-spacing: 1.1px; } "
-		"QWidget#ContentWidget { background: rgba(0,0,0,0.6); "
-		"  border: 1px solid rgba(79,170,255,0.25); border-radius: 10px; } "
-		"QLabel#FieldLabel { color: rgba(207,227,255,0.9); font-size: 10px; "
+		"QWidget#ContentWidget { background: rgba(255,255,255,0.94); "
+		"  border: 1px solid rgba(36,120,185,0.28); border-radius: 10px; } "
+		"QLabel#FieldLabel { color: rgba(24,48,77,0.9); font-size: 10px; "
 		"  font-weight: 600; letter-spacing: 0px; } "
-		"QLabel#SectionLabel { color: rgba(79,170,255,0.7); font-size: 9px; "
+		"QLabel#SectionLabel { color: rgba(36,120,185,0.8); font-size: 9px; "
 		"  font-weight: 600; letter-spacing: 0.5px; } "
-		"QFrame#SectionDivider { border-top: 1px solid rgba(79,170,255,0.25); } "
+		"QFrame#SectionDivider { border-top: 1px solid rgba(36,120,185,0.24); } "
 		"QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox { "
-		"  background: rgba(0,0,0,0.4); border: 1px solid rgba(79,170,255,0.2); "
-		"  border-radius: 5px; padding: 2px 6px; color: #cfe3ff; font-size: 10px; "
-		"  min-height: 22px; max-height: 22px; "
-		"} "
+		"  background: rgba(255,255,255,0.98); border: 1px solid rgba(36,120,185,0.2); "
+		"  border-radius: 5px; padding: 2px 6px; color: #1a2f49; font-size: 10px; "
+		"  min-height: 22px; max-height: 22px; } "
 		"QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus { "
-		"  border-color: rgba(79,170,255,0.5); } "
+		"  border-color: rgba(36,120,185,0.58); } "
 		"QComboBox::drop-down { border: none; width: 16px; } "
-		"QCheckBox { color: rgba(255,255,255,0.75); font-size: 10px; spacing: 5px; } "
+		"QCheckBox { color: rgba(24,48,77,0.9); font-size: 10px; spacing: 5px; } "
 		"QCheckBox::indicator { width: 13px; height: 13px; border-radius: 3px; "
-		"  border: 1px solid rgba(79,170,255,0.3); background: rgba(0,0,0,0.3); } "
-		"QCheckBox::indicator:checked { background: rgba(79,170,255,0.45); "
-		"  border-color: rgba(79,170,255,0.65); }"
-	);
+		"  border: 1px solid rgba(36,120,185,0.35); background: rgba(255,255,255,0.96); } "
+		"QCheckBox::indicator:checked { background: rgba(36,120,185,0.25); "
+		"  border-color: rgba(36,120,185,0.58); }");
 }
 
 void AdvancedLayerPropertiesCompartment::createContent() {

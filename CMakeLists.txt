@@ -507,6 +507,8 @@ set(LASERAPP_SOURCES
     remote_monitor_server.cpp
     remote_monitor_compartment.cpp
     grbl_controller_adapter.cpp
+    chained_controller.cpp
+    chained_controller.h
     machine_session.cpp
     fleet_manager.cpp
     plasma_thc_controller.cpp

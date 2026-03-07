@@ -21,6 +21,9 @@ public:
     enum Tab { Assets = 0, Marketplace = 1, Generate = 2, Ai = 3 };
 
     explicit RightRailCompartment(QWidget *parent = nullptr);
+    void refreshThemeStyling();
+    void setCollapsed(bool collapsed);
+    bool isCollapsed() const { return collapsed_; }
 
     /// Set the content widget for each tab (takes ownership)
     void setTabContent(Tab tab, QWidget *widget);
@@ -46,6 +49,7 @@ private:
     void buildUi();
     void switchTab(int index);
     void updateTabStyles();
+    void updateCollapseButtonVisual();
     QIcon chooseIcon(const QString &themeName, QStyle::StandardPixmap fallback) const;
 
     static constexpr int kContentWidth = 308;
@@ -53,6 +57,9 @@ private:
     static constexpr int kMaxRailHeight = 520;
 
     QVector<QToolButton *> tabButtons_;
+    QWidget *iconRail_ = nullptr;
+    QToolButton *collapseBtn_ = nullptr;
     QStackedWidget *stack_ = nullptr;
     int currentIndex_ = 0;
+    bool collapsed_ = false;
 };

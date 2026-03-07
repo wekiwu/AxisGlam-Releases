@@ -52,6 +52,7 @@
 #include "generator_ui_helpers.h"
 #include "misc_helpers.h"
 #include "compartment_style.h"
+#include "apply_futuristic_theme.h"
 #include <QLabel>
 #include <QGroupBox>
 #include <QVBoxLayout>
@@ -76,23 +77,42 @@
 #include <QInputDialog>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QListView>
+#include <QFileIconProvider>
+#include <QPalette>
+#include <QPainter>
 #include <QTimer>
+#include <QApplication>
+#include <QCoreApplication>
+#include <QScreen>
+#include <QWindow>
 #include <QtConcurrent/QtConcurrentRun>
 
 void MainWindow::createToolCompartments() {
+		const bool darkUi = palette().color(QPalette::Window).lightness() < 128;
 		// Tool compartment overlay – floats on top of left side of canvas
 		leftToolCompartmentContainer_ = new QWidget(canvasContainer_);
 		leftToolCompartmentContainer_->setObjectName(QStringLiteral("ToolCompartmentOverlay"));
 		leftToolCompartmentContainer_->setAttribute(Qt::WA_StyledBackground, true);
-		leftToolCompartmentContainer_->setStyleSheet(QStringLiteral(
-			"QWidget#ToolCompartmentOverlay {"
-			"  background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
-			"    stop:0 rgba(14, 18, 28, 0.92), stop:0.5 rgba(10, 14, 22, 0.90),"
-			"    stop:1 rgba(8, 10, 18, 0.88));"
-			"  border: 1px solid rgba(64, 180, 255, 0.16);"
-			"  border-top: 1px solid rgba(100, 200, 255, 0.22);"
-			"  border-radius: 10px;"
-			"}"));
+		leftToolCompartmentContainer_->setStyleSheet(
+			darkUi
+				? QStringLiteral(
+					"QWidget#ToolCompartmentOverlay {"
+					"  background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
+					"    stop:0 rgba(14, 18, 28, 0.92), stop:0.5 rgba(10, 14, 22, 0.90),"
+					"    stop:1 rgba(8, 10, 18, 0.88));"
+					"  border: 1px solid rgba(64, 180, 255, 0.16);"
+					"  border-top: 1px solid rgba(100, 200, 255, 0.22);"
+					"  border-radius: 10px;"
+					"}")
+				: QStringLiteral(
+					"QWidget#ToolCompartmentOverlay {"
+					"  background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
+					"    stop:0 rgba(248, 252, 255, 0.96), stop:1 rgba(236, 244, 252, 0.94));"
+					"  border: 1px solid rgba(36, 120, 185, 0.20);"
+					"  border-top: 1px solid rgba(88, 162, 220, 0.30);"
+					"  border-radius: 10px;"
+					"}"));
 		
 		const int kCompartmentWidth = compartment_style::kCompartmentWidth;
 		leftToolCompartmentContainer_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
@@ -148,14 +168,19 @@ void MainWindow:: createLayerToolbarCompartment() {
 		// Create the layer toolbar as a floating overlay compartment
 		layerToolbarCompartment_ = new LayerToolbarCompartment(canvasContainer_);
 		layerToolbarCompartment_->setProperty("compartmentIgnoreDismiss", true);
+		int leftX = 12;
+		if (leftToolCompartmentContainer_ && leftToolCompartmentContainer_->isVisible() &&
+			leftToolCompartmentContainer_->parentWidget() == canvasContainer_) {
+			leftX = qMax(leftX, leftToolCompartmentContainer_->geometry().right() + 10);
+		}
 		// Set initial position before registration (will be overridden by saved state if it exists)
-		layerToolbarCompartment_->move(12, 420);
+		layerToolbarCompartment_->move(leftX, 420);
 		
 		// Register with compartment manager
 		if (compartmentManager_) {
 #ifndef Q_OS_ANDROID
 			compartmentManager_->registerCompartment("LayerToolbar", layerToolbarCompartment_, 45);
-			compartmentManager_->setCompartmentDefaultPosition("LayerToolbar", QPointF(12, 420));
+			compartmentManager_->setCompartmentDefaultPosition("LayerToolbar", QPointF(leftX, 420));
 #endif
 		}
 		
@@ -615,6 +640,7 @@ void MainWindow::createAssetLibraryDock() {
 }
 
 void MainWindow::createRightRailCompartment() {
+	const bool darkUi = palette().color(QPalette::Window).lightness() < 128;
 	rightRailCompartment_ = new RightRailCompartment(canvasContainer_);
 
 	// --- ASSETS tab: projects + local assets + cloud workflows ---
@@ -625,14 +651,25 @@ void MainWindow::createRightRailCompartment() {
 		assetsLayout->setSpacing(0);
 
 		auto *assetTabs = new QTabWidget(assetsPage);
-		assetTabs->setStyleSheet(QStringLiteral(
-			"QTabWidget::pane { border: none; background: transparent; }"
-			"QTabBar::tab { background: rgba(20, 25, 35, 0.8); color: rgba(160, 190, 220, 0.7);"
-			"  padding: 4px 10px; border: 1px solid rgba(64, 180, 255, 0.12);"
-			"  border-bottom: none; border-radius: 4px 4px 0 0; font-size: 10px; }"
-			"QTabBar::tab:selected { background: rgba(40, 60, 90, 0.6);"
-			"  color: rgba(180, 220, 255, 1.0);"
-			"  border-bottom: 2px solid rgba(64, 180, 255, 0.6); }"));
+		assetTabs->setStyleSheet(
+			darkUi
+				? QStringLiteral(
+					"QTabWidget::pane { border: none; background: transparent; }"
+					"QTabBar::tab { background: rgba(20, 25, 35, 0.8); color: rgba(160, 190, 220, 0.7);"
+					"  padding: 4px 10px; border: 1px solid rgba(64, 180, 255, 0.12);"
+					"  border-bottom: none; border-radius: 4px 4px 0 0; font-size: 10px; }"
+					"QTabBar::tab:selected { background: rgba(40, 60, 90, 0.6);"
+					"  color: rgba(180, 220, 255, 1.0);"
+					"  border-bottom: 2px solid rgba(64, 180, 255, 0.6); }")
+				: QStringLiteral(
+					"QTabWidget::pane { border: none; background: transparent; }"
+					"QTabBar::tab { background: rgba(236, 242, 249, 0.92); color: rgba(62, 84, 112, 0.9);"
+					"  padding: 4px 10px; border: 1px solid rgba(36, 120, 185, 0.16);"
+					"  border-bottom: none; border-radius: 4px 4px 0 0; font-size: 10px; }"
+					"QTabBar::tab:selected { background: rgba(214, 230, 246, 0.98);"
+					"  color: rgba(24, 48, 77, 0.96);"
+					"  border-bottom: 2px solid rgba(36, 120, 185, 0.62); }")
+		);
 		assetTabs->setMinimumHeight(0);
 		assetTabs->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
 
@@ -644,21 +681,30 @@ void MainWindow::createRightRailCompartment() {
 			projectsLayout->setSpacing(6);
 
 			auto *projectsHint = new QLabel(
-				QStringLiteral("Open your local AxisGlam projects quickly, or load from cloud."),
+				QStringLiteral("Browse your local AxisGlam projects visually, or load from cloud."),
 				projectsPage);
 			projectsHint->setWordWrap(true);
 			projectsHint->setStyleSheet(QStringLiteral(
-				"QLabel { color: rgba(180, 210, 235, 0.78); font-size: 11px; padding: 2px 0; }"));
+				"QLabel { color: palette(text); font-size: 11px; padding: 2px 0; }"));
 			projectsLayout->addWidget(projectsHint);
 
 			auto *projectsList = new QListWidget(projectsPage);
 			projectsList->setSelectionMode(QAbstractItemView::SingleSelection);
-			projectsList->setAlternatingRowColors(true);
+			projectsList->setViewMode(QListView::IconMode);
+			projectsList->setResizeMode(QListView::Adjust);
+			projectsList->setMovement(QListView::Static);
+			projectsList->setWordWrap(true);
+			projectsList->setUniformItemSizes(false);
+			projectsList->setWrapping(true);
+			projectsList->setFlow(QListView::LeftToRight);
+			projectsList->setIconSize(QSize(112, 72));
+			projectsList->setGridSize(QSize(132, 124));
+			projectsList->setSpacing(6);
 			projectsList->setStyleSheet(QStringLiteral(
-				"QListWidget { background: rgba(8, 12, 20, 0.78);"
-				" border: 1px solid rgba(64, 180, 255, 0.16); border-radius: 6px; }"
-				"QListWidget::item { padding: 4px 6px; }"
-				"QListWidget::item:selected { background: rgba(64, 180, 255, 0.24); }"));
+				"QListWidget { background: palette(base); color: palette(text);"
+				" border: 1px solid palette(mid); border-radius: 6px; }"
+				"QListWidget::item { padding: 6px; margin: 2px; border-radius: 6px; }"
+				"QListWidget::item:selected { background: palette(highlight); color: palette(highlighted-text); }"));
 			projectsLayout->addWidget(projectsList, 1);
 
 			auto *projectsButtons = new QHBoxLayout();
@@ -680,8 +726,48 @@ void MainWindow::createRightRailCompartment() {
 			auto refreshProjectsList = [this, projectsList]() {
 				projectsList->clear();
 
+				QFileIconProvider iconProvider;
+				auto buildProjectCard = [&iconProvider](const QFileInfo &fi) {
+					const QSize cardSize(112, 72);
+					QPixmap card(cardSize);
+					card.fill(Qt::transparent);
+
+					QPainter painter(&card);
+					painter.setRenderHint(QPainter::Antialiasing, true);
+
+					QColor border(36, 120, 185, 80);
+					QColor fill(224, 236, 248, 190);
+					QColor textColor(32, 56, 88, 210);
+					if (qApp && qApp->palette().color(QPalette::Window).lightness() < 128) {
+						border = QColor(64, 180, 255, 95);
+						fill = QColor(24, 34, 50, 180);
+						textColor = QColor(206, 224, 246, 220);
+					}
+
+					painter.setPen(QPen(border, 1.0));
+					painter.setBrush(fill);
+					painter.drawRoundedRect(QRectF(0.5, 0.5, cardSize.width() - 1.0, cardSize.height() - 1.0), 8.0, 8.0);
+
+					QPixmap filePm = iconProvider.icon(fi).pixmap(40, 40);
+					if (!filePm.isNull()) {
+						const int ix = (cardSize.width() - filePm.width()) / 2;
+						painter.drawPixmap(ix, 10, filePm);
+					}
+
+					QString ext = fi.suffix().toUpper();
+					if (ext.isEmpty()) ext = QStringLiteral("FILE");
+					painter.setPen(textColor);
+					QFont f = painter.font();
+					f.setPixelSize(10);
+					f.setBold(true);
+					painter.setFont(f);
+					painter.drawText(QRect(0, cardSize.height() - 22, cardSize.width(), 16), Qt::AlignCenter, ext);
+
+					return card;
+				};
+
 				QSet<QString> seen;
-				auto addPath = [projectsList, &seen](const QString &path) {
+				auto addPath = [projectsList, &seen, &buildProjectCard](const QString &path) {
 					const QFileInfo fi(path);
 					if (!fi.exists() || !fi.isFile()) return;
 					const QString ext = fi.suffix().toLower();
@@ -690,9 +776,12 @@ void MainWindow::createRightRailCompartment() {
 					if (canonical.isEmpty() || seen.contains(canonical)) return;
 					seen.insert(canonical);
 
-					auto *item = new QListWidgetItem(
-						QStringLiteral("%1  (%2)").arg(fi.completeBaseName(), fi.lastModified().toString(QStringLiteral("yyyy-MM-dd"))),
-						projectsList);
+					auto *item = new QListWidgetItem(projectsList);
+					item->setText(QStringLiteral("%1\n%2")
+						.arg(fi.completeBaseName(), fi.lastModified().toString(QStringLiteral("yyyy-MM-dd"))));
+					item->setTextAlignment(Qt::AlignHCenter | Qt::AlignTop);
+					item->setIcon(QIcon(buildProjectCard(fi)));
+					item->setSizeHint(QSize(126, 120));
 					item->setToolTip(canonical);
 					item->setData(Qt::UserRole, canonical);
 				};
@@ -728,8 +817,10 @@ void MainWindow::createRightRailCompartment() {
 
 				if (projectsList->count() == 0) {
 					auto *empty = new QListWidgetItem(
-						QStringLiteral("No local projects found. Use Browse... or open a recent project first."),
+						QStringLiteral("No local projects found.\nUse Browse... or open a recent project first."),
 						projectsList);
+					empty->setTextAlignment(Qt::AlignCenter);
+					empty->setSizeHint(QSize(240, 72));
 					empty->setFlags(Qt::NoItemFlags);
 				}
 			};
@@ -786,7 +877,7 @@ void MainWindow::createRightRailCompartment() {
 				localPage);
 			localHint->setWordWrap(true);
 			localHint->setStyleSheet(QStringLiteral(
-				"QLabel { color: rgba(180, 210, 235, 0.72); font-size: 11px; padding: 2px 8px 0 8px; }"));
+				"QLabel { color: palette(text); font-size: 11px; padding: 2px 8px 0 8px; }"));
 			localLayout->addWidget(localHint);
 
 			builtinAssetBrowser_->setParent(localPage);
@@ -802,7 +893,7 @@ void MainWindow::createRightRailCompartment() {
 
 			auto *cloudTitle = new QLabel(QStringLiteral("Cloud Projects"), cloudPage);
 			cloudTitle->setStyleSheet(QStringLiteral(
-				"QLabel { color: rgba(64, 180, 255, 0.95); font-size: 12px; font-weight: 700; letter-spacing: 1.1px; }"));
+				"QLabel { color: palette(highlight); font-size: 12px; font-weight: 700; letter-spacing: 1.1px; }"));
 			cloudLayout->addWidget(cloudTitle);
 
 			auto *cloudHint = new QLabel(
@@ -810,7 +901,7 @@ void MainWindow::createRightRailCompartment() {
 				cloudPage);
 			cloudHint->setWordWrap(true);
 			cloudHint->setStyleSheet(QStringLiteral(
-				"QLabel { color: rgba(180, 210, 235, 0.74); font-size: 11px; }"));
+				"QLabel { color: palette(text); font-size: 11px; }"));
 			cloudLayout->addWidget(cloudHint);
 
 			auto *cloudOpenBtn = new QPushButton(QStringLiteral("Open from Cloud..."), cloudPage);
@@ -861,7 +952,7 @@ void MainWindow::createRightRailCompartment() {
 
 		auto *marketTitle = new QLabel(QStringLiteral("Marketplace"), marketplacePage);
 		marketTitle->setStyleSheet(QStringLiteral(
-			"QLabel { color: rgba(64,180,255,0.84); font-size: 12px; font-weight: 700;"
+			"QLabel { color: palette(highlight); font-size: 12px; font-weight: 700;"
 			" letter-spacing: 0.8px; padding: 2px 2px; }"));
 		marketplaceLayout->addWidget(marketTitle);
 
@@ -870,7 +961,7 @@ void MainWindow::createRightRailCompartment() {
 			marketplacePage);
 		marketHint->setWordWrap(true);
 		marketHint->setStyleSheet(QStringLiteral(
-			"QLabel { color: rgba(180,210,235,0.64); font-size: 10px; padding: 0px 2px 4px 2px; }"));
+			"QLabel { color: palette(text); font-size: 10px; padding: 0px 2px 4px 2px; }"));
 		marketplaceLayout->addWidget(marketHint);
 
 		if (assetLibraryPanel_) {
@@ -881,7 +972,7 @@ void MainWindow::createRightRailCompartment() {
 			auto *empty = new QLabel(QStringLiteral("Marketplace is currently unavailable."), marketplacePage);
 			empty->setAlignment(Qt::AlignCenter);
 			empty->setStyleSheet(QStringLiteral(
-				"QLabel { color: rgba(170,190,210,0.66); border: 1px dashed rgba(64,180,255,0.22);"
+				"QLabel { color: palette(text); border: 1px dashed palette(mid);"
 				" border-radius: 8px; padding: 12px; }"));
 			marketplaceLayout->addWidget(empty, 1);
 		}
@@ -2692,6 +2783,7 @@ void MainWindow::createMenuCompartment() {
 
 void MainWindow::createDefaultCompartment() {
 		defaultCompartment_ = new QWidget();
+		const bool darkUi = palette().color(QPalette::Window).lightness() < 128;
 		defaultCompartment_->setAttribute(Qt::WA_StyledBackground, true);
 		defaultCompartment_->setStyleSheet(
 			"QWidget { background: transparent; border: none; }");
@@ -2703,7 +2795,7 @@ void MainWindow::createDefaultCompartment() {
 		// Hamburger menu button - toggles the main menu compartment
 		menuHamburgerBtn_ = new QToolButton(defaultCompartment_);
 		menuHamburgerBtn_->setToolTip(QStringLiteral("Menu"));
-		menuHamburgerBtn_->setIcon(makeHamburgerIcon(QColor(64, 180, 255), QColor(245, 245, 255)));
+		menuHamburgerBtn_->setIcon(makeHamburgerIcon(QColor(64, 180, 255), darkUi ? QColor(245, 245, 255) : QColor(36, 64, 94)));
 		menuHamburgerBtn_->setIconSize(QSize(18, 18));
 		menuHamburgerBtn_->setFixedSize(40, 40);
 		menuHamburgerBtn_->setCheckable(true);
@@ -2803,7 +2895,7 @@ void MainWindow::createDefaultCompartment() {
 			btn->setCursor(Qt::PointingHandCursor);
 			btn->setStyleSheet(QStringLiteral(
 				"QToolButton {"
-				"  background: rgba(12, 18, 28, 0.45);"
+				"  background: palette(base);"
 				"  border: 1px solid rgba(64, 180, 255, 0.14);"
 				"  border-radius: 8px;"
 				"  padding: 2px;"
@@ -2838,7 +2930,7 @@ void MainWindow::createDefaultCompartment() {
 			btn->setCursor(Qt::PointingHandCursor);
 			btn->setStyleSheet(QStringLiteral(
 				"QToolButton {"
-				"  background: rgba(12, 18, 28, 0.45);"
+				"  background: palette(base);"
 				"  border: 1px solid rgba(64, 180, 255, 0.14);"
 				"  border-radius: 8px;"
 				"  padding: 2px;"
@@ -3043,7 +3135,168 @@ void MainWindow::createDefaultCompartment() {
 		bgToggleBtn_->setChecked(preview_ && preview_->isCanvasBackgroundLight());
 		connect(bgToggleBtn_, &QToolButton::toggled, this, [this](bool on) {
 			if (preview_) preview_->setCanvasBackgroundLight(on);
+			if (appThemeToggleBtn_) {
+				// Canvas light => app light, canvas dark => app dark.
+				appThemeToggleBtn_->setChecked(!on);
+			}
 			updateSnapGridStatus();
+		});
+
+		// App theme toggle (light/dark)
+		appThemeToggleBtn_ = makeToggleIcon(QStringLiteral("T"), "Light/dark app theme");
+		auto updateAppThemeToggleVisual = [this]() {
+			if (!appThemeToggleBtn_) return;
+			const bool darkThemeOn = appThemeToggleBtn_->isChecked();
+			appThemeToggleBtn_->setText(darkThemeOn
+				? QString::fromUtf8("\xf0\x9f\x8c\x99") // 🌙
+				: QString::fromUtf8("\xe2\x98\x80\xef\xb8\x8f")); // ☀️
+			appThemeToggleBtn_->setToolTip(darkThemeOn
+				? QStringLiteral("App theme: Dark (click to switch to Light)")
+				: QStringLiteral("App theme: Light (click to switch to Dark)"));
+		};
+		{
+			const bool darkTheme = qApp && qApp->palette().color(QPalette::Window).lightness() < 128;
+			appThemeToggleBtn_->setChecked(darkTheme);
+			updateAppThemeToggleVisual();
+		}
+		connect(appThemeToggleBtn_, &QToolButton::toggled, this, [this](bool darkOn) {
+			auto *app = qobject_cast<QApplication *>(QCoreApplication::instance());
+			if (!app) {
+				return;
+			}
+
+			applyAxisGlamTheme(*app, darkOn ? AxisGlamTheme::Dark : AxisGlamTheme::Light);
+			QSettings s("AxisGlam", "AxisGlam");
+			s.setValue(QStringLiteral("ui/theme"), darkOn ? QStringLiteral("dark") : QStringLiteral("light"));
+
+			if (auto *sb = statusBar()) {
+				sb->setStyleSheet(darkOn
+					? QStringLiteral("QStatusBar { background: rgba(28, 34, 44, 0.98); border-top: 1px solid rgba(150,170,196,0.28); }")
+					: QStringLiteral("QStatusBar { background: rgba(236, 244, 252, 0.96); border-top: 1px solid rgba(36,120,185,0.18); }"));
+			}
+
+			if (leftToolCompartmentContainer_) {
+				leftToolCompartmentContainer_->setStyleSheet(darkOn
+					? QStringLiteral(
+						"QWidget#ToolCompartmentOverlay {"
+						"  background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
+						"    stop:0 rgba(14, 18, 28, 0.92), stop:0.5 rgba(10, 14, 22, 0.90),"
+						"    stop:1 rgba(8, 10, 18, 0.88));"
+						"  border: 1px solid rgba(64, 180, 255, 0.16);"
+						"  border-top: 1px solid rgba(100, 200, 255, 0.22);"
+						"  border-radius: 10px;"
+						"}")
+					: QStringLiteral(
+						"QWidget#ToolCompartmentOverlay {"
+						"  background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
+						"    stop:0 rgba(248, 252, 255, 0.96), stop:1 rgba(236, 244, 252, 0.94));"
+						"  border: 1px solid rgba(36, 120, 185, 0.20);"
+						"  border-top: 1px solid rgba(88, 162, 220, 0.30);"
+						"  border-radius: 10px;"
+						"}"));
+			}
+
+			if (projectTabsOverlay_) {
+				projectTabsOverlay_->setStyleSheet(darkOn
+					? QStringLiteral(
+						"#ProjectTabsOverlay {"
+						" background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
+						"   stop:0 rgba(22, 30, 44, 0.88), stop:1 rgba(16, 22, 34, 0.85));"
+						" border: 1px solid rgba(80, 160, 255, 0.16);"
+						" border-top: 1px solid rgba(100, 190, 255, 0.22);"
+						" border-radius: 10px;"
+						"}")
+					: QStringLiteral(
+						"#ProjectTabsOverlay {"
+						" background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
+						"   stop:0 rgba(249, 252, 255, 0.96), stop:1 rgba(236, 244, 252, 0.94));"
+						" border: 1px solid rgba(36, 120, 185, 0.20);"
+						" border-top: 1px solid rgba(88, 162, 220, 0.30);"
+						" border-radius: 10px;"
+						"}"));
+			}
+
+			if (projectTabsBar_) {
+				projectTabsBar_->setStyleSheet(darkOn
+					? QStringLiteral(
+						"QTabBar { background: transparent; border: none; }"
+						"QTabBar::tab {"
+						" background: rgba(22, 30, 44, 0.82);"
+						" color: #8aa3c7;"
+						" border: 1px solid rgba(80, 160, 255, 0.12);"
+						" border-bottom: 2px solid transparent;"
+						" border-radius: 7px;"
+						" padding: 5px 12px;"
+						" font-size: 11px;"
+						" font-weight: 500;"
+						"}"
+						"QTabBar::tab:selected {"
+						" background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 rgba(56, 88, 132, 0.95), stop:1 rgba(38, 64, 100, 0.95));"
+						" color: #eef6ff;"
+						" border: 1px solid rgba(80, 160, 255, 0.45);"
+						" border-bottom: 2px solid rgba(120, 200, 255, 0.9);"
+						"}")
+					: QStringLiteral(
+						"QTabBar { background: transparent; border: none; }"
+						"QTabBar::tab {"
+						" background: rgba(232, 240, 248, 0.95);"
+						" color: #4e6787;"
+						" border: 1px solid rgba(36, 120, 185, 0.14);"
+						" border-bottom: 2px solid transparent;"
+						" border-radius: 7px;"
+						" padding: 5px 12px;"
+						" font-size: 11px;"
+						" font-weight: 500;"
+						"}"
+						"QTabBar::tab:selected {"
+						" background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 rgba(72,132,204,0.95), stop:1 rgba(52,104,176,0.95));"
+						" color: #ffffff;"
+						" border: 1px solid rgba(36, 120, 185, 0.50);"
+						" border-bottom: 2px solid rgba(114, 178, 232, 0.92);"
+						"}"));
+			}
+
+			if (rightRailCompartment_) rightRailCompartment_->refreshThemeStyling();
+			if (layerToolbarCompartment_) layerToolbarCompartment_->refreshThemeStyling();
+			if (advancedLayerPropertiesCompartment_) advancedLayerPropertiesCompartment_->refreshThemeStyling();
+			if (layerPaletteOverlay_) {
+				layerPaletteOverlay_->setStyleSheet(darkOn
+					? QStringLiteral(
+						"QWidget#LayerPaletteOverlay {"
+						" background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
+						"   stop:0 rgba(18, 22, 32, 0.95), stop:0.5 rgba(12, 16, 24, 0.93),"
+						"   stop:1 rgba(8, 10, 18, 0.90));"
+						" border: 1px solid rgba(64, 180, 255, 0.18);"
+						" border-top: 1px solid rgba(100, 200, 255, 0.25);"
+						" border-radius: 12px;"
+						"}")
+					: QStringLiteral(
+						"QWidget#LayerPaletteOverlay {"
+						" background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
+						"   stop:0 rgba(250, 253, 255, 0.96), stop:0.5 rgba(240, 247, 253, 0.95),"
+						"   stop:1 rgba(232, 242, 251, 0.94));"
+						" border: 1px solid rgba(36, 120, 185, 0.20);"
+						" border-top: 1px solid rgba(88, 162, 220, 0.30);"
+						" border-radius: 12px;"
+						"}"));
+			}
+			if (appThemeToggleBtn_) {
+				appThemeToggleBtn_->setText(darkOn
+					? QString::fromUtf8("\xf0\x9f\x8c\x99")
+					: QString::fromUtf8("\xe2\x98\x80\xef\xb8\x8f"));
+				appThemeToggleBtn_->setToolTip(darkOn
+					? QStringLiteral("App theme: Dark (click to switch to Light)")
+					: QStringLiteral("App theme: Light (click to switch to Dark)"));
+			}
+			updateSnapGridStatus();
+
+			// After the palette change, force the QMainWindow layout to
+			// recalculate immediately so toolbars, central widget, and
+			// status bar settle within the existing (maximized) bounds.
+			// invalidate() only marks dirty; activate() forces the
+			// recalculation.
+			if (auto *lo = layout())
+				lo->activate();
 		});
 
 		// Machine (opens machine manager compartment)
@@ -3107,7 +3360,7 @@ void MainWindow::createDefaultCompartment() {
 			alignMenuBtn->setCursor(Qt::PointingHandCursor);
 			alignMenuBtn->setStyleSheet(QStringLiteral(
 				"QToolButton {"
-				"  background: rgba(12, 18, 28, 0.45);"
+				"  background: palette(base);"
 				"  border: 1px solid rgba(64, 180, 255, 0.14);"
 				"  border-radius: 8px;"
 				"  padding: 2px;"
@@ -3151,7 +3404,7 @@ void MainWindow::createDefaultCompartment() {
 			arrangeMenuBtn->setCursor(Qt::PointingHandCursor);
 			arrangeMenuBtn->setStyleSheet(QStringLiteral(
 				"QToolButton {"
-				"  background: rgba(12, 18, 28, 0.45);"
+				"  background: palette(base);"
 				"  border: 1px solid rgba(64, 180, 255, 0.14);"
 				"  border-radius: 8px;"
 				"  padding: 2px;"

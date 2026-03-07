@@ -21,6 +21,7 @@ class LayerToolbarCompartment : public CanvasCompartment {
 	Q_OBJECT
 public:
 	explicit LayerToolbarCompartment(QWidget *parent = nullptr);
+	void refreshThemeStyling();
 	
 	// Accessors for main window to wire up connections
 	QLineEdit* nameEdit() const { return nameEdit_; }

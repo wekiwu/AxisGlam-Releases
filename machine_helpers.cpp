@@ -41,6 +41,10 @@ laserapp::MachineType machineTypeFromString(const QString &s) {
 	if (v == QLatin1String("industrial")) return laserapp::MachineType::Industrial;
 	if (v == QLatin1String("cnc_mill")) return laserapp::MachineType::CncMill;
 	if (v == QLatin1String("cnc_mill_4axis")) return laserapp::MachineType::CncMillFourAxis;
+	if (v == QLatin1String("cnc_mill_5axis")) return laserapp::MachineType::RobotScara;
+	if (v == QLatin1String("cnc_mill_6axis")) return laserapp::MachineType::Robot6Axis;
+	if (v == QLatin1String("centroid") || v == QLatin1String("centroid_cnc")) return laserapp::MachineType::CncMill;
+	if (v == QLatin1String("rottler") || v == QLatin1String("rottler_cnc")) return laserapp::MachineType::CncMill;
 	if (v == QLatin1String("fdm_printer")) return laserapp::MachineType::FdmPrinter;
 	if (v == QLatin1String("resin_printer")) return laserapp::MachineType::ResinPrinter;
 	if (v == QLatin1String("robot_6axis")) return laserapp::MachineType::Robot6Axis;

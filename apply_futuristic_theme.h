@@ -1,14 +1,14 @@
 #pragma once
 
-#include <QApplication>
-
-// Applies the futuristic dark theme. Implemented in apply_futuristic_theme.cpp
-void applyFuturisticThemeImpl(QApplication &app);
-#ifndef APPLY_FUTURISTIC_THEME_H
-#define APPLY_FUTURISTIC_THEME_H
-
 class QApplication;
 
-void applyFuturisticThemeImpl(QApplication &app);
+enum class AxisGlamTheme {
+	Light,
+	Dark,
+};
 
-#endif // APPLY_FUTURISTIC_THEME_H
+// Applies the selected app-wide theme palette and base stylesheet.
+void applyAxisGlamTheme(QApplication &app, AxisGlamTheme theme);
+
+// Backward-compatible helper (kept for existing call sites).
+void applyFuturisticThemeImpl(QApplication &app);

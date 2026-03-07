@@ -7,6 +7,7 @@
 #include "auxiliary_manager.h"
 #include "layer_toolbar_compartment.h"
 #include "ai_tools_compartment.h"
+#include "apply_futuristic_theme.h"
 
 // Qt Gui for event handling
 #include <QEvent>
@@ -22,6 +23,7 @@
 #include <QSettings>
 #include <QTimer>
 #include <QUrl>
+#include <QCoreApplication>
 #include <QMimeData>
 #include <QFileInfo>
 #include <QDebug>
@@ -31,10 +33,13 @@
 // Qt Widgets
 #include <QMainWindow>
 #include <QDockWidget>
+#include <QApplication>
 #include <QWidget>
 #include <QAbstractItemView>
 #include <QTextEdit>
 #include <QCheckBox>
+#include <QScreen>
+#include <QWindow>
 #include <QPlainTextEdit>
 #include <QTextBrowser>
 #include <QMenu>
@@ -43,9 +48,7 @@
 #include <QSignalBlocker>
 #include <QToolBar>
 #include <QTableWidget>
-#include <QScreen>
 #include <QGuiApplication>
-#include <QWindow>
 #include <QMenuBar>
 
 // Project includes (forward declarations are in mainwindow.h)
@@ -56,6 +59,36 @@
 // ============================================================================
 
 bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
+
+	// Click-away dismiss for burger menu in 2D/overlay contexts.
+	// If the click is outside the visible menu compartment, close it.
+	if (event && event->type() == QEvent::MouseButtonPress && menuCompartment_ && menuCompartment_->isVisible()) {
+		auto *me = static_cast<QMouseEvent *>(event);
+		if (me->button() == Qt::LeftButton) {
+			const QPoint globalPos = me->globalPos();
+			bool hitMenu = false;
+			if (QWidget *menuParent = menuCompartment_->parentWidget()) {
+				const QPoint localPos = menuParent->mapFromGlobal(globalPos);
+				hitMenu = menuCompartment_->geometry().contains(localPos);
+			} else {
+				hitMenu = menuCompartment_->rect().contains(menuCompartment_->mapFromGlobal(globalPos));
+			}
+
+			if (!hitMenu) {
+				menuCompartment_->setVisible(false);
+				if (menuHamburgerBtn_) {
+					QSignalBlocker blocker(menuHamburgerBtn_);
+					menuHamburgerBtn_->setChecked(false);
+				}
+				if (designCanvas3d_ && designCanvas3d_->toolCompartment()) {
+					if (auto *mb = designCanvas3d_->toolCompartment()->menuButton()) {
+						QSignalBlocker b2(mb);
+						mb->setChecked(false);
+					}
+				}
+			}
+		}
+	}
 
 	if ((obj == design3dToolsCompartment_ || obj == design3dManufactureCompartment_ || obj == designCanvas3dContainer_) && event) {
 		const QEvent::Type t = event->type();
@@ -288,6 +321,34 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
 
 			const bool newState = !preview_->isCanvasBackgroundLight();
 			preview_->setCanvasBackgroundLight(newState);
+
+			// Keep global app theme synchronized with this bottom-left pill so users
+			// see an immediate, full visual mode change.
+			const bool darkOn = !newState;
+			if (appThemeToggleBtn_) {
+				appThemeToggleBtn_->setChecked(darkOn);
+			} else {
+				auto *app = qobject_cast<QApplication *>(QCoreApplication::instance());
+				if (app) {
+					applyAxisGlamTheme(*app, darkOn ? AxisGlamTheme::Dark : AxisGlamTheme::Light);
+				}
+				if (auto *sb = statusBar()) {
+					sb->setStyleSheet(darkOn
+						? QStringLiteral("QStatusBar { background: rgba(28, 34, 44, 0.98); border-top: 1px solid rgba(150,170,196,0.28); }")
+						: QStringLiteral("QStatusBar { background: rgba(236, 244, 252, 0.96); border-top: 1px solid rgba(36,120,185,0.18); }"));
+				}
+				QSettings sTheme("AxisGlam", "AxisGlam");
+				sTheme.setValue(QStringLiteral("ui/theme"), darkOn ? QStringLiteral("dark") : QStringLiteral("light"));
+
+				// Force immediate layout recalculation within maximized bounds.
+				// invalidate() only marks dirty; activate() forces it.
+				if (auto *lo = layout())
+					lo->activate();
+			}
+			if (bgToggleBtn_) {
+				QSignalBlocker b(bgToggleBtn_);
+				bgToggleBtn_->setChecked(newState);
+			}
 
 			// Convert layer colors and shape stroke colors for better visibility
 			if (structuredDoc_.has_value()) {
@@ -1161,11 +1222,9 @@ void MainWindow::keyPressEvent(QKeyEvent *event) {
 // ============================================================================
 
 void MainWindow::saveWindowStateToSettings() {
-
-	QSettings s;
-
-	s.setValue(QStringLiteral("MainWindow/geometry"), saveGeometry());
-	s.setValue(QStringLiteral("MainWindow/state"), saveState());
+	// Geometry save is intentionally disabled.  The app always launches
+	// maximized and restoreGeometry() corrupts the maximized frame on
+	// Windows.  Nothing to save or restore.
 }
 
 
@@ -1173,35 +1232,24 @@ bool MainWindow::restoreWindowStateFromSettings() {
 
 	QSettings s;
 
-	const QByteArray geometry = s.value(QStringLiteral("MainWindow/geometry")).toByteArray();
-	const QByteArray state = s.value(QStringLiteral("MainWindow/state")).toByteArray();
-
-	// Clear toolbar state to ensure fresh layout from code (toolbars have been reorganized)
+	// Clear stale saved geometry/state — we always launch maximized and
+	// let the window manager compute correct bounds.  Restoring saved
+	// geometry via restoreGeometry() corrupts maximized frame bounds on
+	// Windows, pushing the bottom under the taskbar.
+	s.remove(QStringLiteral("MainWindow/geometry"));
 	s.remove(QStringLiteral("MainWindow/state"));
 
 	bool ok = false;
 
-	if (!geometry.isEmpty()) {
-		ok = restoreGeometry(geometry) || ok;
-	}
+	// Do NOT call restoreGeometry().  The app always launches maximized via
+	// showMaximized() in main_new.cpp.  restoreGeometry() internally calls
+	// setWindowState() and setGeometry() which corrupt the maximized frame
+	// bounds on Windows, pushing the bottom of the window under the taskbar.
+	// Just let the window manager handle it.
 
 #if !defined(__ANDROID__) && !defined(Q_OS_IOS)
-	// Defensive normalization: older saved geometry can restore fullscreen-like desktop state
-	// from previous frameless builds. Always return to native decorated desktop window mode.
 	if (isFullScreen()) {
 		setWindowState(windowState() & ~Qt::WindowFullScreen);
-		showNormal();
-	}
-	const Qt::WindowFlags desktopFlags =
-		(windowFlags()
-			| Qt::Window
-			| Qt::WindowTitleHint
-			| Qt::WindowSystemMenuHint
-			| Qt::WindowMinMaxButtonsHint
-			| Qt::WindowCloseButtonHint)
-		& ~Qt::FramelessWindowHint;
-	if (desktopFlags != windowFlags()) {
-		setWindowFlags(desktopFlags);
 	}
 #endif
 
@@ -1214,7 +1262,7 @@ bool MainWindow::restoreWindowStateFromSettings() {
 }
 
 void MainWindow::sanitizeWindowGeometryForCurrentScreen(bool enforceMinimumSize) {
-	if (isMinimized() || isMaximized() || isFullScreen()) {
+	if (isMinimized() || isFullScreen()) {
 		return;
 	}
 
@@ -1233,6 +1281,29 @@ void MainWindow::sanitizeWindowGeometryForCurrentScreen(bool enforceMinimumSize)
 	}
 
 	const QRect available = screen->availableGeometry();
+
+#if !defined(__ANDROID__) && !defined(Q_OS_IOS)
+	if (isMaximized()) {
+		// On Windows, a correctly maximized window's frameGeometry extends
+		// slightly OUTSIDE availableGeometry (thick resize borders are hidden).
+		// That is NORMAL — do NOT call setGeometry()/showMaximized() for it.
+		// Only intervene when the window is completely off every screen.
+		const QRect fg = frameGeometry();
+		bool onAnyScreen = false;
+		for (QScreen *s : QGuiApplication::screens()) {
+			if (s && fg.intersects(s->availableGeometry())) {
+				onAnyScreen = true;
+				break;
+			}
+		}
+		if (!onAnyScreen) {
+			showNormal();
+			showMaximized();
+		}
+		return;
+	}
+#endif
+
 	QRect g = geometry();
 	if (!g.isValid()) {
 		g = available;
@@ -1592,7 +1663,11 @@ void MainWindow::ensurePanelsVisible() {
 				return;
 			}
 			const int wh = qMax(40, w->height());
-			const int nx = marginX;
+			int nx = marginX;
+			if (leftToolCompartmentContainer_ && leftToolCompartmentContainer_->isVisible() &&
+				leftToolCompartmentContainer_->parentWidget() == canvasContainer_) {
+				nx = qMax(nx, leftToolCompartmentContainer_->geometry().right() + 10);
+			}
 			const int ny = qMax(marginY, canvasContainer_->height() - wh - marginY);
 			if (nx != w->x() || ny != w->y()) {
 				if (compartmentManager_) {
@@ -1650,6 +1725,7 @@ void MainWindow::ensurePanelsVisible() {
 
 
 void MainWindow::restoreWindowStateOrDefault() {
+	installWindowGeometryWatchdog();
 
 	const bool restored = restoreWindowStateFromSettings();
 	sanitizeWindowGeometryForCurrentScreen(!restored);
@@ -1665,6 +1741,107 @@ void MainWindow::restoreWindowStateOrDefault() {
 	ensurePanelsVisible();
 	normalizeTopToolbars();
 	syncDockToggleActionsFromVisibility();
+
+	// Post-show safety pass: once the event loop is running and native window
+	// metrics are finalized, keep the main window and bottom overlays on-screen.
+	QTimer::singleShot(0, this, [this]() {
+		sanitizeWindowGeometryForCurrentScreen(false);
+		if (statusBar() && !statusBar()->isVisible()) {
+			statusBar()->setVisible(true);
+		}
+		ensurePanelsVisible();
+	});
+}
+
+void MainWindow::installWindowGeometryWatchdog() {
+	if (windowGeometryWatchdogInstalled_) {
+		return;
+	}
+	windowGeometryWatchdogInstalled_ = true;
+
+	rebindScreenGeometryWatchdog();
+
+	if (!windowGeometryWatchdogTimer_) {
+		windowGeometryWatchdogTimer_ = new QTimer(this);
+		windowGeometryWatchdogTimer_->setInterval(1200);
+		windowGeometryWatchdogTimer_->setSingleShot(false);
+		connect(windowGeometryWatchdogTimer_, &QTimer::timeout, this, [this]() {
+			if (!isVisible() || isMinimized()) {
+				return;
+			}
+
+			QScreen *screen = nullptr;
+			if (windowHandle() && windowHandle()->screen()) {
+				screen = windowHandle()->screen();
+			}
+			if (!screen) {
+				screen = QGuiApplication::screenAt(frameGeometry().center());
+			}
+			if (!screen) {
+				screen = QGuiApplication::primaryScreen();
+			}
+			if (!screen) {
+				return;
+			}
+
+			const QRect available = screen->availableGeometry();
+			const QRect fg = frameGeometry();
+			const bool completelyOffScreen = !fg.intersects(available);
+			const bool needsStatusRecover = statusBar() && !statusBar()->isVisible();
+
+			if ((completelyOffScreen && !isMaximized()) || needsStatusRecover) {
+				ensurePanelsVisible();
+			}
+		});
+	}
+	windowGeometryWatchdogTimer_->start();
+
+	connect(qApp, &QGuiApplication::screenAdded, this, [this](QScreen *) {
+		rebindScreenGeometryWatchdog();
+		QTimer::singleShot(0, this, [this]() {
+			if (!isVisible() || isMinimized()) return;
+			ensurePanelsVisible();
+		});
+	});
+
+	connect(qApp, &QGuiApplication::screenRemoved, this, [this](QScreen *) {
+		rebindScreenGeometryWatchdog();
+		QTimer::singleShot(0, this, [this]() {
+			if (!isVisible() || isMinimized()) return;
+			ensurePanelsVisible();
+		});
+	});
+
+	QTimer::singleShot(0, this, [this]() {
+		if (!isVisible() || isMinimized()) return;
+		ensurePanelsVisible();
+	});
+}
+
+void MainWindow::rebindScreenGeometryWatchdog() {
+	for (const auto &c : screenGeometryWatchConnections_) {
+		QObject::disconnect(c);
+	}
+	screenGeometryWatchConnections_.clear();
+
+	const auto screens = QGuiApplication::screens();
+	for (QScreen *screen : screens) {
+		if (!screen) continue;
+
+		screenGeometryWatchConnections_.append(
+			connect(screen, &QScreen::availableGeometryChanged, this, [this](const QRect &) {
+				if (!isVisible() || isMinimized()) return;
+				QTimer::singleShot(0, this, [this]() { ensurePanelsVisible(); });
+			})
+		);
+
+		screenGeometryWatchConnections_.append(
+			connect(screen, &QScreen::geometryChanged, this, [this](const QRect &) {
+				if (!isVisible() || isMinimized()) return;
+				QTimer::singleShot(0, this, [this]() { ensurePanelsVisible(); });
+			})
+		);
+	}
 }
 
 
@@ -1805,6 +1982,13 @@ void MainWindow::normalizeTopToolbars() {
 	// Users may have an old saved QMainWindow state where these toolbars end up
 	// docked on the right (vertical) or sharing rows. Keep them as horizontal
 	// top toolbars with deterministic row breaks so nothing goes off-screen.
+	//
+	// NOTE: All traditional toolbars are permanently hidden (setVisible(false)
+	// + setMaximumHeight(0)) at the end of createToolBar(); the floating
+	// compartment system replaced them. Do NOT re-show them here — doing so
+	// makes Qt allocate toolbar-area rows (with spacing/margins) for each
+	// visible toolbar even at maxHeight(0), stealing vertical space from the
+	// central widget and pushing the status bar off-screen.
 
 	auto pinTop = [this](QToolBar *tb) {
 
@@ -1830,12 +2014,6 @@ void MainWindow::normalizeTopToolbars() {
 
 		if (tb) pinTop(tb);
 	}
-
-	// Ensure core toolbars are visible (state restore can hide them).
-	if (fileTb) fileTb->setVisible(true);
-	if (profilesTb) profilesTb->setVisible(true);
-	if (editTb) editTb->setVisible(true);
-	if (viewTb) viewTb->setVisible(true);
 }
 
 // ============================================================

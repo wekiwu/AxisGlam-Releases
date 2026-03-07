@@ -2,6 +2,7 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QPainterPath>
+#include <QImage>
 
 namespace icons_helpers {
 
@@ -13,6 +14,72 @@ static QColor neonPink() { return QColor(255, 20, 147); }
 static QColor neonGreen() { return QColor(57, 255, 20); }
 static QColor neonOrange() { return QColor(255, 140, 0); }
 static QColor electricBlue() { return QColor(125, 249, 255); }
+
+// Add a 1px contrast outline around opaque icon pixels so glyphs remain
+// readable on both light and dark toolbars.
+static QIcon makeOutlinedIcon(const QPixmap &source)
+{
+    if (source.isNull()) {
+        return QIcon(source);
+    }
+
+    QImage img = source.toImage().convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    const int w = img.width();
+    const int h = img.height();
+
+    // Estimate icon brightness from opaque pixels to choose opposite outline.
+    qint64 lumSum = 0;
+    int opaqueCount = 0;
+    for (int y = 0; y < h; ++y) {
+        const QRgb *row = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+        for (int x = 0; x < w; ++x) {
+            const int a = qAlpha(row[x]);
+            if (a < 40) continue;
+            const int lum = (qRed(row[x]) * 299 + qGreen(row[x]) * 587 + qBlue(row[x]) * 114) / 1000;
+            lumSum += lum;
+            ++opaqueCount;
+        }
+    }
+
+    const int avgLum = (opaqueCount > 0) ? int(lumSum / opaqueCount) : 255;
+    const QColor outline = (avgLum < 132) ? QColor(255, 255, 255, 220) : QColor(0, 0, 0, 215);
+
+    QImage outlined(w, h, QImage::Format_ARGB32_Premultiplied);
+    outlined.fill(Qt::transparent);
+
+    auto alphaAt = [&](int x, int y) -> int {
+        if (x < 0 || y < 0 || x >= w || y >= h) return 0;
+        return qAlpha(reinterpret_cast<const QRgb *>(img.constScanLine(y))[x]);
+    };
+
+    // Draw outline where a transparent pixel is adjacent to an opaque one.
+    for (int y = 0; y < h; ++y) {
+        QRgb *dst = reinterpret_cast<QRgb *>(outlined.scanLine(y));
+        for (int x = 0; x < w; ++x) {
+            if (alphaAt(x, y) > 0) continue;
+            bool nearOpaque = false;
+            for (int dy = -1; dy <= 1 && !nearOpaque; ++dy) {
+                for (int dx = -1; dx <= 1; ++dx) {
+                    if (dx == 0 && dy == 0) continue;
+                    if (alphaAt(x + dx, y + dy) > 48) {
+                        nearOpaque = true;
+                        break;
+                    }
+                }
+            }
+            if (nearOpaque) {
+                dst[x] = qRgba(outline.red(), outline.green(), outline.blue(), outline.alpha());
+            }
+        }
+    }
+
+    QPainter p(&outlined);
+    p.setCompositionMode(QPainter::CompositionMode_SourceOver);
+    p.drawImage(0, 0, img);
+    p.end();
+
+    return QIcon(QPixmap::fromImage(outlined));
+}
 
 // Helper to add glow effect
 static void addMiniGlow(QPainter &p, const QPainterPath &path, const QColor &glowColor, qreal radius = 3) {
@@ -84,7 +151,7 @@ QIcon makeVisibilityToggleIcon(bool isVisible, const QColor &color) {
     QPainter p(&pm);
     drawEyeIcon(&p, QRect(0, 0, size, size), isVisible, color);
     p.end();
-    return QIcon(pm);
+    return makeOutlinedIcon(pm);
 }
 
 QIcon makeLockToggleIcon(bool isLocked, const QColor &color) {
@@ -94,7 +161,7 @@ QIcon makeLockToggleIcon(bool isLocked, const QColor &color) {
     QPainter p(&pm);
     drawLockIcon(&p, QRect(0, 0, size, size), isLocked, color);
     p.end();
-    return QIcon(pm);
+    return makeOutlinedIcon(pm);
 }
 
 // Arrange icons - show layer z-order operations
@@ -237,7 +304,7 @@ QIcon makeArrangeIcon(int op, const QColor &accent, const QColor &stroke) {
     }
     
     p.end();
-    return QIcon(pm);
+    return makeOutlinedIcon(pm);
 }
 
 QIcon makeAlignIcon(int op, const QColor &accent, const QColor &stroke) {
@@ -377,7 +444,7 @@ QIcon makeAlignIcon(int op, const QColor &accent, const QColor &stroke) {
     }
     
     p.end();
-    return QIcon(pm);
+    return makeOutlinedIcon(pm);
 }
 
 QIcon makeDistributeIcon(int op, const QColor &accent, const QColor &stroke) {
@@ -487,7 +554,7 @@ QIcon makeDistributeIcon(int op, const QColor &accent, const QColor &stroke) {
     }
     
     p.end();
-    return QIcon(pm);
+    return makeOutlinedIcon(pm);
 }
 
 QIcon makeCenterIcon(int axis, const QColor &accent, const QColor &stroke) {
@@ -552,7 +619,7 @@ QIcon makeCenterIcon(int axis, const QColor &accent, const QColor &stroke) {
     }
 
     p.end();
-    return QIcon(pm);
+    return makeOutlinedIcon(pm);
 }
 
 QIcon makeGroupIcon(bool ungroup, const QColor &accent, const QColor &stroke) {
@@ -623,7 +690,7 @@ QIcon makeGroupIcon(bool ungroup, const QColor &accent, const QColor &stroke) {
     p.drawLine(QPointF(13.0, 15.0), QPointF(16.0, 15.0));
     
     p.end();
-    return QIcon(pm);
+    return makeOutlinedIcon(pm);
 }
 
 QPointF pivotPointForRect(const QRectF &r, int pivotEnumValue) {
@@ -700,7 +767,7 @@ QIcon makeFlipIcon(bool horizontal, const QColor &accent, const QColor &stroke) 
     p.drawPath(a);
     p.drawPath(b);
     p.end();
-    return QIcon(pm);
+    return makeOutlinedIcon(pm);
 }
 
 QIcon makeBooleanIcon(int op, const QColor &accent, const QColor &stroke) {
@@ -749,7 +816,7 @@ QIcon makeBooleanIcon(int op, const QColor &accent, const QColor &stroke) {
     }
 
     p.end();
-    return QIcon(pm);
+    return makeOutlinedIcon(pm);
 }
 
 } // namespace icons_helpers
@@ -884,7 +951,7 @@ QIcon icons_helpers::makeAddLayerIcon(const QColor &accent, const QColor &stroke
     p.drawLine(QPointF(13, 18), QPointF(19, 18));
     
     p.end();
-    return QIcon(pm);
+    return makeOutlinedIcon(pm);
 }
 
 QIcon icons_helpers::makeDeleteIcon(const QColor &accent, const QColor &stroke) {
@@ -934,7 +1001,7 @@ QIcon icons_helpers::makeDeleteIcon(const QColor &accent, const QColor &stroke) 
     p.drawLine(QPointF(19.5, 15.5), QPointF(12.5, 22.5));
 
     p.end();
-    return QIcon(pm);
+    return makeOutlinedIcon(pm);
 }
 
 QIcon icons_helpers::makeArrowRightIcon(const QColor &accent, const QColor &stroke) {
@@ -980,7 +1047,7 @@ QIcon icons_helpers::makeArrowRightIcon(const QColor &accent, const QColor &stro
     p.drawPath(head);
     
     p.end();
-    return QIcon(pm);
+    return makeOutlinedIcon(pm);
 }
 
 QIcon icons_helpers::makeArrowDownIcon(const QColor &accent, const QColor &stroke) {
@@ -1026,7 +1093,7 @@ QIcon icons_helpers::makeArrowDownIcon(const QColor &accent, const QColor &strok
     p.drawPath(head);
     
     p.end();
-    return QIcon(pm);
+    return makeOutlinedIcon(pm);
 }
 
 QIcon icons_helpers::makeArrowUpIcon(const QColor &accent, const QColor &stroke) {
@@ -1072,7 +1139,7 @@ QIcon icons_helpers::makeArrowUpIcon(const QColor &accent, const QColor &stroke)
     p.drawPath(head);
     
     p.end();
-    return QIcon(pm);
+    return makeOutlinedIcon(pm);
 }
 
 QIcon icons_helpers::makeDetailsIcon(const QColor &accent, const QColor &stroke) {
@@ -1119,7 +1186,7 @@ QIcon icons_helpers::makeDetailsIcon(const QColor &accent, const QColor &stroke)
     p.drawRoundedRect(QRectF(4, 13, 12, 3), 1.5, 1.5);
     
     p.end();
-    return QIcon(pm);
+    return makeOutlinedIcon(pm);
 }
 
 QIcon icons_helpers::makeSnapGridIcon(const QColor &accent, const QColor &stroke) {
@@ -1172,7 +1239,7 @@ QIcon icons_helpers::makeSnapGridIcon(const QColor &accent, const QColor &stroke
     p.drawPoint(QPointF(10, 10));
     
     p.end();
-    return QIcon(pm);
+    return makeOutlinedIcon(pm);
 }
 
 QIcon icons_helpers::makeOpenFileIcon(const QColor &accent, const QColor &stroke) {
@@ -1223,7 +1290,7 @@ QIcon icons_helpers::makeOpenFileIcon(const QColor &accent, const QColor &stroke
     p.drawLine(QPointF(13, 9), QPointF(13, 11));
     
     p.end();
-    return QIcon(pm);
+    return makeOutlinedIcon(pm);
 }
 
 QIcon icons_helpers::makeNewFileIcon(const QColor &accent, const QColor &stroke) {
@@ -1272,7 +1339,7 @@ QIcon icons_helpers::makeNewFileIcon(const QColor &accent, const QColor &stroke)
     p.drawLine(QPointF(8, 11), QPointF(12, 11));
 
     p.end();
-    return QIcon(pm);
+    return makeOutlinedIcon(pm);
 }
 
 QIcon icons_helpers::makeSaveFileIcon(const QColor &accent, const QColor &stroke) {
@@ -1322,7 +1389,7 @@ QIcon icons_helpers::makeSaveFileIcon(const QColor &accent, const QColor &stroke
     p.drawRect(QRectF(6, 4, 8, 3));
     
     p.end();
-    return QIcon(pm);
+    return makeOutlinedIcon(pm);
 }
 
 QIcon icons_helpers::makeImportIcon(const QColor &accent, const QColor &stroke) {
@@ -1386,7 +1453,7 @@ QIcon icons_helpers::makeImportIcon(const QColor &accent, const QColor &stroke) 
     p.drawLine(QPointF(6, 12), QPointF(8, 10));
     
     p.end();
-    return QIcon(pm);
+    return makeOutlinedIcon(pm);
 }
 
 QIcon icons_helpers::makeImageIcon(const QColor &accent, const QColor &stroke) {
@@ -1439,7 +1506,7 @@ QIcon icons_helpers::makeImageIcon(const QColor &accent, const QColor &stroke) {
     p.drawPath(mountain);
     
     p.end();
-    return QIcon(pm);
+    return makeOutlinedIcon(pm);
 }
 
 QIcon icons_helpers::makeMaskIcon(const QColor &accent, const QColor &stroke) {
@@ -1484,7 +1551,7 @@ QIcon icons_helpers::makeMaskIcon(const QColor &accent, const QColor &stroke) {
     p.drawPath(block);
 
     p.end();
-    return QIcon(pm);
+    return makeOutlinedIcon(pm);
 }
 
 QIcon icons_helpers::makeExportIcon(const QColor &accent, const QColor &stroke) {
@@ -1532,7 +1599,7 @@ QIcon icons_helpers::makeExportIcon(const QColor &accent, const QColor &stroke) 
     p.drawLine(QPointF(14, 12), QPointF(16, 10));
     
     p.end();
-    return QIcon(pm);
+    return makeOutlinedIcon(pm);
 }
 
 QIcon icons_helpers::makePlayIcon(const QColor &accent, const QColor &stroke) {
@@ -1565,7 +1632,7 @@ QIcon icons_helpers::makePlayIcon(const QColor &accent, const QColor &stroke) {
     p.drawPath(play);
     
     p.end();
-    return QIcon(pm);
+    return makeOutlinedIcon(pm);
 }
 
 QIcon icons_helpers::makeComputerIcon(const QColor &accent, const QColor &stroke) {
@@ -1615,7 +1682,7 @@ QIcon icons_helpers::makeComputerIcon(const QColor &accent, const QColor &stroke
     p.drawEllipse(QPointF(10, 8.5), 2, 2);
     
     p.end();
-    return QIcon(pm);
+    return makeOutlinedIcon(pm);
 }
 
 QIcon icons_helpers::makeZoomInIcon(const QColor &accent, const QColor &stroke) {
@@ -1664,7 +1731,7 @@ QIcon icons_helpers::makeZoomInIcon(const QColor &accent, const QColor &stroke) 
     p.drawLine(QPointF(7, 9), QPointF(11, 9));
     
     p.end();
-    return QIcon(pm);
+    return makeOutlinedIcon(pm);
 }
 
 QIcon icons_helpers::makeZoomOutIcon(const QColor &accent, const QColor &stroke) {
@@ -1712,7 +1779,7 @@ QIcon icons_helpers::makeZoomOutIcon(const QColor &accent, const QColor &stroke)
     p.drawLine(QPointF(7, 9), QPointF(11, 9));
     
     p.end();
-    return QIcon(pm);
+    return makeOutlinedIcon(pm);
 }
 
 QIcon icons_helpers::makeZoomFitIcon(const QColor &accent, const QColor &stroke) {
@@ -1754,7 +1821,7 @@ QIcon icons_helpers::makeZoomFitIcon(const QColor &accent, const QColor &stroke)
     p.drawRoundedRect(QRectF(8, 8, 4, 4), 1, 1);
     
     p.end();
-    return QIcon(pm);
+    return makeOutlinedIcon(pm);
 }
 
 QIcon icons_helpers::makeUndoIcon(const QColor &accent, const QColor &stroke) {
@@ -1797,7 +1864,7 @@ QIcon icons_helpers::makeUndoIcon(const QColor &accent, const QColor &stroke) {
     p.drawPath(head);
     
     p.end();
-    return QIcon(pm);
+    return makeOutlinedIcon(pm);
 }
 
 QIcon icons_helpers::makeRedoIcon(const QColor &accent, const QColor &stroke) {
@@ -1840,7 +1907,7 @@ QIcon icons_helpers::makeRedoIcon(const QColor &accent, const QColor &stroke) {
     p.drawPath(head);
     
     p.end();
-    return QIcon(pm);
+    return makeOutlinedIcon(pm);
 }
 
 QIcon icons_helpers::make3DViewIcon(const QColor &accent, const QColor &stroke) {
@@ -1893,7 +1960,7 @@ QIcon icons_helpers::make3DViewIcon(const QColor &accent, const QColor &stroke) 
     p.drawLine(QPointF(10, 11), QPointF(10, 17));
     
     p.end();
-    return QIcon(pm);
+    return makeOutlinedIcon(pm);
 }
 
 QIcon icons_helpers::makePanelsIcon(const QColor &accent, const QColor &stroke) {
@@ -1933,7 +2000,7 @@ QIcon icons_helpers::makePanelsIcon(const QColor &accent, const QColor &stroke) 
     p.drawRoundedRect(QRectF(3, 3, 14, 14), 2, 2);
     
     p.end();
-    return QIcon(pm);
+    return makeOutlinedIcon(pm);
 }
 
 QIcon icons_helpers::makeZoomMenuIcon(const QColor &accent, const QColor &stroke) {
@@ -1967,7 +2034,7 @@ QIcon icons_helpers::makeZoomMenuIcon(const QColor &accent, const QColor &stroke
     p.drawLine(QPointF(6, 8), QPointF(10, 8)); // Horizontal
     
     p.end();
-    return QIcon(pm);
+    return makeOutlinedIcon(pm);
 }
 
 QIcon icons_helpers::makeMaterialIcon(const QColor &accent, const QColor &stroke) {
@@ -1998,7 +2065,7 @@ QIcon icons_helpers::makeMaterialIcon(const QColor &accent, const QColor &stroke
     p.fillRect(QRectF(5, 11, 4, 4), QColor(0, 255, 255, 180)); // Cyan dot
     
     p.end();
-    return QIcon(pm);
+    return makeOutlinedIcon(pm);
 }
 
 QIcon icons_helpers::makeMachineIcon(const QColor &accent, const QColor &stroke) {
@@ -2035,7 +2102,7 @@ QIcon icons_helpers::makeMachineIcon(const QColor &accent, const QColor &stroke)
     p.drawEllipse(QPointF(15, 10), 1.5, 1.5);
     
     p.end();
-    return QIcon(pm);
+    return makeOutlinedIcon(pm);
 }
 
 QIcon icons_helpers::makeSmooshLayersIcon(const QColor &accent, const QColor &stroke) {
@@ -2082,7 +2149,7 @@ QIcon icons_helpers::makeSmooshLayersIcon(const QColor &accent, const QColor &st
     p.drawLine(QPointF(10, 12), QPointF(10, 13));
     
     p.end();
-    return QIcon(pm);
+    return makeOutlinedIcon(pm);
 }
 
 QIcon icons_helpers::makeRasterSettingsIcon(const QColor &accent, const QColor &stroke) {
@@ -2146,7 +2213,7 @@ QIcon icons_helpers::makeRasterSettingsIcon(const QColor &accent, const QColor &
     p.drawEllipse(QPointF(9, 17.75), 1.2, 1.2);
     
     p.end();
-    return QIcon(pm);
+    return makeOutlinedIcon(pm);
 }
 
 QIcon icons_helpers::makeAiToolsIcon(const QColor &accent, const QColor &stroke) {
@@ -2221,7 +2288,7 @@ QIcon icons_helpers::makeAiToolsIcon(const QColor &accent, const QColor &stroke)
     p.drawEllipse(QPointF(17, 12), 0.8, 0.8);
 
     p.end();
-    return QIcon(pm);
+    return makeOutlinedIcon(pm);
 }
 
 QIcon icons_helpers::makeHamburgerIcon(const QColor &accent, const QColor &stroke) {
@@ -2251,6 +2318,6 @@ QIcon icons_helpers::makeHamburgerIcon(const QColor &accent, const QColor &strok
     p.drawLine(QPointF(4, 14), QPointF(16, 14));
 
     p.end();
-    return QIcon(pm);
+    return makeOutlinedIcon(pm);
 }
 

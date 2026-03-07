@@ -121,10 +121,13 @@ struct ControllerAlarm {
 // N-axis position entry.
 // ---------------------------------------------------------------------------
 struct AxisPosition {
+    QString id;            // Preferred dynamic ID, e.g. "X", "J7", "AUX12"
     char   label = 'X';    // 'X','Y','Z','A','B','C','U','V','W','E'
     double machine = 0;    // Machine coordinate
     double work = 0;       // Work coordinate
 };
+
+using AxisMove = QPair<QString, double>; // axis ID + distance
 
 // ---------------------------------------------------------------------------
 // Status report from the controller.
@@ -250,6 +253,18 @@ public:
     virtual bool jogAxes(const QVector<QPair<char, double>> &moves, double feedRate = 1000) {
         Q_UNUSED(moves); Q_UNUSED(feedRate);
         return false;
+    }
+
+    // Scalable N-axis jog: list of (axis ID, distance) pairs.
+    // Default fallback maps single-letter IDs into jogAxes(char,...).
+    virtual bool jogAxesNamed(const QVector<AxisMove> &moves, double feedRate = 1000) {
+        QVector<QPair<char, double>> compat;
+        compat.reserve(moves.size());
+        for (const auto &m : moves) {
+            if (m.first.size() == 1)
+                compat.append(qMakePair(m.first.at(0).toLatin1(), m.second));
+        }
+        return !compat.isEmpty() ? jogAxes(compat, feedRate) : false;
     }
 
     // -- Homing / Origin ---------------------------------------------------

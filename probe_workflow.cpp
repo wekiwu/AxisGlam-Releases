@@ -59,6 +59,7 @@ QJsonObject ProbeConfig::toJson() const
 {
 	QJsonObject obj;
 	obj[QStringLiteral("type")]              = probeTypeToString(type);
+	obj[QStringLiteral("probeCommand")]      = probeCommand;
 	obj[QStringLiteral("seekFeedRate")]      = seekFeedRate;
 	obj[QStringLiteral("probeFeedRate")]     = probeFeedRate;
 	obj[QStringLiteral("retractDistance")]   = retractDistance;
@@ -78,6 +79,7 @@ ProbeConfig ProbeConfig::fromJson(const QJsonObject &obj)
 {
 	ProbeConfig c;
 	c.type              = probeTypeFromString(obj.value(QStringLiteral("type")).toString());
+	c.probeCommand      = obj.value(QStringLiteral("probeCommand")).toString(QStringLiteral("G38.2"));
 	c.seekFeedRate      = obj.value(QStringLiteral("seekFeedRate")).toDouble(200.0);
 	c.probeFeedRate     = obj.value(QStringLiteral("probeFeedRate")).toDouble(50.0);
 	c.retractDistance   = obj.value(QStringLiteral("retractDistance")).toDouble(2.0);
@@ -157,7 +159,8 @@ QStringList ProbeWorkflow::generateZSurfaceTouch() const
 	lines.append(QStringLiteral("G21 ; Metric"));
 
 	// Fast approach
-	lines.append(QStringLiteral("G38.2 Z-%1 F%2")
+	lines.append(QStringLiteral("%1 Z-%2 F%3")
+		.arg(config_.probeCommand)
 		.arg(config_.maxTravelDistance, 0, 'f', 3)
 		.arg(config_.seekFeedRate, 0, 'f', 1));
 
@@ -167,7 +170,8 @@ QStringList ProbeWorkflow::generateZSurfaceTouch() const
 	lines.append(QStringLiteral("G90"));
 
 	// Slow precision probe
-	lines.append(QStringLiteral("G38.2 Z-%1 F%2")
+	lines.append(QStringLiteral("%1 Z-%2 F%3")
+		.arg(config_.probeCommand)
 		.arg(config_.retractDistance + 2.0, 0, 'f', 3)
 		.arg(config_.probeFeedRate, 0, 'f', 1));
 
@@ -197,7 +201,8 @@ QStringList ProbeWorkflow::generateToolLengthProbe() const
 	lines.append(QStringLiteral("; Tool Length Probe"));
 
 	// Fast approach
-	lines.append(QStringLiteral("G38.2 Z-%1 F%2")
+	lines.append(QStringLiteral("%1 Z-%2 F%3")
+		.arg(config_.probeCommand)
 		.arg(config_.maxTravelDistance, 0, 'f', 3)
 		.arg(config_.seekFeedRate, 0, 'f', 1));
 
@@ -207,7 +212,8 @@ QStringList ProbeWorkflow::generateToolLengthProbe() const
 	lines.append(QStringLiteral("G90"));
 
 	// Slow precision
-	lines.append(QStringLiteral("G38.2 Z-%1 F%2")
+	lines.append(QStringLiteral("%1 Z-%2 F%3")
+		.arg(config_.probeCommand)
 		.arg(config_.retractDistance + 2.0, 0, 'f', 3)
 		.arg(config_.probeFeedRate, 0, 'f', 1));
 
@@ -228,7 +234,8 @@ QStringList ProbeWorkflow::generateXEdgeFinder() const
 	lines.append(QStringLiteral("; X Edge Finder"));
 
 	// Probe in -X direction
-	lines.append(QStringLiteral("G38.2 X-%1 F%2")
+	lines.append(QStringLiteral("%1 X-%2 F%3")
+		.arg(config_.probeCommand)
 		.arg(config_.edgeApproachDist, 0, 'f', 3)
 		.arg(config_.seekFeedRate, 0, 'f', 1));
 
@@ -238,7 +245,8 @@ QStringList ProbeWorkflow::generateXEdgeFinder() const
 	lines.append(QStringLiteral("G90"));
 
 	// Slow precision
-	lines.append(QStringLiteral("G38.2 X-%1 F%2")
+	lines.append(QStringLiteral("%1 X-%2 F%3")
+		.arg(config_.probeCommand)
 		.arg(config_.retractDistance + 2.0, 0, 'f', 3)
 		.arg(config_.probeFeedRate, 0, 'f', 1));
 
@@ -260,7 +268,8 @@ QStringList ProbeWorkflow::generateYEdgeFinder() const
 	lines.append(QStringLiteral("; Y Edge Finder"));
 
 	// Probe in -Y direction
-	lines.append(QStringLiteral("G38.2 Y-%1 F%2")
+	lines.append(QStringLiteral("%1 Y-%2 F%3")
+		.arg(config_.probeCommand)
 		.arg(config_.edgeApproachDist, 0, 'f', 3)
 		.arg(config_.seekFeedRate, 0, 'f', 1));
 
@@ -270,7 +279,8 @@ QStringList ProbeWorkflow::generateYEdgeFinder() const
 	lines.append(QStringLiteral("G90"));
 
 	// Slow precision
-	lines.append(QStringLiteral("G38.2 Y-%1 F%2")
+	lines.append(QStringLiteral("%1 Y-%2 F%3")
+		.arg(config_.probeCommand)
 		.arg(config_.retractDistance + 2.0, 0, 'f', 3)
 		.arg(config_.probeFeedRate, 0, 'f', 1));
 
@@ -315,11 +325,11 @@ QStringList ProbeWorkflow::generateCenterFinder() const
 	const double ret = config_.retractDistance;
 
 	// Probe +X
-	lines.append(QStringLiteral("G38.2 X%1 F%2").arg(dist, 0, 'f', 3).arg(ff, 0, 'f', 1));
+	lines.append(QStringLiteral("%1 X%2 F%3").arg(config_.probeCommand).arg(dist, 0, 'f', 3).arg(ff, 0, 'f', 1));
 	lines.append(QStringLiteral("G91"));
 	lines.append(QStringLiteral("G0 X-%1").arg(ret, 0, 'f', 3));
 	lines.append(QStringLiteral("G90"));
-	lines.append(QStringLiteral("G38.2 X%1 F%2").arg(ret + 2.0, 0, 'f', 3).arg(sf, 0, 'f', 1));
+	lines.append(QStringLiteral("%1 X%2 F%3").arg(config_.probeCommand).arg(ret + 2.0, 0, 'f', 3).arg(sf, 0, 'f', 1));
 	// Store X+ position (firmware-dependent, using #5061)
 
 	// Retract to start
@@ -328,31 +338,31 @@ QStringList ProbeWorkflow::generateCenterFinder() const
 	lines.append(QStringLiteral("G90"));
 
 	// Probe -X
-	lines.append(QStringLiteral("G38.2 X-%1 F%2").arg(dist, 0, 'f', 3).arg(ff, 0, 'f', 1));
+	lines.append(QStringLiteral("%1 X-%2 F%3").arg(config_.probeCommand).arg(dist, 0, 'f', 3).arg(ff, 0, 'f', 1));
 	lines.append(QStringLiteral("G91"));
 	lines.append(QStringLiteral("G0 X%1").arg(ret, 0, 'f', 3));
 	lines.append(QStringLiteral("G90"));
-	lines.append(QStringLiteral("G38.2 X-%1 F%2").arg(ret + 2.0, 0, 'f', 3).arg(sf, 0, 'f', 1));
+	lines.append(QStringLiteral("%1 X-%2 F%3").arg(config_.probeCommand).arg(ret + 2.0, 0, 'f', 3).arg(sf, 0, 'f', 1));
 
 	// Move to center X (simplified — real impl needs firmware probe result vars)
 	lines.append(QStringLiteral("; Move to computed X center"));
 
 	// Repeat for Y
-	lines.append(QStringLiteral("G38.2 Y%1 F%2").arg(dist, 0, 'f', 3).arg(ff, 0, 'f', 1));
+	lines.append(QStringLiteral("%1 Y%2 F%3").arg(config_.probeCommand).arg(dist, 0, 'f', 3).arg(ff, 0, 'f', 1));
 	lines.append(QStringLiteral("G91"));
 	lines.append(QStringLiteral("G0 Y-%1").arg(ret, 0, 'f', 3));
 	lines.append(QStringLiteral("G90"));
-	lines.append(QStringLiteral("G38.2 Y%1 F%2").arg(ret + 2.0, 0, 'f', 3).arg(sf, 0, 'f', 1));
+	lines.append(QStringLiteral("%1 Y%2 F%3").arg(config_.probeCommand).arg(ret + 2.0, 0, 'f', 3).arg(sf, 0, 'f', 1));
 
 	lines.append(QStringLiteral("G91"));
 	lines.append(QStringLiteral("G0 Y-%1").arg(dist, 0, 'f', 3));
 	lines.append(QStringLiteral("G90"));
 
-	lines.append(QStringLiteral("G38.2 Y-%1 F%2").arg(dist, 0, 'f', 3).arg(ff, 0, 'f', 1));
+	lines.append(QStringLiteral("%1 Y-%2 F%3").arg(config_.probeCommand).arg(dist, 0, 'f', 3).arg(ff, 0, 'f', 1));
 	lines.append(QStringLiteral("G91"));
 	lines.append(QStringLiteral("G0 Y%1").arg(ret, 0, 'f', 3));
 	lines.append(QStringLiteral("G90"));
-	lines.append(QStringLiteral("G38.2 Y-%1 F%2").arg(ret + 2.0, 0, 'f', 3).arg(sf, 0, 'f', 1));
+	lines.append(QStringLiteral("%1 Y-%2 F%3").arg(config_.probeCommand).arg(ret + 2.0, 0, 'f', 3).arg(sf, 0, 'f', 1));
 
 	lines.append(QStringLiteral("; Move to computed Y center"));
 
@@ -384,7 +394,8 @@ QStringList ProbeWorkflow::generateGridLevel() const
 				.arg(px, 0, 'f', 3).arg(py, 0, 'f', 3));
 
 			// Probe Z
-			lines.append(QStringLiteral("G38.2 Z-%1 F%2")
+			lines.append(QStringLiteral("%1 Z-%2 F%3")
+				.arg(config_.probeCommand)
 				.arg(config_.maxTravelDistance, 0, 'f', 3)
 				.arg(config_.seekFeedRate, 0, 'f', 1));
 
@@ -394,7 +405,8 @@ QStringList ProbeWorkflow::generateGridLevel() const
 			lines.append(QStringLiteral("G90"));
 
 			// Slow precision
-			lines.append(QStringLiteral("G38.2 Z-%1 F%2")
+			lines.append(QStringLiteral("%1 Z-%2 F%3")
+				.arg(config_.probeCommand)
 				.arg(config_.retractDistance + 2.0, 0, 'f', 3)
 				.arg(config_.probeFeedRate, 0, 'f', 1));
 

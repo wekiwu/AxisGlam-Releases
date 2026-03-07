@@ -408,7 +408,11 @@ void MachineControlCompartment::buildJogSection(QVBoxLayout *layout, const QColo
 			if (!controller_) return;
 			double stepVal = jogStepCombo_->currentText().toDouble();
 			double step = stepVal * dir;
-			controller_->sendCommand(QStringLiteral("$J=G91 %1%2 F%3").arg(axis).arg(step).arg(jogFeedForStep(stepVal)));
+			const double feed = jogFeedForStep(stepVal);
+			const char axisChar = axis.isEmpty() ? 'X' : axis.at(0).toLatin1();
+			if (!controller_->jogAxes({ qMakePair(axisChar, step) }, feed)) {
+				controller_->sendCommand(QStringLiteral("$J=G91 %1%2 F%3").arg(axis).arg(step).arg(feed));
+			}
 		});
 		return btn;
 	};
@@ -419,6 +423,12 @@ void MachineControlCompartment::buildJogSection(QVBoxLayout *layout, const QColo
 	padGrid->addWidget(makeJogBtn(QStringLiteral("Y\u2212"), QStringLiteral("Y"), -1, QStringLiteral("Jog Y\u2212 (\u2193 key)")), 2, 1);
 	padGrid->addWidget(makeJogBtn(QStringLiteral("Z+"), QStringLiteral("Z"), 1, QStringLiteral("Jog Z+ (PgUp key)")), 0, 3);
 	padGrid->addWidget(makeJogBtn(QStringLiteral("Z\u2212"), QStringLiteral("Z"), -1, QStringLiteral("Jog Z\u2212 (PgDn key)")), 2, 3);
+	padGrid->addWidget(makeJogBtn(QStringLiteral("A+"), QStringLiteral("A"), 1, QStringLiteral("Jog A+")), 0, 4);
+	padGrid->addWidget(makeJogBtn(QStringLiteral("A\u2212"), QStringLiteral("A"), -1, QStringLiteral("Jog A\u2212")), 2, 4);
+	padGrid->addWidget(makeJogBtn(QStringLiteral("B+"), QStringLiteral("B"), 1, QStringLiteral("Jog B+")), 0, 5);
+	padGrid->addWidget(makeJogBtn(QStringLiteral("B\u2212"), QStringLiteral("B"), -1, QStringLiteral("Jog B\u2212")), 2, 5);
+	padGrid->addWidget(makeJogBtn(QStringLiteral("C+"), QStringLiteral("C"), 1, QStringLiteral("Jog C+")), 0, 6);
+	padGrid->addWidget(makeJogBtn(QStringLiteral("C\u2212"), QStringLiteral("C"), -1, QStringLiteral("Jog C\u2212")), 2, 6);
 
 	layout->addLayout(padGrid);
 }

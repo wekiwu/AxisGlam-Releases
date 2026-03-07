@@ -2,6 +2,7 @@
 #include "machine_session.h"
 #include "controller_registry.h"
 #include "grbl_controller_adapter.h"
+#include "chained_controller.h"
 #include "auxiliary_manager.h"
 #include "conveyor_controller.h"
 #include "plasma_thc_controller.h"
@@ -130,6 +131,9 @@ void MachineSession::ensureControllerCreated()
 	}
 
 	if (controller_) {
+		if (auto *chain = dynamic_cast<ChainedController *>(controller_.get()))
+			chain->setChainConfig(config_.extras);
+
 		connectControllerSignals();
 		if (config_.logEnabled && !config_.logPath.isEmpty())
 			controller_->setLogFilePath(config_.logPath);
