@@ -2683,6 +2683,7 @@ void MainWindow::createMenuCompartment() {
 			generateKerfTestAction_, generateMaterialTestAction_,
 			generateRulerScaleAction_, generate3dSlicesAction_}},
 		{QStringLiteral("3D / UV Laser"), {
+			photogrammetryAction_,
 			ssleLaserAction_}},
 	});
 

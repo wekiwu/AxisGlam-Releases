@@ -103,6 +103,22 @@ QWidget *CameraDockWidget::createTab(const QString &id) {
 			[this, id]() { onClearRegistration(id); });
 	vbox->addLayout(fidRow);
 
+	// AI tools row (scan-to-cut + material detection)
+	auto *aiRow = new QHBoxLayout();
+	ts.traceBtn = new QPushButton(tr("Trace to Canvas"), page);
+	ts.traceBtn->setEnabled(false);
+	ts.traceBtn->setToolTip(tr("Vectorise the current frame and place the result on the canvas. Requires registration."));
+	ts.detectMaterialBtn = new QPushButton(tr("Detect Material"), page);
+	ts.detectMaterialBtn->setEnabled(false);
+	ts.detectMaterialBtn->setToolTip(tr("Use AI to identify the material and suggest laser settings."));
+	aiRow->addWidget(ts.traceBtn);
+	aiRow->addWidget(ts.detectMaterialBtn);
+	connect(ts.traceBtn, &QPushButton::clicked, this,
+			[this, id]() { onTraceToCanvas(id); });
+	connect(ts.detectMaterialBtn, &QPushButton::clicked, this,
+			[this, id]() { onDetectMaterial(id); });
+	vbox->addLayout(aiRow);
+
 	// Overlay controls
 	auto *ovRow = new QHBoxLayout();
 	ts.overlayCheck = new QCheckBox(tr("Overlay"), page);
@@ -142,6 +158,12 @@ QWidget *CameraDockWidget::createTab(const QString &id) {
 			});
 
 	tabs_.insert(id, ts);
+
+	// Register a named overlay slot in the view so this camera can be
+	// displayed simultaneously with other cameras.
+	if (svgView_)
+		svgView_->addCameraOverlaySlot(id);
+
 	return page;
 }
 
@@ -159,6 +181,10 @@ void CameraDockWidget::onSourceAdded(const QString &id) {
 void CameraDockWidget::onSourceRemoved(const QString &id) {
 	auto it = tabs_.find(id);
 	if (it == tabs_.end()) return;
+
+	// Remove named overlay slot from the view
+	if (svgView_)
+		svgView_->removeCameraOverlaySlot(id);
 
 	// Remove tab page
 	for (int i = 0; i < tabWidget_->count(); ++i) {
@@ -245,6 +271,10 @@ void CameraDockWidget::onRegister(const QString &id) {
 	tab.clearRegBtn->setEnabled(true);
 	tab.statusLabel->setText(tr("Registered (%1 points)").arg(imgPts.size()));
 
+	// Enable trace button now that we have a registration
+	if (tab.traceBtn)
+		tab.traceBtn->setEnabled(!tab.lastFrame.isNull());
+
 	// Push overlay to canvas if enabled
 	if (tab.overlayCheck->isChecked())
 		pushOverlayToView(tab);
@@ -267,25 +297,20 @@ void CameraDockWidget::onOverlayToggled(const QString &id, bool enabled) {
 	tab.editableCheck->setEnabled(enabled);
 
 	if (svgView_) {
-		if (enabled && tab.hasRegistration) {
+		svgView_->setCameraOverlaySlotEnabled(id, enabled);
+		if (enabled && tab.hasRegistration)
 			pushOverlayToView(tab);
-		}
-		// Note: multi-overlay management is handled by multi_camera_overlay
-		// For now we use the single-overlay API on SvgView
-		svgView_->setCameraOverlayEnabled(enabled);
 	}
 }
 
 void CameraDockWidget::onEditableToggled(const QString &id, bool editable) {
-	(void)id;
 	if (svgView_)
-		svgView_->setCameraOverlayEditable(editable);
+		svgView_->setCameraOverlaySlotEditable(id, editable);
 }
 
 void CameraDockWidget::onOpacityChanged(const QString &id, int value) {
-	(void)id;
 	if (svgView_)
-		svgView_->setCameraOverlayOpacity(value / 100.0);
+		svgView_->setCameraOverlaySlotOpacity(id, value / 100.0);
 }
 
 void CameraDockWidget::onAddCamera() {
@@ -305,6 +330,13 @@ void CameraDockWidget::updatePreview(CameraTabState &tab, const QImage &frame) {
 	const QPixmap pm = QPixmap::fromImage(frame).scaled(
 		tab.previewLabel->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation);
 	tab.previewLabel->setPixmap(pm);
+
+	// Enable trace button once we have a frame and a registered transform
+	if (tab.traceBtn && tab.hasRegistration)
+		tab.traceBtn->setEnabled(true);
+	// Detect Material only needs a frame (no registration required)
+	if (tab.detectMaterialBtn)
+		tab.detectMaterialBtn->setEnabled(true);
 
 	// If overlay is live, push frame to canvas
 	if (tab.overlayCheck && tab.overlayCheck->isChecked())
@@ -336,7 +368,25 @@ void CameraDockWidget::updateStatusLabel(CameraTabState &tab,
 void CameraDockWidget::pushOverlayToView(const CameraTabState &tab) {
 	if (!svgView_) return;
 	if (!tab.lastFrame.isNull())
-		svgView_->setCameraOverlayImage(tab.lastFrame);
+		svgView_->setCameraOverlaySlotImage(tab.sourceId, tab.lastFrame);
 	if (tab.hasRegistration)
-		svgView_->setCameraOverlayImageToSceneTransform(tab.imageToScene);
+		svgView_->setCameraOverlaySlotTransform(tab.sourceId, tab.imageToScene);
+}
+
+// ─── AI tool handlers ─────────────────────────────────────────────────────────
+
+void CameraDockWidget::onTraceToCanvas(const QString &id) {
+	auto it = tabs_.find(id);
+	if (it == tabs_.end()) return;
+	const auto &tab = it.value();
+	if (tab.lastFrame.isNull() || !tab.hasRegistration) return;
+	emit traceToCanvasRequested(id, tab.lastFrame, tab.imageToScene);
+}
+
+void CameraDockWidget::onDetectMaterial(const QString &id) {
+	auto it = tabs_.find(id);
+	if (it == tabs_.end()) return;
+	const auto &tab = it.value();
+	if (tab.lastFrame.isNull()) return;
+	emit materialDetectRequested(id, tab.lastFrame);
 }

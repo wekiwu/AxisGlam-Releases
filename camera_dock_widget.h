@@ -32,6 +32,8 @@ struct CameraTabState {
 	QCheckBox *overlayCheck = nullptr;
 	QCheckBox *editableCheck = nullptr;
 	QSlider *opacitySlider = nullptr;
+	QPushButton *traceBtn = nullptr;           // Scan-to-cut: vectorise frame and place on canvas
+	QPushButton *detectMaterialBtn = nullptr;  // AI material classification from frame
 
 	// Registration state
 	QImage lastFrame;
@@ -58,6 +60,13 @@ signals:
 	/// Emitted when the user clicks inside the camera overlay on the canvas.
 	void overlayClicked(const QString &sourceId, QPointF scenePos);
 
+	/// Emitted when the user requests a scan-to-cut trace.
+	/// frame is the captured camera image; imageToScene maps pixel coords to scene (mm) coords.
+	void traceToCanvasRequested(const QString &sourceId, const QImage &frame, const QTransform &imageToScene);
+
+	/// Emitted when the user requests AI material detection on the current frame.
+	void materialDetectRequested(const QString &sourceId, const QImage &frame);
+
 private slots:
 	void onSourceAdded(const QString &id);
 	void onSourceRemoved(const QString &id);
@@ -71,6 +80,8 @@ private slots:
 	void onOverlayToggled(const QString &id, bool enabled);
 	void onEditableToggled(const QString &id, bool editable);
 	void onOpacityChanged(const QString &id, int value);
+	void onTraceToCanvas(const QString &id);
+	void onDetectMaterial(const QString &id);
 	void onAddCamera();
 
 private:

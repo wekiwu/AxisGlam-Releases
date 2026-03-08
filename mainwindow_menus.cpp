@@ -1512,6 +1512,11 @@ void MainWindow::createActions() {
 
 		});
 
+		photogrammetryAction_ = new QAction(tr("📷 &Photo Scan to 3D Mesh…"), this);
+		photogrammetryAction_->setToolTip(tr("Reconstruct a 3D mesh from phone photos using local Structure-from-Motion (no cloud)"));
+		photogrammetryAction_->setEnabled(true);
+		connect(photogrammetryAction_, &QAction::triggered, this, &MainWindow::onPhotogrammetryRequested);
+
 		ssleLaserAction_ = new QAction(QStringLiteral("UV &Subsurface Engraving (SSLE)..."), this);
 		ssleLaserAction_->setToolTip(QStringLiteral("3D subsurface laser engraving in glass/crystal using UV laser"));
 		ssleLaserAction_->setEnabled(true);

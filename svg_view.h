@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QtCore/QByteArray>
+#include <QtCore/QMap>
 #include <QtCore/QPointF>
 #include <QtCore/QRect>
 #include <QtCore/QRectF>
@@ -245,6 +246,18 @@ public:
 	QTransform cameraOverlayImageToSceneTransform() const;
 	void setCameraOverlayOpacity(double opacity);
 	double cameraOverlayOpacity() const;
+
+	// Named multi-camera overlay API — one independent slot per camera source ID.
+	// All enabled slots are rendered simultaneously, each with its own image and transform.
+	void addCameraOverlaySlot(const QString &id);
+	void removeCameraOverlaySlot(const QString &id);
+	void setCameraOverlaySlotImage(const QString &id, const QImage &image);
+	void setCameraOverlaySlotTransform(const QString &id, const QTransform &imageToScene);
+	void setCameraOverlaySlotEnabled(const QString &id, bool enabled);
+	void setCameraOverlaySlotOpacity(const QString &id, double opacity);
+	void setCameraOverlaySlotEditable(const QString &id, bool editable);
+	bool hasCameraOverlaySlot(const QString &id) const;
+	QTransform cameraOverlaySlotTransform(const QString &id) const;
 
 	// Height-map heatmap overlay on canvas.
 	void setHeightMapOverlay(HeightMapOverlayItem *item);
@@ -540,6 +553,8 @@ public:
 	QImage cameraOverlayImage_;
 	QTransform cameraOverlayImageToScene_;
 	CameraOverlayItem *cameraOverlayItem_ = nullptr;
+	// Named per-camera overlay slots (one per camera source ID, all rendered simultaneously).
+	QMap<QString, CameraOverlayItem *> namedCameraOverlayItems_;
 	HeightMapOverlayItem *heightMapOverlayItem_ = nullptr;
 	QString lastText_ = "Text";
 	double lastTextSize_ = 24.0;

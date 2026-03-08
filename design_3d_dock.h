@@ -112,11 +112,16 @@ private slots:
     /// Enter sculpt mode for selected object.
     void enterSculptMode();
 
+public:
+    /// Add an object to the scene, select it, and refresh the UI.
+    /// Called internally by all primitive-creation slots and importMesh();
+    /// also used externally (e.g. photogrammetry, AI import).
+    void addObject(SceneObject3d obj);
+
 private:
     void buildUi();
     void buildSketchUi(QVBoxLayout *sceneLayout, QWidget *sceneTab);
     void updateSketchUndoHintLabel();
-    void addObject(SceneObject3d obj);
     void applyTransformToObject(SceneObject3d &obj);
     void refreshTimelineUi();
     void refreshSketchUi();

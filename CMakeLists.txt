@@ -198,6 +198,17 @@ if(LASERAPP_USE_ONNXRUNTIME)
     endif()
 endif()
 
+# ── Optional: OpenCV for full SfM photogrammetry ──────────────────────────────
+# Disabled automatically on Android and iOS (no local filesystem / ABI mismatch).
+if(NOT ANDROID AND NOT (CMAKE_SYSTEM_NAME STREQUAL "iOS") AND NOT IOS)
+    find_package(OpenCV QUIET COMPONENTS core imgproc features2d calib3d)
+    if(OpenCV_FOUND)
+        message(STATUS "OpenCV ${OpenCV_VERSION} found — full SfM photogrammetry enabled")
+    else()
+        message(STATUS "OpenCV not found — photogrammetry will use single-image AI depth fallback")
+    endif()
+endif()
+
 # Determine if we're building for Android with proper toolchain
 set(_ANDROID_BUILD FALSE)
 if(ANDROID)
@@ -746,6 +757,13 @@ endif()
 
 target_sources(LaserApp PRIVATE
     mesh_import.cpp
+    marching_cubes_surface.h
+    marching_cubes_surface.cpp
+    photogrammetry_pipeline.h
+    photogrammetry_pipeline.cpp
+    photo_scan_dialog.h
+    photo_scan_dialog.cpp
+    mainwindow_photogrammetry.cpp
     svg_view.cpp
     svg_view_mouse.cpp
     svg_view_keys.cpp
@@ -910,6 +928,12 @@ if(LASERAPP_USE_ZINT)
         target_link_libraries(LaserApp PRIVATE zint-static)
     endif()
     target_compile_definitions(LaserApp PRIVATE LASERAPP_USE_ZINT=1)
+endif()
+
+if(OpenCV_FOUND)
+    target_link_libraries(LaserApp PRIVATE ${OpenCV_LIBS})
+    target_include_directories(LaserApp PRIVATE ${OpenCV_INCLUDE_DIRS})
+    target_compile_definitions(LaserApp PRIVATE LASERAPP_USE_PHOTOGRAMMETRY=1)
 endif()
 
 # Explicitly link the C++ standard library for MinGW GCC 15.2.0

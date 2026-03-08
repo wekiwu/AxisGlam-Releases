@@ -2,6 +2,7 @@
 #include "camera_config_dialog.h"
 #include "camera_manager.h"
 #include "ip_camera_source.h"
+#include "phone_camera_source.h"
 #include "csi_camera_source.h"
 
 #if defined(LASERAPP_USE_QT_MULTIMEDIA)

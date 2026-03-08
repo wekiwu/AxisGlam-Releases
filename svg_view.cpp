@@ -1121,6 +1121,82 @@ void SvgView::setCameraOverlayOpacity(double opacity) {
 
 double SvgView::cameraOverlayOpacity() const { return cameraOverlayOpacity_; }
 
+// ─── Named multi-camera overlay slots ────────────────────────────────────────
+
+void SvgView::addCameraOverlaySlot(const QString &id) {
+	if (namedCameraOverlayItems_.contains(id)) return;
+	auto *item = new CameraOverlayItem(this);
+	// Stagger z-values slightly so overlapping cameras stay deterministically ordered.
+	item->setZValue(-1e8 + 1.0 + namedCameraOverlayItems_.size());
+	item->setVisible(false);
+	scene_.addItem(item);
+	namedCameraOverlayItems_.insert(id, item);
+}
+
+void SvgView::removeCameraOverlaySlot(const QString &id) {
+	auto it = namedCameraOverlayItems_.find(id);
+	if (it == namedCameraOverlayItems_.end()) return;
+	scene_.removeItem(it.value());
+	delete it.value();
+	namedCameraOverlayItems_.erase(it);
+	viewport()->update();
+}
+
+void SvgView::setCameraOverlaySlotImage(const QString &id, const QImage &image) {
+	auto *item = namedCameraOverlayItems_.value(id, nullptr);
+	if (!item) return;
+	item->setImage(image);
+	viewport()->update();
+}
+
+void SvgView::setCameraOverlaySlotTransform(const QString &id, const QTransform &imageToScene) {
+	auto *item = namedCameraOverlayItems_.value(id, nullptr);
+	if (!item) return;
+	item->setTransform(imageToScene);
+}
+
+void SvgView::setCameraOverlaySlotEnabled(const QString &id, bool enabled) {
+	auto *item = namedCameraOverlayItems_.value(id, nullptr);
+	if (!item) return;
+	item->setEnabled(enabled);
+	if (enabled) {
+		// Disable background caching while any overlay is live.
+		setCacheMode(QGraphicsView::CacheNone);
+	} else {
+		// Only re-enable cache if neither the legacy overlay nor any named overlay is active.
+		bool anyActive = cameraOverlayEnabled_;
+		if (!anyActive) {
+			for (auto *it : namedCameraOverlayItems_) {
+				if (it && it->isEnabled()) { anyActive = true; break; }
+			}
+		}
+		if (!anyActive) setCacheMode(QGraphicsView::CacheBackground);
+	}
+	viewport()->update();
+}
+
+void SvgView::setCameraOverlaySlotOpacity(const QString &id, double opacity) {
+	auto *item = namedCameraOverlayItems_.value(id, nullptr);
+	if (!item) return;
+	item->setOpacity(opacity);
+	item->update();
+}
+
+void SvgView::setCameraOverlaySlotEditable(const QString &id, bool editable) {
+	auto *item = namedCameraOverlayItems_.value(id, nullptr);
+	if (!item) return;
+	item->setEditable(editable);
+}
+
+bool SvgView::hasCameraOverlaySlot(const QString &id) const {
+	return namedCameraOverlayItems_.contains(id);
+}
+
+QTransform SvgView::cameraOverlaySlotTransform(const QString &id) const {
+	auto *item = namedCameraOverlayItems_.value(id, nullptr);
+	return item ? item->transform() : QTransform();
+}
+
 // ─── Height-map overlay ──────────────────────────────────────────────────────
 
 void SvgView::setHeightMapOverlay(HeightMapOverlayItem *item) {

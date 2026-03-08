@@ -1,6 +1,11 @@
 #include "mainwindow.h"
 #include "camera_dock_widget.h"
 #include "camera_manager.h"
+#include "ai/ai_model_runner.h"
+
+#include <QFuture>
+#include <QFutureWatcher>
+#include <QtConcurrent>
 
 void MainWindow::createCameraDock() {
 
@@ -43,4 +48,101 @@ void MainWindow::createCameraDock() {
 
 	}
 
+	// AI tool signal connections
+	connect(cameraDockWidget_, &CameraDockWidget::traceToCanvasRequested,
+			this, &MainWindow::onCameraTraceRequested);
+	connect(cameraDockWidget_, &CameraDockWidget::materialDetectRequested,
+			this, &MainWindow::onCameraDetectMaterial);
+
+}
+
+// ─── Camera AI handlers ───────────────────────────────────────────────────────
+
+void MainWindow::onCameraTraceRequested(const QString &sourceId,
+										const QImage &frame,
+										const QTransform &imageToScene)
+{
+	if (!structuredDoc_.has_value()) return;
+
+	statusBar()->showMessage(tr("Tracing camera frame…"));
+
+	// Run vectorisation on a worker thread to avoid blocking the UI
+	const QImage frameCopy = frame;
+	auto *watcher = new QFutureWatcher<QPainterPath>(this);
+	connect(watcher, &QFutureWatcher<QPainterPath>::finished, this,
+			[this, watcher, imageToScene, sourceId]() {
+				watcher->deleteLater();
+
+				const QPainterPath rawPath = watcher->result();
+				if (rawPath.isEmpty()) {
+					statusBar()->showMessage(tr("Camera trace: no contours found."), 5000);
+					return;
+				}
+
+				// Transform from image-pixel coords to scene (mm) coords
+				const QPainterPath scenePath = imageToScene.map(rawPath);
+
+				if (!structuredDoc_.has_value()) return;
+
+				laserapp::SvgDocument before = *structuredDoc_;
+				laserapp::SvgDocument after  = *structuredDoc_;
+
+				laserapp::SvgShape shape;
+				shape.type              = laserapp::SvgShapeType::Path;
+				shape.path              = scenePath;
+				shape.style.stroke      = Qt::black;
+				shape.style.strokeWidth = 0.2;
+				shape.style.fillNone    = true;
+				shape.layerIndex        = activeLayerIndex_;
+				after.shapes.push_back(shape);
+
+				undoStack_.push(new ReplaceDocumentCommand(
+					this,
+					tr("Trace from Camera (%1)").arg(sourceId),
+					before, after));
+
+				statusBar()->showMessage(tr("Camera trace placed on canvas."), 5000);
+			});
+
+	watcher->setFuture(QtConcurrent::run([frameCopy]() -> QPainterPath {
+		try {
+			return laserapp::ai::AiModelRunner::instance().vectorizeImage(frameCopy);
+		} catch (...) {
+			return QPainterPath();
+		}
+	}));
+}
+
+void MainWindow::onCameraDetectMaterial(const QString &sourceId, const QImage &frame)
+{
+	(void)sourceId;
+
+	const QImage frameCopy = frame;
+	auto *watcher = new QFutureWatcher<QVector<laserapp::ai::MaterialResult>>(this);
+	connect(watcher,
+			&QFutureWatcher<QVector<laserapp::ai::MaterialResult>>::finished, this,
+			[this, watcher]() {
+				watcher->deleteLater();
+				const auto results = watcher->result();
+				if (results.isEmpty()) {
+					statusBar()->showMessage(tr("Material detection: no result."), 5000);
+					return;
+				}
+				const auto &top = results.first();
+				statusBar()->showMessage(
+					tr("Material: %1 (%2%) — %3 mm/min @ %4%")
+						.arg(top.material)
+						.arg(qRound(top.confidence * 100.0))
+						.arg(top.suggestedSpeedMmPerMin)
+						.arg(top.suggestedPowerPercent),
+					8000);
+			});
+
+	watcher->setFuture(QtConcurrent::run([frameCopy]() -> QVector<laserapp::ai::MaterialResult> {
+		try {
+			return laserapp::ai::AiModelRunner::instance().classifyMaterial(frameCopy);
+		} catch (...) {
+			return {};
+		}
+	}));
 }

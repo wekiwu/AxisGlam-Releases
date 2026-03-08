@@ -573,6 +573,9 @@ private:
 	void createFleetCompartments();
 	void createCncCompartments();
 	void createCameraDock();
+	void onCameraTraceRequested(const QString &sourceId, const QImage &frame, const QTransform &imageToScene);
+	void onCameraDetectMaterial(const QString &sourceId, const QImage &frame);
+	void onPhotogrammetryRequested();
 	void createAiToolsDock();
 	void createShapeLibraryDock();
 	void createAssetLibraryDock();
@@ -1274,6 +1277,7 @@ private:
 	QAction *generateOrnamentAction_ = nullptr;
 	QAction *generateKerfTestAction_ = nullptr;
 	QAction *generate3dSlicesAction_ = nullptr;
+	QAction *photogrammetryAction_   = nullptr;
 	QAction *ssleLaserAction_ = nullptr;
 	QAction *generateQrCodeAction_ = nullptr;
 	QAction *generateBarcodeAction_ = nullptr;
