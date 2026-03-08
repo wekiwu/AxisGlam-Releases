@@ -171,6 +171,10 @@ void RightRailCompartment::setCollapsed(bool collapsed)
     setFixedWidth(collapsed_ ? collapsedWidth : expandedWidth);
     updateCollapseButtonVisual();
     adjustSize();
+    // Notify parent so it can re-anchor the rail to the canvas right edge.
+    // The rail is a floating overlay (not in any QGridLayout), so this signal
+    // is the only way the parent knows our width changed.
+    emit railSizeChanged();
 }
 
 void RightRailCompartment::setTabContent(Tab tab, QWidget *widget)

@@ -2,6 +2,7 @@
 #include "camera_manager.h"
 #include "usb_camera_source.h"
 #include "ip_camera_source.h"
+#include "phone_camera_source.h"
 #include "csi_camera_source.h"
 
 #if defined(LASERAPP_USE_QT_MULTIMEDIA)
@@ -114,6 +115,9 @@ void CameraManager::loadConfiguration(QSettings &s) {
 			auto *ip = new IpCameraSource(this);
 			ip->setStreamUrl(ci.connectionString);
 			src.reset(ip);
+		} else if (type == QStringLiteral("phone")) {
+			auto *phone = new PhoneCameraSource(this);
+			src.reset(phone);
 		} else if (type == QStringLiteral("csi")) {
 			src = std::make_unique<CsiCameraSource>(this);
 #if defined(LASERAPP_USE_QT_MULTIMEDIA)

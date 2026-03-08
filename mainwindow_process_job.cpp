@@ -244,9 +244,14 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 		dlg.setObjectName(QStringLiteral("processJobDialog"));
 
-		dlg.setWindowFlags(dlg.windowFlags() | Qt::WindowMinimizeButtonHint | Qt::WindowMaximizeButtonHint);
+		dlg.setWindowFlags(Qt::Dialog
+			| Qt::WindowTitleHint
+			| Qt::WindowSystemMenuHint
+			| Qt::WindowMinimizeButtonHint
+			| Qt::WindowMaximizeButtonHint
+			| Qt::WindowCloseButtonHint);
 
-		dlg.setWindowState(dlg.windowState() | Qt::WindowMaximized);
+		dlg.setWindowState(Qt::WindowMaximized);
 
 		{
 

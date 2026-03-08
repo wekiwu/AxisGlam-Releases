@@ -134,6 +134,12 @@ QWidget *CameraDockWidget::createTab(const QString &id) {
 			[this, id](const QImage &f) { onFrameReady(id, f); });
 	connect(src, &laserapp::CameraSource::stateChanged, this,
 			[this, id](laserapp::CameraSource::State st) { onStateChanged(id, st); });
+	connect(src, &laserapp::CameraSource::errorOccurred, this,
+			[this, id](const QString &msg) {
+				auto it = tabs_.find(id);
+				if (it != tabs_.end() && it.value().statusLabel)
+					it.value().statusLabel->setText(msg);
+			});
 
 	tabs_.insert(id, ts);
 	return page;

@@ -783,6 +783,7 @@ private:
 	void ensurePanelsVisible();
 	void restoreWindowStateOrDefault();
 	void sanitizeWindowGeometryForCurrentScreen(bool enforceMinimumSize);
+	void anchorRightRailCompartment();
 	void normalizeTopToolbars();
 	void installWindowGeometryWatchdog();
 	void rebindScreenGeometryWatchdog();

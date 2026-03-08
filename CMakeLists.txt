@@ -665,6 +665,7 @@ set(LASERAPP_SOURCES
     camera_manager.cpp
     usb_camera_source.cpp
     ip_camera_source.cpp
+    phone_camera_source.cpp
     csi_camera_source.cpp
     sensor_source.cpp
     sensor_manager.cpp

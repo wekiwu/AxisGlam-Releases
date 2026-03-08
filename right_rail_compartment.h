@@ -43,6 +43,9 @@ public:
 
 signals:
     void tabChanged(int index);
+    /// Emitted whenever setCollapsed changes the widget's fixed width,
+    /// so the parent can re-anchor the rail to the canvas right edge.
+    void railSizeChanged();
 
 protected:
     void resizeEvent(QResizeEvent *event) override;

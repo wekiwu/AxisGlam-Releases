@@ -931,9 +931,9 @@ MainWindow::MainWindow() {
 
 		main3dControlsDock_->setWidget(dockContainer);
 
+		// Hide before addDockWidget — same rationale as operationsDock_.
+		main3dControlsDock_->hide();
 		addDockWidget(Qt::RightDockWidgetArea, main3dControlsDock_);
-
-		main3dControlsDock_->setVisible(false);
 
 		if (toggle3dControlsDockAction_) {
 

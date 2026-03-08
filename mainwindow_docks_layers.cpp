@@ -537,6 +537,10 @@ void MainWindow::createOperationsDock() {
 
 	operationsDock_->setWidget(container);
 
+	// Hide before addDockWidget so QMainWindowLayout never computes layout geometry
+	// with a visible dock. Adding a visible dock updates preferred height in the
+	// internal crect, which can push the window past the taskbar when maximized.
+	operationsDock_->hide();
 	addDockWidget(Qt::RightDockWidgetArea, operationsDock_);
 
 	if (toggleOperationsDockAction_) {

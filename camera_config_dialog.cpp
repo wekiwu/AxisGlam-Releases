@@ -34,6 +34,7 @@ CameraConfigDialog::CameraConfigDialog(laserapp::CameraManager *mgr,
 	typeCombo_ = new QComboBox(this);
 	typeCombo_->addItem(tr("USB Webcam"), QStringLiteral("usb"));
 	typeCombo_->addItem(tr("IP Camera (MJPEG)"), QStringLiteral("ip"));
+	typeCombo_->addItem(tr("Phone Camera (Wi-Fi Browser)"), QStringLiteral("phone"));
 	typeCombo_->addItem(tr("CSI via MCU"), QStringLiteral("csi"));
 	form->addRow(tr("Type:"), typeCombo_);
 	connect(typeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
@@ -99,10 +100,19 @@ void CameraConfigDialog::onTypeChanged(int index) {
 	const QString type = typeCombo_->itemData(index).toString();
 	const bool isUsb = (type == QStringLiteral("usb"));
 	const bool isIp = (type == QStringLiteral("ip"));
+	const bool isPhone = (type == QStringLiteral("phone"));
 
 	usbDeviceCombo_->setVisible(isUsb);
 	discoverBtn_->setVisible(isUsb);
 	urlEdit_->setVisible(isIp);
+
+	if (isIp) {
+		urlEdit_->setPlaceholderText(tr("http://192.168.1.50:81/stream"));
+	} else if (isPhone) {
+		testStatusLabel_->setText(tr("Phone mode: Add camera, then press Start in the camera tab."));
+	} else {
+		testStatusLabel_->clear();
+	}
 
 	// Update form label visibility via parent layout
 	if (auto *form = qobject_cast<QFormLayout*>(usbDeviceCombo_->parentWidget()->layout())) {
@@ -111,6 +121,11 @@ void CameraConfigDialog::onTypeChanged(int index) {
 }
 
 void CameraConfigDialog::onTest() {
+	if (typeCombo_->currentData().toString() == QStringLiteral("phone")) {
+		testStatusLabel_->setText(tr("Phone mode: Add camera, then press Start in the camera tab to get pairing URL."));
+		return;
+	}
+
 	testStatusLabel_->setText(tr("Testing..."));
 	auto src = createSource();
 	if (!src) {
@@ -171,6 +186,11 @@ std::unique_ptr<laserapp::CameraSource> CameraConfigDialog::createSource() const
 		info.connectionString = url;
 		auto src = std::make_unique<laserapp::IpCameraSource>();
 		src->setStreamUrl(url);
+		src->setInfo(info);
+		return src;
+	} else if (type == QStringLiteral("phone")) {
+		info.connectionString = QStringLiteral("8090");
+		auto src = std::make_unique<laserapp::PhoneCameraSource>();
 		src->setInfo(info);
 		return src;
 	} else if (type == QStringLiteral("csi")) {

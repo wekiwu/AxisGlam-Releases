@@ -139,8 +139,9 @@ void MainWindow::ensureCrossTabViewerDock() {
     });
 
     crossTabViewerDock_->setWidget(host);
-    addDockWidget(Qt::RightDockWidgetArea, crossTabViewerDock_);
+    // Hide before addDockWidget — same rationale as operationsDock_.
     crossTabViewerDock_->hide();
+    addDockWidget(Qt::RightDockWidgetArea, crossTabViewerDock_);
 }
 
 void MainWindow::refreshCrossTabViewerPane() {

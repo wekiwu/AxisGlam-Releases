@@ -1393,23 +1393,18 @@ void MainWindow::sanitizeWindowGeometryForCurrentScreen(bool enforceMinimumSize)
 	const QRect available = screen->availableGeometry();
 
 #if !defined(__ANDROID__) && !defined(Q_OS_IOS)
-	if (isMaximized()) {
-		// On Windows, a correctly maximized window's frameGeometry extends
-		// slightly OUTSIDE availableGeometry (thick resize borders are hidden).
-		// That is NORMAL — do NOT call setGeometry()/showMaximized() for it.
-		// Only intervene when the window is completely off every screen.
-		const QRect fg = frameGeometry();
-		bool onAnyScreen = false;
-		for (QScreen *s : QGuiApplication::screens()) {
-			if (s && fg.intersects(s->availableGeometry())) {
-				onAnyScreen = true;
-				break;
-			}
-		}
-		if (!onAnyScreen) {
-			showNormal();
-			showMaximized();
-		}
+	// Guard against ANY non-normal window state. isMaximized() can return false
+	// during a transient resize/changeEvent cycle even when the WM considers the
+	// window maximized. Checking windowState() directly is authoritative.
+	const Qt::WindowStates ws = windowState();
+	if (ws & Qt::WindowFullScreen) {
+		return;
+	}
+	if (ws & Qt::WindowMaximized) {
+		// Never call setGeometry() on a maximized window — the WM controls geometry.
+		// Do not call showNormal()/showMaximized() here either; that causes a visible
+		// grow/shrink flash on every resize event. The root geometry corruption has been
+		// fixed by not adding hidden docks to the bottom area in applyDefaultDockLayout.
 		return;
 	}
 #endif
@@ -1472,8 +1467,11 @@ void MainWindow::applyDefaultDockLayout() {
 
 	layersDock_->setVisible(true);
 
-	// Show operations dock on first launch for better discoverability
-	operationsDock_->setVisible(true);
+	// NOTE: Do NOT call operationsDock_->setVisible(true) here. Briefly making
+	// a right-area dock visible before hiding it forces Qt's dock layout engine
+	// to recalculate QMainWindow's internal crect to accommodate the dock's
+	// minimum height, corrupting it to a value larger than availableGeometry().
+	// This causes the window to physically extend behind the taskbar.
 
 	if (materialsDock_) materialsDock_->setVisible(false);  // Hidden by default
 	if (transformDock_) transformDock_->setVisible(false);
@@ -1489,50 +1487,18 @@ void MainWindow::applyDefaultDockLayout() {
 	if (materialPreviewDock_) materialPreviewDock_->setVisible(false);
 	if (shapeLibraryDock_) shapeLibraryDock_->setVisible(false);
 
-	addDockWidget(Qt::RightDockWidgetArea, operationsDock_);
-	operationsDock_->setVisible(false);  // Hide by default to preserve canvas space
-
-	// Materials library is now a floating compartment, not a dock widget
+	// operationsDock_ and transformDock_ are already registered in their creation functions
+	// (hidden before addDockWidget — see createOperationsDock / createTransformDock).
+	// Only tabify here so they share a tab group when the user first shows them.
 	if (transformDock_) {
-
-		addDockWidget(Qt::RightDockWidgetArea, transformDock_);
 		tabifyDockWidget(operationsDock_, transformDock_);
-		transformDock_->setVisible(false);  // Hide by default
 	}
 
-	// Machine docks grouped in Bottom area
-	if (grblQueueDock_) {
-		addDockWidget(Qt::BottomDockWidgetArea, grblQueueDock_);
-	}
-
-	if (grblConsoleDock_ && grblQueueDock_) {
-		splitDockWidget(grblQueueDock_, grblConsoleDock_, Qt::Vertical);
-	}
-
-	if (grblConnectionDock_ && grblQueueDock_) {
-		splitDockWidget(grblQueueDock_, grblConnectionDock_, Qt::Horizontal);
-	}
-
-	if (grblMovementDock_ && grblConnectionDock_) {
-		splitDockWidget(grblConnectionDock_, grblMovementDock_, Qt::Vertical);
-	}
-
-	if (grblQueueDock_ && grblConnectionDock_) {
-		resizeDocks({grblQueueDock_, grblConnectionDock_}, {420, 420}, Qt::Horizontal);
-	}
-
-	if (grblQueueDock_ && grblConsoleDock_) {
-		resizeDocks({grblQueueDock_, grblConsoleDock_}, {320, 320}, Qt::Vertical);
-	}
-
-	if (grblConnectionDock_ && grblMovementDock_) {
-		resizeDocks({grblConnectionDock_, grblMovementDock_}, {320, 340}, Qt::Vertical);
-	}
-
-	if (materialPreviewDock_) {
-
-		addDockWidget(Qt::BottomDockWidgetArea, materialPreviewDock_);
-	}
+	// NOTE: Bottom-area GRBL docks (grblQueueDock_, grblConsoleDock_, grblConnectionDock_,
+	// grblMovementDock_) and materialPreviewDock_ are NOT added here. Adding hidden docks
+	// to the bottom dock area corrupts QMainWindow's internal geometry tracking, causing
+	// the window to extend behind the taskbar. These docks are added to the bottom area
+	// on-demand in mainwindow_docks_grbl.cpp when the user first enables machine control.
 
 	if (grblConnectionDock_) grblConnectionDock_->raise();
 
@@ -1708,22 +1674,16 @@ void MainWindow::ensurePanelsVisible() {
 
 	const QVector<QDockWidget *> managedDocks = dockWidgetsForLayoutSafety();
 
-	bool anyVisible = false;
+	// Only reset if a dock that IS shown by the user ends up off-screen.
+	// Never reset just because all docks are hidden — that is normal operating
+	// state and does NOT warrant a layout reset. The old `needReset = !anyVisible`
+	// logic was wrong: it triggered applyDefaultDockLayout() on every resizeEvent
+	// when all docks were deliberately hidden, causing repeated dock layout
+	// operations that pushed the maximized window geometry behind the taskbar.
+	bool needReset = false;
 	for (QDockWidget *dock : managedDocks) {
-		if (dockVisibleOnscreen(dock)) {
-			anyVisible = true;
-			break;
-		}
-	}
-
-	bool needReset = !anyVisible;
-
-	for (QDockWidget *dock : managedDocks) {
-
 		if (!dock || !dock->isVisible()) continue;
-
 		if (!dockVisibleOnscreen(dock)) {
-
 			needReset = true;
 			break;
 		}
@@ -1830,6 +1790,10 @@ void MainWindow::ensurePanelsVisible() {
 		clampOverlay(menuCompartment_, 8, 8);
 	}
 
+	// Re-anchor the right rail to the canvas right edge.
+	// The rail is a floating overlay so this is the only automatic positioning.
+	anchorRightRailCompartment();
+
 	syncDockToggleActionsFromVisibility();
 }
 
@@ -1898,8 +1862,10 @@ void MainWindow::installWindowGeometryWatchdog() {
 			const QRect fg = frameGeometry();
 			const bool completelyOffScreen = !fg.intersects(available);
 			const bool needsStatusRecover = statusBar() && !statusBar()->isVisible();
+			const Qt::WindowStates ws = windowState();
+			const bool isSpecialState = (ws & (Qt::WindowMaximized | Qt::WindowFullScreen)) != 0;
 
-			if ((completelyOffScreen && !isMaximized()) || needsStatusRecover) {
+			if ((completelyOffScreen && !isSpecialState) || needsStatusRecover) {
 				ensurePanelsVisible();
 			}
 		});

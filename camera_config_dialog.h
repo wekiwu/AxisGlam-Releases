@@ -15,7 +15,7 @@ class CameraManager;
 } // namespace laserapp
 
 /// Dialog for adding or editing a camera source.
-/// Lets the user choose source type (USB/IP/CSI), configure the connection,
+/// Lets the user choose source type (USB/IP/Phone/CSI), configure the connection,
 /// assign a role, and test the stream.
 class CameraConfigDialog : public QDialog {
 	Q_OBJECT
@@ -38,7 +38,7 @@ private:
 
 	laserapp::CameraManager *mgr_ = nullptr;
 
-	QComboBox *typeCombo_ = nullptr;     // USB, IP, CSI
+	QComboBox *typeCombo_ = nullptr;     // USB, IP, Phone, CSI
 	QComboBox *usbDeviceCombo_ = nullptr;
 	QLineEdit *nameEdit_ = nullptr;
 	QLineEdit *urlEdit_ = nullptr;

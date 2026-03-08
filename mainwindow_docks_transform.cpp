@@ -1793,9 +1793,9 @@ void MainWindow::createTransformDock() {
 
 	transformDock_->setWidget(scroll);
 
+	// Hide before addDockWidget — same rationale as operationsDock_.
+	transformDock_->hide();
 	addDockWidget(Qt::RightDockWidgetArea, transformDock_);
-
-	transformDock_->setVisible(false);
 
 	updateFlipPanelEnabled();
 

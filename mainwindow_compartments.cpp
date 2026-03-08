@@ -371,9 +371,10 @@ void MainWindow::createAiToolsDock() {
 
 		aiToolsDock_->setWidget(aiToolsPanel_);
 
+		// Hide before addDockWidget so QMainWindowLayout never sees a visible dock
+		// during geometry initialization.
+		aiToolsDock_->hide();
 		addDockWidget(Qt::RightDockWidgetArea, aiToolsDock_);
-
-		aiToolsDock_->setVisible(false);
 
 
 
@@ -483,10 +484,13 @@ void MainWindow::createShapeLibraryDock() {
 		});
 		
 		shapeLibraryDock_->setWidget(shapePanel);
+		// Hide before addDockWidget — same rationale as all other docks:
+		// prevents QMainWindowLayout from computing left-area geometry with
+		// this dock visible, which would corrupt data->crect.
+		shapeLibraryDock_->hide();
 		addDockWidget(Qt::LeftDockWidgetArea, shapeLibraryDock_);
 		registerDockForLayoutSafety(shapeLibraryDock_, 380);
 		shapeLibraryDock_->setFloating(false);
-		shapeLibraryDock_->setVisible(false);
 
 		// Toggle action
 		if (toggleShapeLibraryDockAction_) {
@@ -587,10 +591,12 @@ void MainWindow::createAssetLibraryDock() {
 		tabs->addTab(assetLibraryPanel_, QStringLiteral("Marketplace"));
 
 		assetLibraryDock_->setWidget(tabs);
+		// Hide before addDockWidget so QMainWindowLayout never sees a visible dock
+		// during geometry initialization.
+		assetLibraryDock_->hide();
 		addDockWidget(Qt::RightDockWidgetArea, assetLibraryDock_);
 		registerDockForLayoutSafety(assetLibraryDock_, 360);
 		assetLibraryDock_->setFloating(false);
-		assetLibraryDock_->setVisible(false);
 
 		if (toggleAssetLibraryDockAction_) {
 			connect(toggleAssetLibraryDockAction_, &QAction::toggled, this, [this](bool checked) {
@@ -625,6 +631,21 @@ void MainWindow::createAssetLibraryDock() {
 				}
 			});
 		}
+}
+
+// Position the right rail flush with the canvas right edge.
+// Called after creation, after setCollapsed() changes its width, and on every
+// resize via ensurePanelsVisible() so the rail is always at the right edge.
+void MainWindow::anchorRightRailCompartment()
+{
+	if (!rightRailCompartment_ || !canvasContainer_) return;
+	const int rw = rightRailCompartment_->width();
+	const int topY = (hRuler_ && hRuler_->isVisible()) ? hRuler_->height() : 0;
+	const int nx   = qMax(0, canvasContainer_->width() - rw);
+	const int ny   = topY;
+	if (rightRailCompartment_->x() != nx || rightRailCompartment_->y() != ny) {
+		rightRailCompartment_->move(nx, ny);
+	}
 }
 
 void MainWindow::createRightRailCompartment() {
@@ -1148,13 +1169,19 @@ void MainWindow::createRightRailCompartment() {
 		rightRailCompartment_->setTabContent(RightRailCompartment::Generate, generatorPanel_);
 	}
 
-	// Position at right edge of canvas grid
-	if (auto *cGrid = qobject_cast<QGridLayout*>(canvasContainer_->layout())) {
-		cGrid->addWidget(rightRailCompartment_, 1, 1, Qt::AlignRight | Qt::AlignTop);
-	}
+	// Position as a floating overlay — NOT in the QGridLayout.
+	// Adding it to the grid causes setFixedWidth() to propagate a
+	// LayoutRequest through the grid → centralWidget → QMainWindowLayout.
+	// QMainWindowLayout::activate() then re-applies whatever data->crect
+	// is stored (possibly corrupted from old dock state), which SetWindowPos's
+	// the main window to the wrong height and hides the status bar behind the
+	// taskbar.  As a floating child widget it is invisible to the layout engine.
+	connect(rightRailCompartment_, &RightRailCompartment::railSizeChanged,
+			this, [this]() { anchorRightRailCompartment(); });
 
 	rightRailCompartment_->setVisible(true);
 	rightRailCompartment_->raise();
+	anchorRightRailCompartment();
 
 	// Show layer palette overlay at the bottom (horizontal bar)
 	if (layerPaletteOverlay_) {

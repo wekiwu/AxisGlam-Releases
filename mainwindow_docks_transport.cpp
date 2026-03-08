@@ -15,8 +15,10 @@ void MainWindow::createTransportDock()
     transportDock_ = new QDockWidget(QStringLiteral("Transport Manager"), this);
     transportDock_->setObjectName(QStringLiteral("TransportDock"));
     transportDock_->setWidget(compartment);
+    // Hide before addDockWidget so QMainWindowLayout never sees a visible dock
+    // during geometry initialization.
+    transportDock_->hide();
     addDockWidget(Qt::RightDockWidgetArea, transportDock_);
-    transportDock_->hide(); // Start hidden
 }
 
 void MainWindow::showTransportManager()

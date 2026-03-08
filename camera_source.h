@@ -35,7 +35,7 @@ public:
 	explicit CameraSource(QObject *parent = nullptr) : QObject(parent) {}
 	~CameraSource() override = default;
 
-	/// Backend type tag: "usb", "ip", or "csi".
+	/// Backend type tag: "usb", "ip", "phone", or "csi".
 	virtual QString sourceType() const = 0;
 
 	/// Descriptor for this source.

@@ -172,7 +172,11 @@ int main(int argc, char **argv) {
 		// poisoned data from previous frameless/fullscreen builds.
 		{
 			QSettings s("AxisGlam", "AxisGlam");
-			static const QString kCleanupKey = QStringLiteral("internal/geometryCleanupV3");
+			// V4: clears dock positions saved when GRBL docks were added
+			// visible (pre-hide-before-addDockWidget fix), which encoded a
+			// window height > availableGeometry, causing the status bar to
+			// be pushed behind the taskbar on any layout event.
+			static const QString kCleanupKey = QStringLiteral("internal/geometryCleanupV4");
 			if (!s.value(kCleanupKey, false).toBool()) {
 				s.remove(QStringLiteral("MainWindow/geometry"));
 				s.remove(QStringLiteral("MainWindow/state"));

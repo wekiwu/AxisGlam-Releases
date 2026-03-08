@@ -1305,14 +1305,17 @@ void MainWindow::createGrblDock() {
 
 		grblConsoleDock_->setWidget(consoleContainer);
 
-
-
+		// Hide each dock BEFORE addDockWidget so QMainWindowLayout never sees
+		// a visible bottom-area dock during startup. Visible docks at addDockWidget
+		// time corrupt QMainWindow's internal crect, causing the window to extend
+		// behind the taskbar on the first layout event (e.g. right rail click).
+		grblConnectionDock_->hide();
 		addDockWidget(Qt::BottomDockWidgetArea, grblConnectionDock_);
-
+		grblMovementDock_->hide();
 		addDockWidget(Qt::BottomDockWidgetArea, grblMovementDock_);
-
+		grblQueueDock_->hide();
 		addDockWidget(Qt::BottomDockWidgetArea, grblQueueDock_);
-
+		grblConsoleDock_->hide();
 		addDockWidget(Qt::BottomDockWidgetArea, grblConsoleDock_);
 
 
