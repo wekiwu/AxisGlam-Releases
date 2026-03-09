@@ -84,8 +84,7 @@ private slots:
     void onRemoveParameter();
     void onSaveBlueprint();
     void onLoadBlueprint();
-
-private:
+	void onPublishToMarketplace();
     // UI building
     void buildEditorUi(QFormLayout *form);
     QWidget *buildToolbar();

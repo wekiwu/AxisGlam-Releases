@@ -2,15 +2,66 @@
 #include "svg_structured.h"
 #include "gear_animator_dialog.h"
 #include "gear_accessories.h"
+#include "blueprint_types.h"
+#include "generator_panel_widget.h"
 #include "third_party/qrcodegen/qrcodegen.hpp"
 
 #include <QApplication>
+#include <QDir>
+#include <QFileInfo>
 #include <QMessageBox>
 #include <QPainter>
 #include <QPainterPath>
+#include <QStandardPaths>
 #include <cmath>
 #include <algorithm>
 #include <random>
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Blueprint marketplace — installed generator discovery
+// ─────────────────────────────────────────────────────────────────────────────
+
+void MainWindow::loadInstalledBlueprints()
+{
+	if (!generatorPanel_) return;
+
+	// Installed blueprints live in AppDataLocation/generators/
+	const QString genDir = QStandardPaths::writableLocation(
+		QStandardPaths::AppDataLocation) + QStringLiteral("/generators/");
+
+	QDir dir(genDir);
+	if (!dir.exists()) {
+		dir.mkpath(genDir); // create on first run so users can drop files here
+		return;
+	}
+
+	const QStringList files = dir.entryList(
+		{QStringLiteral("*.axblueprint")}, QDir::Files | QDir::Readable);
+
+	for (const QString &file : files) {
+		const QString path = dir.absoluteFilePath(file);
+		auto bp = blueprint::Blueprint::loadFromFile(path);
+		if (!bp.has_value())
+			continue;
+
+		const QString label = bp->name.isEmpty()
+			? QFileInfo(file).completeBaseName()
+			: bp->name;
+		const QString category = bp->category.isEmpty()
+			? QStringLiteral("Community")
+			: bp->category;
+
+		// Generator ID encodes the file path so the overlay loader can find it
+		const QString genId = QStringLiteral("blueprint:") + path;
+
+		auto *action = new QAction(label, this);
+		connect(action, &QAction::triggered, this, [this, genId]() {
+			showGeneratorOverlay(genId);
+		});
+
+		generatorPanel_->addGenerator(category, label, action);
+	}
+}
 
 // Static helper functions for generator color theming
 static QColor blendColors(const QColor &a, const QColor &b, double aWeight) {

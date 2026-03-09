@@ -3,6 +3,7 @@
 #include "blueprint_constraint_solver.h"
 
 #include <QComboBox>
+#include <QDesktopServices>
 #include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QGraphicsEllipseItem>
@@ -203,8 +204,16 @@ void BlueprintEditorOverlay::buildEditorUi(QFormLayout *form)
         "padding: 6px 14px; border-radius: 4px; font-weight: 600;"));
     connect(loadBtn, &QPushButton::clicked, this, &BlueprintEditorOverlay::onLoadBlueprint);
 
+    auto *publishBtn = new QPushButton(QStringLiteral("\u2b06 Publish to Marketplace..."));
+    publishBtn->setStyleSheet(QStringLiteral(
+        "background: #1e293b; color: #f59e0b; border: 1px solid #f59e0b40;"
+        "padding: 6px 14px; border-radius: 4px; font-weight: 600;"));
+    connect(publishBtn, &QPushButton::clicked,
+            this, &BlueprintEditorOverlay::onPublishToMarketplace);
+
     btnRow->addWidget(loadBtn);
     btnRow->addWidget(saveBtn);
+    btnRow->addWidget(publishBtn);
     btnRow->addStretch();
     root->addLayout(btnRow);
 
@@ -1113,4 +1122,39 @@ void BlueprintEditorOverlay::onLoadBlueprint()
     } else {
         statusLabel_->setText(QStringLiteral("Failed to load blueprint file"));
     }
+}
+
+void BlueprintEditorOverlay::onPublishToMarketplace()
+{
+    if (blueprint_.name.isEmpty()) {
+        if (statusLabel_)
+            statusLabel_->setText(QStringLiteral(
+                "Enter a name in the Info tab before publishing"));
+        return;
+    }
+
+    // Ask the user where to save their blueprint — they'll upload that file
+    const QString suggestedName = blueprint_.name + QStringLiteral(".axblueprint");
+    const QString path = QFileDialog::getSaveFileName(
+        this,
+        QStringLiteral("Save Blueprint for Publishing"),
+        QDir::homePath() + QLatin1Char('/') + suggestedName,
+        QStringLiteral("AxisGlam Blueprint (*.axblueprint)"));
+    if (path.isEmpty()) return;
+
+    if (!blueprint_.saveToFile(path)) {
+        if (statusLabel_)
+            statusLabel_->setText(QStringLiteral("Save failed \u2014 check disk space"));
+        return;
+    }
+
+    // Open the marketplace submit page; user uploads the file there
+    QDesktopServices::openUrl(
+        QUrl(QStringLiteral("https://www.axisglam.com/marketplace?action=submit")));
+
+    if (statusLabel_)
+        statusLabel_->setText(
+            QStringLiteral("Saved \u2192 upload ")
+            + QFileInfo(path).fileName()
+            + QStringLiteral(" on the marketplace page"));
 }

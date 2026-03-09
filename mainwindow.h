@@ -730,6 +730,9 @@ private:
 	void separateImageShapesIntoOwnLayers(laserapp::SvgDocument &doc) const;
 	QVector<int> ensureGeneratorLayers(laserapp::SvgDocument &doc, int count, const QString &baseName);
 	laserapp::SvgDocument makeGeneratorBaseDocument() const;
+	/// Scan AppDataLocation/generators/ for installed .axblueprint files and
+	/// register each as a named generator in the generator panel.
+	void loadInstalledBlueprints();
 	QVector<laserapp::SvgShape> makeBoxPanelShapes(double w, double h, double d, double thickness, double fingerSizeOverride, double kerfMm, BoxJointMode mode, bool includeTopBottom) const;
 	static QPainterPath makePuzzleGrid(int cols, int rows, double pieceW, double pieceH, double tabSize, double tabNeck, unsigned int seed);
 	QVector<laserapp::SvgShape> makeOrnamentShapes(int typeIndex, double widthMm, double heightMm, double holeDiameterMm, double holeInsetFromTopMm) const;

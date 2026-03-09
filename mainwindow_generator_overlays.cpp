@@ -293,6 +293,16 @@ GeneratorOverlay *MainWindow::createGeneratorOverlay(const QString &id) {
 		overlay = new GeodesicOrnamentOverlay(this, canvasContainer_);
 	} else if (id == QStringLiteral("blueprint")) {
 		overlay = new BlueprintEditorOverlay(this, canvasContainer_);
+	} else if (id.startsWith(QStringLiteral("blueprint:"))) {
+		// Blueprint installed from marketplace/user directory — load from file.
+		const QString path = id.mid(10);
+		auto *bpOverlay = new BlueprintEditorOverlay(this, canvasContainer_);
+		if (!path.isEmpty()) {
+			auto loaded = blueprint::Blueprint::loadFromFile(path);
+			if (loaded.has_value())
+				bpOverlay->loadBlueprint(*loaded);
+		}
+		overlay = bpOverlay;
 	}
 
 	if (overlay) {

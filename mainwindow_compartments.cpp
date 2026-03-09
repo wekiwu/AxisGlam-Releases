@@ -1165,6 +1165,10 @@ void MainWindow::createRightRailCompartment() {
 		// Blueprints — user-defined parametric generators
 		generatorPanel_->addGenerator(QStringLiteral("Blueprints"), QStringLiteral("Create Blueprint"), createBlueprintAction_);
 
+		// Register any .axblueprint generators installed from the marketplace
+		// (must be called before buildUi so they appear in the panel)
+		loadInstalledBlueprints();
+
 		generatorPanel_->buildUi();
 		rightRailCompartment_->setTabContent(RightRailCompartment::Generate, generatorPanel_);
 	}
