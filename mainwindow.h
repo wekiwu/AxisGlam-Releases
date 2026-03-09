@@ -266,6 +266,12 @@ public:
 	int ensureTraceLayerInDoc(laserapp::SvgDocument &doc, int baseLayer,
 							  const QString &name, const QColor &color) override;
 
+	/// Called by DesignScriptEngine to commit a script's document mutations as
+	/// a single undoable command.
+	void commitScriptDocument(const laserapp::SvgDocument &before,
+	                          const laserapp::SvgDocument &after,
+	                          const QString &label);
+
 	// Generator overlay management
 	void showGeneratorOverlay(const QString &id);
 	void hideActiveGeneratorOverlay();
@@ -733,6 +739,8 @@ private:
 	/// Scan AppDataLocation/generators/ for installed .axblueprint files and
 	/// register each as a named generator in the generator panel.
 	void loadInstalledBlueprints();
+	/// Open (or raise) the floating JS Script Editor dialog.
+	void openScriptEditor();
 	QVector<laserapp::SvgShape> makeBoxPanelShapes(double w, double h, double d, double thickness, double fingerSizeOverride, double kerfMm, BoxJointMode mode, bool includeTopBottom) const;
 	static QPainterPath makePuzzleGrid(int cols, int rows, double pieceW, double pieceH, double tabSize, double tabNeck, unsigned int seed);
 	QVector<laserapp::SvgShape> makeOrnamentShapes(int typeIndex, double widthMm, double heightMm, double holeDiameterMm, double holeInsetFromTopMm) const;
@@ -1204,6 +1212,7 @@ private:
 	QAction *printPreviewDesignAction_ = nullptr;
 	QAction *exitAction_ = nullptr;
 	QAction *keyboardShortcutsAction_ = nullptr;
+	QAction *runScriptAction_ = nullptr;
 	QAction *frameXtoolWifiAction_ = nullptr;
 	QAction *emergencyStopAction_ = nullptr;    // Escape (global E-Stop)
 	QAction *frameSelectionAction_ = nullptr;  // F7
@@ -1327,6 +1336,7 @@ private:
 	QAction *generateDiceTowerAction_ = nullptr;
 	QAction *generatePulleyAction_ = nullptr;
 	QAction *generateSquiggleCamAction_ = nullptr;
+	QAction *generateSoundwaveAction_ = nullptr;
 	QAction *generateSnowflakeAction_ = nullptr;
 	QAction *generateInterlockingBaubleAction_ = nullptr;
 	QAction *generateShadowBoxOrnamentAction_ = nullptr;
@@ -1543,6 +1553,7 @@ private:
 	BlueprintEditorOverlay *blueprintEditorOverlay_ = nullptr;
 	MenuCompartment *menuCompartment_ = nullptr;
 	QToolButton *menuHamburgerBtn_ = nullptr;
+	class ScriptEditorDialog *scriptEditorDialog_ = nullptr;
 
 	// Camera & sensor management
 	laserapp::CameraManager *cameraManager_ = nullptr;

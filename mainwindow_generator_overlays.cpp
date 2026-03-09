@@ -55,6 +55,7 @@
 #include "dice_tower_overlay.h"
 #include "pulley_overlay.h"
 #include "squigglecam_overlay.h"
+#include "soundwave_overlay.h"
 #include "snowflake_overlay.h"
 #include "interlocking_bauble_overlay.h"
 #include "shadow_box_ornament_overlay.h"
@@ -271,6 +272,8 @@ GeneratorOverlay *MainWindow::createGeneratorOverlay(const QString &id) {
 		overlay = new PulleyOverlay(this, canvasContainer_);
 	} else if (id == QStringLiteral("squigglecam")) {
 		overlay = new SquiggleCamOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("soundwave")) {
+		overlay = new SoundwaveOverlay(this, canvasContainer_);
 	} else if (id == QStringLiteral("snowflake")) {
 		overlay = new SnowflakeOverlay(this, canvasContainer_);
 	} else if (id == QStringLiteral("interlocking-bauble")) {

@@ -1157,6 +1157,7 @@ void MainWindow::createRightRailCompartment() {
 		generatorPanel_->addGenerator(QStringLiteral("Utility"), QStringLiteral("Ruler / Scale"), generateRulerScaleAction_);
 		generatorPanel_->addGenerator(QStringLiteral("Utility"), QStringLiteral("Stencil Text"), generateStencilTextAction_);
 		generatorPanel_->addGenerator(QStringLiteral("Utility"), QStringLiteral("SquiggleCam"), generateSquiggleCamAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Utility"), QStringLiteral("Soundwave Engraver"), generateSoundwaveAction_);
 
 		// 3D & Special
 		generatorPanel_->addGenerator(QStringLiteral("Special"), QStringLiteral("Slice Mesh (STL/OBJ)"), generate3dSlicesAction_);
@@ -2729,7 +2730,8 @@ void MainWindow::createMenuCompartment() {
 	menuCompartment_->populateHelpSection(keyboardShortcutsAction_,
 		openExamplesFolderAction_,
 		licenseAction,
-		exitAction_);
+		exitAction_,
+		runScriptAction_);
 
 	// Register with compartment manager
 	if (compartmentManager_) {
@@ -3296,7 +3298,7 @@ void MainWindow::createDefaultCompartment() {
 			if (advancedLayerPropertiesCompartment_) advancedLayerPropertiesCompartment_->refreshThemeStyling();
 			refreshStatusChipThemes();
 
-			if (auto *lo = layout())
+			if (auto *lo = this->layout())
 				lo->activate();
 
 			// Recreate shadow effects after the event loop processes

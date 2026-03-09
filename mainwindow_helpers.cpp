@@ -1,5 +1,22 @@
+#include "pch.h"
 #include "mainwindow.h"
+#include "commands.h"
+#include "script_editor_dialog.h"
 #include "icons_helpers.h"
+
+void MainWindow::commitScriptDocument(const laserapp::SvgDocument &before,
+                                       const laserapp::SvgDocument &after,
+                                       const QString &label) {
+    undoStack_.push(new ReplaceDocumentCommand(this, label, before, after));
+}
+
+void MainWindow::openScriptEditor() {
+    if (!scriptEditorDialog_)
+        scriptEditorDialog_ = new ScriptEditorDialog(this);
+    scriptEditorDialog_->show();
+    scriptEditorDialog_->raise();
+    scriptEditorDialog_->activateWindow();
+}
 
 QIcon MainWindow::makeBooleanIcon(BooleanOp op, const QColor &accent, const QColor &stroke) {
 

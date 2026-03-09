@@ -1,6 +1,7 @@
 #pragma once
 #include <QDialog>
 #include <QFutureWatcher>
+#include <QSharedPointer>
 #include <atomic>
 #include "mesh_import.h"
 #include "photogrammetry_pipeline.h"
@@ -34,8 +35,6 @@ private slots:
     void onAddPhotos();
     void onRemoveSelected();
     void onClearPhotos();
-    void onMoveUp();
-    void onMoveDown();
     void onReconstruct();
     void onReconstructFinished();
     void onListSelectionChanged();
@@ -48,8 +47,7 @@ private:
     QPushButton     *addPhotosBtn_   = nullptr;
     QPushButton     *removeBtn_      = nullptr;
     QPushButton     *clearBtn_       = nullptr;
-    QPushButton     *moveUpBtn_      = nullptr;
-    QPushButton     *moveDownBtn_    = nullptr;
+    QPushButton     *cancelReconBtn_ = nullptr;
     QPushButton     *reconstructBtn_ = nullptr;
     QProgressBar    *progressBar_    = nullptr;
     QLabel          *statusLabel_    = nullptr;
@@ -64,6 +62,7 @@ private:
     QFutureWatcher<ReconResult> watcher_;
     laserapp::TriangleMesh      mesh_;
 
-    // Allows the worker to notice a cancellation request from the destructor.
-    std::atomic<bool> cancelRequested_{false};
+    // Shared with the worker via QSharedPointer so the pointer stays valid even
+    // if the dialog is destroyed before the background thread finishes.
+    QSharedPointer<std::atomic<bool>> cancelRequested_;
 };

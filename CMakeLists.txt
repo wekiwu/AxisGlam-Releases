@@ -88,6 +88,17 @@ endif()
 
 include(FetchContent)
 
+# All FetchContent static libraries must match the Qt application's DLL CRT (/MD).
+# Set this before every FetchContent call so CMake's Visual Studio generator writes
+# RuntimeLibrary=MultiThreadedDLL into each dependency's vcxproj.  Without this
+# MSVC defaults to the static CRT (/MT) for static libs, producing LNK2038/LNK2005
+# RuntimeLibrary mismatches at link time.  Setting it as a FORCE cache entry makes it
+# visible inside each FetchContent subdirectory.
+if(MSVC)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreadedDLL" CACHE STRING
+        "MSVC CRT variant — MultiThreadedDLL matches Qt6's /MD DLL-linked CRT." FORCE)
+endif()
+
 # External deps (downloaded at configure time)
 set(CLIPPER2_UTILS OFF CACHE BOOL "" FORCE)
 set(CLIPPER2_EXAMPLES OFF CACHE BOOL "" FORCE)
@@ -240,6 +251,34 @@ if(NOT (CMAKE_SYSTEM_NAME STREQUAL "iOS") AND NOT IOS)
         set(WITH_EIGEN            OFF CACHE BOOL "" FORCE)
         # Ensure a stale Eigen3_DIR from a previous run can't sneak into OpenCV.
         unset(Eigen3_DIR CACHE)
+        set(WITH_ADE                 OFF CACHE BOOL "" FORCE)
+        set(BUILD_opencv_gapi        OFF CACHE BOOL "" FORCE)
+        set(BUILD_opencv_highgui     OFF CACHE BOOL "" FORCE)
+        set(BUILD_opencv_ml          OFF CACHE BOOL "" FORCE)
+        set(BUILD_opencv_objdetect   OFF CACHE BOOL "" FORCE)
+        set(BUILD_opencv_photo       OFF CACHE BOOL "" FORCE)
+        set(BUILD_opencv_stitching   OFF CACHE BOOL "" FORCE)
+        set(BUILD_opencv_video       OFF CACHE BOOL "" FORCE)
+        set(BUILD_opencv_videoio     OFF CACHE BOOL "" FORCE)
+        set(BUILD_opencv_dnn         OFF CACHE BOOL "" FORCE)
+        set(BUILD_TESTS              OFF CACHE BOOL "" FORCE)
+        set(BUILD_PERF_TESTS         OFF CACHE BOOL "" FORCE)
+        set(BUILD_EXAMPLES           OFF CACHE BOOL "" FORCE)
+        set(BUILD_ANDROID_EXAMPLES   OFF CACHE BOOL "" FORCE)
+        set(BUILD_ANDROID_PROJECTS   OFF CACHE BOOL "" FORCE)
+        set(BUILD_opencv_apps        OFF CACHE BOOL "" FORCE)
+        set(BUILD_JAVA               OFF CACHE BOOL "" FORCE)
+        set(BUILD_opencv_python3     OFF CACHE BOOL "" FORCE)
+        set(BUILD_opencv_python2     OFF CACHE BOOL "" FORCE)
+        set(WITH_LAPACK              OFF CACHE BOOL "" FORCE)
+        set(WITH_OPENCL              OFF CACHE BOOL "" FORCE)
+        set(WITH_CUDA                OFF CACHE BOOL "" FORCE)
+        set(OPENCV_GENERATE_PKGCONFIG OFF CACHE BOOL "" FORCE)
+        # OpenCVCRTLinkage.cmake: when BUILD_WITH_STATIC_CRT=ON (the MSVC default)
+        # OpenCV explicitly sets CMAKE_MSVC_RUNTIME_LIBRARY="MultiThreaded..." (/MT),
+        # overriding the parent project's MultiThreadedDLL setting.  Force it OFF so
+        # OpenCV respects the parent's CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL (/MD).
+        set(BUILD_WITH_STATIC_CRT    OFF CACHE BOOL "" FORCE)
         FetchContent_Declare(opencv
             GIT_REPOSITORY https://github.com/opencv/opencv.git
             GIT_TAG        4.9.0
@@ -278,7 +317,28 @@ if(NOT (CMAKE_SYSTEM_NAME STREQUAL "iOS") AND NOT IOS)
     )
     set(EIGEN_BUILD_DOC        OFF CACHE BOOL "" FORCE)
     set(EIGEN_BUILD_PKGCONFIG  OFF CACHE BOOL "" FORCE)
-    FetchContent_MakeAvailable(eigen3)
+    # Use FetchContent_Populate + manual add_subdirectory so we can patch Eigen3's
+    # CMakeLists.txt to guard its "uninstall" custom target.  Eigen 3.4 defines the
+    # target unconditionally; tinyobjloader already claimed it first, causing a fatal
+    # CMake 4.x CMP0002 error when both are present via FetchContent.
+    FetchContent_GetProperties(eigen3)
+    if(NOT eigen3_POPULATED)
+        FetchContent_Populate(eigen3)   # downloads source; sets eigen3_SOURCE_DIR
+        file(READ "${eigen3_SOURCE_DIR}/CMakeLists.txt" _eigen3_cml)
+        string(REPLACE
+[=[# Add uninstall target
+add_custom_target ( uninstall
+    COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EigenUninstall.cmake)]=]
+[=[# Add uninstall target — guarded so FetchContent multi-package builds don't clash
+if(NOT TARGET uninstall)
+add_custom_target ( uninstall
+    COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EigenUninstall.cmake)
+endif() # NOT TARGET uninstall]=]
+            _eigen3_cml "${_eigen3_cml}")
+        file(WRITE "${eigen3_SOURCE_DIR}/CMakeLists.txt" "${_eigen3_cml}")
+        message(STATUS "Eigen3: patched duplicate-uninstall guard")
+    endif()
+    add_subdirectory("${eigen3_SOURCE_DIR}" "${eigen3_BINARY_DIR}" EXCLUDE_FROM_ALL)
     # Point Ceres's find_package(Eigen3) at our FetchContent build
     set(Eigen3_DIR "${eigen3_BINARY_DIR}" CACHE PATH "" FORCE)
 
@@ -748,6 +808,7 @@ set(LASERAPP_SOURCES
     dice_tower_overlay.cpp
     pulley_overlay.cpp
     squigglecam_overlay.cpp
+    soundwave_overlay.cpp
     snowflake_overlay.cpp
     interlocking_bauble_overlay.cpp
     shadow_box_ornament_overlay.cpp
@@ -903,6 +964,8 @@ target_sources(LaserApp PRIVATE
     auxiliary_io_controls_widget.cpp
     auxiliary_event_bindings_widget.cpp
     aux_script_engine.cpp
+    js_scripting_engine.cpp
+    script_editor_dialog.cpp
     auxiliary_script_widget.cpp
     firmware_uploader.cpp
     fill_algorithms.cpp

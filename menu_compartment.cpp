@@ -752,12 +752,14 @@ void MenuCompartment::populateLaserSection(
 	addCategoryRow(QStringLiteral("Machine"), makeComputerIcon(a, s), machineMenu);
 }
 
-void MenuCompartment::populateHelpSection(QAction *keyboardShortcutsAct, QAction *examplesAct, QAction *licenseAct, QAction *exitAct)
+void MenuCompartment::populateHelpSection(QAction *keyboardShortcutsAct, QAction *examplesAct, QAction *licenseAct, QAction *exitAct, QAction *runScriptAct)
 {
 	addSeparator();
 	addRow(keyboardShortcutsAct, QStringLiteral("Keyboard Shortcuts"), QStringLiteral("?"));
 	if (examplesAct)
 		addRow(examplesAct, QStringLiteral("Open Examples Folder"), QString());
+	if (runScriptAct)
+		addRow(runScriptAct, QStringLiteral("JS Script Editor\u2026"), QStringLiteral("{}"));
 	if (exitAct)
 		addRow(exitAct, QStringLiteral("Exit"), QString());
 	if (licenseAct)

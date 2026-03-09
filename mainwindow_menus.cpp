@@ -289,7 +289,10 @@ void MainWindow::createActions() {
 
 		connect(exitAction_, &QAction::triggered, this, &QWidget::close);
 
-
+		runScriptAction_ = new QAction(QStringLiteral("JS Script Editor\u2026"), this);
+		runScriptAction_->setToolTip(QStringLiteral("Open the JavaScript script editor for power-user automation"));
+		runScriptAction_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_J));
+		connect(runScriptAction_, &QAction::triggered, this, &MainWindow::openScriptEditor);
 
 		exportSvgAction_ = new QAction("Export &SVG…", this);
 
@@ -1830,6 +1833,12 @@ void MainWindow::createActions() {
 		generateSquiggleCamAction_->setEnabled(false);
 		connect(generateSquiggleCamAction_, &QAction::triggered, this, [this] {
 			showGeneratorOverlay(QStringLiteral("squigglecam"));
+		});
+
+		generateSoundwaveAction_ = new QAction("Sound&wave Engraver…", this);
+		generateSoundwaveAction_->setEnabled(false);
+		connect(generateSoundwaveAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("soundwave"));
 		});
 
 		// --- Christmas Ornament generators ---

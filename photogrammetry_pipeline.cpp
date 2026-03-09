@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "photogrammetry_pipeline.h"
 #include "marching_cubes_surface.h"
+#include <QHash>
 
 #ifdef LASERAPP_USE_PHOTOGRAMMETRY
 #  include <opencv2/core.hpp>
@@ -240,8 +241,10 @@ static QVector<QVector3D> runSfMPipeline(
     }
 
     // Steps: load(1) + K(1) + features(N) + matching(1) + initPair(1)
-    //        + register×(N-2) + BA(1) + dense(1) = N + 6
-    const int totalSteps = N + 6;
+    //        + register×(up to N−2) + BA(0|1) + dense(0|1) = 2·N+2 baseline
+    const int totalSteps = 2 * N + 2
+                         + (params.enableBundleAdjustment ? 1 : 0)
+                         + (params.enableDenseMVS         ? 1 : 0);
     int step = 0;
     const auto report = [&](const QString &msg) {
         if (progress) progress({++step, totalSteps, msg});
@@ -258,7 +261,9 @@ static QVector<QVector3D> runSfMPipeline(
     QVector<cv::Mat> grays(N);
     QVector<double>  scales(N, 1.0);
     for (int i = 0; i < N; ++i) {
-        const QImage qi(imagePaths[i]);
+        QImageReader rdr(imagePaths[i]);
+        rdr.setAutoTransform(true);     // respect EXIF orientation — portrait
+        const QImage qi = rdr.read();   // phone photos have the wrong K matrix axes otherwise
         if (qi.isNull()) {
             if (errorOut) *errorOut = QStringLiteral("Cannot load: ") + imagePaths[i];
             return {};
@@ -426,7 +431,9 @@ static QVector<QVector3D> runSfMPipeline(
     poses[imgB].valid = true;
 
     // Per-(image, keypoint) world-space 3-D point register.
-    QVector<QMap<int, cv::Point3d>> point3dForKp(N);
+    // QHash gives O(1) lookup vs QMap's O(log n) — critical for the incremental
+    // registration inner loop which calls contains()/find() millions of times.
+    QVector<QHash<int, cv::Point3d>> point3dForKp(N);
 
     // Triangulate the init pair and seed the track map.
     {
@@ -784,6 +791,10 @@ static QVector<QVector3D> runSfMPipeline(
                 const cv::Rect roi = roi1 & roi2;
                 if (roi.width < 50 || roi.height < 50) continue;
 
+                // Pre-allocate to avoid repeated QVector reallocations in the
+                // stride-2 inner loop (up to roi.area()/4 new points per pair).
+                cloud.reserve(cloud.size() + (roi.width / 2) * (roi.height / 2));
+
                 cv::Mat disp, pts3D;
                 sgbm->compute(rect1, rect2, disp);
                 cv::reprojectImageTo3D(disp, pts3D, Q, true);
@@ -856,14 +867,23 @@ TriangleMesh runPhotogrammetry(const QVector<QString>       &imagePaths,
     }
 #endif
 
-    // Single-image or fallback: depth AI on the first image
-    const QImage img(imagePaths[0]);
+    // Single-image or fallback: depth AI on the first image.
+    // Use QImageReader with EXIF auto-rotation for consistency with the SfM
+    // load path (both must interpret portrait photos the same way).
+    QImageReader rdr0(imagePaths[0]);
+    rdr0.setAutoTransform(true);
+    const QImage img = rdr0.read();
     if (img.isNull()) {
         if (errorOut) *errorOut = QStringLiteral("Cannot load: ") + imagePaths[0];
         return {};
     }
-    if (errorOut) errorOut->clear();
-    return singleImageToMesh(img, params, errorOut);
+    // Preserve any SfM failure context already written to *errorOut — append
+    // the AI fallback error rather than replacing the full context.
+    QString fallbackErr;
+    TriangleMesh fallbackMesh = singleImageToMesh(img, params, &fallbackErr);
+    if (!fallbackErr.isEmpty() && errorOut)
+        *errorOut += (errorOut->isEmpty() ? QString() : QStringLiteral("\n")) + fallbackErr;
+    return fallbackMesh;
 }
 
 } // namespace laserapp

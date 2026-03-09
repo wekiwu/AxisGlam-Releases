@@ -1538,6 +1538,7 @@ void MainWindow::setToolActionsEnabled(bool enabled) {
 	if (generateDiceTowerAction_) generateDiceTowerAction_->setEnabled(true);
 	if (generatePulleyAction_) generatePulleyAction_->setEnabled(true);
 	if (generateSquiggleCamAction_) generateSquiggleCamAction_->setEnabled(true);
+	if (generateSoundwaveAction_) generateSoundwaveAction_->setEnabled(true);
 	if (generateSnowflakeAction_) generateSnowflakeAction_->setEnabled(true);
 	if (generateInterlockingBaubleAction_) generateInterlockingBaubleAction_->setEnabled(true);
 	if (generateShadowBoxOrnamentAction_) generateShadowBoxOrnamentAction_->setEnabled(true);

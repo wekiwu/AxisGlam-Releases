@@ -66,7 +66,7 @@ public:
 		QAction *print3dAct = nullptr,
 		QAction *design3dAct = nullptr);
 
-	void populateHelpSection(QAction *keyboardShortcutsAct, QAction *examplesAct = nullptr, QAction *licenseAct = nullptr, QAction *exitAct = nullptr);
+	void populateHelpSection(QAction *keyboardShortcutsAct, QAction *examplesAct = nullptr, QAction *licenseAct = nullptr, QAction *exitAct = nullptr, QAction *runScriptAct = nullptr);
 
 	void refreshThemeStyling();
 

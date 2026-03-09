@@ -119,6 +119,7 @@ private slots:
     void syncParameterTable();
     void syncConstraintList();
 
+private:
     blueprint::Blueprint blueprint_;
     BlueprintTool currentTool_ = BlueprintTool::Select;
 

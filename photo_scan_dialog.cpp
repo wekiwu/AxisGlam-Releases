@@ -15,6 +15,7 @@
 
 PhotoScanDialog::PhotoScanDialog(QWidget *parent)
     : QDialog(parent)
+    , cancelRequested_(QSharedPointer<std::atomic<bool>>::create(false))
 {
     setWindowTitle(tr("Photo Scan to 3D Mesh"));
     setMinimumSize(540, 520);
@@ -32,10 +33,16 @@ QString PhotoScanDialog::resultName() const
 
 PhotoScanDialog::~PhotoScanDialog()
 {
-    // Signal the worker to stop at its next check-point, then wait.
-    cancelRequested_.store(true, std::memory_order_release);
-    if (watcher_.isRunning())
-        watcher_.waitForFinished();
+    // Disconnect first — prevents onReconstructFinished being invoked from
+    // inside the event-loop that waitForFinished() would pump, which would
+    // be a use-after-free of the dialog's widgets.
+    disconnect(&watcher_, &QFutureWatcher<ReconResult>::finished,
+               this, &PhotoScanDialog::onReconstructFinished);
+    // Signal the worker to stop at its next checkpoint.
+    cancelRequested_->store(true, std::memory_order_release);
+    // Do NOT call waitForFinished() — the worker holds a QSharedPointer to
+    // cancelRequested_ and will finish on its own.  Blocking here would freeze
+    // the main thread for minutes during a dense MVS run.
 }
 
 void PhotoScanDialog::buildUi()
@@ -79,16 +86,6 @@ void PhotoScanDialog::buildUi()
     addPhotosBtn_ = new QPushButton(tr("Add Photos…"), this);
     removeBtn_    = new QPushButton(tr("Remove"), this);
     clearBtn_     = new QPushButton(tr("Clear All"), this);
-#ifndef Q_OS_ANDROID
-    // ▲▼ ordering buttons: not shown on Android — file order is always ignored
-    // by the all-pairs matcher, and the buttons are fiddly on a touch screen.
-    moveUpBtn_   = new QPushButton(tr("▲"), this);
-    moveDownBtn_ = new QPushButton(tr("▼"), this);
-    moveUpBtn_  ->setEnabled(false);
-    moveDownBtn_->setEnabled(false);
-    moveUpBtn_  ->setFixedWidth(30);
-    moveDownBtn_->setFixedWidth(30);
-#endif
     removeBtn_->setEnabled(false);
 #ifdef Q_OS_ANDROID
     // Larger touch targets for finger-friendly interaction.
@@ -99,11 +96,6 @@ void PhotoScanDialog::buildUi()
     btnRow->addWidget(addPhotosBtn_);
     btnRow->addWidget(removeBtn_);
     btnRow->addWidget(clearBtn_);
-#ifndef Q_OS_ANDROID
-    btnRow->addStretch();
-    btnRow->addWidget(moveUpBtn_);
-    btnRow->addWidget(moveDownBtn_);
-#endif
     mainLayout->addLayout(btnRow);
 
     // ── Advanced options ──────────────────────────────────────────────────────
@@ -172,6 +164,10 @@ void PhotoScanDialog::buildUi()
 #endif
     mainLayout->addWidget(reconstructBtn_);
 
+    cancelReconBtn_ = new QPushButton(tr("⏹ Cancel Reconstruction"), this);
+    cancelReconBtn_->setVisible(false);
+    mainLayout->addWidget(cancelReconBtn_);
+
     buttonBox_ = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
     buttonBox_->button(QDialogButtonBox::Ok)->setEnabled(false);
     mainLayout->addWidget(buttonBox_);
@@ -180,11 +176,12 @@ void PhotoScanDialog::buildUi()
     connect(addPhotosBtn_,   &QPushButton::clicked, this, &PhotoScanDialog::onAddPhotos);
     connect(removeBtn_,      &QPushButton::clicked, this, &PhotoScanDialog::onRemoveSelected);
     connect(clearBtn_,       &QPushButton::clicked, this, &PhotoScanDialog::onClearPhotos);
-#ifndef Q_OS_ANDROID
-    connect(moveUpBtn_,      &QPushButton::clicked, this, &PhotoScanDialog::onMoveUp);
-    connect(moveDownBtn_,    &QPushButton::clicked, this, &PhotoScanDialog::onMoveDown);
-#endif
     connect(reconstructBtn_, &QPushButton::clicked, this, &PhotoScanDialog::onReconstruct);
+    connect(cancelReconBtn_, &QPushButton::clicked, this, [this]() {
+        cancelRequested_->store(true, std::memory_order_release);
+        cancelReconBtn_->setEnabled(false);
+        statusLabel_->setText(tr("Cancelling…"));
+    });
     connect(photoList_, &QListWidget::itemSelectionChanged,
             this, &PhotoScanDialog::onListSelectionChanged);
     connect(buttonBox_, &QDialogButtonBox::accepted, this, &QDialog::accept);
@@ -238,36 +235,10 @@ void PhotoScanDialog::onRemoveSelected()
     onListSelectionChanged();
 }
 
-void PhotoScanDialog::onMoveUp()
-{
-    const int row = photoList_->currentRow();
-    if (row < 1) return;
-    QListWidgetItem *item = photoList_->takeItem(row);
-    photoList_->insertItem(row - 1, item);
-    photoList_->setCurrentItem(item);
-}
-
-void PhotoScanDialog::onMoveDown()
-{
-    const int row = photoList_->currentRow();
-    if (row < 0 || row >= photoList_->count() - 1) return;
-    QListWidgetItem *item = photoList_->takeItem(row);
-    photoList_->insertItem(row + 1, item);
-    photoList_->setCurrentItem(item);
-}
-
 void PhotoScanDialog::onListSelectionChanged()
 {
-    const bool hasSel     = !photoList_->selectedItems().isEmpty();
-    const int  row        = photoList_->currentRow();
-    const int  count      = photoList_->count();
+    const bool hasSel = !photoList_->selectedItems().isEmpty();
     removeBtn_->setEnabled(hasSel);
-#ifndef Q_OS_ANDROID
-    moveUpBtn_  ->setEnabled(hasSel && row > 0);
-    moveDownBtn_->setEnabled(hasSel && row >= 0 && row < count - 1);
-#else
-    (void)row; (void)count;
-#endif
 }
 
 void PhotoScanDialog::onClearPhotos()
@@ -288,7 +259,7 @@ void PhotoScanDialog::onReconstruct()
     for (int i = 0; i < photoList_->count(); ++i)
         paths.append(photoList_->item(i)->data(Qt::UserRole).toString());
 
-    cancelRequested_.store(false, std::memory_order_release);
+    cancelRequested_->store(false, std::memory_order_release);
 
     // Build params from UI controls.
     // On Android start from the conservative mobile preset (lower resolution,
@@ -301,25 +272,28 @@ void PhotoScanDialog::onReconstruct()
     params.depthFovDeg    = float(fovSpin_->value());
     params.enableDenseMVS = denseMvsCheck_->isChecked();
 
-    // Progress callback — marshals updates to the main thread via invokeMethod.
-    auto progressFn = [this](const laserapp::PhotogrammetryProgress &p) {
-        QMetaObject::invokeMethod(this, [this, p]() {
-            progressBar_->setValue(p.totalSteps > 0
-                                   ? int(p.step * 100 / p.totalSteps)
-                                   : 0);
-            statusLabel_->setText(p.message);
+    // Progress callback — guards against use-after-free if the dialog is closed
+    // while the worker is running by checking the QPointer before dispatching.
+    QPointer<PhotoScanDialog> self = this;
+    auto progressFn = [self](const laserapp::PhotogrammetryProgress &p) {
+        if (!self) return;
+        QMetaObject::invokeMethod(self.data(), [self, p]() {
+            if (!self) return;
+            self->progressBar_->setValue(p.totalSteps > 0
+                                         ? int(p.step * 100 / p.totalSteps)
+                                         : 0);
+            self->statusLabel_->setText(p.message);
         }, Qt::QueuedConnection);
     };
 
     setRunning(true);
 
-    // Pass a raw pointer to cancelRequested_; the lambda holds a pointer (safe:
-    // the dialog's destructor calls waitForFinished() after setting the flag).
-    const std::atomic<bool> *cancelPtr = &cancelRequested_;
+    // Share cancel ownership with the worker via QSharedPointer so the atomic
+    // remains valid even if the dialog is destroyed before the worker finishes.
+    QSharedPointer<std::atomic<bool>> cancelPtr = cancelRequested_;
     auto future = QtConcurrent::run([paths, params, progressFn, cancelPtr]() -> ReconResult {
-        // Wrap progress so we can bail out early if cancelled.
         laserapp::PhotogrammetryProgressFn checkedProgress =
-            [&progressFn, cancelPtr](const laserapp::PhotogrammetryProgress &p) {
+            [&progressFn, &cancelPtr](const laserapp::PhotogrammetryProgress &p) {
                 if (cancelPtr->load(std::memory_order_acquire)) return;
                 progressFn(p);
             };
@@ -333,6 +307,14 @@ void PhotoScanDialog::onReconstruct()
 void PhotoScanDialog::onReconstructFinished()
 {
     setRunning(false);
+
+    // User hit "Cancel Reconstruction" — discard the result silently.
+    if (cancelRequested_->load(std::memory_order_acquire)) {
+        statusLabel_->setText(tr("Reconstruction cancelled."));
+        progressBar_->setValue(0);
+        return;
+    }
+
     const ReconResult r = watcher_.result();
 
     if (!r.error.isEmpty() && !r.mesh.isValid()) {
@@ -353,16 +335,14 @@ void PhotoScanDialog::onReconstructFinished()
 
 void PhotoScanDialog::setRunning(bool running)
 {
-    addPhotosBtn_  ->setEnabled(!running);
-    removeBtn_     ->setEnabled(!running && !photoList_->selectedItems().isEmpty());
-    clearBtn_      ->setEnabled(!running);
-#ifndef Q_OS_ANDROID
-    moveUpBtn_     ->setEnabled(!running && photoList_->currentRow() > 0);
-    moveDownBtn_   ->setEnabled(!running && photoList_->currentRow() >= 0
-                                && photoList_->currentRow() < photoList_->count() - 1);
-#endif
-    reconstructBtn_->setEnabled(!running && photoList_->count() > 0);
-    progressBar_   ->setVisible(running);
+    addPhotosBtn_   ->setEnabled(!running);
+    removeBtn_      ->setEnabled(!running && !photoList_->selectedItems().isEmpty());
+    clearBtn_       ->setEnabled(!running);
+    reconstructBtn_ ->setVisible(!running);
+    reconstructBtn_ ->setEnabled(!running && photoList_->count() > 0);
+    cancelReconBtn_ ->setVisible(running);
+    cancelReconBtn_ ->setEnabled(running);
+    progressBar_    ->setVisible(running);
     if (running) {
         progressBar_->setValue(0);
         statusLabel_->setText(tr("Reconstructing…"));
