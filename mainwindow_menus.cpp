@@ -1894,7 +1894,6 @@ void MainWindow::createActions() {
 		});
 
 		createBlueprintAction_ = new QAction("&Create Blueprint…", this);
-		createBlueprintAction_->setEnabled(false);
 		connect(createBlueprintAction_, &QAction::triggered, this, [this] {
 			showGeneratorOverlay(QStringLiteral("blueprint"));
 		});

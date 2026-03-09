@@ -68,6 +68,7 @@
 #include <QTextBrowser>
 #include <QTextEdit>
 #include <QTimer>
+#include <QThread>
 #include <QToolBar>
 #include <QToolButton>
 #include <QUndoStack>

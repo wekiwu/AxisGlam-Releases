@@ -75,7 +75,8 @@ jobs:
             libxcb-util-dev \
             libxcb-xfixes0-dev \
             libxcb-xinerama0-dev \
-            libxcb-xkb-dev
+            libxcb-xkb-dev \
+            libopencv-dev
 
       - name: Install Qt ${{ env.QT_VERSION }} (Linux)
         uses: jurplel/install-qt-action@v4
@@ -201,8 +202,10 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Install Ninja
-        run: brew list ninja >/dev/null 2>&1 || brew install ninja
+      - name: Install system deps (macOS)
+        run: |
+          brew list ninja >/dev/null 2>&1 || brew install ninja
+          brew list opencv >/dev/null 2>&1 || brew install opencv
 
       - name: Install Qt ${{ env.QT_VERSION }} (macOS)
         uses: jurplel/install-qt-action@v4

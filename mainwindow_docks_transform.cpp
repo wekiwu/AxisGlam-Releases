@@ -35,13 +35,116 @@
 #include <QTransform>
 #include <QAbstractSpinBox>
 #include <QStyle>
+#include <QStyleFactory>
+#include <QProxyStyle>
+#include <QPainter>
+#include <QPen>
 #include <QColor>
 #include <QSignalBlocker>
 #include <functional>
+
 #include <cmath>
 #include <algorithm>
 
 namespace {
+
+// Custom style for the selection-overlay spinboxes.
+// Applied via setStyle() — per-widget style takes priority over any ancestor
+// setStyleSheet(), so QStyleSheetStyle never intercepts our spinbox rendering.
+// Fusion as the base style provides font-metrics-based geometry (no UxTheme),
+// and we override drawComplexControl to paint the exact dark/blue-border look.
+class OverlaySpinBoxStyle final : public QProxyStyle
+{
+public:
+    explicit OverlaySpinBoxStyle(QObject *parent = nullptr)
+        : QProxyStyle(QStyleFactory::create(QStringLiteral("Fusion")))
+    {
+        if (parent) setParent(parent);
+    }
+
+    // The edit-field widget rect inside the spinbox: full interior with a small clearance.
+    QRect subControlRect(ComplexControl cc, const QStyleOptionComplex *opt,
+                         SubControl sc, const QWidget *w) const override
+    {
+        if (cc == CC_SpinBox) {
+            if (sc == SC_SpinBoxEditField)
+                return opt->rect.adjusted(4, 2, -4, -2);
+            if (sc == SC_SpinBoxUp || sc == SC_SpinBoxDown)
+                return QRect(); // NoButtons — no space needed
+        }
+        return QProxyStyle::subControlRect(cc, opt, sc, w);
+    }
+
+    // The text draw rect INSIDE the QLineEdit child.
+    // This is what actually determines whether text gets clipped.
+    // The global app stylesheet has "QLineEdit { padding: 8px 12px }" which
+    // QStyleSheetStyle applies via SE_LineEditContents, clipping 11px text in
+    // a 28px widget. By installing this style on the QLineEdit child too, we
+    // intercept that call and return a correct inset instead.
+    QRect subElementRect(SubElement se, const QStyleOption *opt,
+                         const QWidget *w) const override
+    {
+        if (se == SE_LineEditContents)
+            return opt->rect.adjusted(3, 1, -3, -1); // 2px vertical breathing room only
+        return QProxyStyle::subElementRect(se, opt, w);
+    }
+
+    // Paint the spinbox frame ourselves: dark navy fill + blue accent border.
+    // The QLineEdit child inside handles text rendering independently.
+    void drawComplexControl(ComplexControl cc, const QStyleOptionComplex *opt,
+                            QPainter *p, const QWidget *w) const override
+    {
+        if (cc != CC_SpinBox) {
+            QProxyStyle::drawComplexControl(cc, opt, p, w);
+            return;
+        }
+        const bool enabled = opt->state & QStyle::State_Enabled;
+        const bool focused = opt->state & QStyle::State_HasFocus;
+        const bool hovered = opt->state & QStyle::State_MouseOver;
+
+        p->save();
+        p->setRenderHint(QPainter::Antialiasing);
+
+        const QRectF r = QRectF(opt->rect).adjusted(0.5, 0.5, -0.5, -0.5);
+
+        // Background: dark navy, slightly lighter on focus
+        QColor bg;
+        if (!enabled)
+            bg = QColor(14, 18, 28);
+        else if (focused)
+            bg = QColor(22, 40, 68);  // rgba(64,180,255,0.08) over dark → ~22,40,68
+        else
+            bg = QColor(18, 24, 38);
+        p->setPen(Qt::NoPen);
+        p->setBrush(bg);
+        p->drawRoundedRect(r, 4.0, 4.0);
+
+        // Border: blue accent, intensity tracks focus > hover > default > disabled
+        int alpha;
+        if (!enabled)      alpha = 20;
+        else if (focused)  alpha = 153;  // rgba(64,180,255,0.6)
+        else if (hovered)  alpha = 90;   // rgba(64,180,255,0.35)
+        else               alpha = 46;   // rgba(64,180,255,0.18)
+        p->setPen(QPen(QColor(64, 180, 255, alpha), 1.0));
+        p->setBrush(Qt::NoBrush);
+        p->drawRoundedRect(r, 4.0, 4.0);
+
+        p->restore();
+    }
+
+    // Suppress the QLineEdit's own background panel so our CC_SpinBox background
+    // is the sole painted layer (no double-paint or white flash).
+    void drawPrimitive(PrimitiveElement pe, const QStyleOption *opt,
+                       QPainter *p, const QWidget *w) const override
+    {
+        if ((pe == PE_PanelLineEdit || pe == PE_FrameLineEdit) &&
+            w && w->objectName() == QLatin1String("qt_spinbox_lineedit")) {
+            return; // transparent — parent spinbox background shows through
+        }
+        QProxyStyle::drawPrimitive(pe, opt, p, w);
+    }
+};
+
 template <typename Func>
 QMetaObject::Connection connectCheckStateChangedCompat(QCheckBox *check, const QObject *context, Func slot) {
 #if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
@@ -587,9 +690,9 @@ void MainWindow::createTransformDock() {
 
 	selWidthSpin_ = new QDoubleSpinBox(container);
 
-	selWidthSpin_->setDecimals(3);
+	selWidthSpin_->setDecimals(4);
 
-	selWidthSpin_->setRange(0.001, 100000.0);
+	selWidthSpin_->setRange(0.0001, 100000.0);
 
 	selWidthSpin_->setSuffix(QStringLiteral(" %1").arg(statusUnitSuffix()));
 
@@ -605,9 +708,9 @@ void MainWindow::createTransformDock() {
 
 	selHeightSpin_ = new QDoubleSpinBox(container);
 
-	selHeightSpin_->setDecimals(3);
+	selHeightSpin_->setDecimals(4);
 
-	selHeightSpin_->setRange(0.001, 100000.0);
+	selHeightSpin_->setRange(0.0001, 100000.0);
 
 	selHeightSpin_->setSuffix(QStringLiteral(" %1").arg(statusUnitSuffix()));
 
@@ -662,8 +765,7 @@ void MainWindow::createTransformDock() {
 	selectionOverlay_ = new QWidget(canvasContainer_);
 	selectionOverlay_->setObjectName(QStringLiteral("SelectionOverlay"));
 	selectionOverlay_->setAttribute(Qt::WA_StyledBackground, true);
-	selectionOverlay_->setFixedWidth(224);
-	selectionOverlay_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+	selectionOverlay_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
 	selectionOverlay_->setStyleSheet(
 		"QWidget#SelectionOverlay {"
 		"  background: qlineargradient(x1:0, y1:0, x2:0.3, y2:1,"
@@ -671,20 +773,6 @@ void MainWindow::createTransformDock() {
 		"  border: 1px solid rgba(64,180,255,0.22);"
 		"  border-radius: 10px;"
 		"}"
-		"QDoubleSpinBox {"
-		"  background: rgba(255,255,255,0.04);"
-		"  color: rgba(200,225,255,0.95);"
-		"  border: 1px solid rgba(64,180,255,0.15);"
-		"  border-radius: 4px;"
-		"  padding: 2px 4px;"
-		"  font-size: 11px; font-weight: 500;"
-		"  font-family: 'Segoe UI', 'Consolas', monospace;"
-		"}"
-		"QDoubleSpinBox:focus {"
-		"  border: 1px solid rgba(64,180,255,0.55);"
-		"  background: rgba(64,180,255,0.06);"
-		"}"
-		"QDoubleSpinBox::up-button, QDoubleSpinBox::down-button { width: 0; height: 0; border: none; }"
 		"QLabel { background: transparent; border: none; }"
 		"QCheckBox { background: transparent; border: none;"
 		"  color: rgba(160,200,240,0.6); font-size: 9px; }"
@@ -701,16 +789,110 @@ void MainWindow::createTransformDock() {
 		selectionOverlay_->setGraphicsEffect(shadow);
 	}
 
-	auto *selRoot = new QHBoxLayout(selectionOverlay_);
-	selRoot->setContentsMargins(6, 4, 6, 4);
-	selRoot->setSpacing(4);
+	// Root layout: vertical, 3 rows
+	auto *selRoot = new QVBoxLayout(selectionOverlay_);
+	selRoot->setContentsMargins(10, 8, 10, 8);
+	selRoot->setSpacing(5);
 
-	// Left column: output toggle + lock aspect toggle (stacked vertically)
-	auto *leftCol = new QVBoxLayout();
-	leftCol->setContentsMargins(0, 0, 0, 0);
-	leftCol->setSpacing(2);
+	// ── Label style helpers ──────────────────────────────────────────────────
+	const auto makeLbl = [&](const QString &text) -> QLabel * {
+		auto *l = new QLabel(text, selectionOverlay_);
+		l->setStyleSheet(QStringLiteral(
+			"color: rgba(64,180,255,0.55); font-size: 9px; font-weight: 700;"));
+		l->setFixedWidth(12);
+		l->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+		return l;
+	};
 
-	compartmentOutputPill_ = new QLabel(QString::fromUtf8("\xe2\x8f\xbb"), selectionOverlay_); // ⏻ power icon
+	// ── Row 1: X  Y ─────────────────────────────────────────────────────────
+	auto *row1 = new QHBoxLayout();
+	row1->setContentsMargins(0, 0, 0, 0);
+	row1->setSpacing(4);
+
+	row1->addWidget(makeLbl(QStringLiteral("X")));
+	selXSpin_ = new QDoubleSpinBox(selectionOverlay_);
+	selXSpin_->setRange(-100000.0, 100000.0);
+	selXSpin_->setDecimals(4);
+	selXSpin_->setSuffix(QStringLiteral(" %1").arg(statusUnitSuffix()));
+	selXSpin_->setKeyboardTracking(false);
+	selXSpin_->setButtonSymbols(QAbstractSpinBox::NoButtons);
+	selXSpin_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+	selXSpin_->setEnabled(false);
+	row1->addWidget(selXSpin_);
+
+	row1->addSpacing(6);
+	row1->addWidget(makeLbl(QStringLiteral("Y")));
+	selYSpin_ = new QDoubleSpinBox(selectionOverlay_);
+	selYSpin_->setRange(-100000.0, 100000.0);
+	selYSpin_->setDecimals(4);
+	selYSpin_->setSuffix(QStringLiteral(" %1").arg(statusUnitSuffix()));
+	selYSpin_->setKeyboardTracking(false);
+	selYSpin_->setButtonSymbols(QAbstractSpinBox::NoButtons);
+	selYSpin_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+	selYSpin_->setEnabled(false);
+	row1->addWidget(selYSpin_);
+
+	selRoot->addLayout(row1);
+
+	// ── Row 2: W  🔗  H ─────────────────────────────────────────────────────
+	auto *row2 = new QHBoxLayout();
+	row2->setContentsMargins(0, 0, 0, 0);
+	row2->setSpacing(4);
+
+	row2->addWidget(makeLbl(QStringLiteral("W")));
+	selWidthSpin_->setParent(selectionOverlay_);
+	selWidthSpin_->setDecimals(4);
+	selWidthSpin_->setButtonSymbols(QAbstractSpinBox::NoButtons);
+	selWidthSpin_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+	row2->addWidget(selWidthSpin_);
+
+	row2->addSpacing(6);
+	row2->addWidget(makeLbl(QStringLiteral("H")));
+	selHeightSpin_->setParent(selectionOverlay_);
+	selHeightSpin_->setDecimals(4);
+	selHeightSpin_->setButtonSymbols(QAbstractSpinBox::NoButtons);
+	selHeightSpin_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+	row2->addWidget(selHeightSpin_);
+
+	selRoot->addLayout(row2);
+
+	// ── Row 3: ∠  rotation  +  power toggle (right-aligned) ─────────────────
+	auto *row3 = new QHBoxLayout();
+	row3->setContentsMargins(0, 0, 0, 0);
+	row3->setSpacing(4);
+
+	row3->addWidget(makeLbl(QString::fromUtf8("\xe2\x88\xa0"))); // ∠
+
+	selRotationSpin_ = new QDoubleSpinBox(selectionOverlay_);
+	selRotationSpin_->setRange(-360.0, 360.0);
+	selRotationSpin_->setDecimals(3);
+	selRotationSpin_->setSingleStep(1.0);
+	selRotationSpin_->setSuffix(QString::fromUtf8("\xc2\xb0")); // °
+	selRotationSpin_->setValue(0.0);
+	selRotationSpin_->setWrapping(true);
+	selRotationSpin_->setKeyboardTracking(false);
+	selRotationSpin_->setButtonSymbols(QAbstractSpinBox::NoButtons);
+	selRotationSpin_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+	selRotationSpin_->setEnabled(false);
+	row3->addWidget(selRotationSpin_);
+
+	row3->addStretch();
+
+	// Lock-aspect toggle (row 3, right side, before output pill)
+	lockAspectCheck_->setParent(selectionOverlay_);
+	lockAspectCheck_->setText(QString::fromUtf8("\xf0\x9f\x94\x97")); // 🔗
+	lockAspectCheck_->setToolTip("Lock aspect ratio (draw + resize)\nShift: temporary constraint");
+	lockAspectCheck_->setStyleSheet(
+		"QCheckBox { color: rgba(140,190,240,0.45); font-size: 13px; spacing: 0; }"
+		"QCheckBox:hover { color: rgba(140,190,240,0.8); }"
+		"QCheckBox::indicator { width: 0; height: 0; border: none; background: none; }"
+		"QCheckBox[checked=\"true\"] { color: rgba(64,180,255,1.0); }"
+	);
+	lockAspectCheck_->setFixedWidth(20);
+	row3->addWidget(lockAspectCheck_);
+
+	// Output toggle pill (right side of row 3)
+	compartmentOutputPill_ = new QLabel(QString::fromUtf8("\xe2\x8f\xbb"), selectionOverlay_); // ⏻
 	compartmentOutputPill_->setAlignment(Qt::AlignCenter);
 	compartmentOutputPill_->setFixedSize(18, 18);
 	compartmentOutputPill_->setCursor(Qt::PointingHandCursor);
@@ -718,18 +900,11 @@ void MainWindow::createTransformDock() {
 	compartmentOutputPill_->installEventFilter(this);
 	compartmentOutputState_ = true;
 	setCompartmentPillLit(compartmentOutputPill_, true);
-	leftCol->addWidget(compartmentOutputPill_);
+	row3->addWidget(compartmentOutputPill_);
 
-	lockAspectCheck_->setParent(selectionOverlay_);
-	lockAspectCheck_->setText(QString::fromUtf8("\xf0\x9f\x94\x97")); // 🔗
-	lockAspectCheck_->setToolTip("Lock aspect ratio (draw + resize)\nShift: temporary constraint");
-	lockAspectCheck_->setStyleSheet(
-		"QCheckBox { color: rgba(140,190,240,0.6); font-size: 14px; spacing: 0; }"
-		"QCheckBox:hover { color: rgba(140,190,240,0.85); }"
-		"QCheckBox::indicator { width: 0; height: 0; border: none; background: none; }"
-		"QCheckBox[checked=\"true\"] { color: rgba(64,180,255,1.0); }"
-	);
-	// Use dynamic property for styling
+	selRoot->addLayout(row3);
+
+	// ── Lock-aspect logic ────────────────────────────────────────────────────
 	auto syncLockStyle = [this]() {
 		lockAspectCheck_->setProperty("checked", lockAspectCheck_->isChecked());
 		lockAspectCheck_->style()->unpolish(lockAspectCheck_);
@@ -761,9 +936,7 @@ void MainWindow::createTransformDock() {
 		pulseUp->start(QAbstractAnimation::DeleteWhenStopped);
 	};
 	connect(lockAspectCheck_, &QCheckBox::toggled, this, [this, updateLockAspectTooltip, pulseLockAspect](bool enabled) {
-		if (preview_) {
-			preview_->setDrawAspectLocked(enabled);
-		}
+		if (preview_) preview_->setDrawAspectLocked(enabled);
 		QSettings s("AxisGlam", "AxisGlam");
 		s.setValue("view/lockAspectEnabled", enabled);
 		updateLockAspectTooltip(enabled);
@@ -772,134 +945,58 @@ void MainWindow::createTransformDock() {
 	syncLockStyle();
 	updateLockAspectTooltip(lockAspectCheck_->isChecked());
 
-	// Sync with the left compartment lock aspect button
 	if (lockAspectRatioBtn_) {
 		connect(lockAspectRatioBtn_, &QToolButton::toggled, lockAspectCheck_, &QCheckBox::setChecked);
 		connect(lockAspectCheck_, &QCheckBox::toggled, lockAspectRatioBtn_, &QToolButton::setChecked);
-		// Sync initial state
 		lockAspectCheck_->setChecked(lockAspectRatioBtn_->isChecked());
 	}
-	if (preview_) {
-		preview_->setDrawAspectLocked(lockAspectCheck_->isChecked());
+	if (preview_) preview_->setDrawAspectLocked(lockAspectCheck_->isChecked());
+
+	// One shared OverlaySpinBoxStyle for all 5 overlay spinboxes.
+	// setStyle() sets d->data.style directly — this takes priority over any
+	// ancestor QStyleSheetStyle, so our custom drawComplexControl runs, not
+	// QWindowsVistaStyle's UxTheme-based geometry that clips text.
+	{
+		QFont spinFont(QStringLiteral("Segoe UI"), -1);
+		spinFont.setPixelSize(11);
+		spinFont.setWeight(QFont::Medium);
+
+		auto *spinStyle = new OverlaySpinBoxStyle(selectionOverlay_);
+
+		// Palette: only text and selection colours needed.
+		// Background/border are fully custom-painted by OverlaySpinBoxStyle.
+		QPalette pal;
+		pal.setColor(QPalette::Text,             QColor(200, 225, 255));
+		pal.setColor(QPalette::WindowText,       QColor(200, 225, 255));
+		pal.setColor(QPalette::Base,             QColor( 18,  24,  38)); // matches painted bg
+		pal.setColor(QPalette::Highlight,        QColor( 32,  80, 140));
+		pal.setColor(QPalette::HighlightedText,  QColor(235, 245, 255));
+		pal.setColor(QPalette::Disabled, QPalette::Text,       QColor(100, 130, 165));
+		pal.setColor(QPalette::Disabled, QPalette::WindowText, QColor(100, 130, 165));
+		pal.setColor(QPalette::Disabled, QPalette::Base,       QColor( 14,  18,  28));
+
+		for (QDoubleSpinBox *sp : {selXSpin_, selYSpin_, selWidthSpin_, selHeightSpin_, selRotationSpin_}) {
+			sp->setStyle(spinStyle);
+			sp->setFont(spinFont);
+			sp->setPalette(pal);
+			sp->setFixedHeight(28);
+			// The internal QLineEdit child uses QApplication::style() by default,
+			// which is QStyleSheetStyle with the global "QLineEdit { padding: 8px 12px }"
+			// rule. That 8px vertical padding clips text in a 28px widget.
+			// Explicitly set our custom style on it so SE_LineEditContents returns
+			// the correct rect and no QStyleSheetStyle padding is applied.
+			if (auto *le = sp->findChild<QLineEdit*>()) {
+				le->setStyle(spinStyle);
+				le->setPalette(pal);
+			}
+		}
 	}
-
-	leftCol->addWidget(lockAspectCheck_);
-	leftCol->addStretch();
-
-	selRoot->addLayout(leftCol);
-
-	// Right section: position + dimension fields
-	auto *rightCol = new QVBoxLayout();
-	rightCol->setContentsMargins(0, 0, 0, 0);
-	rightCol->setSpacing(2);
-
-	// X [value]  Y [value]  (position row)
-	auto *posRow = new QHBoxLayout();
-	posRow->setContentsMargins(0, 0, 0, 0);
-	posRow->setSpacing(3);
-
-	auto *xPosLabel = new QLabel("X", selectionOverlay_);
-	xPosLabel->setStyleSheet("color: rgba(64,180,255,0.6); font-size: 9px; font-weight: 700;");
-	xPosLabel->setFixedWidth(10);
-	posRow->addWidget(xPosLabel);
-
-	selXSpin_ = new QDoubleSpinBox(selectionOverlay_);
-	selXSpin_->setRange(-100000.0, 100000.0);
-	selXSpin_->setDecimals(1);
-	selXSpin_->setSuffix(QStringLiteral(" %1").arg(statusUnitSuffix()));
-	selXSpin_->setKeyboardTracking(false);
-	selXSpin_->setButtonSymbols(QAbstractSpinBox::NoButtons);
-	selXSpin_->setFixedHeight(22);
-	selXSpin_->setMinimumWidth(60);
-	selXSpin_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-	selXSpin_->setEnabled(false);
-	posRow->addWidget(selXSpin_);
-
-	auto *yPosLabel = new QLabel("Y", selectionOverlay_);
-	yPosLabel->setStyleSheet("color: rgba(64,180,255,0.6); font-size: 9px; font-weight: 700;");
-	yPosLabel->setFixedWidth(10);
-	posRow->addWidget(yPosLabel);
-
-	selYSpin_ = new QDoubleSpinBox(selectionOverlay_);
-	selYSpin_->setRange(-100000.0, 100000.0);
-	selYSpin_->setDecimals(1);
-	selYSpin_->setSuffix(QStringLiteral(" %1").arg(statusUnitSuffix()));
-	selYSpin_->setKeyboardTracking(false);
-	selYSpin_->setButtonSymbols(QAbstractSpinBox::NoButtons);
-	selYSpin_->setFixedHeight(22);
-	selYSpin_->setMinimumWidth(60);
-	selYSpin_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-	selYSpin_->setEnabled(false);
-	posRow->addWidget(selYSpin_);
-
-	rightCol->addLayout(posRow);
-
-	// W [value] × H [value] ∠ [rotation°]
-	auto *dimRow = new QHBoxLayout();
-	dimRow->setContentsMargins(0, 0, 0, 0);
-	dimRow->setSpacing(3);
-
-	auto *wLabel = new QLabel("W", selectionOverlay_);
-	wLabel->setStyleSheet("color: rgba(64,180,255,0.6); font-size: 9px; font-weight: 700;");
-	wLabel->setFixedWidth(10);
-	dimRow->addWidget(wLabel);
-
-	selWidthSpin_->setParent(selectionOverlay_);
-	selWidthSpin_->setDecimals(1);
-	selWidthSpin_->setButtonSymbols(QAbstractSpinBox::NoButtons);
-	selWidthSpin_->setFixedHeight(22);
-	selWidthSpin_->setMinimumWidth(60);
-	selWidthSpin_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-	dimRow->addWidget(selWidthSpin_);
-
-	auto *xLabel = new QLabel(QString::fromUtf8("\xc3\x97"), selectionOverlay_); // ×
-	xLabel->setStyleSheet("color: rgba(64,180,255,0.3); font-size: 10px;");
-	xLabel->setFixedWidth(10);
-	xLabel->setAlignment(Qt::AlignCenter);
-	dimRow->addWidget(xLabel);
-
-	auto *hLabel = new QLabel("H", selectionOverlay_);
-	hLabel->setStyleSheet("color: rgba(64,180,255,0.6); font-size: 9px; font-weight: 700;");
-	hLabel->setFixedWidth(10);
-	dimRow->addWidget(hLabel);
-
-	selHeightSpin_->setParent(selectionOverlay_);
-	selHeightSpin_->setDecimals(1);
-	selHeightSpin_->setButtonSymbols(QAbstractSpinBox::NoButtons);
-	selHeightSpin_->setFixedHeight(22);
-	selHeightSpin_->setMinimumWidth(60);
-	selHeightSpin_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-	dimRow->addWidget(selHeightSpin_);
-
-	// Rotation field inline: ∠ [rotation°]
-	auto *rotLabel = new QLabel(QString::fromUtf8("\xe2\x88\xa0"), selectionOverlay_); // ∠
-	rotLabel->setStyleSheet("color: rgba(64,180,255,0.6); font-size: 11px; font-weight: 700;");
-	rotLabel->setFixedWidth(12);
-	rotLabel->setAlignment(Qt::AlignCenter);
-	dimRow->addWidget(rotLabel);
-
-	selRotationSpin_ = new QDoubleSpinBox(selectionOverlay_);
-	selRotationSpin_->setRange(-360.0, 360.0);
-	selRotationSpin_->setDecimals(1);
-	selRotationSpin_->setSingleStep(1.0);
-	selRotationSpin_->setSuffix(QString::fromUtf8("\xc2\xb0")); // °
-	selRotationSpin_->setValue(0.0);
-	selRotationSpin_->setWrapping(true);
-	selRotationSpin_->setKeyboardTracking(false);
-	selRotationSpin_->setButtonSymbols(QAbstractSpinBox::NoButtons);
-	selRotationSpin_->setFixedHeight(22);
-	selRotationSpin_->setMinimumWidth(50);
-	selRotationSpin_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-	selRotationSpin_->setEnabled(false);
-	dimRow->addWidget(selRotationSpin_);
-
-	rightCol->addLayout(dimRow);
-	selRoot->addLayout(rightCol);
 
 	installAdvanceOnEnter(selectionOverlay_);
 
-	// Position as floating overlay - manually positioned in updateSelectionOverlayPosition()
-	// Force the layout to calculate proper size
+	// Width fixed; positioned bottom-right above Process Job button via
+	// setObjectPropertiesVisible() and resizeEvent().
+	selectionOverlay_->setFixedWidth(260);
 	selectionOverlay_->adjustSize();
 	selectionOverlay_->setVisible(false);
 

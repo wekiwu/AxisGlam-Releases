@@ -13,7 +13,7 @@ void MainWindow::onPhotogrammetryRequested()
     if (!mesh.isValid()) return;
 
     laserapp::SceneObject3d obj;
-    obj.name          = tr("Photo Scan");
+    obj.name          = dlg.resultName();
     obj.primitiveType = QStringLiteral("imported");
     obj.originalMesh  = mesh;
     obj.transformedMesh = mesh;

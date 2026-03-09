@@ -9,12 +9,38 @@ namespace laserapp {
 
 /// Parameters for the photogrammetry pipeline.
 struct PhotogrammetryParams {
-    int   maxFeatures      = 3000;   ///< Max ORB keypoints per image (SfM only)
+    int   maxFeatures      = 3000;   ///< Max SIFT keypoints per image (SfM only)
     int   minInliers       = 25;     ///< Min RANSAC inliers to accept a pose
-    int   meshResolution   = 96;     ///< Voxel grid resolution for Surface Nets
+    int   meshResolution   = 96;     ///< Voxel grid resolution for sparse-cloud mesh
     bool  singleImageMode  = false;  ///< Force single-image AI depth fallback
-    float depthFovDeg      = 60.0f;  ///< Camera horizontal FOV (depth unproject)
+    float depthFovDeg      = 75.0f;  ///< Camera horizontal FOV — 75° suits most phone cameras (Ceres BA refines this)
     float depthRange       = 300.0f; ///< Max depth in scene units (e.g. mm)
+
+    // ── Bundle adjustment (alternating pose refinement) ────────────────────
+    bool  enableBundleAdjustment = true; ///< Iterative pose refinement via solvePnP after SfM
+    int   baIterations            = 4;   ///< Number of alternating BA passes
+
+    // ── Dense Multi-View Stereo (OpenCV SGBM) ─────────────────────────────
+    bool  enableDenseMVS       = true; ///< Dense stereo depth fusion on every consecutive pair
+    int   sgbmNumDisparities   = 96;   ///< SGBM disparity range (rounded up to multiple of 16)
+    int   sgbmBlockSize        = 11;   ///< SGBM matching window size (odd, 5–21)
+    int   denseMeshResolution  = 192;  ///< Voxel resolution for mesh when dense MVS ran
+
+    /// Conservative preset for on-device mobile reconstruction.
+    /// Half the feature count, smaller downscale ceiling, sparse-only output.
+    /// Dense MVS is disabled — it's too slow and memory-hungry on a phone.
+    /// Bundle adjustment still runs (fast alternating-solvePnP path on Android,
+    /// full Ceres LM on desktop if compiled in).
+    static PhotogrammetryParams mobilePreset()
+    {
+        PhotogrammetryParams p;
+        p.maxFeatures    = 1500;   // keep feature extraction responsive on mobile
+        p.minInliers     = 20;     // slightly more lenient for phone cameras
+        p.meshResolution = 80;     // coarser voxel grid — faster meshing
+        p.enableDenseMVS = false;  // SGBM is too slow on-device; skip it
+        p.baIterations   = 3;      // fewer BA rounds to save battery / time
+        return p;
+    }
 };
 
 /// Progress notification sent from the reconstruction thread.
@@ -28,8 +54,8 @@ using PhotogrammetryProgressFn = std::function<void(const PhotogrammetryProgress
 
 /// Reconstruct a 3D mesh from an ordered set of phone photos.
 /// When OpenCV is available (LASERAPP_USE_PHOTOGRAMMETRY defined), runs a
-/// full ORB-based Structure-from-Motion pipeline; otherwise falls back to
-/// single-image AI depth estimation on the first image.
+/// SIFT-based Structure-from-Motion pipeline (Schönberger & Frahm, CVPR 2016);
+/// otherwise falls back to single-image AI depth estimation on the first image.
 /// Returns an empty (invalid) mesh on failure; sets *errorOut if non-null.
 TriangleMesh runPhotogrammetry(const QVector<QString>       &imagePaths,
                                 const PhotogrammetryParams   &params    = {},

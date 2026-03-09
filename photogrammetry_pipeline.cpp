@@ -13,6 +13,12 @@
 #  include "ai/ai_model_runner.h"
 #endif
 
+#ifdef LASERAPP_USE_CERES_BA
+#  include <ceres/ceres.h>
+#  include <ceres/rotation.h>
+#  include <QThread>  // QThread::idealThreadCount
+#endif
+
 #ifndef M_PI
 static constexpr double M_PI = 3.14159265358979323846;
 #endif
@@ -182,24 +188,44 @@ static QVector<QVector3D> removeOutliers(const QVector<QVector3D> &pts, double s
     return out;
 }
 
-/// Match two descriptor sets, sort by distance, keep top `maxKeep`.
-/// Returns empty if fewer than `minMatches` survive.
-static std::vector<cv::DMatch> matchDescriptors(
-    const cv::Ptr<cv::BFMatcher> &matcher,
-    const cv::Mat &descA,
-    const cv::Mat &descB,
-    int maxKeep,
-    int minMatches)
-{
-    if (descA.empty() || descB.empty()) return {};
-    std::vector<cv::DMatch> m;
-    matcher->match(descA, descB, m);
-    if ((int)m.size() < minMatches) return {};
-    std::sort(m.begin(), m.end(),
-              [](const cv::DMatch &a, const cv::DMatch &b){ return a.distance < b.distance; });
-    if ((int)m.size() > maxKeep) m.resize(maxKeep);
-    return m;
-}
+#ifdef LASERAPP_USE_CERES_BA
+// Pinhole reprojection residual — Schönberger & Frahm CVPR 2016 formulation.
+// Three parameter blocks:
+//   cam[6] = [angle_axis x3, tx, ty, tz]  (camera pose, 6 DOF)
+//   f[1]   = focal length (shared across all cameras, 1 DOF)
+//   pt[3]  = world-space 3-D point
+// Separating f as a free variable lets Ceres jointly refine intrinsics and
+// extrinsics — essential because the default 60° FOV assumption is wrong for
+// most phone cameras and corrupts every downstream triangulation step.
+struct ReprojectionCost {
+    double cx, cy, ox, oy;
+    ReprojectionCost(double cx, double cy, double ox, double oy)
+        : cx(cx), cy(cy), ox(ox), oy(oy) {}
+    template <typename T>
+    bool operator()(const T *const cam, const T *const f,
+                    const T *const pt, T *res) const {
+        T q[3];
+        ceres::AngleAxisRotatePoint(cam, pt, q);
+        q[0] += cam[3]; q[1] += cam[4]; q[2] += cam[5];
+        if (q[2] < T(1e-6)) return false;
+        res[0] = f[0] * q[0] / q[2] + T(cx) - T(ox);
+        res[1] = f[0] * q[1] / q[2] + T(cy) - T(oy);
+        return true;
+    }
+    static ceres::CostFunction *Create(double cx, double cy, double ox, double oy) {
+        return new ceres::AutoDiffCostFunction<ReprojectionCost, 2, 6, 1, 3>(
+            new ReprojectionCost(cx, cy, ox, oy));
+    }
+};
+#endif // LASERAPP_USE_CERES_BA
+
+/// Stores one verified image pair with 2-D inlier correspondences and
+/// keypoint indices for 2-D/3-D track management during incremental SfM.
+struct MatchRecord {
+    int                      imgA, imgB;
+    std::vector<cv::Point2f> ptsA, ptsB;  ///< E-matrix inlier 2-D coordinates
+    QVector<int>             kpA,  kpB;   ///< Corresponding keypoint indices
+};
 
 static QVector<QVector3D> runSfMPipeline(
     const QVector<QString>      &imagePaths,
@@ -213,19 +239,24 @@ static QVector<QVector3D> runSfMPipeline(
         return {};
     }
 
-    // Steps: load(1) + K(1) + features(N) + init-pair(1) + images-2..N-1(N-2) + loop-close(1) + outlier(1) = N+4
-    const int totalSteps = N + 4;
+    // Steps: load(1) + K(1) + features(N) + matching(1) + initPair(1)
+    //        + register×(N-2) + BA(1) + dense(1) = N + 6
+    const int totalSteps = N + 6;
     int step = 0;
     const auto report = [&](const QString &msg) {
         if (progress) progress({++step, totalSteps, msg});
     };
 
-    // ── Load & downscale images ───────────────────────────────────────────────
-    // Phone photos are commonly 10-50 MP. Rescale to ≤1920px for sane perf.
+    // ── Phase 1: Load & downscale ─────────────────────────────────────────────
+    // Mobile builds use a smaller ceiling to keep RAM and CPU time in check.
+#ifdef LASERAPP_PHOTOGRAMMETRY_MOBILE
+    constexpr int kMaxEdge = 1280;
+#else
     constexpr int kMaxEdge = 1920;
+#endif
     report(QStringLiteral("Loading images…"));
-    QVector<cv::Mat>   grays(N);
-    QVector<double>    scales(N, 1.0);   // downsample factors per image
+    QVector<cv::Mat> grays(N);
+    QVector<double>  scales(N, 1.0);
     for (int i = 0; i < N; ++i) {
         const QImage qi(imagePaths[i]);
         if (qi.isNull()) {
@@ -235,218 +266,560 @@ static QVector<QVector3D> runSfMPipeline(
         grays[i] = qtToGray(qi, kMaxEdge, &scales[i]);
     }
 
-    // ── Intrinsic matrix (shared across all images) ───────────────────────────
-    // Use width of the (already-downscaled) first image.
-    report(QStringLiteral("Estimating camera intrinsics…"));
+    // ── Phase 2: Intrinsic guess (Ceres BA will refine focal length) ──────────
+    report(QStringLiteral("Initialising camera intrinsics…"));
     const cv::Size imgSize = grays[0].size();
-    const double fx = imgSize.width / (2.0 * std::tan(params.depthFovDeg * M_PI / 360.0));
-    const cv::Mat K = (cv::Mat_<double>(3, 3) << fx, 0, imgSize.width  * 0.5,
-                                                  0, fx, imgSize.height * 0.5,
-                                                  0, 0,  1.0);
+    // f0: initial estimate from user-supplied FOV.  fShared is the mutable
+    // copy that Ceres will optimise; stored as a single double so Ceres can
+    // take its address as a parameter block.
+    const double f0   = imgSize.width / (2.0 * std::tan(params.depthFovDeg * M_PI / 360.0));
+    double       fShared = f0;
+    const double ccx  = imgSize.width  * 0.5;
+    const double ccy  = imgSize.height * 0.5;
+    // Lambda that rebuilds K from the current fShared value.
+    auto makeK = [&]() -> cv::Mat {
+        return (cv::Mat_<double>(3, 3) << fShared, 0,       ccx,
+                                           0,       fShared, ccy,
+                                           0,       0,       1.0);
+    };
+    cv::Mat K = makeK();
 
-    // ── Detect ORB features in all images ────────────────────────────────────
-    auto orb = cv::ORB::create(params.maxFeatures);
+    // ── Phase 3: SIFT features ────────────────────────────────────────────────
+    auto sift = cv::SIFT::create(params.maxFeatures);
     QVector<std::vector<cv::KeyPoint>> allKps(N);
     QVector<cv::Mat>                   allDesc(N);
     for (int i = 0; i < N; ++i) {
-        report(QStringLiteral("Detecting features in image %1 of %2…").arg(i+1).arg(N));
-        orb->detectAndCompute(grays[i], cv::noArray(), allKps[i], allDesc[i]);
+        report(QStringLiteral("Detecting features in image %1/%2…").arg(i + 1).arg(N));
+        sift->detectAndCompute(grays[i], cv::noArray(), allKps[i], allDesc[i]);
     }
 
-    // ── Initialise: pair 0↔1 via recoverPose (defines world scale) ───────────
-    auto matcher = cv::BFMatcher::create(cv::NORM_HAMMING, /*crossCheck=*/true);
-    const int kMaxPairMatches = params.maxFeatures / 3;
+    // ── Phase 4: All-pairs geometric matching ─────────────────────────────────
+    // Implements "Structure-from-Motion Revisited" (Schönberger & Frahm, CVPR 2016):
+    //   • Exhaustive N*(N-1)/2 pairs for N≤16; sequential+skip-1+loop-closure
+    //     for larger sets (avoids O(N²) cost while covering important pairs).
+    //   • Essential-matrix RANSAC filters out mismatches (geometric verification).
+    //   • Homography RANSAC scores each pair: high eInliers/hInliers means genuine
+    //     3-D parallax — critical for stable init-pair selection (§3.1).
+    // Storing all verified pairs lets the incremental stage use the full match
+    // graph instead of sequential order, giving far more BA constraints.
+    struct PairMatch {
+        int i, j;
+        std::vector<cv::Point2f> ptsI, ptsJ;
+        std::vector<int>         kpI,  kpJ;
+        int    eInliers   = 0;
+        double score      = 0.0;  ///< eInliers / max(1, hInliers): pure parallax → high
+        bool   triangulated = false;
+    };
+
+    report(QStringLiteral("Matching image pairs…"));
+    auto flann = cv::FlannBasedMatcher::create();
+    QVector<PairMatch> allPairs;
+
+    auto tryMatchPair = [&](int a, int b) {
+        if (allDesc[a].empty() || allDesc[b].empty()) return;
+        std::vector<std::vector<cv::DMatch>> knn;
+        flann->knnMatch(allDesc[a], allDesc[b], knn, 2);
+        std::vector<cv::Point2f> rawA, rawB;
+        std::vector<int>         rawKA, rawKB;
+        rawA.reserve(knn.size());
+        for (const auto &pair : knn) {
+            if (pair.size() == 2 && pair[0].distance < 0.75f * pair[1].distance) {
+                rawA.push_back(allKps[a][pair[0].queryIdx].pt);
+                rawB.push_back(allKps[b][pair[0].trainIdx].pt);
+                rawKA.push_back(pair[0].queryIdx);
+                rawKB.push_back(pair[0].trainIdx);
+            }
+        }
+        if ((int)rawA.size() < params.minInliers) return;
+
+        cv::Mat eMask;
+        const cv::Mat E = cv::findEssentialMat(rawA, rawB, K, cv::RANSAC, 0.999, 1.0, eMask);
+        if (E.empty()) return;
+
+        PairMatch pm;
+        pm.i = a; pm.j = b;
+        for (int k = 0; k < (int)eMask.total(); ++k) {
+            if (eMask.at<uchar>(k)) {
+                pm.ptsI.push_back(rawA[k]); pm.ptsJ.push_back(rawB[k]);
+                pm.kpI.push_back(rawKA[k]); pm.kpJ.push_back(rawKB[k]);
+                ++pm.eInliers;
+            }
+        }
+        if (pm.eInliers < params.minInliers) return;
+
+        // Homography degeneracy check (Schönberger 2016 §3.1):
+        // if hInliers ≈ eInliers the scene is planar → bad init pair candidate.
+        cv::Mat hMask;
+        cv::findHomography(rawA, rawB, cv::RANSAC, 4.0, hMask);
+        int hInliers = 0;
+        if (!hMask.empty())
+            for (int k = 0; k < (int)hMask.total(); ++k)
+                if (hMask.at<uchar>(k)) ++hInliers;
+        pm.score = double(pm.eInliers) / std::max(1, hInliers);
+        allPairs.append(std::move(pm));
+    };
+
+    if (N <= 16) {
+        // Exhaustive: all N*(N-1)/2 pairs (max 120 for N=16)
+        for (int a = 0; a < N; ++a)
+            for (int b = a + 1; b < N; ++b)
+                tryMatchPair(a, b);
+    } else {
+        // Sequential + skip-1 + two loop-closure pairs
+        for (int a = 0; a < N - 1; ++a)  tryMatchPair(a, a + 1);
+        for (int a = 0; a < N - 2; ++a)  tryMatchPair(a, a + 2);
+        tryMatchPair(N - 1, 0);
+        tryMatchPair(N - 2, 0);
+    }
+
+    if (allPairs.isEmpty()) {
+        if (errorOut) *errorOut = QStringLiteral(
+            "No overlapping image pairs found. Ensure ≥40% overlap between photos.");
+        return {};
+    }
+
+    // Per-image adjacency: adjacency[i] = indices into allPairs involving image i.
+    QVector<QVector<int>> adjacent(N);
+    for (int k = 0; k < allPairs.size(); ++k) {
+        adjacent[allPairs[k].i].append(k);
+        adjacent[allPairs[k].j].append(k);
+    }
+
+    // ── Phase 5: Best init pair selection (Schönberger 2016 §3.2) ────────────
+    // Score = parallax_quality × log(1 + eInliers): maximises 3-D information
+    // content while weighting toward pairs with more feature evidence.
+    int    bestPairIdx   = 0;
+    double bestPairScore = -1.0;
+    for (int k = 0; k < allPairs.size(); ++k) {
+        const double s = allPairs[k].score * std::log(1.0 + allPairs[k].eInliers);
+        if (s > bestPairScore) { bestPairScore = s; bestPairIdx = k; }
+    }
+    PairMatch &initPM = allPairs[bestPairIdx];
+    const int  imgA   = initPM.i;
+    const int  imgB   = initPM.j;
+
+    report(QStringLiteral("Init reconstruction from images %1↔%2…")
+           .arg(imgA + 1).arg(imgB + 1));
+
+    cv::Mat initMask;
+    const cv::Mat E_init = cv::findEssentialMat(
+        initPM.ptsI, initPM.ptsJ, K, cv::RANSAC, 0.999, 1.0, initMask);
+    if (E_init.empty()) {
+        if (errorOut) *errorOut = QStringLiteral("Essential matrix failed on init pair.");
+        return {};
+    }
+    cv::Mat R_init, t_init;
+    const int nInit = cv::recoverPose(
+        E_init, initPM.ptsI, initPM.ptsJ, K, R_init, t_init, initMask);
+    if (nInit < params.minInliers) {
+        if (errorOut) *errorOut =
+            QStringLiteral("Too few inliers on init pair (%1).").arg(nInit);
+        return {};
+    }
 
     QVector<CameraPose> poses(N);
-    poses[0].R = cv::Mat::eye(3, 3, CV_64F);
-    poses[0].t = cv::Mat::zeros(3, 1, CV_64F);
-    poses[0].valid = true;
+    poses[imgA].R     = cv::Mat::eye  (3, 3, CV_64F);
+    poses[imgA].t     = cv::Mat::zeros(3, 1, CV_64F);
+    poses[imgA].valid = true;
+    poses[imgB].R     = R_init;
+    poses[imgB].t     = t_init;
+    poses[imgB].valid = true;
 
-    // Stores world-space 3D position for each keypoint index in image i.
-    // point3dForKp[i][kpIdx] = world point, or empty Mat if not yet triangulated.
+    // Per-(image, keypoint) world-space 3-D point register.
     QVector<QMap<int, cv::Point3d>> point3dForKp(N);
 
-    QVector<QVector3D> cloud;
-
+    // Triangulate the init pair and seed the track map.
     {
-        report(QStringLiteral("Initialising reconstruction from images 1↔2…"));
-        const auto matches01 = matchDescriptors(matcher, allDesc[0], allDesc[1],
-                                                kMaxPairMatches, params.minInliers);
-        if (matches01.empty()) {
-            if (errorOut) *errorOut = QStringLiteral(
-                "Too few matches between images 1 and 2. Ensure ≥40% overlap.");
-            return {};
-        }
-
-        std::vector<cv::Point2f> pts0, pts1;
-        for (const auto &m : matches01) {
-            pts0.push_back(allKps[0][m.queryIdx].pt);
-            pts1.push_back(allKps[1][m.trainIdx].pt);
-        }
-
-        cv::Mat mask;
-        const cv::Mat E = cv::findEssentialMat(pts0, pts1, K, cv::RANSAC, 0.999, 1.0, mask);
-        if (E.empty()) {
-            if (errorOut) *errorOut = QStringLiteral("Essential matrix failed on images 1↔2.");
-            return {};
-        }
-        cv::Mat R01, t01;
-        const int inliers = cv::recoverPose(E, pts0, pts1, K, R01, t01, mask);
-        if (inliers < params.minInliers) {
-            if (errorOut) *errorOut = QStringLiteral("Insufficient inliers on images 1↔2 (%1).").arg(inliers);
-            return {};
-        }
-
-        poses[1].R = R01;
-        poses[1].t = t01;
-        poses[1].valid = true;
-
-        const cv::Mat P0 = buildP(K, poses[0]);
-        const cv::Mat P1 = buildP(K, poses[1]);
-
-        std::vector<cv::Point2f> ip0, ip1;
-        QVector<int> kpIdx0, kpIdx1;
-        for (int j = 0; j < (int)pts0.size(); ++j) {
-            if (!mask.at<uchar>(j)) continue;
-            ip0.push_back(pts0[j]);
-            ip1.push_back(pts1[j]);
-            kpIdx0.push_back(matches01[j].queryIdx);
-            kpIdx1.push_back(matches01[j].trainIdx);
-        }
-
+        const cv::Mat PA = buildP(K, poses[imgA]);
+        const cv::Mat PB = buildP(K, poses[imgB]);
         cv::Mat pts4D;
-        cv::triangulatePoints(P0, P1, ip0, ip1, pts4D);
-        appendTriangulated(pts4D, poses[0], cloud);
-
-        // Register world points for both images' keypoint indices
+        cv::triangulatePoints(PA, PB, initPM.ptsI, initPM.ptsJ, pts4D);
         for (int j = 0; j < pts4D.cols; ++j) {
             const double w = pts4D.at<double>(3, j);
             if (std::abs(w) < 1e-10) continue;
-            cv::Point3d wp(pts4D.at<double>(0,j)/w,
-                           pts4D.at<double>(1,j)/w,
-                           pts4D.at<double>(2,j)/w);
-            point3dForKp[0][kpIdx0[j]] = wp;
-            point3dForKp[1][kpIdx1[j]] = wp;
+            const double X = pts4D.at<double>(0, j) / w;
+            const double Y = pts4D.at<double>(1, j) / w;
+            const double Z = pts4D.at<double>(2, j) / w;
+            const double d = poses[imgA].R.at<double>(2, 0) * X
+                           + poses[imgA].R.at<double>(2, 1) * Y
+                           + poses[imgA].R.at<double>(2, 2) * Z
+                           + poses[imgA].t.at<double>(2);
+            if (d <= 0.0 || d > 1e5) continue;
+            const cv::Point3d wp(X, Y, Z);
+            point3dForKp[imgA][initPM.kpI[j]] = wp;
+            point3dForKp[imgB][initPM.kpJ[j]] = wp;
         }
+        initPM.triangulated = true;
     }
 
-    // ── Incremental: add images 2…N-1 using solvePnP for scale-correct poses ─
-    for (int i = 1; i < N - 1; ++i) {
-        report(QStringLiteral("Registering image %1 of %2…").arg(i+2).arg(N));
+    QVector<MatchRecord> matchRecords;
+    matchRecords.append({imgA, imgB,
+                         initPM.ptsI, initPM.ptsJ,
+                         QVector<int>(initPM.kpI.begin(), initPM.kpI.end()),
+                         QVector<int>(initPM.kpJ.begin(), initPM.kpJ.end())});
 
-        const auto matches = matchDescriptors(matcher, allDesc[i], allDesc[i+1],
-                                              kMaxPairMatches, 8);
-        if (matches.empty()) {
-            // Carry over previous pose — better than crashing
-            poses[i+1] = poses[i];
-            poses[i+1].valid = false;
-            continue;
+    // ── Phase 6: Incremental match-graph registration ─────────────────────────
+    // Each iteration selects the unregistered image that has the most visible
+    // 3-D tracks (from the match graph), registers it via solvePnPRansac, then
+    // triangulates all untriangulated pairs between it and already-registered
+    // cameras.  This "best-next-image" ordering (Schönberger 2016 §3.3) gives
+    // far better accuracy and completeness than sequential order.
+    int registered = 2;
+    while (registered < N) {
+        // Find unregistered image with the most observable 3-D tracks.
+        int bestImg = -1, bestCount = 0;
+        for (int i = 0; i < N; ++i) {
+            if (poses[i].valid) continue;
+            int cnt = 0;
+            for (int pk : adjacent[i]) {
+                const PairMatch &pm = allPairs[pk];
+                const int other    = (pm.i == i) ? pm.j : pm.i;
+                if (!poses[other].valid) continue;
+                const bool iIsI = (pm.i == i);
+                for (int k = 0; k < (int)pm.kpI.size(); ++k) {
+                    const int kpOther = iIsI ? pm.kpJ[k] : pm.kpI[k];
+                    if (point3dForKp[other].contains(kpOther)) ++cnt;
+                }
+            }
+            if (cnt > bestCount) { bestCount = cnt; bestImg = i; }
         }
+        if (bestImg < 0 || bestCount < 6) break;
 
-        // Split into: correspondences with known 3D (for PnP) vs unknown (for triangulation)
-        std::vector<cv::Point3f> objPts;   // known 3D world points
-        std::vector<cv::Point2f> imgPts;   // corresponding 2D in image i+1
-        std::vector<cv::Point2f> newPts_i, newPts_i1;  // untracked points for triangulation
-        QVector<int> newKpIdx_i, newKpIdx_i1;
+        report(QStringLiteral("Registering image %1/%2…").arg(bestImg + 1).arg(N));
 
-        for (const auto &m : matches) {
-            auto it = point3dForKp[i].find(m.queryIdx);
-            if (it != point3dForKp[i].end()) {
+        // Collect 3-D/2-D correspondences from all registered neighbours.
+        std::vector<cv::Point3f> objPts;
+        std::vector<cv::Point2f> imgCoords;
+        for (int pk : adjacent[bestImg]) {
+            const PairMatch &pm = allPairs[pk];
+            const int other   = (pm.i == bestImg) ? pm.j : pm.i;
+            if (!poses[other].valid) continue;
+            const bool iIsI = (pm.i == bestImg);
+            for (int k = 0; k < (int)pm.kpI.size(); ++k) {
+                const int kpOther = iIsI ? pm.kpJ[k] : pm.kpI[k];
+                auto it = point3dForKp[other].find(kpOther);
+                if (it == point3dForKp[other].end()) continue;
                 objPts.push_back(cv::Point3f(float(it->x), float(it->y), float(it->z)));
-                imgPts.push_back(allKps[i+1][m.trainIdx].pt);
-            } else {
-                newPts_i.push_back(allKps[i][m.queryIdx].pt);
-                newPts_i1.push_back(allKps[i+1][m.trainIdx].pt);
-                newKpIdx_i.push_back(m.queryIdx);
-                newKpIdx_i1.push_back(m.trainIdx);
+                imgCoords.push_back(iIsI ? pm.ptsI[k] : pm.ptsJ[k]);
             }
         }
 
-        // Need at least 6 PnP correspondences for a reliable pose
-        if ((int)objPts.size() >= 6) {
-            cv::Mat rvec, tvec, pnpMask;
-            const bool ok = cv::solvePnPRansac(objPts, imgPts, K, cv::Mat(),
-                                               rvec, tvec,
-                                               /*useExtrinsicGuess=*/false,
-                                               /*iterationsCount=*/200,
-                                               /*reprojectionError=*/4.0f,
-                                               /*confidence=*/0.99,
-                                               pnpMask);
-            if (ok) {
-                cv::Rodrigues(rvec, poses[i+1].R);
-                poses[i+1].t = tvec;
-                poses[i+1].valid = true;
-            } else {
-                poses[i+1] = poses[i];
-                poses[i+1].valid = false;
-            }
+        cv::Mat rvec, tvec, pnpMask;
+        const bool ok = cv::solvePnPRansac(objPts, imgCoords, K, cv::Mat(),
+                                            rvec, tvec, false, 200, 4.0f, 0.99, pnpMask);
+        if (ok) {
+            cv::Rodrigues(rvec, poses[bestImg].R);
+            poses[bestImg].t     = tvec;
+            poses[bestImg].valid = true;
         } else {
-            // Not enough tracked points — fall back to recoverPose (loses scale for this pair only)
-            std::vector<cv::Point2f> all_i, all_i1;
-            for (const auto &m : matches) {
-                all_i.push_back(allKps[i][m.queryIdx].pt);
-                all_i1.push_back(allKps[i+1][m.trainIdx].pt);
-            }
-            cv::Mat mask;
-            const cv::Mat E = cv::findEssentialMat(all_i, all_i1, K, cv::RANSAC, 0.999, 1.0, mask);
-            if (!E.empty()) {
-                cv::Mat R, t;
-                cv::recoverPose(E, all_i, all_i1, K, R, t, mask);
-                poses[i+1].R = R * poses[i].R;
-                poses[i+1].t = R * poses[i].t + t;
-                poses[i+1].valid = true;
-            } else {
-                poses[i+1] = poses[i];
-                poses[i+1].valid = false;
-            }
+            poses[bestImg].valid = false;
         }
+        ++registered;
+        if (!poses[bestImg].valid) continue;
 
-        // Triangulate new points between i and i+1 using the now world-frame poses
-        if (poses[i+1].valid && (int)newPts_i.size() >= 4) {
-            cv::Mat P_i  = buildP(K, poses[i]);
-            cv::Mat P_i1 = buildP(K, poses[i+1]);
+        // Triangulate all untriangulated pairs connecting bestImg to registered cameras.
+        for (int pk : adjacent[bestImg]) {
+            PairMatch &pm   = allPairs[pk];
+            if (pm.triangulated) continue;
+            const int other = (pm.i == bestImg) ? pm.j : pm.i;
+            if (!poses[other].valid) continue;
+
+            // Always use pm.i → pm.j convention for projection matrices.
+            const cv::Mat PA = buildP(K, poses[pm.i]);
+            const cv::Mat PB = buildP(K, poses[pm.j]);
             cv::Mat pts4D;
-            cv::triangulatePoints(P_i, P_i1, newPts_i, newPts_i1, pts4D);
-            appendTriangulated(pts4D, poses[i], cloud);
-
+            cv::triangulatePoints(PA, PB, pm.ptsI, pm.ptsJ, pts4D);
+            const CameraPose &ref = poses[pm.i];
             for (int j = 0; j < pts4D.cols; ++j) {
                 const double w = pts4D.at<double>(3, j);
                 if (std::abs(w) < 1e-10) continue;
-                cv::Point3d wp(pts4D.at<double>(0,j)/w,
-                               pts4D.at<double>(1,j)/w,
-                               pts4D.at<double>(2,j)/w);
-                point3dForKp[i][newKpIdx_i[j]]   = wp;
-                point3dForKp[i+1][newKpIdx_i1[j]] = wp;
+                const double X = pts4D.at<double>(0, j) / w;
+                const double Y = pts4D.at<double>(1, j) / w;
+                const double Z = pts4D.at<double>(2, j) / w;
+                const double d = ref.R.at<double>(2, 0) * X
+                               + ref.R.at<double>(2, 1) * Y
+                               + ref.R.at<double>(2, 2) * Z
+                               + ref.t.at<double>(2);
+                if (d <= 0.0 || d > 1e5) continue;
+                const cv::Point3d wp(X, Y, Z);
+                point3dForKp[pm.i][pm.kpI[j]] = wp;
+                point3dForKp[pm.j][pm.kpJ[j]] = wp;
             }
+            matchRecords.append({pm.i, pm.j,
+                                 pm.ptsI, pm.ptsJ,
+                                 QVector<int>(pm.kpI.begin(), pm.kpI.end()),
+                                 QVector<int>(pm.kpJ.begin(), pm.kpJ.end())});
+            pm.triangulated = true;
         }
     }
 
-    // ── Loop closure: match image N-1 ↔ image 0 if N≥3 ──────────────────────
-    if (N >= 3 && poses[0].valid && poses[N-1].valid) {
-        report(QStringLiteral("Loop closure: linking last image back to first…"));
-        const auto lcMatches = matchDescriptors(matcher, allDesc[N-1], allDesc[0],
-                                                kMaxPairMatches, 8);
-        if (!lcMatches.empty()) {
-            std::vector<cv::Point2f> lcPts0, lcPts1;
-            for (const auto &m : lcMatches) {
-                lcPts0.push_back(allKps[N-1][m.queryIdx].pt);
-                lcPts1.push_back(allKps[0][m.trainIdx].pt);
-            }
-            cv::Mat P_last = buildP(K, poses[N-1]);
-            cv::Mat P_first = buildP(K, poses[0]);
-            cv::Mat pts4D;
-            cv::triangulatePoints(P_last, P_first, lcPts0, lcPts1, pts4D);
-            appendTriangulated(pts4D, poses[0], cloud);
-        }
+    // Build initial sparse cloud from all tracked 3-D points.
+    QVector<QVector3D> cloud;
+    for (int i = 0; i < N; ++i) {
+        if (!poses[i].valid) continue;
+        for (auto it = point3dForKp[i].constBegin(); it != point3dForKp[i].constEnd(); ++it)
+            cloud.append(QVector3D(float(it->x), float(it->y), float(it->z)));
     }
-
-    // ── Outlier removal ───────────────────────────────────────────────────────
-    report(QStringLiteral("Filtering outliers…"));
     cloud = removeOutliers(cloud, 3.0);
+
+    // ── Phase 7: Bundle adjustment ─────────────────────────────────────────────
+    // Ceres path: joint Levenberg-Marquardt over poses + 3-D points + focal length.
+    //   fShared is a single scalar shared by all cameras.  Refining it corrects
+    //   the initial FOV-derived estimate, which is typically wrong for phone
+    //   cameras and causes systematic triangulation errors in every prior step.
+    // Fallback path: alternating solvePnP block-coordinate descent (no Ceres).
+    if (params.enableBundleAdjustment && !matchRecords.isEmpty()) {
+#ifdef LASERAPP_USE_CERES_BA
+        report(QStringLiteral("Bundle adjustment: Ceres LM + focal-length refinement…"));
+
+        // Pack: cameras[i*6 .. i*6+5] = [aa0,aa1,aa2,tx,ty,tz] for camera i.
+        std::vector<double> cameras(N * 6, 0.0);
+        for (int i = 0; i < N; ++i) {
+            if (!poses[i].valid) continue;
+            cv::Mat rv;
+            cv::Rodrigues(poses[i].R, rv);
+            cameras[i*6+0] = rv.at<double>(0);
+            cameras[i*6+1] = rv.at<double>(1);
+            cameras[i*6+2] = rv.at<double>(2);
+            cameras[i*6+3] = poses[i].t.at<double>(0);
+            cameras[i*6+4] = poses[i].t.at<double>(1);
+            cameras[i*6+5] = poses[i].t.at<double>(2);
+        }
+
+        // Re-triangulate all match records with current K → build obs arrays.
+        K = makeK();
+        std::vector<double> pts3d;
+        std::vector<int>    obsCam, obsPt;
+        std::vector<double> obsX, obsY;
+        for (const auto &mr : matchRecords) {
+            if (!poses[mr.imgA].valid || !poses[mr.imgB].valid) continue;
+            const cv::Mat PA = buildP(K, poses[mr.imgA]);
+            const cv::Mat PB = buildP(K, poses[mr.imgB]);
+            cv::Mat pts4D;
+            cv::triangulatePoints(PA, PB, mr.ptsA, mr.ptsB, pts4D);
+            for (int j = 0; j < pts4D.cols; ++j) {
+                const double w = pts4D.at<double>(3, j);
+                if (std::abs(w) < 1e-10) continue;
+                const double X = pts4D.at<double>(0, j) / w;
+                const double Y = pts4D.at<double>(1, j) / w;
+                const double Z = pts4D.at<double>(2, j) / w;
+                const double dA = poses[mr.imgA].R.at<double>(2, 0) * X
+                                + poses[mr.imgA].R.at<double>(2, 1) * Y
+                                + poses[mr.imgA].R.at<double>(2, 2) * Z
+                                + poses[mr.imgA].t.at<double>(2);
+                if (dA <= 0.0 || dA > 1e5) continue;
+                const int ptIdx = int(pts3d.size()) / 3;
+                pts3d.push_back(X); pts3d.push_back(Y); pts3d.push_back(Z);
+                obsCam.push_back(mr.imgA); obsPt.push_back(ptIdx);
+                obsX.push_back(double(mr.ptsA[j].x)); obsY.push_back(double(mr.ptsA[j].y));
+                obsCam.push_back(mr.imgB); obsPt.push_back(ptIdx);
+                obsX.push_back(double(mr.ptsB[j].x)); obsY.push_back(double(mr.ptsB[j].y));
+            }
+        }
+
+        if (pts3d.size() >= 60) {   // ≥20 valid 3-D points required
+            ceres::Problem problem;
+            for (int k = 0; k < int(obsCam.size()); ++k) {
+                problem.AddResidualBlock(
+                    ReprojectionCost::Create(ccx, ccy, obsX[k], obsY[k]),
+                    new ceres::HuberLoss(2.0),
+                    cameras.data() + obsCam[k] * 6,  // pose — 6 DOF
+                    &fShared,                         // focal length — 1 DOF (shared)
+                    pts3d.data()   + obsPt[k]  * 3   // 3-D point — 3 DOF
+                );
+            }
+            // Fix the init camera to define the world coordinate frame.
+            // Focal length is left free — that is the key improvement here.
+            problem.SetParameterBlockConstant(cameras.data() + imgA * 6);
+
+            ceres::Solver::Options opts;
+            opts.linear_solver_type           = ceres::SPARSE_NORMAL_CHOLESKY;
+            opts.max_num_iterations           = 200;
+            opts.num_threads                  = QThread::idealThreadCount();
+            opts.minimizer_progress_to_stdout = false;
+            ceres::Solver::Summary summary;
+            ceres::Solve(opts, &problem, &summary);
+
+            // Clamp refined f to ±50% of initial guess (prevents degenerate collapse).
+            fShared = std::clamp(fShared, f0 * 0.5, f0 * 2.0);
+
+            // Extract refined poses.
+            for (int i = 0; i < N; ++i) {
+                if (!poses[i].valid) continue;
+                cv::Mat rv = (cv::Mat_<double>(3, 1)
+                              << cameras[i*6+0], cameras[i*6+1], cameras[i*6+2]);
+                cv::Rodrigues(rv, poses[i].R);
+                poses[i].t = (cv::Mat_<double>(3, 1)
+                              << cameras[i*6+3], cameras[i*6+4], cameras[i*6+5]);
+            }
+            // Rebuild K with the Ceres-refined focal length.
+            K = makeK();
+        }
+
+        // Re-triangulate sparse cloud with refined poses + K.
+        cloud.clear();
+        for (int i = 0; i < N; ++i) point3dForKp[i].clear();
+        for (const auto &mr : matchRecords) {
+            if (!poses[mr.imgA].valid || !poses[mr.imgB].valid) continue;
+            const cv::Mat PA = buildP(K, poses[mr.imgA]);
+            const cv::Mat PB = buildP(K, poses[mr.imgB]);
+            cv::Mat pts4D;
+            cv::triangulatePoints(PA, PB, mr.ptsA, mr.ptsB, pts4D);
+            appendTriangulated(pts4D, poses[mr.imgA], cloud);
+            for (int j = 0; j < pts4D.cols; ++j) {
+                const double w = pts4D.at<double>(3, j);
+                if (std::abs(w) < 1e-10) continue;
+                cv::Point3d wp(pts4D.at<double>(0, j) / w,
+                               pts4D.at<double>(1, j) / w,
+                               pts4D.at<double>(2, j) / w);
+                point3dForKp[mr.imgA][mr.kpA[j]] = wp;
+                point3dForKp[mr.imgB][mr.kpB[j]] = wp;
+            }
+        }
+        cloud = removeOutliers(cloud, 3.0);
+
+#else   // ── Fallback: alternating solvePnP block-coordinate descent ──────────
+        report(QStringLiteral("Bundle adjustment: refining poses (%1 passes)…")
+               .arg(params.baIterations));
+        for (int iter = 0; iter < params.baIterations; ++iter) {
+            for (int i = 0; i < N; ++i) {
+                if (!poses[i].valid || i == imgA || point3dForKp[i].isEmpty()) continue;
+                std::vector<cv::Point3f> objPts;
+                std::vector<cv::Point2f> imgPts;
+                for (auto it = point3dForKp[i].constBegin(); it != point3dForKp[i].constEnd(); ++it) {
+                    objPts.push_back(cv::Point3f(float(it->x), float(it->y), float(it->z)));
+                    imgPts.push_back(allKps[i][it.key()].pt);
+                }
+                if ((int)objPts.size() < 6) continue;
+                cv::Mat rvec, tvec, pnpMask;
+                cv::Rodrigues(poses[i].R, rvec);
+                tvec = poses[i].t.clone();
+                if (cv::solvePnPRansac(objPts, imgPts, K, cv::Mat(), rvec, tvec,
+                                        true, 200, 3.0f, 0.999, pnpMask)) {
+                    cv::Rodrigues(rvec, poses[i].R);
+                    poses[i].t = tvec;
+                }
+            }
+            cloud.clear();
+            for (int i = 0; i < N; ++i) point3dForKp[i].clear();
+            for (const auto &mr : matchRecords) {
+                if (!poses[mr.imgA].valid || !poses[mr.imgB].valid) continue;
+                const cv::Mat PA = buildP(K, poses[mr.imgA]);
+                const cv::Mat PB = buildP(K, poses[mr.imgB]);
+                cv::Mat pts4D;
+                cv::triangulatePoints(PA, PB, mr.ptsA, mr.ptsB, pts4D);
+                appendTriangulated(pts4D, poses[mr.imgA], cloud);
+                for (int j = 0; j < pts4D.cols; ++j) {
+                    const double w = pts4D.at<double>(3, j);
+                    if (std::abs(w) < 1e-10) continue;
+                    cv::Point3d wp(pts4D.at<double>(0, j) / w,
+                                   pts4D.at<double>(1, j) / w,
+                                   pts4D.at<double>(2, j) / w);
+                    point3dForKp[mr.imgA][mr.kpA[j]] = wp;
+                    point3dForKp[mr.imgB][mr.kpB[j]] = wp;
+                }
+            }
+            cloud = removeOutliers(cloud, 3.0);
+        }
+#endif  // LASERAPP_USE_CERES_BA
+    }
+
+    // ── Phase 8: Dense MVS ─────────────────────────────────────────────────────
+    // SGBM stereo on verified matchRecord pairs using BA-refined poses.
+    // Baseline filter: only pairs with baseline in [0.15×, 4×] median baseline —
+    // too-short baselines give noisy disparity; too-wide baselines push disparities
+    // beyond numDisparities.  The all-pairs match graph means wide-angle pairs
+    // (e.g. images 0↔7 in a circular walk) contribute depth maps that fill regions
+    // missed by consecutive-only stereo.
+    if (params.enableDenseMVS && N >= 2) {
+        // Compute median baseline first.
+        std::vector<double> blVec;
+        blVec.reserve(matchRecords.size());
+        for (const auto &mr : matchRecords) {
+            if (!poses[mr.imgA].valid || !poses[mr.imgB].valid) continue;
+            const cv::Mat R_rel = poses[mr.imgB].R * poses[mr.imgA].R.t();
+            const cv::Mat t_rel = poses[mr.imgB].t - R_rel * poses[mr.imgA].t;
+            blVec.push_back(cv::norm(t_rel));
+        }
+        if (!blVec.empty()) {
+            std::sort(blVec.begin(), blVec.end());
+            const double medBL = blVec[blVec.size() / 2];
+            const double minBL = 0.15 * medBL;
+            const double maxBL = 4.0  * medBL;
+
+            report(QStringLiteral("Dense MVS: stereo depth for %1 pairs…")
+                   .arg(matchRecords.size()));
+            const int numDisp = ((params.sgbmNumDisparities + 15) / 16) * 16;
+            const int blkSz   = (params.sgbmBlockSize | 1);
+            auto sgbm = cv::StereoSGBM::create(
+                0, numDisp, blkSz,
+                8  * blkSz * blkSz,
+                32 * blkSz * blkSz,
+                1, 0, 10, 100, 32,
+                cv::StereoSGBM::MODE_SGBM_3WAY
+            );
+            const cv::Mat  distZero = cv::Mat::zeros(5, 1, CV_64F);
+            const cv::Size imgSz    = grays[0].size();
+
+            for (const auto &mr : matchRecords) {
+                if (!poses[mr.imgA].valid || !poses[mr.imgB].valid) continue;
+                const cv::Mat R_rel   = poses[mr.imgB].R * poses[mr.imgA].R.t();
+                const cv::Mat t_rel   = poses[mr.imgB].t - R_rel * poses[mr.imgA].t;
+                const double  baseline = cv::norm(t_rel);
+                if (baseline < minBL || baseline > maxBL) continue;
+
+                cv::Mat R1, R2, P1D, P2D, Q;
+                cv::Rect roi1, roi2;
+                cv::stereoRectify(K, distZero, K, distZero, imgSz,
+                                  R_rel, t_rel, R1, R2, P1D, P2D, Q,
+                                  cv::CALIB_ZERO_DISPARITY, -1, imgSz, &roi1, &roi2);
+                cv::Mat m1x, m1y, m2x, m2y;
+                cv::initUndistortRectifyMap(K, distZero, R1, P1D, imgSz, CV_32FC1, m1x, m1y);
+                cv::initUndistortRectifyMap(K, distZero, R2, P2D, imgSz, CV_32FC1, m2x, m2y);
+
+                cv::Mat rect1, rect2;
+                cv::remap(grays[mr.imgA], rect1, m1x, m1y, cv::INTER_LINEAR);
+                cv::remap(grays[mr.imgB], rect2, m2x, m2y, cv::INTER_LINEAR);
+
+                const cv::Rect roi = roi1 & roi2;
+                if (roi.width < 50 || roi.height < 50) continue;
+
+                cv::Mat disp, pts3D;
+                sgbm->compute(rect1, rect2, disp);
+                cv::reprojectImageTo3D(disp, pts3D, Q, true);
+
+                // World-frame transform: p_world = R_i^T * R1^T * p_rect - R_i^T * t_i
+                const cv::Mat Rwr64 = poses[mr.imgA].R.t() * R1.t();
+                const cv::Mat tc64  = -poses[mr.imgA].R.t() * poses[mr.imgA].t;
+                float Rwr[9], tc[3];
+                for (int r = 0; r < 3; ++r) {
+                    tc[r] = float(tc64.at<double>(r));
+                    for (int c = 0; c < 3; ++c)
+                        Rwr[r*3+c] = float(Rwr64.at<double>(r, c));
+                }
+                const float depthMin = float(0.05 * baseline);
+                const float depthMax = float(60.0 * baseline);
+
+                for (int r = roi.y; r < roi.y + roi.height; r += 2) {
+                    const cv::Vec3f *row = pts3D.ptr<cv::Vec3f>(r);
+                    for (int c = roi.x; c < roi.x + roi.width; c += 2) {
+                        const float px = row[c][0], py = row[c][1], pz = row[c][2];
+                        if (pz > 9000.f || pz < depthMin || pz > depthMax) continue;
+                        cloud.append(QVector3D(
+                            Rwr[0]*px + Rwr[1]*py + Rwr[2]*pz + tc[0],
+                            Rwr[3]*px + Rwr[4]*py + Rwr[5]*pz + tc[1],
+                            Rwr[6]*px + Rwr[7]*py + Rwr[8]*pz + tc[2]
+                        ));
+                    }
+                }
+            }
+        }
+        cloud = removeOutliers(cloud, 2.5);
+    }
 
     if (cloud.size() < 20) {
         if (errorOut)
-            *errorOut = QStringLiteral("SfM produced too few 3D points (%1). "
+            *errorOut = QStringLiteral("SfM produced too few 3-D points (%1). "
                 "Try more photos with ≥50% overlap between consecutive shots.").arg(cloud.size());
         return {};
     }
@@ -470,8 +843,13 @@ TriangleMesh runPhotogrammetry(const QVector<QString>       &imagePaths,
         if (progress) progress({0, 1, QStringLiteral("Starting SfM reconstruction…")});
         QString sfmError;
         auto pts = runSfMPipeline(imagePaths, params, progress, &sfmError);
-        if (!pts.isEmpty())
-            return pointCloudToMesh(pts, params.meshResolution);
+        if (!pts.isEmpty()) {
+            // Use higher voxel resolution when the dense MVS pass ran — the
+            // denser cloud resolves more surface detail at finer grid spacing.
+            const int res = (params.enableDenseMVS && pts.size() > 10000)
+                            ? params.denseMeshResolution : params.meshResolution;
+            return pointCloudToMesh(pts, res);
+        }
         // SfM failed — fall through to single-image depth fallback
         if (errorOut)
             *errorOut = sfmError + QStringLiteral("\nFalling back to single-image depth.");

@@ -447,25 +447,21 @@ void MainWindow::setObjectPropertiesVisible(bool visible) {
 	if (objectPropsHeaderRow_) objectPropsHeaderRow_->setVisible(visible);
 	if (selectionOverlay_) {
 		if (visible && canvasContainer_) {
-			// Force size calculation before positioning
+			// Bottom-right corner, just above the Process Job button.
+			// Process Job button: width ~160, height ~36, margin 28 from bottom of SvgView.
+			// SvgView fills canvasContainer_ so we use canvasContainer_ dimensions.
+			static constexpr int kOverlayWidth  = 260;
+			static constexpr int kMarginRight   = 36;  // right edge clearance
+			static constexpr int kMarginBottom  = 36 + 36 + 10; // button height + button margin + gap
+
+			selectionOverlay_->setFixedWidth(kOverlayWidth);
 			selectionOverlay_->adjustSize();
+			const int overlayH = selectionOverlay_->sizeHint().height();
 
-			// Position as floating overlay at bottom center-left
-			const int margin = 10;  // Tighter spacing to feel integrated with status bar
-			const int processButtonWidth = 160;  // Approximate width of Process button
-			const int overlayWidth = selectionOverlay_->width();
-			const int overlayHeight = selectionOverlay_->height();
+			const int x = canvasContainer_->width()  - kOverlayWidth - kMarginRight;
+			const int y = canvasContainer_->height() - overlayH      - kMarginBottom;
 
-			// Position at bottom center, shifted left to avoid Process button
-			int x = (canvasContainer_->width() - overlayWidth - processButtonWidth) / 2;
-			int y = canvasContainer_->height() - overlayHeight - margin;
-
-			const int xMax = std::max(margin, canvasContainer_->width() - overlayWidth - margin);
-			const int yMax = std::max(margin, canvasContainer_->height() - overlayHeight - margin);
-			x = std::clamp(x, margin, xMax);
-			y = std::clamp(y, margin, yMax);
-
-			selectionOverlay_->move(x, y);
+			selectionOverlay_->move(std::max(8, x), std::max(8, y));
 			selectionOverlay_->raise();
 		}
 		selectionOverlay_->setVisible(visible);

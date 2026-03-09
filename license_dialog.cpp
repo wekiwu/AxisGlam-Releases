@@ -98,7 +98,7 @@ void LicenseDialog::setupUi() {
     // Buttons
 #ifdef Q_OS_ANDROID
     auto* primaryRow = new QHBoxLayout;
-    trialButton_ = new QPushButton(tr("Start 14-Day Trial"));
+    trialButton_ = new QPushButton(tr("Start 30-Day Trial"));
     trialButton_->setStyleSheet("QPushButton { color: #0066cc; }");
     connect(trialButton_, &QPushButton::clicked, this, &LicenseDialog::onStartTrialClicked);
     primaryRow->addWidget(trialButton_);
@@ -116,7 +116,7 @@ void LicenseDialog::setupUi() {
 #else
     auto* buttonLayout = new QHBoxLayout;
 
-    trialButton_ = new QPushButton(tr("Start 14-Day Trial"));
+    trialButton_ = new QPushButton(tr("Start 30-Day Trial"));
     trialButton_->setStyleSheet("QPushButton { color: #0066cc; }");
     connect(trialButton_, &QPushButton::clicked, this, &LicenseDialog::onStartTrialClicked);
     buttonLayout->addWidget(trialButton_);
@@ -391,7 +391,7 @@ void LicenseDialog::onStartTrialClicked() {
             .arg(days));
 
         QMessageBox::information(this, tr("Trial Started"),
-            tr("Your 14-day trial has started!\n\n"
+            tr("Your 30-day trial has started!\n\n"
                "You have full access to all features during the trial period."));
 
         if (isModal()) {

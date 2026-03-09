@@ -1137,6 +1137,18 @@ void MainWindow::resizeEvent(QResizeEvent *event) {
 		sanitizeWindowGeometryForCurrentScreen(false);
 		ensurePanelsVisible();
 
+		// Reposition selection overlay (bottom-right above Process Job button)
+		if (selectionOverlay_ && selectionOverlay_->isVisible() && canvasContainer_) {
+			static constexpr int kOverlayWidth  = 260;
+			static constexpr int kMarginRight   = 36;
+			static constexpr int kMarginBottom  = 36 + 36 + 10;
+			const int overlayH = selectionOverlay_->height();
+			const int x = canvasContainer_->width()  - kOverlayWidth - kMarginRight;
+			const int y = canvasContainer_->height() - overlayH      - kMarginBottom;
+			selectionOverlay_->move(std::max(8, x), std::max(8, y));
+			selectionOverlay_->raise();
+		}
+
 		if (!projectTabsOverlay_) return;
 
 		int tx = 8;

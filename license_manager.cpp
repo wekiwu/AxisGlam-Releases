@@ -26,7 +26,7 @@ static const QString ENDPOINT_DEACTIVATE = "/api/v1/license/deactivate";
 static const QString ENDPOINT_VALIDATE = "/api/v1/license/validate";
 
 // Trial duration in days
-static const int TRIAL_DURATION_DAYS = 14;
+static const int TRIAL_DURATION_DAYS = 30;
 
 // Grace period for offline validation (days)
 static const int OFFLINE_GRACE_DAYS = 7;

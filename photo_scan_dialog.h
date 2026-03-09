@@ -5,11 +5,15 @@
 #include "mesh_import.h"
 #include "photogrammetry_pipeline.h"
 
-class QListWidget;
-class QPushButton;
-class QProgressBar;
-class QLabel;
+class QCheckBox;
 class QDialogButtonBox;
+class QDoubleSpinBox;
+class QFrame;
+class QLabel;
+class QLineEdit;
+class QListWidget;
+class QProgressBar;
+class QPushButton;
 
 /// Modal dialog that lets the user load phone photos and trigger a local
 /// photogrammetry reconstruction. The resulting 3D mesh is available via
@@ -23,6 +27,8 @@ public:
 
     /// The reconstructed mesh (valid only after QDialog::Accepted).
     const laserapp::TriangleMesh &resultMesh() const { return mesh_; }
+    /// Object name entered by the user (falls back to "Photo Scan" if blank).
+    QString resultName() const;
 
 private slots:
     void onAddPhotos();
@@ -48,6 +54,11 @@ private:
     QProgressBar    *progressBar_    = nullptr;
     QLabel          *statusLabel_    = nullptr;
     QDialogButtonBox *buttonBox_     = nullptr;
+    QLineEdit       *objectNameEdit_ = nullptr;
+    QDoubleSpinBox  *fovSpin_        = nullptr;
+    QCheckBox       *denseMvsCheck_  = nullptr;
+
+    static QPixmap loadThumbnail(const QString &path);
 
     struct ReconResult { laserapp::TriangleMesh mesh; QString error; };
     QFutureWatcher<ReconResult> watcher_;

@@ -175,6 +175,7 @@ if(LASERAPP_USE_ONNXRUNTIME)
         FetchContent_Declare(
             onnxruntime
             URL ${ONNXRUNTIME_URL}
+            DOWNLOAD_EXTRACT_TIMESTAMP TRUE
         )
         FetchContent_MakeAvailable(onnxruntime)
 
@@ -199,14 +200,114 @@ if(LASERAPP_USE_ONNXRUNTIME)
 endif()
 
 # ── Optional: OpenCV for full SfM photogrammetry ──────────────────────────────
-# Disabled automatically on Android and iOS (no local filesystem / ABI mismatch).
-if(NOT ANDROID AND NOT (CMAKE_SYSTEM_NAME STREQUAL "iOS") AND NOT IOS)
+# Enabled on Android (arm64-v8a NDK r26 + OpenCV 4.9 cross-compiled via FetchContent)
+# and all desktop targets.  iOS is excluded — static link budget and App Store size
+# limits make a 30 MB+ OpenCV impractical; use a thin/server-side path there instead.
+if(NOT (CMAKE_SYSTEM_NAME STREQUAL "iOS") AND NOT IOS)
     find_package(OpenCV QUIET COMPONENTS core imgproc features2d calib3d)
     if(OpenCV_FOUND)
         message(STATUS "OpenCV ${OpenCV_VERSION} found — full SfM photogrammetry enabled")
     else()
-        message(STATUS "OpenCV not found — photogrammetry will use single-image AI depth fallback")
+        message(STATUS "OpenCV not found via find_package — building minimal OpenCV from source (FetchContent)...")
+        include(FetchContent)
+        # Build only the 5 modules needed for SfM. Everything else is disabled to keep
+        # build times reasonable (~5-10 min first time, then CMake cache keeps it).
+        set(BUILD_LIST            "core,imgproc,features2d,calib3d,flann" CACHE STRING "" FORCE)
+        set(BUILD_opencv_apps     OFF CACHE BOOL "" FORCE)
+        set(BUILD_opencv_tests    OFF CACHE BOOL "" FORCE)
+        set(BUILD_EXAMPLES        OFF CACHE BOOL "" FORCE)
+        set(BUILD_DOCS            OFF CACHE BOOL "" FORCE)
+        set(BUILD_PERF_TESTS      OFF CACHE BOOL "" FORCE)
+        set(WITH_FFMPEG           OFF CACHE BOOL "" FORCE)
+        set(WITH_1394             OFF CACHE BOOL "" FORCE)
+        set(WITH_GSTREAMER        OFF CACHE BOOL "" FORCE)
+        set(WITH_GTK              OFF CACHE BOOL "" FORCE)
+        set(WITH_IPP              OFF CACHE BOOL "" FORCE)
+        set(WITH_JASPER           OFF CACHE BOOL "" FORCE)
+        set(WITH_JPEG             OFF CACHE BOOL "" FORCE)
+        set(WITH_OPENEXR          OFF CACHE BOOL "" FORCE)
+        set(WITH_PNG              OFF CACHE BOOL "" FORCE)
+        set(WITH_QT               OFF CACHE BOOL "" FORCE)
+        set(WITH_TIFF             OFF CACHE BOOL "" FORCE)
+        set(WITH_WEBP             OFF CACHE BOOL "" FORCE)
+        set(OPENCV_GENERATE_PKGCONFIG OFF CACHE BOOL "" FORCE)
+        set(BUILD_SHARED_LIBS     OFF CACHE BOOL "" FORCE)
+        # Never let OpenCV's configure step find our FetchContent Eigen3.
+        # Eigen3Targets.cmake is only generated during the *build* phase, so any
+        # find_package(Eigen3) inside OpenCV's CMakeLists fails at configure time
+        # with "Eigen3Targets.cmake not found".  We don't need Eigen acceleration
+        # inside OpenCV for our 5-module SfM build.
+        set(WITH_EIGEN            OFF CACHE BOOL "" FORCE)
+        # Ensure a stale Eigen3_DIR from a previous run can't sneak into OpenCV.
+        unset(Eigen3_DIR CACHE)
+        FetchContent_Declare(opencv
+            GIT_REPOSITORY https://github.com/opencv/opencv.git
+            GIT_TAG        4.9.0
+            GIT_SHALLOW    TRUE
+            DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+        )
+        FetchContent_MakeAvailable(opencv)
+        set(OpenCV_FOUND TRUE)
+        set(OpenCV_LIBS    opencv_core opencv_imgproc opencv_features2d opencv_calib3d)
+        # Module headers live in modules/{name}/include/ in the source tree.
+        # Generated headers (cvconfig.h, opencv_modules.hpp) land in CMAKE_BINARY_DIR/opencv2/
+        # when built via FetchContent (the outer build dir, not opencv_BINARY_DIR).
+        set(OpenCV_INCLUDE_DIRS
+            "${opencv_SOURCE_DIR}/include"
+            "${opencv_SOURCE_DIR}/modules/core/include"
+            "${opencv_SOURCE_DIR}/modules/imgproc/include"
+            "${opencv_SOURCE_DIR}/modules/features2d/include"
+            "${opencv_SOURCE_DIR}/modules/calib3d/include"
+            "${opencv_SOURCE_DIR}/modules/flann/include"
+            "${CMAKE_BINARY_DIR}")
+        message(STATUS "OpenCV 4.9.0 built from source via FetchContent — full SfM photogrammetry enabled")
     endif()
+
+    if(NOT ANDROID)
+    # ── Eigen 3.4.0 (MPL-2.0) + Ceres Solver 2.2.0 (BSD 3-Clause) for LM BA ──
+    # True Levenberg–Marquardt bundle adjustment (Schönberger & Frahm, CVPR 2016 /
+    # COLMAP). Eigen provides sparse Cholesky backend — no SuiteSparse (LGPL) needed.
+    # Both licenses permit commercial closed-source distribution.
+    # Android uses the fast alternating-solvePnP fallback BA instead — Ceres's
+    # heavyweight C++ template machinery adds ~8 MB to the APK for marginal gain
+    # on constrained hardware.
+    FetchContent_Declare(eigen3
+        GIT_REPOSITORY https://gitlab.com/libeigen/eigen.git
+        GIT_TAG        3.4.0
+        GIT_SHALLOW    TRUE
+    )
+    set(EIGEN_BUILD_DOC        OFF CACHE BOOL "" FORCE)
+    set(EIGEN_BUILD_PKGCONFIG  OFF CACHE BOOL "" FORCE)
+    FetchContent_MakeAvailable(eigen3)
+    # Point Ceres's find_package(Eigen3) at our FetchContent build
+    set(Eigen3_DIR "${eigen3_BINARY_DIR}" CACHE PATH "" FORCE)
+
+    FetchContent_Declare(ceres
+        GIT_REPOSITORY https://github.com/ceres-solver/ceres-solver.git
+        GIT_TAG        2.2.0
+        GIT_SHALLOW    TRUE
+    )
+    # MINIGLOG  ON  — Ceres's bundled minimal logger (no glog/gflags on Windows).
+    # EIGENSPARSE ON — Eigen sparse Cholesky (avoids SuiteSparse — zero LGPL code).
+    # All tests, examples and Schur specialisations off for a fast first build.
+    set(MINIGLOG              ON  CACHE BOOL "" FORCE)
+    set(SUITESPARSE           OFF CACHE BOOL "" FORCE)
+    set(CXSPARSE              OFF CACHE BOOL "" FORCE)
+    set(ACCELERATESPARSE      OFF CACHE BOOL "" FORCE)
+    set(LAPACK                OFF CACHE BOOL "" FORCE)
+    set(EIGENSPARSE           ON  CACHE BOOL "" FORCE)
+    set(SCHUR_SPECIALIZATIONS OFF CACHE BOOL "" FORCE)
+    set(CERES_BUILD_TESTING   OFF CACHE BOOL "" FORCE)
+    set(CERES_BUILD_EXAMPLES  OFF CACHE BOOL "" FORCE)
+    set(GFLAGS                OFF CACHE BOOL "" FORCE)
+    # Prevent Ceres from creating an "uninstall" target that duplicates the one
+    # already created by tinyobjloader.  CMake 4.x (CMP0002 NEW) hard-errors on
+    # duplicate logical target names, so we must disable Ceres's copy here.
+    set(PROVIDE_UNINSTALL_TARGET OFF CACHE BOOL "" FORCE)
+    FetchContent_MakeAvailable(ceres)
+    set(LASERAPP_HAVE_CERES TRUE)
+    message(STATUS "Ceres Solver 2.2.0 ready — true LM bundle adjustment enabled")
+    endif() # NOT ANDROID (Ceres/Eigen)
 endif()
 
 # Determine if we're building for Android with proper toolchain
@@ -934,6 +1035,17 @@ if(OpenCV_FOUND)
     target_link_libraries(LaserApp PRIVATE ${OpenCV_LIBS})
     target_include_directories(LaserApp PRIVATE ${OpenCV_INCLUDE_DIRS})
     target_compile_definitions(LaserApp PRIVATE LASERAPP_USE_PHOTOGRAMMETRY=1)
+    if(ANDROID)
+        # Signals mobile-optimised code paths: lower resolution, no dense MVS by
+        # default, no Ceres BA (handled in photogrammetry_pipeline.cpp).
+        target_compile_definitions(LaserApp PRIVATE LASERAPP_PHOTOGRAMMETRY_MOBILE=1)
+    endif()
+endif()
+
+if(LASERAPP_HAVE_CERES)
+    target_link_libraries(LaserApp PRIVATE Ceres::ceres)
+    target_include_directories(LaserApp PRIVATE "${eigen3_SOURCE_DIR}")
+    target_compile_definitions(LaserApp PRIVATE LASERAPP_USE_CERES_BA=1)
 endif()
 
 # Explicitly link the C++ standard library for MinGW GCC 15.2.0
