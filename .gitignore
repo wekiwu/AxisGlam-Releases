@@ -38,6 +38,7 @@ build_output.log
 *.keystore
 *.jks
 *.apk
+*.idsig
 *.ipa
 *.gz
 *.dmg
