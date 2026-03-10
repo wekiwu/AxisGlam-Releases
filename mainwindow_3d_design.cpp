@@ -1823,12 +1823,18 @@ void MainWindow::switchCanvasForTabType(TabType type) {
             if (!projectTabsOverlay_ || !canvasContainer_) return;
 
             projectTabsOverlay_->adjustSize();
+            const int mobileTabsNudgeX =
+#if defined(__ANDROID__) || defined(Q_OS_IOS)
+                8;
+#else
+                0;
+#endif
 
             int tx = 8;
             if (leftToolCompartmentContainer_ && leftToolCompartmentContainer_->isVisible()) {
-                tx = leftToolCompartmentContainer_->x() + leftToolCompartmentContainer_->width() + 6;
+                tx = leftToolCompartmentContainer_->x() + leftToolCompartmentContainer_->width() + 6 + mobileTabsNudgeX;
             } else if (vRuler_ && vRuler_->isVisible()) {
-                tx = vRuler_->width() + 6;
+                tx = vRuler_->width() + 6 + mobileTabsNudgeX;
             }
 
             int ty = 8;

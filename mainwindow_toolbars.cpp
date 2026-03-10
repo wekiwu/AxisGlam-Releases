@@ -387,11 +387,17 @@ void MainWindow::createToolBar() {
 
 		// Helper: compute x position for tabs – right of the left tool compartment
 		auto tabsLeftX = [this]() -> int {
+			const int mobileTabsNudgeX =
+#if defined(__ANDROID__) || defined(Q_OS_IOS)
+				8;
+#else
+				0;
+#endif
 			int x = 8; // fallback margin from left
 			if (leftToolCompartmentContainer_ && leftToolCompartmentContainer_->isVisible())
-				x = leftToolCompartmentContainer_->x() + leftToolCompartmentContainer_->width() + 6;
+				x = leftToolCompartmentContainer_->x() + leftToolCompartmentContainer_->width() + 6 + mobileTabsNudgeX;
 			else if (vRuler_ && vRuler_->isVisible())
-				x = vRuler_->width() + 6;
+				x = vRuler_->width() + 6 + mobileTabsNudgeX;
 			return x;
 		};
 

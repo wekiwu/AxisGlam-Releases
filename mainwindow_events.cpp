@@ -149,15 +149,21 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
 			projectTabsOverlay_->setFixedSize(targetWidth, overlaySize.height());
 
 			// Keep tabs clear of the burger/tool rail by re-anchoring after every tab layout pass.
+			const int mobileTabsNudgeX =
+#if defined(__ANDROID__) || defined(Q_OS_IOS)
+				8;
+#else
+				0;
+#endif
 			int tx = 8;
 			int ty = 8;
 			QWidget *parent = projectTabsOverlay_->parentWidget();
 			if (parent == canvasContainer_) {
 				if (leftToolCompartmentContainer_ && leftToolCompartmentContainer_->isVisible()
 					&& leftToolCompartmentContainer_->parentWidget() == canvasContainer_) {
-					tx = leftToolCompartmentContainer_->x() + leftToolCompartmentContainer_->width() + 10;
+					tx = leftToolCompartmentContainer_->x() + leftToolCompartmentContainer_->width() + 10 + mobileTabsNudgeX;
 				} else if (vRuler_ && vRuler_->isVisible()) {
-					tx = vRuler_->width() + 10;
+					tx = vRuler_->width() + 10 + mobileTabsNudgeX;
 				}
 				if (hRuler_ && hRuler_->isVisible()) {
 					ty = hRuler_->height() + 4;
@@ -1151,15 +1157,21 @@ void MainWindow::resizeEvent(QResizeEvent *event) {
 
 		if (!projectTabsOverlay_) return;
 
+		const int mobileTabsNudgeX =
+#if defined(__ANDROID__) || defined(Q_OS_IOS)
+			8;
+#else
+			0;
+#endif
 		int tx = 8;
 		int ty = 8;
 		QWidget *parent = projectTabsOverlay_->parentWidget();
 		if (parent == canvasContainer_) {
 			if (leftToolCompartmentContainer_ && leftToolCompartmentContainer_->isVisible()
 				&& leftToolCompartmentContainer_->parentWidget() == canvasContainer_) {
-				tx = leftToolCompartmentContainer_->x() + leftToolCompartmentContainer_->width() + 10;
+				tx = leftToolCompartmentContainer_->x() + leftToolCompartmentContainer_->width() + 10 + mobileTabsNudgeX;
 			} else if (vRuler_ && vRuler_->isVisible()) {
-				tx = vRuler_->width() + 10;
+				tx = vRuler_->width() + 10 + mobileTabsNudgeX;
 			}
 			if (hRuler_ && hRuler_->isVisible()) {
 				ty = hRuler_->height() + 4;
