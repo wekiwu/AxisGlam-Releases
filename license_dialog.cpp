@@ -300,7 +300,7 @@ void LicenseDialog::onActivateClicked() {
             activationStatusLabel_->setStyleSheet({});
             QMessageBox::information(this, tr("Beta Key Activated"),
                 tr("Your beta key has been activated.\nThank you for testing AxisGlam!"));
-            setMode(Mode::Status);
+            accept();
         } else {
             activationStatusLabel_->setText(
                 tr("<span style='color: #cc0000;'>%1</span>").arg(err));
@@ -334,11 +334,7 @@ void LicenseDialog::onActivationComplete(bool success, const QString& message) {
         activationStatusLabel_->setText(tr("<span style='color: #00aa00;'>%1</span>").arg(message));
         QMessageBox::information(this, tr("Activation Successful"),
             tr("Your license has been activated successfully!\n\n%1").arg(message));
-        if (isModal()) {
-            accept();
-            return;
-        }
-        setMode(Mode::Status);
+        accept();
     } else {
         QString errorText = message.trimmed().isEmpty()
             ? tr("Activation failed. Please check your internet connection and try again.")
@@ -394,12 +390,7 @@ void LicenseDialog::onStartTrialClicked() {
             tr("Your 30-day trial has started!\n\n"
                "You have full access to all features during the trial period."));
 
-        if (isModal()) {
-            accept();
-            return;
-        }
-
-        setMode(Mode::Status);
+        accept();
     } else {
         QMessageBox::warning(this, tr("Trial Unavailable"),
             tr("The trial period has already been used on this device.\n\n"

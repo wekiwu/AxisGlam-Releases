@@ -435,7 +435,7 @@ void LicenseManager::updateTrialUsageTimestamp() {
 void LicenseManager::clearLicenseData() {
     licenseInfo_ = LicenseInfo();
     licenseInfo_.deviceId = deviceId();
-    
+
     QString filePath = licenseFilePath();
     QFile::remove(filePath);
 }
@@ -599,7 +599,7 @@ void LicenseManager::saveLicenseData() {
         encoded, key, QCryptographicHash::Sha256).toHex();
     
     QByteArray salted = hmac + "|" + encoded;
-    
+
     QFile file(licenseFilePath());
     if (file.open(QIODevice::WriteOnly)) {
         file.write(salted);

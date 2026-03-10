@@ -88,8 +88,8 @@ if(MSVC)
     add_compile_options($<$<OR:$<CONFIG:Release>,$<CONFIG:RelWithDebInfo>,$<CONFIG:MinSizeRel>>:/O2>)
 else()
     add_compile_options($<$<OR:$<CONFIG:Release>,$<CONFIG:RelWithDebInfo>,$<CONFIG:MinSizeRel>>:-O3>)
-    # Don't use -march=native for cross-compilation targets like Android/iOS
-    if(NOT ANDROID AND NOT (CMAKE_SYSTEM_NAME STREQUAL "iOS" OR IOS))
+    # Don't use -march=native for cross-compilation targets like Android/iOS/WASM
+    if(NOT ANDROID AND NOT (CMAKE_SYSTEM_NAME STREQUAL "iOS" OR IOS) AND NOT _WASM_BUILD)
         add_compile_options($<$<OR:$<CONFIG:Release>,$<CONFIG:RelWithDebInfo>,$<CONFIG:MinSizeRel>>:-march=native>)
     endif()
 endif()
@@ -742,6 +742,63 @@ set(LASERAPP_SOURCES
     pcb_prompt_planner.h
     pcb_visual_planner_dialog.cpp
     pcb_visual_planner_dialog.h
+    pcb_autorouter.h
+    pcb_autorouter.cpp
+    parametric_feature_engine.h
+    parametric_feature_engine.cpp
+    assembly_document.h
+    assembly_document.cpp
+    collaboration_engine.h
+    collaboration_engine.cpp
+    canvas_2d_advanced_ops.h
+    canvas_2d_advanced_ops.cpp
+    mesh_boolean_ops.h
+    mesh_boolean_ops.cpp
+    pcb_schematic.h
+    pcb_schematic.cpp
+    engineering_helpers.h
+    engineering_helpers.cpp
+    design_configurations.h
+    design_configurations.cpp
+    mass_properties.h
+    mass_properties.cpp
+    design_template_system.h
+    design_template_system.cpp
+    snap_engine.h
+    snap_engine.cpp
+    pcb_zone_fill.h
+    pcb_zone_fill.cpp
+    collab_offline_sync.h
+    collab_offline_sync.cpp
+    motion_study.h
+    motion_study.cpp
+    magic_resize.h
+    magic_resize.cpp
+    sheet_metal_ops.h
+    sheet_metal_ops.cpp
+    photo_filters.h
+    photo_filters.cpp
+    pdf_export_advanced.h
+    pdf_export_advanced.cpp
+    accessibility_checker.h
+    accessibility_checker.cpp
+    comment_overlay.h
+    comment_overlay.cpp
+    feature_script_engine.h
+    feature_script_engine.cpp
+    video_timeline.h
+    video_timeline.cpp
+    version_manager.h
+    version_manager.cpp
+    content_planner.h
+    content_planner.cpp
+    smart_mockup.h
+    smart_mockup.cpp
+    team_workspace.h
+    team_workspace.cpp
+    in_context_editor.h
+    in_context_editor.cpp
+    mainwindow_docks_engineering.cpp
     transport_dock_compartment.cpp
     transport_dock_compartment.h
     mainwindow_docks_transport.cpp
