@@ -1,0 +1,7 @@
+Test_ID,Related_REQ,Related_HOW,Verification_Method(Test/Analysis/Inspection),Procedure,Load_Case_ID,Acceptance_Criterion,Sample_Size,Confidence_Target,Evidence_Link,Result(P/F),Owner,Status,Notes
+DVPR-001,REQ-001,H5,Analysis,Static FEA at worst load,ENV-004,Stress ratio <= target,1 model,95%,,,Draft,
+DVPR-002,REQ-001,H7,Analysis,Buckling analysis at worst compressive load,ENV-004,Buckling factor >= target,1 model,95%,,,Draft,
+DVPR-003,REQ-006,H8,Analysis,High-cycle fatigue simulation,ENV-003,Life >= target cycles,1 model,95%,,,Draft,
+DVPR-004,REQ-004,H9,Analysis,Thermal-structural coupled run,ENV-001,Distortion <= target,1 model,95%,,,Draft,
+DVPR-005,REQ-004,H10,Analysis,Modal and harmonic response,ENV-004,Separation margin >= target,1 model,95%,,,Draft,
+DVPR-006,REQ-002,H3,Inspection,DFM rule check report,None,All DFM rules pass,All critical features,100%,,,Draft,

@@ -1,0 +1,17 @@
+Step,ReturnCode,Stdout,Stderr
+Policy_Guard,2,"Policy guard report: D:\Github\LaserApp\docs\qfd_mesh_system\runs\20260309_214648\qfd_policy_guard_report.csv
+Failures: 3
+FAIL qfd_house_of_quality_template.csv::Columns - Missing columns: WHAT_ID, HOW_ID, Importance_1to5
+FAIL mesh_gate_checklist_template.csv::Columns - Missing columns: Gate_ID, Pass_Fail, Evidence_Link
+FAIL mesh_readiness_index_template.csv::Columns - Missing columns: Category_ID, Weight_Percent, Category_Score_0to100",
+CFD_Connector,0,"CFD connector complete.
+Gate updates: 2
+Category updates: 2
+Gate pass ratio: 0/0",
+QFD_Calculator,0,"QFD calculation complete.
+No HOW rows parsed.
+MRI=0.0000 threshold=85.0000 gates=Y risks=3 dvpr=0.00 decision=REJECT",
+Final_Decision,0,HOLD,
+Animation_Evidence_Link,0,No animation file found; evidence link step skipped,
+Run_Directory,0,D:\Github\LaserApp\docs\qfd_mesh_system\runs\20260309_214648,
+Manifest_Signature,0,UNSIGNED,Set QFD_SIGNING_KEY or qfd_signing_key.txt to enable signing

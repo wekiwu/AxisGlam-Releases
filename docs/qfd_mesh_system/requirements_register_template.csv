@@ -1,0 +1,7 @@
+Requirement_ID,Category,Requirement_Text,Source,Importance_1to5,Safety_Critical(Y/N),Regulatory_Reference,Verification_Method,Owner,Status,Notes
+REQ-001,Safety,No catastrophic failure in intended operating envelope,,5,Y,,Analysis+Test,,Draft,
+REQ-002,Manufacturability,Part can be manufactured without rework,,4,N,,DFM Review,,Draft,
+REQ-003,Performance,Dimensional fit within tolerance stackup,,4,Y,,Inspection+Analysis,,Draft,
+REQ-004,Environment,Part performs in thermal/vibration environment,,5,Y,,Analysis+Test,,Draft,
+REQ-005,Maintainability,Inspection can detect critical defects before failure,,3,Y,,NDT Plan,,Draft,
+REQ-006,Reliability,Part meets fatigue life target,,5,Y,,Fatigue Analysis/Test,,Draft,

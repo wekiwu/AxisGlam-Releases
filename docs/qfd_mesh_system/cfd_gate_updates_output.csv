@@ -1,0 +1,3 @@
+Gate_ID,Metric_Name,Measured_Result,Unit,Pass_Fail,Comparison,Threshold_Min,Threshold_Max,Source_File,Write_Measured_Result
+G12,separation_margin_percent,24,percent,Pass,>=,20,,results/modal_response_env004.csv,Y
+G7,max_surface_pressure,1850,Pa,Pass,<=,,2200,results/surface_stats_env004.csv,Y

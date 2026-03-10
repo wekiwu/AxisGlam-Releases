@@ -1210,6 +1210,91 @@ void MainWindow::createRightRailCompartment() {
 		rightRailCompartment_->setTabContent(RightRailCompartment::Generate, generatorPanel_);
 	}
 
+	// --- SIM tab: in-app CFD/QFD controls ---
+	{
+		auto *simPage = new QWidget();
+		auto *simLayout = new QVBoxLayout(simPage);
+		simLayout->setContentsMargins(10, 10, 10, 10);
+		simLayout->setSpacing(8);
+
+		auto *simTitle = new QLabel(QStringLiteral("Simulation"), simPage);
+		simTitle->setStyleSheet(QStringLiteral(
+			"QLabel { color: palette(highlight); font-size: 12px; font-weight: 700; letter-spacing: 0.8px; }"));
+		simLayout->addWidget(simTitle);
+
+		auto *simHint = new QLabel(
+			QStringLiteral("Run CFD/QFD checks and open the in-app report viewer with drag, stress, and flow evidence."),
+			simPage);
+		simHint->setWordWrap(true);
+		simHint->setStyleSheet(QStringLiteral("QLabel { color: palette(text); font-size: 10px; }"));
+		simLayout->addWidget(simHint);
+
+		auto *runBtn = new QPushButton(QStringLiteral("Run Mesh CFD/QFD"), simPage);
+		auto *openBtn = new QPushButton(QStringLiteral("Open In-App Report"), simPage);
+		auto *studioBtn = new QPushButton(QStringLiteral("Open Live 3D Simulation Studio"), simPage);
+		runBtn->setToolTip(QStringLiteral("Run solver + QFD pipeline and refresh in-app report view"));
+		openBtn->setToolTip(QStringLiteral("Open the latest CFD/QFD report inside the app"));
+		studioBtn->setToolTip(QStringLiteral("Open the 3D workspace with orbit/zoom and live stress overlay enabled"));
+
+		simLayout->addWidget(runBtn);
+		simLayout->addWidget(openBtn);
+		simLayout->addWidget(studioBtn);
+		simLayout->addStretch(1);
+
+		connect(runBtn, &QPushButton::clicked, this, [this]() {
+			if (runQfdAnalysisAction_) {
+				runQfdAnalysisAction_->trigger();
+			} else {
+				runMeshQfdAnalysis();
+			}
+		});
+
+		connect(openBtn, &QPushButton::clicked, this, [this]() {
+			const QString appDir = QCoreApplication::applicationDirPath();
+			const QStringList candidates = {
+				QDir(appDir).filePath(QStringLiteral("docs/qfd_mesh_system")),
+				QDir(appDir).filePath(QStringLiteral("../docs/qfd_mesh_system")),
+				QDir(appDir).filePath(QStringLiteral("../../docs/qfd_mesh_system")),
+				QDir::current().filePath(QStringLiteral("docs/qfd_mesh_system")),
+				QDir::current().filePath(QStringLiteral("qfd_mesh_system"))
+			};
+
+			QString qfdDirPath;
+			for (const QString &candidate : candidates) {
+				if (QFileInfo::exists(QDir(candidate).filePath(QStringLiteral("cfd_flow_report.html"))) ||
+					QFileInfo::exists(QDir(candidate).filePath(QStringLiteral("release_dashboard.html")))) {
+					qfdDirPath = QDir(candidate).absolutePath();
+					break;
+				}
+			}
+
+			if (qfdDirPath.isEmpty()) {
+				QMessageBox::information(this, QStringLiteral("Simulation"),
+					QStringLiteral("No report folder was found yet. Run Mesh CFD/QFD first."));
+				return;
+			}
+
+			showQfdReportInApp(qfdDirPath);
+		});
+
+		connect(studioBtn, &QPushButton::clicked, this, [this]() {
+			show3dDesignDialog();
+			setUnifiedWorkspaceMode(UnifiedWorkspaceMode::Design3D);
+			if (designCanvas3d_) {
+				designCanvas3d_->setStressOverlayEnabled(true);
+				designCanvas3d_->setStressAnimationEnabled(true);
+				designCanvas3d_->viewAll();
+			}
+			if (statusBar()) {
+				statusBar()->showMessage(
+					QStringLiteral("3D Simulation Studio ready. MMB orbit, Shift+MMB pan, wheel zoom."),
+					7000);
+			}
+		});
+
+		rightRailCompartment_->setTabContent(RightRailCompartment::Sim, simPage);
+	}
+
 	// Position as a floating overlay — NOT in the QGridLayout.
 	// Adding it to the grid causes setFixedWidth() to propagate a
 	// LayoutRequest through the grid → centralWidget → QMainWindowLayout.
@@ -2760,6 +2845,7 @@ void MainWindow::createMenuCompartment() {
 		processJobAction_, exportGcodeAction_,
 		{frameXtoolWifiAction_, frameSelectionAction_, frameAllAction_, frameOutlineAction_},
 		grblSettingsViewerAction_, toggleRuidaEmulatorAction_,
+		runQfdAnalysisAction_,
 		print3dAction_,
 		design3dAction);
 

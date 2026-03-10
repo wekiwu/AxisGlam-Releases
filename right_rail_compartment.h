@@ -21,7 +21,7 @@
 class RightRailCompartment : public QWidget {
     Q_OBJECT
 public:
-    enum Tab { Assets = 0, Marketplace = 1, Generate = 2, Ai = 3 };
+    enum Tab { Assets = 0, Marketplace = 1, Generate = 2, Ai = 3, Sim = 4 };
 
     explicit RightRailCompartment(QWidget *parent = nullptr);
     void refreshThemeStyling(bool dark);

@@ -65,6 +65,7 @@ void RightRailCompartment::buildUi()
         {Marketplace, QStringLiteral("Marketplace"), QStringLiteral("shopping-cart"), QStyle::SP_DriveNetIcon},
         {Generate, QStringLiteral("Generators"), QStringLiteral("tools-wizard"), QStyle::SP_FileDialogNewFolder},
         {Ai, QStringLiteral("AI Tools"), QStringLiteral("applications-science"), QStyle::SP_ComputerIcon},
+        {Sim, QStringLiteral("Simulation"), QStringLiteral("applications-engineering"), QStyle::SP_DesktopIcon},
     };
 
     for (const auto &def : tabs) {

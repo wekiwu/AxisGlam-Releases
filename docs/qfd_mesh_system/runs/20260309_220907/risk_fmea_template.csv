@@ -1,0 +1,4 @@
+FMEA_ID,Related_REQ,Related_HOW,Failure_Mode,Effect,Cause,Current_Control,Severity_1to10,Occurrence_1to10,Detection_1to10,RPN,Recommended_Action,Action_Owner,Due_Date,Residual_Severity,Residual_Occurrence,Residual_Detection,Residual_RPN,Status
+FMEA-001,REQ-001,H5,Overstress at mounting fillet,Crack initiation and failure,Stress concentration,Static FEA,9,4,5,,, , ,9,2,3,,Open
+FMEA-002,REQ-006,H8,Insufficient fatigue life,Progressive crack growth,High cyclic stress,Fatigue analysis,10,3,6,,, , ,10,2,3,,Open
+FMEA-003,REQ-004,H10,Resonance near excitation band,Excess vibration and fast wear,Poor modal separation,Modal analysis,8,4,5,,, , ,8,2,3,,Open

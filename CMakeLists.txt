@@ -2,6 +2,14 @@ cmake_minimum_required(VERSION 3.21)
 
 project(LaserApp LANGUAGES C CXX)
 
+# Detect Qt for WebAssembly / Emscripten toolchain early so feature toggles
+# can safely use this value throughout the file.
+set(_WASM_BUILD FALSE)
+if(CMAKE_SYSTEM_NAME STREQUAL "Emscripten" OR EMSCRIPTEN)
+    set(_WASM_BUILD TRUE)
+    message(STATUS "Configuring for WebAssembly (Emscripten)")
+endif()
+
 # Force MSVC Qt6 path to avoid MinGW/MSYS2 Qt linkage issues.
 # If an MSVC build directory accidentally picks up an MSYS/MinGW Qt6_DIR from cache,
 # AUTOUIC (uic.exe) will fail or produce incompatible artifacts.
@@ -176,7 +184,7 @@ else()
 endif()
 
 option(LASERAPP_USE_ONNXRUNTIME "Enable ONNX Runtime AI features" ON)
-if(_ANDROID_BUILD OR CMAKE_SYSTEM_NAME STREQUAL "iOS" OR IOS)
+if(_ANDROID_BUILD OR CMAKE_SYSTEM_NAME STREQUAL "iOS" OR IOS OR _WASM_BUILD)
     set(LASERAPP_USE_ONNXRUNTIME OFF CACHE BOOL "" FORCE)
 endif()
 if(LASERAPP_USE_ONNXRUNTIME)
@@ -214,7 +222,7 @@ endif()
 # Enabled on Android (arm64-v8a NDK r26 + OpenCV 4.9 cross-compiled via FetchContent)
 # and all desktop targets.  iOS is excluded — static link budget and App Store size
 # limits make a 30 MB+ OpenCV impractical; use a thin/server-side path there instead.
-if(NOT (CMAKE_SYSTEM_NAME STREQUAL "iOS") AND NOT IOS)
+if(NOT _WASM_BUILD AND NOT (CMAKE_SYSTEM_NAME STREQUAL "iOS") AND NOT IOS)
     find_package(OpenCV QUIET COMPONENTS core imgproc features2d calib3d)
     if(OpenCV_FOUND)
         message(STATUS "OpenCV ${OpenCV_VERSION} found — full SfM photogrammetry enabled")
@@ -302,7 +310,7 @@ if(NOT (CMAKE_SYSTEM_NAME STREQUAL "iOS") AND NOT IOS)
         message(STATUS "OpenCV 4.9.0 built from source via FetchContent — full SfM photogrammetry enabled")
     endif()
 
-    if(NOT ANDROID)
+    if(NOT _WASM_BUILD AND NOT ANDROID)
     # ── Eigen 3.4.0 (MPL-2.0) + Ceres Solver 2.2.0 (BSD 3-Clause) for LM BA ──
     # True Levenberg–Marquardt bundle adjustment (Schönberger & Frahm, CVPR 2016 /
     # COLMAP). Eigen provides sparse Cholesky backend — no SuiteSparse (LGPL) needed.
@@ -466,6 +474,14 @@ if(_IOS_BUILD)
     find_package(Qt6 QUIET COMPONENTS Multimedia)
     find_package(Qt6 QUIET COMPONENTS Qml)
     find_package(Qt6 QUIET COMPONENTS WebSockets)
+elseif(_WASM_BUILD)
+    message(STATUS "Configuring for WebAssembly...")
+
+    find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Svg SvgWidgets Network Concurrent Sql)
+    find_package(Qt6 QUIET COMPONENTS OpenGL OpenGLWidgets)
+    set(Qt6SerialPort_FOUND FALSE)
+    set(Qt6Multimedia_FOUND FALSE)
+    set(Qt6Charts_FOUND FALSE)
 elseif(NOT _ANDROID_BUILD)
     # Desktop build: clear Android Qt6 settings and find system Qt6
     if(DEFINED _ANDROID_QT6_DIR)
@@ -496,6 +512,8 @@ if(_ANDROID_BUILD)
         set(LASERAPP_USE_QT_SERIALPORT OFF)
         add_compile_definitions(LASERAPP_USE_ANDROID_SERIAL=1)
     endif()
+elseif(_WASM_BUILD)
+    set(LASERAPP_USE_QT_SERIALPORT OFF)
 elseif(Qt6SerialPort_FOUND OR Qt${Qt6_VERSION_MAJOR}SerialPort_FOUND)
     set(LASERAPP_USE_QT_SERIALPORT ON)
     add_compile_definitions(LASERAPP_USE_QT_SERIALPORT=1)
@@ -722,6 +740,8 @@ set(LASERAPP_SOURCES
     pcb_design_types.h
     pcb_prompt_planner.cpp
     pcb_prompt_planner.h
+    pcb_visual_planner_dialog.cpp
+    pcb_visual_planner_dialog.h
     transport_dock_compartment.cpp
     transport_dock_compartment.h
     mainwindow_docks_transport.cpp
@@ -901,6 +921,10 @@ else()
     )
 endif()
 
+if(_WASM_BUILD)
+    target_compile_definitions(LaserApp PRIVATE LASERAPP_WASM_BUILD=1)
+endif()
+
 # Include 3D preview and material preview source files
 # On Android, the files have internal guards that stub out OpenGL-specific code
 target_sources(LaserApp PRIVATE
@@ -909,7 +933,7 @@ target_sources(LaserApp PRIVATE
     material_preview_3d.cpp
     mesh_slicer.cpp
 )
-if(NOT _ANDROID_BUILD)
+if(NOT _ANDROID_BUILD AND NOT _WASM_BUILD)
     target_sources(LaserApp PRIVATE
         src/3d_preview/3d_preview_desktop.cpp
         src/material_preview/material_preview_impl.cpp
@@ -1148,7 +1172,7 @@ if(TARGET Qt6::Multimedia AND NOT ANDROID)
 endif()
 
 # Developer-only tests for GrblController (skip on Android)
-if(NOT _ANDROID_BUILD)
+if(NOT _ANDROID_BUILD AND NOT _WASM_BUILD)
     if(COMMAND qt_add_executable)
         qt_add_executable(GrblControllerTests
             tools/grbl_controller_tests.cpp
@@ -1211,8 +1235,8 @@ if(WIN32)
     )
 endif()
 
-# Small developer-only CLI to sanity check G-code generation without the GUI (skip on Android)
-if(NOT _ANDROID_BUILD)
+# Small developer-only CLI to sanity check G-code generation without the GUI (skip on Android/WASM)
+if(NOT _ANDROID_BUILD AND NOT _WASM_BUILD)
     if(COMMAND qt_add_executable)
         qt_add_executable(SanityExport
             sanity_export.cpp
@@ -1289,7 +1313,7 @@ if(WIN32 AND MSVC)
     target_link_libraries(Addr2Sym PRIVATE dbghelp)
 endif()
 
-if(NOT _ANDROID_BUILD)
+if(NOT _ANDROID_BUILD AND NOT _WASM_BUILD)
     if(TARGET tinyobjloader)
         target_link_libraries(SanityExport PRIVATE tinyobjloader)
     endif()
@@ -1306,7 +1330,7 @@ if(TARGET Qt6::Concurrent AND TARGET Qt6::Sql)
     target_link_libraries(LaserApp PRIVATE Qt6::Concurrent Qt6::Sql)
 endif()
 
-if(NOT _ANDROID_BUILD)
+if(NOT _ANDROID_BUILD AND NOT _WASM_BUILD)
     if(TARGET Qt6::PrintSupport)
         target_link_libraries(LaserApp PRIVATE Qt6::PrintSupport)
     endif()
@@ -1421,10 +1445,28 @@ add_custom_command(TARGET LaserApp POST_BUILD
     VERBATIM
 )
 
+# Copy bundled QFD/CFD workflow assets next to the executable for in-app simulation mode.
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/docs/qfd_mesh_system")
+    add_custom_command(TARGET LaserApp POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E make_directory
+                "$<TARGET_FILE_DIR:LaserApp>/docs/qfd_mesh_system"
+        COMMAND "${CMAKE_COMMAND}" -E copy_directory
+                "${CMAKE_CURRENT_SOURCE_DIR}/docs/qfd_mesh_system"
+                "$<TARGET_FILE_DIR:LaserApp>/docs/qfd_mesh_system"
+        VERBATIM
+    )
+endif()
+
 if(WIN32)
     install(TARGETS LaserApp
         RUNTIME DESTINATION .
     )
+
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/docs/qfd_mesh_system")
+        install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/docs/qfd_mesh_system"
+            DESTINATION docs
+        )
+    endif()
 
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/resources/ai_models")
         install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources/ai_models"

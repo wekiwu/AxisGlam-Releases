@@ -33,6 +33,7 @@ Name: "desktopicon"; Description: "Create a &desktop icon"; GroupDescription: "A
 
 [Files]
 Source: "{#MyBuildDir}\\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion; Excludes: "*.pdb,*.ilk,*.exp,*.lib,*.obj,Addr2Sym.exe,DumpAnalyze.exe,GcodeParserTests.exe,GrblControllerTests.exe,SanityExport.exe,_package_staging"
+Source: "docs\\qfd_mesh_system\\*"; DestDir: "{app}\\docs\\qfd_mesh_system"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "licenses\\THIRD_PARTY_LICENSES.txt"; DestDir: "{app}\\licenses"; Flags: ignoreversion
 
 [Icons]

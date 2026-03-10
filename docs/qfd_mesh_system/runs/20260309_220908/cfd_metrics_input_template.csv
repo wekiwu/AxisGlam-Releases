@@ -1,0 +1,6 @@
+Metric_ID,Metric_Name,Case_ID,Value,Unit,Source_File,Timestamp,Notes
+M-001,drag_coefficient,ENV-004,0.82,dimensionless,results/forces_case_env004.csv,2026-03-09T00:00:00Z,
+M-002,lift_coefficient,ENV-004,0.15,dimensionless,results/forces_case_env004.csv,2026-03-09T00:00:00Z,
+M-003,max_surface_pressure,ENV-004,1850,Pa,results/surface_stats_env004.csv,2026-03-09T00:00:00Z,
+M-004,rms_accel_response,ENV-004,0.62,g,results/modal_response_env004.csv,2026-03-09T00:00:00Z,
+M-005,separation_margin_percent,ENV-004,24,percent,results/modal_response_env004.csv,2026-03-09T00:00:00Z,

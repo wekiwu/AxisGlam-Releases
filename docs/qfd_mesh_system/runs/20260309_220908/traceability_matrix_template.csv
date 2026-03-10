@@ -1,0 +1,7 @@
+Trace_ID,Requirement_ID,WHAT,HOW_ID,Test_ID,Gate_ID,Risk_ID,Evidence_Link,Current_Status,Comment
+TR-001,REQ-001,No catastrophic failure,H5,DVPR-001,G7,FMEA-001,,Open,
+TR-002,REQ-001,No catastrophic failure,H7,DVPR-002,G9,FMEA-001,,Open,
+TR-003,REQ-006,Fatigue life target,H8,DVPR-003,G10,FMEA-002,,Open,
+TR-004,REQ-004,Environmental robustness,H9,DVPR-004,G11,FMEA-003,,Open,
+TR-005,REQ-004,Environmental robustness,H10,DVPR-005,G12,FMEA-003,,Open,
+TR-006,REQ-002,Manufacturable without rework,H3,DVPR-006,G4,, ,Open,

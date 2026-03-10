@@ -1,0 +1,11 @@
+HOW_ID,Characteristic,Type(Unit/PassFail),Target,Direction,Measurement_Method,Data_Source,Owner,Status,Notes
+H1,Watertight/manifold integrity,PassFail,Pass,=,Geometry Checker,Mesh QA Tool,,Draft,
+H2,Self-intersection count,Count,0,=,Geometry Checker,Mesh QA Tool,,Draft,
+H3,Minimum wall thickness,mm,Process-specific,>=,DFM Analyzer,CAD/DFM Tool,,Draft,
+H4,Element quality index,score,>=0.60,>=,Mesh Metrics,Solver Preprocessor,,Draft,
+H5,Stress ratio (max stress/allowable),ratio,<=0.67,<=,Static FEA,Solver,,Draft,
+H6,Maximum displacement,mm,Design-specific,<=,Static FEA,Solver,,Draft,
+H7,Buckling factor,factor,>=2.0,>=,Buckling FEA,Solver,,Draft,
+H8,Fatigue life,cycles,Mission-specific,>=,Fatigue Solver,Solver,,Draft,
+H9,Thermal distortion,mm,Design-specific,<=,Thermal-Structural FEA,Solver,,Draft,
+H10,Resonance separation margin,percent,>=20,>=,Modal Analysis,Solver,,Draft,

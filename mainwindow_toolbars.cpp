@@ -245,7 +245,7 @@ void MainWindow::createToolBar() {
 
 		tabsLayout->addWidget(projectTabsBar_);
 
-#if !defined(__ANDROID__)
+#if !defined(Q_OS_IOS)
 		// Vertical separator between tabs and workspace mode buttons
 		auto *modeSeparator = new QFrame(projectTabsOverlay_);
 		modeSeparator->setFixedWidth(1);
@@ -464,7 +464,7 @@ void MainWindow::createToolBar() {
 				));
 				auto *act2d = menu.addAction(QStringLiteral("\u25A1  New 2D Tab"));
 				act2d->setToolTip(QStringLiteral("Create a new 2D laser/vector editing tab"));
-#if !defined(__ANDROID__)
+#if !defined(Q_OS_IOS)
 				auto *act3d = menu.addAction(QStringLiteral("\u25A6  New 3D Tab"));
 				act3d->setToolTip(QStringLiteral("Create a new 3D design/modeling tab"));
 #endif
@@ -474,7 +474,7 @@ void MainWindow::createToolBar() {
 				auto *chosen = menu.exec(pos);
 				if (chosen == act2d) {
 					createNewTab();
-#if !defined(__ANDROID__)
+#if !defined(Q_OS_IOS)
 				} else if (chosen == act3d) {
 					createNew3dTab();
 #endif

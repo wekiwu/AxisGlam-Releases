@@ -459,6 +459,9 @@ private:
 	// Job operations
 	void processJob(bool pauseAtEnd = false);
 	void showDspUploadDialog();
+	void runMeshQfdAnalysis();
+	void ensureQfdReportsDock();
+	void showQfdReportInApp(const QString &qfdDirPath, const QString &selectedAnimationPath = QString());
 	void frameActiveMachine();
 
 	// Print operations
@@ -1208,6 +1211,7 @@ private:
 	QAction *exportBatchGcodeCsvAction_ = nullptr;
 	QAction *orderCuttingAction_ = nullptr;
 	QAction *processJobAction_ = nullptr;
+	QAction *runQfdAnalysisAction_ = nullptr;
 	QAction *printDesignAction_ = nullptr;
 	QAction *printPreviewDesignAction_ = nullptr;
 	QAction *exitAction_ = nullptr;
@@ -1942,6 +1946,7 @@ private:
 	QDockWidget *main3dControlsDock_ = nullptr;
 	QDockWidget *materialPreviewDock_ = nullptr;
 	QDockWidget *aiToolsDock_ = nullptr;
+	QDockWidget *qfdReportsDock_ = nullptr;
 	QDockWidget *crossTabViewerDock_ = nullptr;
 	QComboBox *crossTabViewerPrimaryCombo_ = nullptr;
 	QComboBox *crossTabViewerSecondaryCombo_ = nullptr;
@@ -2076,6 +2081,7 @@ private:
 	QLabel *grblDetectStatusLabel_ = nullptr;
 	QTextBrowser *grblLog_ = nullptr;
 	QTextBrowser *grblConsoleLogMini_ = nullptr;
+	QTextBrowser *qfdReportsView_ = nullptr;
 	QLineEdit *grblConsoleInput_ = nullptr;
 
 	// GRBL queue

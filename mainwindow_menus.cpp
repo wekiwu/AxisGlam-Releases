@@ -14,10 +14,13 @@
 #include "ruida_emulator.h"
 #include "pcb_prompt_planner.h"
 #include "pcb_design_types.h"
+#include "pcb_visual_planner_dialog.h"
 
 // Qt includes for actions and menus
 #include <QAction>
 #include <QActionGroup>
+#include <QFileDialog>
+#include <QFileInfo>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
@@ -35,9 +38,12 @@
 #include <QGroupBox>
 #include <QCheckBox>
 #include <QDialogButtonBox>
+#include <QProgressDialog>
+#include <QPointer>
 #include <QColorDialog>
 #include <QStyle>
 #include <QPlainTextEdit>
+#include <QTextBrowser>
 #if defined(QT_FEATURE_process) && QT_FEATURE_process == 1
 #include <QProcess>
 #endif
@@ -397,6 +403,11 @@ void MainWindow::createActions() {
 		processJobAction_->setToolTip("Preview and send the current job");
 
 		connect(processJobAction_, &QAction::triggered, this, &MainWindow::processJob);
+
+		runQfdAnalysisAction_ = new QAction("Run Mesh &QFD Analysis…", this);
+		runQfdAnalysisAction_->setIcon(makeComputerIcon(palette().color(QPalette::Highlight), palette().color(QPalette::WindowText)));
+		runQfdAnalysisAction_->setToolTip("Run mesh readiness QFD calculator and open generated report files");
+		connect(runQfdAnalysisAction_, &QAction::triggered, this, &MainWindow::runMeshQfdAnalysis);
 
 
 
@@ -1917,41 +1928,8 @@ void MainWindow::createActions() {
 			if (!ok || prompt.trimmed().isEmpty())
 				return;
 
-			laserapp::PcbPromptPlanner planner;
-			const auto result = planner.planFromPrompt(prompt);
-			const QString reportText = laserapp::formatCircuitTestReportMarkdown(
-				result.spec, result.testReport, result.prototypePlan, result.circuit);
-			const QString netlistJson = laserapp::formatFullCircuitNetlistJson(result.spec, result.circuit);
-
-			QDialog dlg(this);
-			dlg.setWindowTitle(QStringLiteral("Text-to-Circuit: Working Design + Tester Report"));
-			dlg.resize(860, 620);
-			auto *layout = new QVBoxLayout(&dlg);
-
-			auto *reportView = new QPlainTextEdit(&dlg);
-			reportView->setReadOnly(true);
-			reportView->setPlainText(reportText);
-			layout->addWidget(reportView, 1);
-
-			auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dlg);
-			auto *copyBtn = buttons->addButton(QStringLiteral("Copy Report"), QDialogButtonBox::ActionRole);
-			auto *copyNetlistBtn = buttons->addButton(QStringLiteral("Copy Netlist JSON"), QDialogButtonBox::ActionRole);
-			QObject::connect(copyBtn, &QPushButton::clicked, &dlg, [reportText, this]() {
-				if (auto *cb = QApplication::clipboard()) {
-					cb->setText(reportText);
-					statusBar()->showMessage(QStringLiteral("PCB report copied to clipboard."), 2500);
-				}
-			});
-			QObject::connect(copyNetlistBtn, &QPushButton::clicked, &dlg, [netlistJson, this]() {
-				if (auto *cb = QApplication::clipboard()) {
-					cb->setText(netlistJson);
-					statusBar()->showMessage(QStringLiteral("Working circuit netlist JSON copied to clipboard."), 2500);
-				}
-			});
-			QObject::connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
-			layout->addWidget(buttons);
-
-			dlg.exec();
+			laserapp::PcbVisualPlannerDialog planner(this, prompt);
+			planner.exec();
 		});
 
 		createBlueprintAction_ = new QAction("&Create Blueprint…", this);
@@ -3286,6 +3264,277 @@ void MainWindow::showDspUploadDialog() {
 
 #endif
 
+}
+
+void MainWindow::ensureQfdReportsDock() {
+	if (qfdReportsDock_ && qfdReportsView_) {
+		return;
+	}
+
+	qfdReportsDock_ = new QDockWidget(QStringLiteral("CFD/QFD Reports"), this);
+	qfdReportsDock_->setObjectName(QStringLiteral("QfdReportsDock"));
+	qfdReportsDock_->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable);
+
+	qfdReportsView_ = new QTextBrowser(qfdReportsDock_);
+	qfdReportsView_->setOpenLinks(false);
+	qfdReportsView_->setOpenExternalLinks(false);
+	qfdReportsView_->setContextMenuPolicy(Qt::DefaultContextMenu);
+
+	connect(qfdReportsView_, &QTextBrowser::anchorClicked, this, [this](const QUrl &url) {
+		if (!url.isValid()) {
+			return;
+		}
+		if (url.isLocalFile()) {
+			const QString local = url.toLocalFile();
+			const QString suffix = QFileInfo(local).suffix().toLower();
+			if ((suffix == QStringLiteral("html") || suffix == QStringLiteral("htm")) && QFileInfo::exists(local)) {
+				qfdReportsView_->setSource(QUrl::fromLocalFile(local));
+				return;
+			}
+		}
+		QDesktopServices::openUrl(url);
+	});
+
+	qfdReportsDock_->setWidget(qfdReportsView_);
+	qfdReportsDock_->hide();
+	addDockWidget(Qt::RightDockWidgetArea, qfdReportsDock_);
+	registerDockForLayoutSafety(qfdReportsDock_);
+}
+
+void MainWindow::showQfdReportInApp(const QString &qfdDirPath, const QString &selectedAnimationPath) {
+	ensureQfdReportsDock();
+	if (!qfdReportsDock_ || !qfdReportsView_) {
+		return;
+	}
+
+	const QString flowReport = QDir(qfdDirPath).filePath(QStringLiteral("cfd_flow_report.html"));
+	const QString releaseDashboard = QDir(qfdDirPath).filePath(QStringLiteral("release_dashboard.html"));
+	const QString runSummary = QDir(qfdDirPath).filePath(QStringLiteral("full_qfd_pipeline_summary.csv"));
+	const QString metricsCsv = QDir(qfdDirPath).filePath(QStringLiteral("cfd_metrics_input_template.csv"));
+
+	if (QFileInfo::exists(flowReport)) {
+		qfdReportsView_->setSource(QUrl::fromLocalFile(flowReport));
+	} else if (QFileInfo::exists(releaseDashboard)) {
+		qfdReportsView_->setSource(QUrl::fromLocalFile(releaseDashboard));
+	} else {
+		QString html;
+		html += QStringLiteral("<html><head><meta charset='utf-8'/><title>CFD/QFD Reports</title></head><body>");
+		html += QStringLiteral("<h3>CFD/QFD Reports</h3>");
+		html += QStringLiteral("<p>Primary report files were not found. Available quick links:</p><ul>");
+		if (QFileInfo::exists(runSummary)) {
+			html += QStringLiteral("<li><a href='%1'>full_qfd_pipeline_summary.csv</a></li>").arg(QUrl::fromLocalFile(runSummary).toString());
+		}
+		if (QFileInfo::exists(metricsCsv)) {
+			html += QStringLiteral("<li><a href='%1'>cfd_metrics_input_template.csv</a></li>").arg(QUrl::fromLocalFile(metricsCsv).toString());
+		}
+		if (!selectedAnimationPath.isEmpty() && QFileInfo::exists(selectedAnimationPath)) {
+			html += QStringLiteral("<li><a href='%1'>Animation</a></li>").arg(QUrl::fromLocalFile(selectedAnimationPath).toString());
+		}
+		html += QStringLiteral("</ul></body></html>");
+		qfdReportsView_->setHtml(html);
+	}
+
+	qfdReportsDock_->show();
+	qfdReportsDock_->raise();
+}
+
+void MainWindow::runMeshQfdAnalysis() {
+#if defined(Q_OS_IOS) || !defined(QT_FEATURE_process) || QT_FEATURE_process != 1
+	QMessageBox::information(this, QStringLiteral("Mesh QFD Analysis"),
+		QStringLiteral("Script execution is not supported on this platform."));
+	return;
+#else
+	const QString appDir = QCoreApplication::applicationDirPath();
+	const QStringList candidates = {
+		QDir(appDir).filePath(QStringLiteral("docs/qfd_mesh_system")),
+		QDir(appDir).filePath(QStringLiteral("../docs/qfd_mesh_system")),
+		QDir(appDir).filePath(QStringLiteral("../../docs/qfd_mesh_system")),
+		QDir::current().filePath(QStringLiteral("docs/qfd_mesh_system")),
+		QDir::current().filePath(QStringLiteral("qfd_mesh_system"))
+	};
+
+	QString qfdDirPath;
+	for (const QString &candidate : candidates) {
+		if (QFileInfo::exists(QDir(candidate).filePath(QStringLiteral("qfd_calculator.py"))) ||
+			QFileInfo::exists(QDir(candidate).filePath(QStringLiteral("run_full_qfd_pipeline.py")))) {
+			qfdDirPath = QDir(candidate).absolutePath();
+			break;
+		}
+	}
+
+	if (qfdDirPath.isEmpty()) {
+		const QString selected = QFileDialog::getExistingDirectory(
+			this,
+			QStringLiteral("Select QFD Mesh System Folder"),
+			QDir::currentPath());
+		if (selected.isEmpty()) {
+			return;
+		}
+		if (!QFileInfo::exists(QDir(selected).filePath(QStringLiteral("qfd_calculator.py"))) &&
+			!QFileInfo::exists(QDir(selected).filePath(QStringLiteral("run_full_qfd_pipeline.py")))) {
+			QMessageBox::warning(this, QStringLiteral("Mesh QFD Analysis"),
+				QStringLiteral("Selected folder does not contain QFD pipeline scripts."));
+			return;
+		}
+		qfdDirPath = selected;
+	}
+
+	QString scriptName = QStringLiteral("run_full_qfd_pipeline.py");
+	QStringList scriptArgs = {
+		QStringLiteral("--base"), qfdDirPath,
+		QStringLiteral("--apply-cfd"),
+		QStringLiteral("--run-solver"), QStringLiteral("none"),
+		QStringLiteral("--license-policy"), QStringLiteral("strict-commercial")
+	};
+	const QString solverCaseDir = QDir(qfdDirPath).filePath(QStringLiteral("results"));
+	if (QFileInfo::exists(solverCaseDir) && QFileInfo(solverCaseDir).isDir()) {
+		scriptArgs << QStringLiteral("--solver-case-dir") << solverCaseDir;
+	}
+	QString selectedAnimationPath;
+	if (!QFileInfo::exists(QDir(qfdDirPath).filePath(scriptName))) {
+		scriptName = QStringLiteral("qfd_calculator.py");
+		scriptArgs.clear();
+	} else {
+		const QStringList animationCandidates = {
+			QDir(qfdDirPath).filePath(QStringLiteral("flow_animation.mp4")),
+			QDir(qfdDirPath).filePath(QStringLiteral("animation.mp4")),
+			QDir(qfdDirPath).filePath(QStringLiteral("results/flow_animation.mp4")),
+			QDir(qfdDirPath).filePath(QStringLiteral("results/animation.mp4")),
+			QDir(qfdDirPath).filePath(QStringLiteral("evidence/flow_animation.mp4")),
+			QDir(qfdDirPath).filePath(QStringLiteral("evidence/animation.mp4"))
+		};
+		for (const QString &candidate : animationCandidates) {
+			if (QFileInfo::exists(candidate)) {
+				scriptArgs << QStringLiteral("--animation-path") << candidate;
+				selectedAnimationPath = candidate;
+				break;
+			}
+		}
+	}
+
+	auto *proc = new QProcess(this);
+	proc->setWorkingDirectory(qfdDirPath);
+	QStringList procArgs;
+	procArgs << scriptName;
+	procArgs.append(scriptArgs);
+
+	auto *progress = new QProgressDialog(
+		QStringLiteral("Running Mesh QFD pipeline..."),
+		QStringLiteral("Cancel"),
+		0,
+		0,
+		this);
+	progress->setWindowTitle(QStringLiteral("Mesh QFD Analysis"));
+	progress->setWindowModality(Qt::WindowModal);
+	progress->setMinimumDuration(0);
+	progress->setAutoClose(false);
+	progress->setAutoReset(false);
+	progress->show();
+
+	QPointer<QProcess> safeProc(proc);
+	QPointer<QProgressDialog> safeProgress(progress);
+
+	connect(progress, &QProgressDialog::canceled, this, [safeProc, safeProgress]() {
+		if (safeProc) {
+			safeProc->kill();
+		}
+		if (safeProgress) {
+			safeProgress->setLabelText(QStringLiteral("Cancelling Mesh QFD pipeline..."));
+		}
+	});
+
+	connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
+		[this, safeProc, safeProgress, qfdDirPath, selectedAnimationPath](int exitCode, QProcess::ExitStatus exitStatus) {
+			if (safeProgress) {
+				safeProgress->hide();
+				safeProgress->deleteLater();
+			}
+
+			if (!safeProc) {
+				QMessageBox::warning(this, QStringLiteral("Mesh QFD Analysis"),
+					QStringLiteral("QFD process ended unexpectedly."));
+				return;
+			}
+
+			const QString stdErr = QString::fromUtf8(safeProc->readAllStandardError()).trimmed();
+			const QString stdOut = QString::fromUtf8(safeProc->readAllStandardOutput()).trimmed();
+			safeProc->deleteLater();
+
+			if (exitStatus != QProcess::NormalExit || exitCode != 0) {
+				QMessageBox::warning(this, QStringLiteral("Mesh QFD Analysis"),
+					QStringLiteral("QFD calculator failed.\n%1")
+						.arg(!stdErr.isEmpty() ? stdErr : (!stdOut.isEmpty() ? stdOut : QStringLiteral("No diagnostic output."))));
+				return;
+			}
+
+			const QStringList reportFiles = {
+				QStringLiteral("qfd_policy_guard_report.csv"),
+				QStringLiteral("qfd_priority_output.csv"),
+				QStringLiteral("mri_decision_output.csv"),
+				QStringLiteral("release_decision_output.csv"),
+				QStringLiteral("full_qfd_pipeline_summary.csv"),
+				QStringLiteral("cfd_connector_summary.csv"),
+				QStringLiteral("run_manifest.csv"),
+				QStringLiteral("run_manifest.sig"),
+				QStringLiteral("runs_index.csv"),
+				QStringLiteral("runs_history.html")
+			};
+
+			int availableCount = 0;
+			for (const QString &fileName : reportFiles) {
+				const QString path = QDir(qfdDirPath).filePath(fileName);
+				if (QFileInfo::exists(path)) {
+					++availableCount;
+				}
+			}
+
+			showQfdReportInApp(qfdDirPath, selectedAnimationPath);
+
+			if (availableCount > 0) {
+				const QString msg = selectedAnimationPath.isEmpty()
+					? QStringLiteral("Mesh QFD analysis complete. %1 report file(s) available in CFD/QFD Reports dock.")
+						.arg(availableCount)
+					: QStringLiteral("Mesh QFD analysis complete. %1 report file(s) available in dock. Animation source: %2")
+						.arg(availableCount)
+						.arg(QFileInfo(selectedAnimationPath).fileName());
+				statusBar()->showMessage(msg, 7000);
+			} else {
+				QMessageBox::warning(this, QStringLiteral("Mesh QFD Analysis"),
+					QStringLiteral("Calculator completed but no report files were found."));
+			}
+		});
+
+	connect(proc, &QProcess::errorOccurred, this,
+		[this, safeProc, safeProgress](QProcess::ProcessError) {
+			if (safeProgress) {
+				safeProgress->hide();
+				safeProgress->deleteLater();
+			}
+			if (safeProc) {
+				safeProc->deleteLater();
+			}
+			QMessageBox::warning(this, QStringLiteral("Mesh QFD Analysis"),
+				QStringLiteral("Failed to run QFD pipeline process."));
+		});
+
+	proc->start(QStringLiteral("python"), procArgs);
+	if (!proc->waitForStarted(4000)) {
+		proc->start(QStringLiteral("python3"), procArgs);
+		if (!proc->waitForStarted(4000)) {
+			proc->start(QStringLiteral("py"), QStringList{QStringLiteral("-3")} + procArgs);
+			if (!proc->waitForStarted(4000)) {
+				if (safeProgress) {
+					safeProgress->hide();
+					safeProgress->deleteLater();
+				}
+				proc->deleteLater();
+				QMessageBox::warning(this, QStringLiteral("Mesh QFD Analysis"),
+					QStringLiteral("Failed to start Python. Ensure python, python3, or py -3 is available in PATH."));
+				return;
+			}
+		}
+	}
+#endif
 }
 
 void MainWindow::toggleRuidaEmulator(bool on) {

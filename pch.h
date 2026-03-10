@@ -138,7 +138,7 @@
 #include <QtConcurrent/QtConcurrentMap>
 
 // Qt PrintSupport
-#if !defined(Q_OS_IOS)
+#if !defined(Q_OS_IOS) && !defined(Q_OS_WASM)
 #include <QtPrintSupport/QPrinter>
 #include <QtPrintSupport/QPrintDialog>
 #include <QtPrintSupport/QPrintPreviewDialog>
@@ -152,7 +152,7 @@
 #include <QtSql/QSqlTableModel>
 
 // Qt Charts (not available on Android/iOS)
-#if !defined(__ANDROID__) && !defined(Q_OS_IOS)
+#if !defined(__ANDROID__) && !defined(Q_OS_IOS) && !defined(Q_OS_WASM)
 #include <QtCharts/QChart>
 #include <QtCharts/QChartView>
 #include <QtCharts/QLineSeries>

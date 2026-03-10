@@ -63,6 +63,7 @@ public:
 		QAction *processJobAct, QAction *exportGcodeAct,
 		const QList<QAction*> &frameActions,
 		QAction *grblSettingsAct, QAction *ruidaAct,
+		QAction *qfdAct = nullptr,
 		QAction *print3dAct = nullptr,
 		QAction *design3dAct = nullptr);
 

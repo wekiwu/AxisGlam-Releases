@@ -1,0 +1,32 @@
+Step,ReturnCode,Stdout,Stderr
+Policy_Guard,2,"Policy guard report: D:\Github\LaserApp\docs\qfd_mesh_system\runs\20260309_220907\qfd_policy_guard_report.csv
+Failures: 3
+FAIL qfd_house_of_quality_template.csv::Columns - Missing columns: WHAT_ID, HOW_ID, Importance_1to5
+FAIL mesh_gate_checklist_template.csv::Columns - Missing columns: Gate_ID, Pass_Fail, Evidence_Link
+FAIL mesh_readiness_index_template.csv::Columns - Missing columns: Category_ID, Weight_Percent, Category_Score_0to100",
+CFD_Solver,0,Solver stage skipped (no case directory found),
+CFD_Postprocess,0,Postprocess stage skipped (no --postprocess-cmd provided),
+CFD_Connector,1,,"Traceback (most recent call last):
+  File ""D:\Github\LaserApp\docs\qfd_mesh_system\qfd_cfd_connector.py"", line 244, in <module>
+    main()
+    ~~~~^^
+  File ""D:\Github\LaserApp\docs\qfd_mesh_system\qfd_cfd_connector.py"", line 209, in main
+    write_csv(gate_file, gate_rows)
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+  File ""D:\Github\LaserApp\docs\qfd_mesh_system\qfd_cfd_connector.py"", line 40, in write_csv
+    w.writerows(rows)
+    ~~~~~~~~~~~^^^^^^
+  File ""C:\Users\Wekiwu\AppData\Local\Python\pythoncore-3.14-64\Lib\csv.py"", line 228, in writerows
+    return self.writer.writerows(map(self._dict_to_list, rowdicts))
+           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File ""C:\Users\Wekiwu\AppData\Local\Python\pythoncore-3.14-64\Lib\csv.py"", line 220, in _dict_to_list
+    raise ValueError(""dict contains fields not in fieldnames: ""
+                     + "", "".join([repr(x) for x in wrong_fields]))
+ValueError: dict contains fields not in fieldnames: None"
+QFD_Calculator,0,"QFD calculation complete.
+No HOW rows parsed.
+MRI=0.0000 threshold=85.0000 gates=Y risks=3 dvpr=0.00 decision=REJECT",
+Final_Decision,0,HOLD,
+Animation_Evidence_Link,0,No animation file found; evidence link step skipped,
+Run_Directory,0,D:\Github\LaserApp\docs\qfd_mesh_system\runs\20260309_220907,
+Manifest_Signature,0,UNSIGNED,Set QFD_SIGNING_KEY or qfd_signing_key.txt to enable signing

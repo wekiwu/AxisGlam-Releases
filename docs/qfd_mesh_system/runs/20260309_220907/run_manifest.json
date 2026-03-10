@@ -1,0 +1,112 @@
+{
+  "run_directory": "D:\\Github\\LaserApp\\docs\\qfd_mesh_system\\runs\\20260309_220907",
+  "generated_utc": "2026-03-10T05:09:08Z",
+  "decision": "HOLD",
+  "python_version": "3.14.2 (tags/v3.14.2:df79316, Dec  5 2025, 17:18:21) [MSC v.1944 64 bit (AMD64)]",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "input_files": [
+    "cfd_metrics_input_template.csv",
+    "cfd_qfd_mapping_template.csv",
+    "mesh_gate_checklist_template.csv",
+    "mesh_readiness_index_template.csv",
+    "qfd_house_of_quality_template.csv",
+    "release_decision_record_template.csv",
+    "risk_fmea_template.csv",
+    "traceability_matrix_template.csv",
+    "verification_plan_dvpr_template.csv"
+  ],
+  "output_files": [
+    "cfd_category_updates_output.csv",
+    "cfd_flow_report.html",
+    "cfd_gate_updates_output.csv",
+    "full_qfd_pipeline_summary.csv",
+    "mri_decision_output.csv",
+    "qfd_policy_guard_report.csv",
+    "release_dashboard.html",
+    "release_decision_output.csv",
+    "run_manifest.csv",
+    "run_manifest.json"
+  ],
+  "file_sha256": {
+    "cfd_category_updates_output.csv": "d96f41d9ad03a20234c2e2411fc94991bdd1e6d072f43554afc594c0752c9bcb",
+    "cfd_flow_report.html": "48f420cef3d1aaa58f4ad203c3a11d9316a7175ed11de1461a43f31600d6f642",
+    "cfd_gate_updates_output.csv": "53db0fb1e71ed82b340857280faadb3b3bea4a7fc84c2ff8266a5ba2f24bd936",
+    "cfd_metrics_input_template.csv": "90865a3de52b6b2db90738a01a7901fa234e387cb4e3012a718003905e3272c5",
+    "cfd_qfd_mapping_template.csv": "f2e1bd7417e0dcdbe073ee72db5e3aa7115e2a805df2e095a7c637020bb3fefc",
+    "full_qfd_pipeline_summary.csv": "562ad7597bd9854229fde5ab0bbabfad86d344fc61c194384c45fc25c0cc3c0b",
+    "mesh_gate_checklist_template.csv": "65bf4244993a91088a5432635d5d827af1a8daed5b4578d2f22fcd3eabcd0fc1",
+    "mesh_readiness_index_template.csv": "caf49d05c3567d3804e9b57b4039c2eac49e5553b7c5fd45cd325d1adaca271c",
+    "mri_decision_output.csv": "8f0251a273230c10c42dd19a446432ac862c6014ed778b6abfb87b62489d5993",
+    "qfd_house_of_quality_template.csv": "20f1f2016a63827ed1d7b213b1980ccbda217474d699fefc0eeec04997e6aa0c",
+    "qfd_policy_guard_report.csv": "8b29bf4791fa1d7e4a3b644dc5d0b6b6b3db67c840ac598e51e4301ef984d3db",
+    "release_dashboard.html": "70b212dce278018dd351bc3d8e861de78f1a43ca71ebabff5e698733d271e971",
+    "release_decision_output.csv": "8f0251a273230c10c42dd19a446432ac862c6014ed778b6abfb87b62489d5993",
+    "release_decision_record_template.csv": "1852e0be8bcf74040c097de71d60a5279a6d0eb4e4663cb7a3b0ca25ee567b83",
+    "risk_fmea_template.csv": "a333c648f521804b99220b668cbed76c64b9bd858076bf82e1edf1b40c0b4a8d",
+    "run_manifest.csv": "f0bdfd0fee6f0ed98b28126ad9533d7205cc45c18926ac150e426d78851fd6ad",
+    "run_manifest.json": "d07ff7d7984081cbcb363fe1fddbf62004ad422dc3293820042145d28c9678de",
+    "traceability_matrix_template.csv": "e33516105cff984dfeea5557f099cb6f2f4af0dd6b2ab287e4a425061da1aa8b",
+    "verification_plan_dvpr_template.csv": "4ac5e26b649d0e4253473acaf453023a9d91d48078ad21b1b44d65117844d21e"
+  },
+  "tool_sha256": {
+    "qfd_cfd_connector.py": "bf0af23556efb17c8c369f259ad428b227364934412fa2851097fa478e8a9e52",
+    "qfd_calculator.py": "21834c964c31849d0de41c896fc135651bccb461e4a3115807eb97f2b0fa351c",
+    "run_full_qfd_pipeline.py": "5711f7615210fb78736cc1d3a0060f7d1607f370f768b2c55e2d38dc9cb25f92"
+  },
+  "pipeline_steps": [
+    {
+      "Step": "Policy_Guard",
+      "ReturnCode": "2",
+      "Stdout": "Policy guard report: D:\\Github\\LaserApp\\docs\\qfd_mesh_system\\runs\\20260309_220907\\qfd_policy_guard_report.csv\nFailures: 3\nFAIL qfd_house_of_quality_template.csv::Columns - Missing columns: WHAT_ID, HOW_ID, Importance_1to5\nFAIL mesh_gate_checklist_template.csv::Columns - Missing columns: Gate_ID, Pass_Fail, Evidence_Link\nFAIL mesh_readiness_index_template.csv::Columns - Missing columns: Category_ID, Weight_Percent, Category_Score_0to100",
+      "Stderr": ""
+    },
+    {
+      "Step": "CFD_Solver",
+      "ReturnCode": "0",
+      "Stdout": "Solver stage skipped (no case directory found)",
+      "Stderr": ""
+    },
+    {
+      "Step": "CFD_Postprocess",
+      "ReturnCode": "0",
+      "Stdout": "Postprocess stage skipped (no --postprocess-cmd provided)",
+      "Stderr": ""
+    },
+    {
+      "Step": "CFD_Connector",
+      "ReturnCode": "1",
+      "Stdout": "",
+      "Stderr": "Traceback (most recent call last):\n  File \"D:\\Github\\LaserApp\\docs\\qfd_mesh_system\\qfd_cfd_connector.py\", line 244, in <module>\n    main()\n    ~~~~^^\n  File \"D:\\Github\\LaserApp\\docs\\qfd_mesh_system\\qfd_cfd_connector.py\", line 209, in main\n    write_csv(gate_file, gate_rows)\n    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^\n  File \"D:\\Github\\LaserApp\\docs\\qfd_mesh_system\\qfd_cfd_connector.py\", line 40, in write_csv\n    w.writerows(rows)\n    ~~~~~~~~~~~^^^^^^\n  File \"C:\\Users\\Wekiwu\\AppData\\Local\\Python\\pythoncore-3.14-64\\Lib\\csv.py\", line 228, in writerows\n    return self.writer.writerows(map(self._dict_to_list, rowdicts))\n           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\Wekiwu\\AppData\\Local\\Python\\pythoncore-3.14-64\\Lib\\csv.py\", line 220, in _dict_to_list\n    raise ValueError(\"dict contains fields not in fieldnames: \"\n                     + \", \".join([repr(x) for x in wrong_fields]))\nValueError: dict contains fields not in fieldnames: None"
+    },
+    {
+      "Step": "QFD_Calculator",
+      "ReturnCode": "0",
+      "Stdout": "QFD calculation complete.\nNo HOW rows parsed.\nMRI=0.0000 threshold=85.0000 gates=Y risks=3 dvpr=0.00 decision=REJECT",
+      "Stderr": ""
+    },
+    {
+      "Step": "Final_Decision",
+      "ReturnCode": "0",
+      "Stdout": "HOLD",
+      "Stderr": ""
+    },
+    {
+      "Step": "Animation_Evidence_Link",
+      "ReturnCode": "0",
+      "Stdout": "No animation file found; evidence link step skipped",
+      "Stderr": ""
+    },
+    {
+      "Step": "Run_Directory",
+      "ReturnCode": "0",
+      "Stdout": "D:\\Github\\LaserApp\\docs\\qfd_mesh_system\\runs\\20260309_220907",
+      "Stderr": ""
+    },
+    {
+      "Step": "Manifest_Signature",
+      "ReturnCode": "0",
+      "Stdout": "UNSIGNED",
+      "Stderr": "Set QFD_SIGNING_KEY or qfd_signing_key.txt to enable signing"
+    }
+  ]
+}

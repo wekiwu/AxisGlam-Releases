@@ -1,0 +1,7 @@
+Case_ID,Environment_Type,Scenario,Inputs,Load_Level,Duration,Cycles,Combined_With,Acceptance_Criteria,Owner,Status,Notes
+ENV-001,Thermal,Cold soak,-20C steady state,High,2h,1,None,No brittle failure or out-of-tolerance distortion,,Draft,
+ENV-002,Thermal,Hot soak,80C steady state,High,2h,1,None,No softening-induced structural failure,,Draft,
+ENV-003,Thermal,Thermal cycle,-20C to 80C,High,30m/cycle,200,None,No crack initiation and acceptable drift,,Draft,
+ENV-004,Vibration,Operational random vibration,Process-specific PSD,High,1h,1,Thermal,No resonance within exclusion band,,Draft,
+ENV-005,Shock,Handling/drop shock,Process-specific g-level,Medium,Transient,10,None,No permanent deformation beyond limit,,Draft,
+ENV-006,Chemical,Humidity/salt exposure,95% RH or salt fog,Medium,48h,1,Thermal,No corrosion-induced failure risk,,Draft,
