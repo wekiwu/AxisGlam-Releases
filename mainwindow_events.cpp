@@ -137,11 +137,25 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
 			if (!projectTabsOverlay_ || !projectTabsBar_) return;
 			projectTabsOverlay_->adjustSize();
 			const QSize overlaySize = projectTabsOverlay_->sizeHint();
+#if defined(__ANDROID__) || defined(Q_OS_IOS)
+			const int minOverlayWidth = 120;
+			const int sideMargin = 8;
+			const int mobileTabsNudgeX = 16;
+#else
 			const int minOverlayWidth = 430;
 			const int sideMargin = 14;
+			const int mobileTabsNudgeX = 0;
+#endif
 			int targetWidth = overlaySize.width();
 			if (canvasContainer_) {
-				const int available = qMax(240, canvasContainer_->width() - sideMargin * 2);
+				int leftInset = 8;
+				if (leftToolCompartmentContainer_ && leftToolCompartmentContainer_->isVisible()
+					&& leftToolCompartmentContainer_->parentWidget() == canvasContainer_) {
+					leftInset = leftToolCompartmentContainer_->x() + leftToolCompartmentContainer_->width() + 10 + mobileTabsNudgeX;
+				} else if (vRuler_ && vRuler_->isVisible()) {
+					leftInset = vRuler_->width() + 10 + mobileTabsNudgeX;
+				}
+				const int available = qMax(minOverlayWidth, canvasContainer_->width() - leftInset - sideMargin);
 				targetWidth = (available >= minOverlayWidth)
 					? qMax(minOverlayWidth, qMin(overlaySize.width(), available))
 					: available;
@@ -149,12 +163,6 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
 			projectTabsOverlay_->setFixedSize(targetWidth, overlaySize.height());
 
 			// Keep tabs clear of the burger/tool rail by re-anchoring after every tab layout pass.
-			const int mobileTabsNudgeX =
-#if defined(__ANDROID__) || defined(Q_OS_IOS)
-				16;
-#else
-				0;
-#endif
 			int tx = 8;
 			int ty = 8;
 			QWidget *parent = projectTabsOverlay_->parentWidget();

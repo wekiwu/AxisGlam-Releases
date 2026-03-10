@@ -365,15 +365,23 @@ void MainWindow::createToolBar() {
 			projectTabsOverlay_->adjustSize();
 			const QSize overlaySize = projectTabsOverlay_->sizeHint();
 #if defined(__ANDROID__) || defined(Q_OS_IOS)
-			const int minOverlayWidth = 200;
+			const int minOverlayWidth = 120;
 			const int sideMargin = 8;
+			const int mobileTabsNudgeX = 16;
 #else
 			const int minOverlayWidth = 430;
 			const int sideMargin = 14;
+			const int mobileTabsNudgeX = 0;
 #endif
 			int targetWidth = overlaySize.width();
 			if (canvasContainer_) {
-				const int available = qMax(160, canvasContainer_->width() - sideMargin * 2);
+				int leftInset = 8;
+				if (leftToolCompartmentContainer_ && leftToolCompartmentContainer_->isVisible()) {
+					leftInset = leftToolCompartmentContainer_->x() + leftToolCompartmentContainer_->width() + 10 + mobileTabsNudgeX;
+				} else if (vRuler_ && vRuler_->isVisible()) {
+					leftInset = vRuler_->width() + 10 + mobileTabsNudgeX;
+				}
+				const int available = qMax(minOverlayWidth, canvasContainer_->width() - leftInset - sideMargin);
 				targetWidth = (available >= minOverlayWidth)
 					? qMax(minOverlayWidth, qMin(overlaySize.width(), available))
 					: available;
