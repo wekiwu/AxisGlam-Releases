@@ -149,36 +149,39 @@ void MainWindow::createToolCompartments() {
 		leftToolCompartmentContainer_->raise();
 
 		// Project tabs can be positioned before the left tool compartment exists.
-		// Re-anchor now so tabs clear the burger/menu area on startup.
-		QTimer::singleShot(0, this, [this]() {
+		// Re-anchor multiple times so startup/layout timing on mobile can't leave tabs over the burger.
+		auto reanchorProjectTabs = [this]() {
 			if (!projectTabsOverlay_) return;
 			QWidget *parent = projectTabsOverlay_->parentWidget();
+			if (parent != canvasContainer_) return;
 			int tx = 8;
 			int ty = 8;
-			if (parent == canvasContainer_) {
-				const int mobileTabsNudgeX =
+			const int mobileTabsNudgeX =
 #if defined(__ANDROID__) || defined(Q_OS_IOS)
-					16;
+				16;
 #else
-					0;
+				0;
 #endif
-				if (leftToolCompartmentContainer_ && leftToolCompartmentContainer_->isVisible() &&
-					leftToolCompartmentContainer_->parentWidget() == canvasContainer_) {
-					tx = leftToolCompartmentContainer_->x() + leftToolCompartmentContainer_->width() + 10 + mobileTabsNudgeX;
-				} else if (vRuler_ && vRuler_->isVisible()) {
-					tx = vRuler_->width() + 10 + mobileTabsNudgeX;
-				}
-				if (hRuler_ && hRuler_->isVisible()) {
-					ty = hRuler_->height() + 4;
-				}
+			if (leftToolCompartmentContainer_ && leftToolCompartmentContainer_->isVisible() &&
+				leftToolCompartmentContainer_->parentWidget() == canvasContainer_) {
+				tx = leftToolCompartmentContainer_->x() + leftToolCompartmentContainer_->width() + 10 + mobileTabsNudgeX;
+			} else if (vRuler_ && vRuler_->isVisible()) {
+				tx = vRuler_->width() + 10 + mobileTabsNudgeX;
 			}
-			if (compartmentManager_ && parent == canvasContainer_) {
+			if (hRuler_ && hRuler_->isVisible()) {
+				ty = hRuler_->height() + 4;
+			}
+			if (compartmentManager_) {
+				compartmentManager_->setCompartmentDefaultPosition(QStringLiteral("ProjectTabs"), QPointF(tx, ty));
 				compartmentManager_->setCompartmentPosition(QStringLiteral("ProjectTabs"), QPointF(tx, ty), true);
 			} else {
 				projectTabsOverlay_->move(tx, ty);
 			}
 			projectTabsOverlay_->raise();
-		});
+		};
+		QTimer::singleShot(0, this, reanchorProjectTabs);
+		QTimer::singleShot(180, this, reanchorProjectTabs);
+		QTimer::singleShot(650, this, reanchorProjectTabs);
 		
 		if (aiToolsCompartment_) aiToolsCompartment_->setVisible(false);
 		updateToolCompartmentForSelection();
