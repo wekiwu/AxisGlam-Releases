@@ -147,6 +147,38 @@ void MainWindow::createToolCompartments() {
 		// Hide the old left tools bar since the compartment replaces it
 		if (leftToolsBar_) leftToolsBar_->setVisible(false);
 		leftToolCompartmentContainer_->raise();
+
+		// Project tabs can be positioned before the left tool compartment exists.
+		// Re-anchor now so tabs clear the burger/menu area on startup.
+		QTimer::singleShot(0, this, [this]() {
+			if (!projectTabsOverlay_) return;
+			QWidget *parent = projectTabsOverlay_->parentWidget();
+			int tx = 8;
+			int ty = 8;
+			if (parent == canvasContainer_) {
+				const int mobileTabsNudgeX =
+#if defined(__ANDROID__) || defined(Q_OS_IOS)
+					16;
+#else
+					0;
+#endif
+				if (leftToolCompartmentContainer_ && leftToolCompartmentContainer_->isVisible() &&
+					leftToolCompartmentContainer_->parentWidget() == canvasContainer_) {
+					tx = leftToolCompartmentContainer_->x() + leftToolCompartmentContainer_->width() + 10 + mobileTabsNudgeX;
+				} else if (vRuler_ && vRuler_->isVisible()) {
+					tx = vRuler_->width() + 10 + mobileTabsNudgeX;
+				}
+				if (hRuler_ && hRuler_->isVisible()) {
+					ty = hRuler_->height() + 4;
+				}
+			}
+			if (compartmentManager_ && parent == canvasContainer_) {
+				compartmentManager_->setCompartmentPosition(QStringLiteral("ProjectTabs"), QPointF(tx, ty), true);
+			} else {
+				projectTabsOverlay_->move(tx, ty);
+			}
+			projectTabsOverlay_->raise();
+		});
 		
 		if (aiToolsCompartment_) aiToolsCompartment_->setVisible(false);
 		updateToolCompartmentForSelection();
