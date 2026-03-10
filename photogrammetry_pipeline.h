@@ -4,8 +4,19 @@
 #include <QString>
 #include <functional>
 #include "mesh_import.h"
+#include "tsdf_volume.h"
+#include "iso_splat_fusion.h"
 
 namespace laserapp {
+
+/// Optional per-photo metadata captured during acquisition.
+struct PhotogrammetryShotMetadata {
+    bool  hasOrientation       = false;
+    float pitchDeg             = 0.0f;
+    float rollDeg              = 0.0f;
+    float yawDeg               = 0.0f;
+    float orientationConfidence = 0.0f; ///< 0..1 confidence for orientation estimate
+};
 
 /// Parameters for the photogrammetry pipeline.
 struct PhotogrammetryParams {
@@ -26,6 +37,18 @@ struct PhotogrammetryParams {
     int   sgbmBlockSize        = 11;   ///< SGBM matching window size (odd, 5–21)
     int   denseMeshResolution  = 192;  ///< Voxel resolution for mesh when dense MVS ran
 
+    // ── TSDF fusion (manufacturing-grade meshing) ──────────────────────────
+    bool  enableTsdfFusion     = true;  ///< Use TSDF + Marching Cubes instead of Surface Nets
+    int   tsdfResolution       = 256;   ///< TSDF grid resolution along longest axis
+
+    // ── Iso-Splat Fusion (sparse TSDF + Gaussian splats) ─────────────────
+    bool           enableIsoSplatFusion = false; ///< Use ISF pipeline instead of dense TSDF
+    IsoSplatParams isoSplatParams;               ///< ISF-specific configuration
+
+    // ── Sensor prior integration ───────────────────────────────────────────
+    bool  enableImuPriors      = true;  ///< Fuse IMU orientation as soft pair-score prior
+    float imuPairScoreWeight   = 0.55f; ///< Additional weight for IMU angular diversity
+
     /// Conservative preset for on-device mobile reconstruction.
     /// Half the feature count, smaller downscale ceiling, sparse-only output.
     /// Dense MVS is disabled — it's too slow and memory-hungry on a phone.
@@ -38,6 +61,8 @@ struct PhotogrammetryParams {
         p.minInliers     = 20;     // slightly more lenient for phone cameras
         p.meshResolution = 80;     // coarser voxel grid — faster meshing
         p.enableDenseMVS = false;  // SGBM is too slow on-device; skip it
+        p.enableTsdfFusion = false; // TSDF volume too memory-heavy on mobile
+        p.enableIsoSplatFusion = false; // ISF also too heavy for mobile
         p.baIterations   = 3;      // fewer BA rounds to save battery / time
         return p;
     }
@@ -59,6 +84,7 @@ using PhotogrammetryProgressFn = std::function<void(const PhotogrammetryProgress
 /// Returns an empty (invalid) mesh on failure; sets *errorOut if non-null.
 TriangleMesh runPhotogrammetry(const QVector<QString>       &imagePaths,
                                 const PhotogrammetryParams   &params    = {},
+                                const QVector<PhotogrammetryShotMetadata> *shotMetadata = nullptr,
                                 PhotogrammetryProgressFn      progress  = nullptr,
                                 QString                      *errorOut  = nullptr);
 

@@ -12,6 +12,8 @@
 #include "icons_helpers.h"
 #include "shortcut_overlay.h"
 #include "ruida_emulator.h"
+#include "pcb_prompt_planner.h"
+#include "pcb_design_types.h"
 
 // Qt includes for actions and menus
 #include <QAction>
@@ -35,6 +37,7 @@
 #include <QDialogButtonBox>
 #include <QColorDialog>
 #include <QStyle>
+#include <QPlainTextEdit>
 #if defined(QT_FEATURE_process) && QT_FEATURE_process == 1
 #include <QProcess>
 #endif
@@ -1900,6 +1903,55 @@ void MainWindow::createActions() {
 		generateGeodesicOrnamentAction_->setEnabled(false);
 		connect(generateGeodesicOrnamentAction_, &QAction::triggered, this, [this] {
 			showGeneratorOverlay(QStringLiteral("geodesic-ornament"));
+		});
+
+		generatePcbPrototypeAction_ = new QAction("Text to Full Working Circuit…", this);
+		connect(generatePcbPrototypeAction_, &QAction::triggered, this, [this] {
+			bool ok = false;
+			const QString prompt = QInputDialog::getMultiLineText(
+				this,
+				QStringLiteral("Text to Full Working Circuit"),
+				QStringLiteral("Describe function, board size, layers, voltage, connectors, and prototype goals:"),
+				QStringLiteral("Motor controller dev board\nWidth: 80mm\nHeight: 60mm\n2 layer\nUSB-C\nFast prototype\nHigh current"),
+				&ok);
+			if (!ok || prompt.trimmed().isEmpty())
+				return;
+
+			laserapp::PcbPromptPlanner planner;
+			const auto result = planner.planFromPrompt(prompt);
+			const QString reportText = laserapp::formatCircuitTestReportMarkdown(
+				result.spec, result.testReport, result.prototypePlan, result.circuit);
+			const QString netlistJson = laserapp::formatFullCircuitNetlistJson(result.spec, result.circuit);
+
+			QDialog dlg(this);
+			dlg.setWindowTitle(QStringLiteral("Text-to-Circuit: Working Design + Tester Report"));
+			dlg.resize(860, 620);
+			auto *layout = new QVBoxLayout(&dlg);
+
+			auto *reportView = new QPlainTextEdit(&dlg);
+			reportView->setReadOnly(true);
+			reportView->setPlainText(reportText);
+			layout->addWidget(reportView, 1);
+
+			auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dlg);
+			auto *copyBtn = buttons->addButton(QStringLiteral("Copy Report"), QDialogButtonBox::ActionRole);
+			auto *copyNetlistBtn = buttons->addButton(QStringLiteral("Copy Netlist JSON"), QDialogButtonBox::ActionRole);
+			QObject::connect(copyBtn, &QPushButton::clicked, &dlg, [reportText, this]() {
+				if (auto *cb = QApplication::clipboard()) {
+					cb->setText(reportText);
+					statusBar()->showMessage(QStringLiteral("PCB report copied to clipboard."), 2500);
+				}
+			});
+			QObject::connect(copyNetlistBtn, &QPushButton::clicked, &dlg, [netlistJson, this]() {
+				if (auto *cb = QApplication::clipboard()) {
+					cb->setText(netlistJson);
+					statusBar()->showMessage(QStringLiteral("Working circuit netlist JSON copied to clipboard."), 2500);
+				}
+			});
+			QObject::connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+			layout->addWidget(buttons);
+
+			dlg.exec();
 		});
 
 		createBlueprintAction_ = new QAction("&Create Blueprint…", this);

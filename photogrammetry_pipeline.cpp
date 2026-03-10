@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "photogrammetry_pipeline.h"
 #include "marching_cubes_surface.h"
+#include "tsdf_volume.h"
 #include <QHash>
 
 #ifdef LASERAPP_USE_PHOTOGRAMMETRY
@@ -228,9 +229,36 @@ struct MatchRecord {
     QVector<int>             kpA,  kpB;   ///< Corresponding keypoint indices
 };
 
-static QVector<QVector3D> runSfMPipeline(
+static float wrappedAngleDiffDeg(float aDeg, float bDeg)
+{
+    float d = std::fmod(std::fabs(aDeg - bDeg), 360.0f);
+    if (d > 180.0f) d = 360.0f - d;
+    return d;
+}
+
+static double imuPairDiversityScore(const PhotogrammetryShotMetadata &a,
+                                    const PhotogrammetryShotMetadata &b)
+{
+    if (!a.hasOrientation || !b.hasOrientation) return 0.0;
+    const float yawGap = wrappedAngleDiffDeg(a.yawDeg, b.yawDeg);      // 0..180
+    const float pitchGap = std::fabs(a.pitchDeg - b.pitchDeg);         // unbounded
+    const double yawNorm = std::clamp(double(yawGap) / 180.0, 0.0, 1.0);
+    const double pitchNorm = std::clamp(double(pitchGap) / 70.0, 0.0, 1.0);
+    const double conf = std::clamp(double(std::min(a.orientationConfidence, b.orientationConfidence)), 0.0, 1.0);
+    return (0.75 * yawNorm + 0.25 * pitchNorm) * conf;
+}
+
+/// Internal result from SfM pipeline: sparse cloud + optional dense depth frames.
+struct SfMResult {
+    QVector<QVector3D> sparseCloud;
+    QVector<DepthFrame> depthFrames;  ///< Populated when dense MVS + TSDF enabled
+    bool ok() const { return !sparseCloud.isEmpty(); }
+};
+
+static SfMResult runSfMPipeline(
     const QVector<QString>      &imagePaths,
     const PhotogrammetryParams   &params,
+    const QVector<PhotogrammetryShotMetadata> *shotMetadata,
     PhotogrammetryProgressFn      progress,
     QString                      *errorOut)
 {
@@ -395,8 +423,16 @@ static QVector<QVector3D> runSfMPipeline(
     // content while weighting toward pairs with more feature evidence.
     int    bestPairIdx   = 0;
     double bestPairScore = -1.0;
+    const bool hasShotMetadata = shotMetadata && (shotMetadata->size() == N);
+    const double imuWeight = std::max(0.0, double(params.imuPairScoreWeight));
     for (int k = 0; k < allPairs.size(); ++k) {
-        const double s = allPairs[k].score * std::log(1.0 + allPairs[k].eInliers);
+        const PairMatch &pm = allPairs[k];
+        const double visionScore = pm.score * std::log(1.0 + pm.eInliers);
+        double s = visionScore;
+        if (params.enableImuPriors && hasShotMetadata) {
+            const double imuDiversity = imuPairDiversityScore((*shotMetadata)[pm.i], (*shotMetadata)[pm.j]);
+            s = visionScore * (1.0 + imuWeight * imuDiversity);
+        }
         if (s > bestPairScore) { bestPairScore = s; bestPairIdx = k; }
     }
     PairMatch &initPM = allPairs[bestPairIdx];
@@ -738,6 +774,7 @@ static QVector<QVector3D> runSfMPipeline(
     // beyond numDisparities.  The all-pairs match graph means wide-angle pairs
     // (e.g. images 0↔7 in a circular walk) contribute depth maps that fill regions
     // missed by consecutive-only stereo.
+    QVector<DepthFrame> depthFrames;   // Retained for TSDF fusion
     if (params.enableDenseMVS && N >= 2) {
         // Compute median baseline first.
         std::vector<double> blVec;
@@ -823,6 +860,46 @@ static QVector<QVector3D> runSfMPipeline(
                         ));
                     }
                 }
+
+                // ── Capture depth frame for TSDF fusion ──────────────────
+                if (params.enableTsdfFusion) {
+                    DepthFrame df;
+                    df.width  = pts3D.cols;
+                    df.height = pts3D.rows;
+                    df.depth.resize(df.width * df.height);
+                    // Extract Z channel from the rectified 3D reprojection.
+                    // pts3D is in rectified camera A space.
+                    for (int r = 0; r < df.height; ++r) {
+                        const cv::Vec3f *row = pts3D.ptr<cv::Vec3f>(r);
+                        for (int c = 0; c < df.width; ++c) {
+                            const float pz = row[c][2];
+                            df.depth[r * df.width + c] =
+                                (pz > depthMin && pz < depthMax && pz < 9000.f)
+                                    ? pz : 0.0f;
+                        }
+                    }
+                    // Intrinsics from rectified projection matrix P1D:
+                    // P1D is 3×4, [fx 0 cx tx; 0 fy cy 0; 0 0 1 0]
+                    df.K[0] = float(P1D.at<double>(0, 0)); // fx
+                    df.K[1] = 0.0f;
+                    df.K[2] = float(P1D.at<double>(0, 2)); // cx
+                    df.K[3] = 0.0f;
+                    df.K[4] = float(P1D.at<double>(1, 1)); // fy
+                    df.K[5] = float(P1D.at<double>(1, 2)); // cy
+                    df.K[6] = 0.0f;
+                    df.K[7] = 0.0f;
+                    df.K[8] = 1.0f;
+                    // Camera-to-world pose for rectified camera A:
+                    // Rrect_cam_to_world = R_A^T * R1^T  (= Rwr64)
+                    // t_rect_cam_to_world = -R_A^T * t_A (= tc64)
+                    for (int r = 0; r < 3; ++r)
+                        for (int c = 0; c < 3; ++c)
+                            df.Rcw[r * 3 + c] = Rwr[r * 3 + c];
+                    df.tcw[0] = tc[0];
+                    df.tcw[1] = tc[1];
+                    df.tcw[2] = tc[2];
+                    depthFrames.append(std::move(df));
+                }
             }
         }
         cloud = removeOutliers(cloud, 2.5);
@@ -834,13 +911,14 @@ static QVector<QVector3D> runSfMPipeline(
                 "Try more photos with ≥50% overlap between consecutive shots.").arg(cloud.size());
         return {};
     }
-    return cloud;
+    return SfMResult{std::move(cloud), std::move(depthFrames)};
 }
 #endif // LASERAPP_USE_PHOTOGRAMMETRY
 
 // ─────────────────────────────────────────────────────────────────────────────
 TriangleMesh runPhotogrammetry(const QVector<QString>       &imagePaths,
                                 const PhotogrammetryParams   &params,
+                                const QVector<PhotogrammetryShotMetadata> *shotMetadata,
                                 PhotogrammetryProgressFn      progress,
                                 QString                      *errorOut)
 {
@@ -853,13 +931,30 @@ TriangleMesh runPhotogrammetry(const QVector<QString>       &imagePaths,
     if (!params.singleImageMode && imagePaths.size() >= 2) {
         if (progress) progress({0, 1, QStringLiteral("Starting SfM reconstruction…")});
         QString sfmError;
-        auto pts = runSfMPipeline(imagePaths, params, progress, &sfmError);
-        if (!pts.isEmpty()) {
-            // Use higher voxel resolution when the dense MVS pass ran — the
-            // denser cloud resolves more surface detail at finer grid spacing.
-            const int res = (params.enableDenseMVS && pts.size() > 10000)
+        auto result = runSfMPipeline(imagePaths, params, shotMetadata, progress, &sfmError);
+        if (result.ok()) {
+            // Iso-Splat Fusion path: sparse TSDF + Gaussian splat anchoring.
+            if (params.enableIsoSplatFusion && !result.depthFrames.isEmpty()) {
+                auto isfResult = runIsoSplatFusion(
+                    result.depthFrames, result.sparseCloud,
+                    params.isoSplatParams,
+                    progress ? [&](const IsoSplatProgress &p) {
+                        progress({p.step, p.totalSteps, p.message});
+                    } : IsoSplatProgressFn{});
+                if (!isfResult.error.isEmpty() && errorOut)
+                    *errorOut = isfResult.error;
+                return isfResult.mesh;
+            }
+            // TSDF fusion path: sub-millimetre accuracy for CNC/3D printing.
+            if (params.enableTsdfFusion && !result.depthFrames.isEmpty()) {
+                return tsdfFusionToMesh(result.depthFrames,
+                                        result.sparseCloud,
+                                        params.tsdfResolution);
+            }
+            // Legacy path: binary-voxel Surface Nets (faster, lower accuracy).
+            const int res = (params.enableDenseMVS && result.sparseCloud.size() > 10000)
                             ? params.denseMeshResolution : params.meshResolution;
-            return pointCloudToMesh(pts, res);
+            return pointCloudToMesh(result.sparseCloud, res);
         }
         // SfM failed — fall through to single-image depth fallback
         if (errorOut)

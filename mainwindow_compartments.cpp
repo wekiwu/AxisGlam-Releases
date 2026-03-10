@@ -1189,6 +1189,7 @@ void MainWindow::createRightRailCompartment() {
 		// Test & Utility
 		generatorPanel_->addGenerator(QStringLiteral("Utility"), QStringLiteral("Kerf Test"), generateKerfTestAction_);
 		generatorPanel_->addGenerator(QStringLiteral("Utility"), QStringLiteral("Material Test Grid"), generateMaterialTestAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Utility"), QStringLiteral("Text to Full Working Circuit"), generatePcbPrototypeAction_);
 		generatorPanel_->addGenerator(QStringLiteral("Utility"), QStringLiteral("Ruler / Scale"), generateRulerScaleAction_);
 		generatorPanel_->addGenerator(QStringLiteral("Utility"), QStringLiteral("Stencil Text"), generateStencilTextAction_);
 		generatorPanel_->addGenerator(QStringLiteral("Utility"), QStringLiteral("SquiggleCam"), generateSquiggleCamAction_);
@@ -2721,6 +2722,7 @@ void MainWindow::createMenuCompartment() {
 			generatePuzzleAction_, generateDiceTowerAction_}},
 		{QStringLiteral("Testing && Calibration"), {
 			generateKerfTestAction_, generateMaterialTestAction_,
+			generatePcbPrototypeAction_,
 			generateRulerScaleAction_, generate3dSlicesAction_}},
 		{QStringLiteral("3D / UV Laser"), {
 			photogrammetryAction_,

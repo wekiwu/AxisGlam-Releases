@@ -1347,6 +1347,7 @@ private:
 	QAction *generateWreathAction_ = nullptr;
 	QAction *generateNestingOrnamentAction_ = nullptr;
 	QAction *generateGeodesicOrnamentAction_ = nullptr;
+	QAction *generatePcbPrototypeAction_ = nullptr;
 	QAction *createBlueprintAction_ = nullptr;
 	QAction *toggleRuidaEmulatorAction_ = nullptr;
 

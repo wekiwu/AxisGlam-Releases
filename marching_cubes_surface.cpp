@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "marching_cubes_surface.h"
+#include "tsdf_volume.h"
 #include <QHash>
 #include <QVector3D>
 #include <cmath>
@@ -236,6 +237,23 @@ TriangleMesh pointCloudToMesh(const QVector<QVector3D> &points, int resolution)
     mesh.vertices = std::move(vertices);
     mesh.indices  = std::move(indices);
     return mesh;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+TriangleMesh tsdfFusionToMesh(const QVector<DepthFrame> &depthFrames,
+                               const QVector<QVector3D>  &sparseCloud,
+                               int resolution)
+{
+    if (depthFrames.isEmpty()) return {};
+
+    // Build TSDF volume sized to the sparse cloud AABB.
+    TsdfVolume vol = createTsdfFromPointCloud(sparseCloud, resolution);
+
+    // Integrate every depth frame.
+    for (const auto &frame : depthFrames)
+        vol.integrate(frame);
+
+    return vol.extractMesh();
 }
 
 } // namespace laserapp

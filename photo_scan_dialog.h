@@ -15,6 +15,7 @@ class QLineEdit;
 class QListWidget;
 class QProgressBar;
 class QPushButton;
+class QTimer;
 
 /// Modal dialog that lets the user load phone photos and trigger a local
 /// photogrammetry reconstruction. The resulting 3D mesh is available via
@@ -42,6 +43,10 @@ private slots:
 private:
     void buildUi();
     void setRunning(bool running);
+#ifdef Q_OS_ANDROID
+    void setSensorGuidanceEnabled(bool enabled);
+    void refreshSensorGuidance();
+#endif
 
     QListWidget     *photoList_      = nullptr;
     QPushButton     *addPhotosBtn_   = nullptr;
@@ -55,6 +60,13 @@ private:
     QLineEdit       *objectNameEdit_ = nullptr;
     QDoubleSpinBox  *fovSpin_        = nullptr;
     QCheckBox       *denseMvsCheck_  = nullptr;
+    QCheckBox       *isoSplatCheck_  = nullptr;
+#ifdef Q_OS_ANDROID
+    QCheckBox       *sensorGuideCheck_ = nullptr;
+    QLabel          *sensorGuideLabel_ = nullptr;
+    QLabel          *sensorHintLabel_  = nullptr;
+    QTimer          *sensorTimer_      = nullptr;
+#endif
 
     static QPixmap loadThumbnail(const QString &path);
 

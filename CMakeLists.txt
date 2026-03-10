@@ -718,6 +718,10 @@ set(LASERAPP_SOURCES
     facility_station_dialog.h
     ai_task_planner.cpp
     ai_task_planner.h
+    pcb_design_types.cpp
+    pcb_design_types.h
+    pcb_prompt_planner.cpp
+    pcb_prompt_planner.h
     transport_dock_compartment.cpp
     transport_dock_compartment.h
     mainwindow_docks_transport.cpp
@@ -919,6 +923,14 @@ endif()
 
 target_sources(LaserApp PRIVATE
     mesh_import.cpp
+    tsdf_volume.h
+    tsdf_volume.cpp
+    spatial_hash_tsdf.h
+    spatial_hash_tsdf.cpp
+    gaussian_splat.h
+    gaussian_splat.cpp
+    iso_splat_fusion.h
+    iso_splat_fusion.cpp
     marching_cubes_surface.h
     marching_cubes_surface.cpp
     photogrammetry_pipeline.h
@@ -996,6 +1008,8 @@ target_sources(LaserApp PRIVATE
 if(_ANDROID_BUILD)
     set_property(TARGET LaserApp PROPERTY QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android")
     target_sources(LaserApp PRIVATE
+        android_orientation_bridge.cpp
+        android_orientation_bridge.h
         android_usb_bridge.cpp
         android_usb_bridge.h
         android_serial_port.cpp
