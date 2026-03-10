@@ -1,6 +1,7 @@
 package com.axisglam.laserapp;
 
 import android.app.Activity;
+import android.app.ActionBar;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -58,6 +59,10 @@ public class LaserAppActivity extends QtActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        ActionBar actionBar = getActionBar();
+        if (actionBar != null) {
+            actionBar.hide();
+        }
         instance = this;
         IntentFilter usbFilter = new IntentFilter();
         usbFilter.addAction(UsbSerialBridge.permissionAction());

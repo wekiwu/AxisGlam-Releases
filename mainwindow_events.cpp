@@ -151,7 +151,7 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
 			// Keep tabs clear of the burger/tool rail by re-anchoring after every tab layout pass.
 			const int mobileTabsNudgeX =
 #if defined(__ANDROID__) || defined(Q_OS_IOS)
-				8;
+				16;
 #else
 				0;
 #endif
@@ -1159,7 +1159,7 @@ void MainWindow::resizeEvent(QResizeEvent *event) {
 
 		const int mobileTabsNudgeX =
 #if defined(__ANDROID__) || defined(Q_OS_IOS)
-			8;
+			16;
 #else
 			0;
 #endif

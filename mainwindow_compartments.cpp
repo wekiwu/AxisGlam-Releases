@@ -2996,14 +2996,24 @@ void MainWindow::createDefaultCompartment() {
 		
 		auto makeGroupLabel = [&](const QString &text) -> QLabel* {
 			auto *lbl = new QLabel(text, mainToolsGroup_);
+#ifndef Q_OS_ANDROID
 			lbl->setAlignment(Qt::AlignCenter);
 			lbl->setStyleSheet(compartment_style::kGroupLabelStyle);
+#else
+			lbl->setFixedHeight(0);
+			lbl->hide();
+#endif
 			return lbl;
 		};
 		auto makeGroupDivider = [&]() -> QFrame* {
 			auto *div = new QFrame(mainToolsGroup_);
+#ifndef Q_OS_ANDROID
 			div->setFixedHeight(1);
 			div->setStyleSheet(compartment_style::kDividerStyle);
+#else
+			div->setFixedHeight(0);
+			div->hide();
+#endif
 			return div;
 		};
 
@@ -3108,7 +3118,11 @@ void MainWindow::createDefaultCompartment() {
 			auto *btn = new QToolButton(defaultCompartment_);
 			btn->setText(emoji);
 			btn->setToolTip(tooltip);
+#ifdef Q_OS_ANDROID
+			btn->setFixedSize(28, 28);
+#else
 			btn->setFixedSize(40, 40);
+#endif
 			btn->setCheckable(true);
 			btn->setCursor(Qt::PointingHandCursor);
 			btn->setStyleSheet(
@@ -3118,7 +3132,11 @@ void MainWindow::createDefaultCompartment() {
 				"  border-radius: 6px;"
 				"  padding: 2px;"
 				"  color: rgba(140, 190, 240, 0.5);"
+#ifdef Q_OS_ANDROID
+				"  font-size: 12px;"
+#else
 				"  font-size: 16px;"
+#endif
 				"}"
 				"QToolButton:hover {"
 				"  background: rgba(64, 180, 255, 0.12);"
@@ -3133,7 +3151,6 @@ void MainWindow::createDefaultCompartment() {
 				"QToolButton:pressed {"
 				"  background: rgba(64, 180, 255, 0.30);"
 				"}");
-			mainLayout->addWidget(btn, 0, Qt::AlignHCenter);
 			return btn;
 		};
 
@@ -3345,6 +3362,19 @@ void MainWindow::createDefaultCompartment() {
 			}
 		});
 
+		// Compact grid keeps canvas toggles visible without pushing tool icons downward.
+		auto *ctrlGrid = new QWidget(defaultCompartment_);
+		auto *ctrlGLayout = new QGridLayout(ctrlGrid);
+		ctrlGLayout->setContentsMargins(0, 0, 0, 0);
+		ctrlGLayout->setSpacing(3);
+		ctrlGLayout->addWidget(snapToggleBtn_,     0, 0);
+		ctrlGLayout->addWidget(gridToggleBtn_,     0, 1);
+		ctrlGLayout->addWidget(bgToggleBtn_,       1, 0);
+		ctrlGLayout->addWidget(appThemeToggleBtn_, 1, 1);
+		ctrlGLayout->addWidget(machineToggleBtn_,  2, 0);
+		ctrlGLayout->addWidget(materialToggleBtn_, 2, 1);
+		mainLayout->addWidget(ctrlGrid);
+
 		mainLayout->addSpacing(2);
 #endif
 		
@@ -3555,15 +3585,18 @@ void MainWindow::createDefaultCompartment() {
 		panelLabel->setStyleSheet(compartment_style::kGroupLabelStyle);
 		layout->addWidget(panelLabel);
 
-		auto *panelRow = new QHBoxLayout();
-		panelRow->setContentsMargins(0, 0, 0, 0);
-		panelRow->setSpacing(4);
+		auto *panelGrid = new QWidget(defaultCompartment_);
+		auto *panelGLayout = new QGridLayout(panelGrid);
+		panelGLayout->setContentsMargins(0, 0, 0, 0);
+		panelGLayout->setSpacing(3);
+		int pgRow = 0;
+		int pgCol = 0;
 
 		auto makePanelShortcut = [&](const QString &text, const QString &tooltip, std::function<void()> onClick) {
 			auto *btn = new QToolButton(defaultCompartment_);
 			btn->setText(text);
 			btn->setToolTip(tooltip);
-			btn->setFixedSize(36, 28);
+			btn->setFixedSize(26, 26);
 			btn->setCursor(Qt::PointingHandCursor);
 			btn->setStyleSheet(
 				"QToolButton {"
@@ -3588,7 +3621,11 @@ void MainWindow::createDefaultCompartment() {
 					statusBar()->showMessage(QStringLiteral("Panel shortcut opened."), 1600);
 				}
 			});
-			panelRow->addWidget(btn);
+			panelGLayout->addWidget(btn, pgRow, pgCol);
+			if (++pgCol > 1) {
+				pgCol = 0;
+				++pgRow;
+			}
 			return btn;
 		};
 
@@ -3618,7 +3655,7 @@ void MainWindow::createDefaultCompartment() {
 			if (!vis) aiToolsCompartment_->raise();
 		});
 
-		layout->addLayout(panelRow);
+		layout->addWidget(panelGrid);
 #endif
 		
 		leftToolCompartmentStack_->addWidget(defaultCompartment_);

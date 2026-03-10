@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android-only: remove native title/action bar for full-canvas mobile UI. -->
+    <style name="AxisGlamMobileTheme" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowNoTitle">true</item>
+    </style>
+</resources>

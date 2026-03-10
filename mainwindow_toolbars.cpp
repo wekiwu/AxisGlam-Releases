@@ -389,7 +389,7 @@ void MainWindow::createToolBar() {
 		auto tabsLeftX = [this]() -> int {
 			const int mobileTabsNudgeX =
 #if defined(__ANDROID__) || defined(Q_OS_IOS)
-				8;
+				16;
 #else
 				0;
 #endif

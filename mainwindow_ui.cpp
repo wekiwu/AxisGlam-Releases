@@ -361,7 +361,7 @@ layerPaletteOverlay_ = new ThemedOverlayWidget(canvasContainer_);
 				leftToolCompartmentContainer_->parentWidget() == canvasContainer_) {
 				leftX = qMax(leftX, leftToolCompartmentContainer_->geometry().right() + 10);
 			}
-			const int bottomY = std::max(10, parentH - ph - 12);
+			const int bottomY = std::max(10, parentH - ph - 72);
 			layerPaletteOverlay_->move(leftX, bottomY);
 			layerPaletteOverlay_->raise();
 			layerPaletteOverlay_->show();
