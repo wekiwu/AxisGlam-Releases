@@ -2,13 +2,21 @@
 #include "license_manager.h"
 
 #include <QDesktopServices>
+#include <QEventLoop>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
 #include <QPushButton>
+#include <QSslSocket>
+#include <QTimer>
 #include <QStackedWidget>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -47,6 +55,11 @@ LicenseDialog::LicenseDialog(QWidget* parent)
             this, &LicenseDialog::onActivationComplete);
     connect(&lm, &LicenseManager::deactivationComplete,
             this, &LicenseDialog::onDeactivationComplete);
+
+        activationTimeoutTimer_ = new QTimer(this);
+        activationTimeoutTimer_->setSingleShot(true);
+        connect(activationTimeoutTimer_, &QTimer::timeout,
+            this, &LicenseDialog::onActivationTimeout);
 
     // Set initial mode based on license status
     if (lm.isLicensed()) {
@@ -316,16 +329,97 @@ void LicenseDialog::onActivateClicked() {
         return;
     }
 
+    // --- Synchronous activation using QEventLoop ---
+    // This bypasses all async signal chains that were failing.
     activateButton_->setEnabled(false);
     activateButton_->setText(tr("Activating..."));
     activationStatusLabel_->setText(tr("Contacting license server..."));
     activationStatusLabel_->setStyleSheet("QLabel { color: #666; }");
-    isActivating_ = true;
 
-    LicenseManager::instance().activateLicense(key, email);
+    // Force the UI to repaint so the user sees the "Activating..." state.
+    QCoreApplication::processEvents();
+
+    auto& lm = LicenseManager::instance();
+    const QString serverUrl = lm.serverUrl();
+
+    // Create a dedicated QNAM for this request to avoid any shared-state issues.
+    QNetworkAccessManager nam;
+
+    // Build the JSON payload.
+    QJsonObject payload;
+    payload[QStringLiteral("license_key")] = key;
+    payload[QStringLiteral("email")] = email;
+    payload[QStringLiteral("device_id")] = lm.deviceId();
+    payload[QStringLiteral("device_name")] = QSysInfo::machineHostName();
+    payload[QStringLiteral("os")] = QSysInfo::prettyProductName();
+    payload[QStringLiteral("app_version")] = QCoreApplication::applicationVersion();
+
+    QNetworkRequest request(QUrl(serverUrl + QStringLiteral("/api/v1/license/activate")));
+    request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+    request.setHeader(QNetworkRequest::UserAgentHeader,
+                      QStringLiteral("AxisGlam/%1").arg(QCoreApplication::applicationVersion()));
+
+    QNetworkReply* reply = nam.post(request, QJsonDocument(payload).toJson());
+
+    // Wait for the reply using a local event loop + timeout.
+    QEventLoop loop;
+    QTimer timeout;
+    timeout.setSingleShot(true);
+    connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
+    connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
+    timeout.start(20000);
+    loop.exec();
+
+    // --- Process result ---
+    activateButton_->setEnabled(true);
+    activateButton_->setText(tr("Activate"));
+
+    if (!reply->isFinished()) {
+        // Timeout — reply never completed.
+        reply->abort();
+        reply->deleteLater();
+        activationStatusLabel_->setText(
+            tr("<span style='color: #cc0000;'>Connection timed out after 20s. "
+               "Please check your internet connection and try again.</span>"));
+        return;
+    }
+
+    if (reply->error() != QNetworkReply::NoError) {
+        QString errMsg = reply->errorString();
+        reply->deleteLater();
+        activationStatusLabel_->setText(
+            tr("<span style='color: #cc0000;'>%1</span>").arg(errMsg));
+        return;
+    }
+
+    QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+    reply->deleteLater();
+    QJsonObject response = doc.object();
+
+    if (!response[QStringLiteral("success")].toBool()) {
+        QString errorMessage = response[QStringLiteral("message")].toString();
+        if (errorMessage.isEmpty())
+            errorMessage = tr("Activation failed (unknown server error).");
+        activationStatusLabel_->setText(
+            tr("<span style='color: #cc0000;'>%1</span>").arg(errorMessage));
+        return;
+    }
+
+    // --- Activation successful! Save the data via LicenseManager. ---
+    QJsonObject data = response[QStringLiteral("data")].toObject();
+    lm.applyActivationResponse(data);
+
+    activationStatusLabel_->setText(
+        tr("<span style='color: #00aa00;'>License activated successfully!</span>"));
+    QMessageBox::information(this, tr("Activation Successful"),
+        tr("Your license has been activated successfully!"));
+    accept();
 }
 
 void LicenseDialog::onActivationComplete(bool success, const QString& message) {
+    if (activationTimeoutTimer_) {
+        activationTimeoutTimer_->stop();
+    }
     isActivating_ = false;
     activateButton_->setEnabled(true);
     activateButton_->setText(tr("Activate"));
@@ -341,6 +435,18 @@ void LicenseDialog::onActivationComplete(bool success, const QString& message) {
             : message;
         activationStatusLabel_->setText(tr("<span style='color: #cc0000;'>%1</span>").arg(errorText));
     }
+}
+
+void LicenseDialog::onActivationTimeout() {
+    if (!isActivating_) {
+        return;
+    }
+
+    isActivating_ = false;
+    activateButton_->setEnabled(true);
+    activateButton_->setText(tr("Activate"));
+    activationStatusLabel_->setText(
+        tr("<span style='color: #cc0000;'>Connection timed out while contacting the license server. Please try again.</span>"));
 }
 
 void LicenseDialog::onDeactivateClicked() {

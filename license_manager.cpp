@@ -11,8 +11,10 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QSettings>
+#include <QSslSocket>
 #include <QStandardPaths>
 #include <QSysInfo>
+#include <QTimer>
 #include <QUuid>
 
 #ifdef Q_OS_WIN
@@ -24,6 +26,9 @@
 static const QString ENDPOINT_ACTIVATE = "/api/v1/license/activate";
 static const QString ENDPOINT_DEACTIVATE = "/api/v1/license/deactivate";
 static const QString ENDPOINT_VALIDATE = "/api/v1/license/validate";
+
+// Network timeout for license API calls (milliseconds).
+static const int LICENSE_API_TIMEOUT_MS = 20000;
 
 // Trial duration in days
 static const int TRIAL_DURATION_DAYS = 30;
@@ -40,7 +45,7 @@ LicenseManager::LicenseManager() {
     networkManager_ = new QNetworkAccessManager(this);
     
     // License server URL
-    serverUrl_ = "https://api.axisglam.com";
+    serverUrl_ = QStringLiteral("https://api.axisglam.com");
     
     // Load any saved license data
     loadLicenseData();
@@ -172,22 +177,116 @@ void LicenseManager::activateLicense(const QString& licenseKey, const QString& e
     payload["os"] = QSysInfo::prettyProductName();
     payload["app_version"] = QCoreApplication::applicationVersion();
     
+    if (!QSslSocket::supportsSsl()) {
+        licenseInfo_.status = LicenseStatus::NetworkError;
+        licenseInfo_.errorMessage = tr("SSL not available (missing TLS backend).");
+        emit activationComplete(false, tr("SSL not available. HTTPS connections require a TLS backend.\n"
+                                           "SSL build: %1, runtime: %2")
+                     .arg(QSslSocket::sslLibraryBuildVersionString(),
+                          QSslSocket::sslLibraryVersionString()));
+        emit licenseStatusChanged(licenseInfo_.status);
+        return;
+    }
+
+    // Step 1: Pre-flight health check via GET to verify connectivity.
+    // This catches DNS failures, proxy issues, and TLS problems immediately.
+    QNetworkRequest healthReq(QUrl(serverUrl_ + QStringLiteral("/health")));
+    healthReq.setHeader(QNetworkRequest::KnownHeaders::UserAgentHeader,
+                        QStringLiteral("AxisGlam/%1").arg(QCoreApplication::applicationVersion()));
+    QNetworkReply* healthReply = networkManager_->get(healthReq);
+
+    auto* healthTimer = new QTimer(this);
+    healthTimer->setSingleShot(true);
+
+    // Store payload for use after health check succeeds.
+    auto payloadData = std::make_shared<QByteArray>(QJsonDocument(payload).toJson());
+
+    // Health check timeout — 10s.
+    connect(healthTimer, &QTimer::timeout, this, [this, healthReply, healthTimer]() {
+        healthTimer->deleteLater();
+        disconnect(healthReply, nullptr, this, nullptr);
+        healthReply->abort();
+        healthReply->deleteLater();
+        licenseInfo_.status = LicenseStatus::NetworkError;
+        QString msg = QStringLiteral("Cannot reach license server (health check timed out after 10s).\n"
+                                     "URL: %1/health").arg(serverUrl_);
+        licenseInfo_.errorMessage = msg;
+        emit activationComplete(false, msg);
+        emit licenseStatusChanged(licenseInfo_.status);
+    });
+
+    connect(healthReply, &QNetworkReply::finished, this,
+            [this, healthReply, healthTimer, payloadData]() {
+        healthTimer->stop();
+        healthTimer->deleteLater();
+
+        if (healthReply->error() != QNetworkReply::NoError) {
+            // errorOccurred already handled this — but guard in case it didn't fire.
+            licenseInfo_.status = LicenseStatus::NetworkError;
+            QString msg = QStringLiteral("Health check failed: %1 (error %2)")
+                              .arg(healthReply->errorString())
+                              .arg(static_cast<int>(healthReply->error()));
+            licenseInfo_.errorMessage = msg;
+            healthReply->deleteLater();
+            emit activationComplete(false, msg);
+            emit licenseStatusChanged(licenseInfo_.status);
+            return;
+        }
+
+        healthReply->deleteLater();
+
+        // Step 2: Health check passed! Now send the actual activation POST.
+        sendActivationPost(*payloadData);
+    });
+
+    healthTimer->start(10000);
+}
+
+void LicenseManager::sendActivationPost(const QByteArray& jsonPayload) {
     QNetworkRequest request(QUrl(serverUrl_ + ENDPOINT_ACTIVATE));
-    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
-    
-    QNetworkReply* reply = networkManager_->post(request, QJsonDocument(payload).toJson());
-    
-    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+    request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+    request.setHeader(QNetworkRequest::KnownHeaders::UserAgentHeader,
+                      QStringLiteral("AxisGlam/%1").arg(QCoreApplication::applicationVersion()));
+
+    QNetworkReply* reply = networkManager_->post(request, jsonPayload);
+
+    auto* timer = new QTimer(this);
+    timer->setSingleShot(true);
+
+    // Timeout handler — emits activationComplete directly.
+    connect(timer, &QTimer::timeout, this, [this, reply, timer]() {
+        timer->deleteLater();
+        disconnect(reply, nullptr, this, nullptr);
+        reply->abort();
+        reply->deleteLater();
+        licenseInfo_.status = LicenseStatus::NetworkError;
+        QString msg = QStringLiteral("Activation POST timed out after %1s (server reachable but did not respond to POST).")
+                          .arg(LICENSE_API_TIMEOUT_MS / 1000);
+        licenseInfo_.errorMessage = msg;
+        emit activationComplete(false, msg);
+        emit licenseStatusChanged(licenseInfo_.status);
+    });
+
+    connect(reply, &QNetworkReply::finished, this, [this, reply, timer]() {
+        timer->stop();
+        timer->deleteLater();
         handleActivationReply(reply);
         reply->deleteLater();
     });
+
+    timer->start(LICENSE_API_TIMEOUT_MS);
 }
 
 void LicenseManager::handleActivationReply(QNetworkReply* reply) {
     if (reply->error() != QNetworkReply::NoError) {
         licenseInfo_.status = LicenseStatus::NetworkError;
-        licenseInfo_.errorMessage = reply->errorString();
-        emit activationComplete(false, tr("Network error: %1").arg(reply->errorString()));
+        const bool aborted = reply->error() == QNetworkReply::OperationCanceledError
+            || reply->error() == QNetworkReply::TimeoutError;
+        const QString detail = reply->errorString();
+        licenseInfo_.errorMessage = detail;
+        emit activationComplete(false, aborted
+            ? tr("Connection timed out (%1). Check your internet and try again.").arg(detail)
+            : tr("Network error: %1").arg(detail));
         emit licenseStatusChanged(licenseInfo_.status);
         return;
     }
@@ -217,7 +316,10 @@ void LicenseManager::handleActivationReply(QNetworkReply* reply) {
     
     // Activation successful
     QJsonObject data = response["data"].toObject();
-    
+    applyActivationResponse(data);
+}
+
+void LicenseManager::applyActivationResponse(const QJsonObject& data) {
     licenseInfo_.licenseKey = data["license_key"].toString();
     licenseInfo_.email = data["email"].toString();
     licenseInfo_.deviceId = deviceId();
@@ -268,19 +370,38 @@ void LicenseManager::deactivateDevice() {
     payload["device_id"] = licenseInfo_.deviceId;
     
     QNetworkRequest request(QUrl(serverUrl_ + ENDPOINT_DEACTIVATE));
-    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
-    
+    request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+    request.setHeader(QNetworkRequest::KnownHeaders::UserAgentHeader,
+                      QStringLiteral("AxisGlam/%1").arg(QCoreApplication::applicationVersion()));
+
     QNetworkReply* reply = networkManager_->post(request, QJsonDocument(payload).toJson());
-    
-    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+
+    auto* timer = new QTimer(this);
+    timer->setSingleShot(true);
+    connect(timer, &QTimer::timeout, this, [this, reply, timer]() {
+        timer->deleteLater();
+        disconnect(reply, nullptr, this, nullptr);
+        reply->abort();
+        reply->deleteLater();
+        emit deactivationComplete(false, tr("Connection timed out after %1s.").arg(LICENSE_API_TIMEOUT_MS / 1000));
+    });
+    connect(reply, &QNetworkReply::finished, this, [this, reply, timer]() {
+        timer->stop();
+        timer->deleteLater();
         handleDeactivationReply(reply);
         reply->deleteLater();
     });
+    timer->start(LICENSE_API_TIMEOUT_MS);
 }
 
 void LicenseManager::handleDeactivationReply(QNetworkReply* reply) {
     if (reply->error() != QNetworkReply::NoError) {
-        emit deactivationComplete(false, tr("Network error: %1").arg(reply->errorString()));
+        const bool aborted = reply->error() == QNetworkReply::OperationCanceledError
+            || reply->error() == QNetworkReply::TimeoutError;
+        const QString detail = reply->errorString();
+        emit deactivationComplete(false, aborted
+            ? tr("Connection timed out (%1).").arg(detail)
+            : tr("Network error: %1").arg(detail));
         return;
     }
     
@@ -317,14 +438,34 @@ void LicenseManager::validateLicense() {
     payload["device_id"] = licenseInfo_.deviceId;
     
     QNetworkRequest request(QUrl(serverUrl_ + ENDPOINT_VALIDATE));
-    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
-    
+    request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+    request.setHeader(QNetworkRequest::KnownHeaders::UserAgentHeader,
+                      QStringLiteral("AxisGlam/%1").arg(QCoreApplication::applicationVersion()));
+
     QNetworkReply* reply = networkManager_->post(request, QJsonDocument(payload).toJson());
-    
-    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+
+    auto* timer = new QTimer(this);
+    timer->setSingleShot(true);
+    connect(timer, &QTimer::timeout, this, [this, reply, timer]() {
+        timer->deleteLater();
+        disconnect(reply, nullptr, this, nullptr);
+        reply->abort();
+        reply->deleteLater();
+        if (validateOffline()) {
+            emit validationComplete(true, tr("Offline mode (server unreachable)."));
+        } else {
+            licenseInfo_.status = LicenseStatus::NetworkError;
+            emit validationComplete(false, tr("Connection timed out after %1s.").arg(LICENSE_API_TIMEOUT_MS / 1000));
+            emit licenseStatusChanged(licenseInfo_.status);
+        }
+    });
+    connect(reply, &QNetworkReply::finished, this, [this, reply, timer]() {
+        timer->stop();
+        timer->deleteLater();
         handleValidationReply(reply);
         reply->deleteLater();
     });
+    timer->start(LICENSE_API_TIMEOUT_MS);
 }
 
 void LicenseManager::handleValidationReply(QNetworkReply* reply) {
@@ -334,7 +475,12 @@ void LicenseManager::handleValidationReply(QNetworkReply* reply) {
             emit validationComplete(true, tr("Offline mode (network unavailable)."));
         } else {
             licenseInfo_.status = LicenseStatus::NetworkError;
-            emit validationComplete(false, tr("Network error and offline validation failed."));
+            const bool aborted = reply->error() == QNetworkReply::OperationCanceledError
+                || reply->error() == QNetworkReply::TimeoutError;
+            const QString detail = reply->errorString();
+            emit validationComplete(false, aborted
+                ? tr("Connection timed out (%1).").arg(detail)
+                : tr("Network error: %1").arg(detail));
             emit licenseStatusChanged(licenseInfo_.status);
         }
         return;

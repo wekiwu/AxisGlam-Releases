@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="900" viewBox="0 0 1400 900">
+  <title>4 Tier Narrow Tote Rack Plan</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#333"/>
+    </marker>
+    <style>
+      .frame{fill:none;stroke:#111;stroke-width:3}
+      .thin{fill:none;stroke:#555;stroke-width:2}
+      .dim{fill:none;stroke:#333;stroke-width:2;marker-start:url(#arrow);marker-end:url(#arrow)}
+      .txt{font: 22px Arial, sans-serif; fill:#111}
+      .small{font: 18px Arial, sans-serif; fill:#333}
+      .note{font: 20px Arial, sans-serif; fill:#0b4f6c}
+    </style>
+  </defs>
+
+  <text x="40" y="52" class="txt">4-Tier Narrow Footprint Tote Rack</text>
+  <text x="40" y="82" class="small">Overall: 36in W x 20in D x 84in H | Great for closets and tight garages</text>
+
+  <text x="70" y="130" class="small">Front View</text>
+  <rect x="70" y="130" width="420" height="700" class="frame"/>
+  <line x1="70" y1="290" x2="490" y2="290" class="frame"/>
+  <line x1="70" y1="450" x2="490" y2="450" class="frame"/>
+  <line x1="70" y1="610" x2="490" y2="610" class="frame"/>
+  <line x1="70" y1="770" x2="490" y2="770" class="frame"/>
+
+  <text x="640" y="130" class="small">Side View</text>
+  <rect x="640" y="130" width="220" height="700" class="frame"/>
+  <line x1="640" y1="290" x2="860" y2="290" class="frame"/>
+  <line x1="640" y1="450" x2="860" y2="450" class="frame"/>
+  <line x1="640" y1="610" x2="860" y2="610" class="frame"/>
+  <line x1="640" y1="770" x2="860" y2="770" class="frame"/>
+
+  <line x1="70" y1="860" x2="490" y2="860" class="dim"/>
+  <text x="252" y="892" class="small">36in</text>
+  <line x1="540" y1="130" x2="540" y2="830" class="dim"/>
+  <text x="556" y="490" class="small">84in</text>
+
+  <line x1="640" y1="860" x2="860" y2="860" class="dim"/>
+  <text x="732" y="892" class="small">20in</text>
+
+  <text x="980" y="210" class="note">Space saver build</text>
+  <text x="980" y="245" class="small">Shelf heights from floor:</text>
+  <text x="980" y="275" class="small">16in, 32in, 48in, 64in</text>
+  <text x="980" y="320" class="small">Add anti-tip wall anchors</text>
+  <text x="980" y="350" class="small">for safety in narrow builds.</text>
+</svg>

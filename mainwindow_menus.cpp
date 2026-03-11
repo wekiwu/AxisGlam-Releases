@@ -391,6 +391,11 @@ void MainWindow::createActions() {
 
 		connect(exportBatchGcodeCsvAction_, &QAction::triggered, this, &MainWindow::exportBatchGcodeCsv);
 
+		exportListingPackAction_ = new QAction("Export &Listing Pack\u2026", this);
+		exportListingPackAction_->setIcon(makeExportIcon(palette().color(QPalette::Highlight), palette().color(QPalette::WindowText)));
+		exportListingPackAction_->setToolTip("Package this design as a complete Etsy / marketplace listing bundle (gallery images, mockups, instructions, and downloads)");
+		connect(exportListingPackAction_, &QAction::triggered, this, &MainWindow::openMarketplaceExportDialog);
+
 		orderCuttingAction_ = new QAction("Order Professional &Cutting\u2026", this);
 		orderCuttingAction_->setIcon(makeExportIcon(palette().color(QPalette::Highlight), palette().color(QPalette::WindowText)));
 		orderCuttingAction_->setToolTip("No machine? Send your design to a professional cutting service");

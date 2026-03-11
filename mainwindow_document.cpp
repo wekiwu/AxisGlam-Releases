@@ -2,6 +2,7 @@
 // Extracted from main.cpp to improve compilation performance
 
 #include "mainwindow.h"
+#include "marketplace_export_dialog.h"
 
 #include "order_cutting_dialog.h"
 #include "project_serializer.h"
@@ -2478,6 +2479,11 @@ void MainWindow::exportSvg() {
 void MainWindow::showOrderCuttingDialog() {
 	const laserapp::SvgDocument *doc = structuredDoc_.has_value() ? &(*structuredDoc_) : nullptr;
 	OrderCuttingDialog dlg(doc, this);
+	dlg.exec();
+}
+
+void MainWindow::openMarketplaceExportDialog() {
+	MarketplaceExportDialog dlg(structuredDoc_, this);
 	dlg.exec();
 }
 

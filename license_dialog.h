@@ -6,6 +6,7 @@ class QLineEdit;
 class QLabel;
 class QPushButton;
 class QStackedWidget;
+class QTimer;
 
 /**
  * @brief Dialog for license activation and management
@@ -30,6 +31,7 @@ private slots:
     void onBuyLicenseClicked();
     void onStartTrialClicked();
     void onActivationComplete(bool success, const QString& message);
+    void onActivationTimeout();
     void onDeactivationComplete(bool success, const QString& message);
 
 private:
@@ -40,6 +42,7 @@ private:
     void closeEvent(QCloseEvent *event) override;
 
     bool isActivating_ = false;
+    QTimer* activationTimeoutTimer_ = nullptr;
     QStackedWidget* stackedWidget_ = nullptr;
 
     // Activation page widgets

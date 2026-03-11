@@ -1,0 +1,485 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tote Rack Plan Pack - Wood Visual Assembly</title>
+  <style>
+    :root {
+      --bg: #eef2f7;
+      --panel: #ffffff;
+      --line: #d5deea;
+      --ink: #1b2635;
+      --muted: #5f6b7a;
+      --accent: #2b6cb0;
+      --wood-a: #d6b384;
+      --wood-b: #be8f5a;
+      --ply-a: #dfc59a;
+      --ply-b: #cca26e;
+      --steel: #5f6773;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+      background: linear-gradient(160deg, var(--bg), #f7f9fc);
+      color: var(--ink);
+    }
+
+    .wrap {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+
+    h1 {
+      margin: 8px 0 6px;
+      font-size: 2rem;
+    }
+
+    .sub {
+      margin: 0 0 18px;
+      color: var(--muted);
+      font-size: 1rem;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 16px;
+      box-shadow: 0 8px 22px rgba(15, 35, 60, 0.08);
+    }
+
+    .head {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      align-items: baseline;
+      flex-wrap: wrap;
+    }
+
+    .head h2 {
+      margin: 0;
+      font-size: 1.3rem;
+    }
+
+    .meta {
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1.2fr 0.8fr;
+      gap: 14px;
+      margin-top: 12px;
+    }
+
+    .notes {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 10px;
+      background: #f9fbff;
+      font-size: 0.92rem;
+    }
+
+    .notes h3 {
+      margin: 0 0 8px;
+      font-size: 1rem;
+      color: var(--accent);
+    }
+
+    .notes ul {
+      margin: 8px 0 0;
+      padding-left: 18px;
+    }
+
+    .diagram {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fff;
+      padding: 8px;
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 8px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .sw {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border-radius: 2px;
+      margin-right: 5px;
+      vertical-align: middle;
+      border: 1px solid rgba(0, 0, 0, 0.2);
+    }
+
+    .tip {
+      background: #e8f2ff;
+      border: 1px solid #bfd7ff;
+      color: #214f89;
+      border-radius: 10px;
+      padding: 10px;
+      margin-top: 10px;
+      font-size: 0.92rem;
+    }
+
+    .cut-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 12px;
+      font-size: 0.88rem;
+      background: #fff;
+    }
+
+    .cut-table th,
+    .cut-table td {
+      border: 1px solid var(--line);
+      padding: 7px;
+      text-align: left;
+    }
+
+    .cut-table th {
+      background: #f1f6ff;
+      color: #2b4f7a;
+    }
+
+    .qty-note {
+      margin-top: 10px;
+      font-size: 0.9rem;
+      color: #2b4f7a;
+      font-weight: 600;
+    }
+
+    @media (max-width: 940px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Wood Visual Plan Pack: 3 Tote Rack Models</h1>
+    <p class="sub">These sheets show wood-like pieces, tote fit, exact 2x4 counts, and labeled cut schedules with precise lengths.</p>
+
+    <section class="card">
+      <div class="head">
+        <h2>Model A: 3-Tier Rack (48 x 24 x 78 in)</h2>
+        <div class="meta">2x4 frame + 3/4in plywood shelves</div>
+      </div>
+      <div class="grid">
+        <div class="diagram">
+          <svg viewBox="0 0 860 520" width="100%" aria-label="3 tier rack wood assembly">
+            <defs>
+              <marker id="arrA" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="#395f94"/>
+              </marker>
+              <linearGradient id="g2x4A" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#d6b384"/>
+                <stop offset="1" stop-color="#be8f5a"/>
+              </linearGradient>
+              <linearGradient id="gPlyA" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#e6cfab"/>
+                <stop offset="1" stop-color="#cca26e"/>
+              </linearGradient>
+            </defs>
+
+            <text x="18" y="28" fill="#1b2635" font-size="18">Exploded front view (left) + side attachment detail (right)</text>
+
+            <!-- Frame posts -->
+            <rect x="70" y="60" width="26" height="400" fill="url(#g2x4A)" stroke="#674d2d"/>
+            <rect x="370" y="60" width="26" height="400" fill="url(#g2x4A)" stroke="#674d2d"/>
+
+            <!-- Shelf rails -->
+            <rect x="96" y="132" width="274" height="24" fill="url(#g2x4A)" stroke="#674d2d"/>
+            <rect x="96" y="242" width="274" height="24" fill="url(#g2x4A)" stroke="#674d2d"/>
+            <rect x="96" y="352" width="274" height="24" fill="url(#g2x4A)" stroke="#674d2d"/>
+
+            <!-- Plywood shelves exploded above rails -->
+            <rect x="108" y="98" width="250" height="20" fill="url(#gPlyA)" stroke="#7c6038"/>
+            <rect x="108" y="208" width="250" height="20" fill="url(#gPlyA)" stroke="#7c6038"/>
+            <rect x="108" y="318" width="250" height="20" fill="url(#gPlyA)" stroke="#7c6038"/>
+
+            <!-- Tote examples -->
+            <rect x="136" y="166" width="84" height="62" rx="8" fill="#92b4db" opacity="0.55" stroke="#3b5f86"/>
+            <rect x="236" y="166" width="84" height="62" rx="8" fill="#92b4db" opacity="0.55" stroke="#3b5f86"/>
+            <rect x="136" y="276" width="84" height="62" rx="8" fill="#92b4db" opacity="0.55" stroke="#3b5f86"/>
+            <rect x="236" y="276" width="84" height="62" rx="8" fill="#92b4db" opacity="0.55" stroke="#3b5f86"/>
+            <text x="124" y="160" font-size="12" fill="#355c87">Sample 27 gal totes</text>
+
+            <!-- Drop arrows -->
+            <line x1="232" y1="118" x2="232" y2="132" stroke="#395f94" stroke-width="2" marker-end="url(#arrA)"/>
+            <line x1="232" y1="228" x2="232" y2="242" stroke="#395f94" stroke-width="2" marker-end="url(#arrA)"/>
+            <line x1="232" y1="338" x2="232" y2="352" stroke="#395f94" stroke-width="2" marker-end="url(#arrA)"/>
+
+            <!-- Screw callouts -->
+            <circle cx="110" cy="144" r="3" fill="#5f6773"/>
+            <circle cx="356" cy="144" r="3" fill="#5f6773"/>
+            <circle cx="110" cy="254" r="3" fill="#5f6773"/>
+            <circle cx="356" cy="254" r="3" fill="#5f6773"/>
+            <circle cx="110" cy="364" r="3" fill="#5f6773"/>
+            <circle cx="356" cy="364" r="3" fill="#5f6773"/>
+
+            <line x1="410" y1="144" x2="482" y2="144" stroke="#395f94" stroke-width="2" marker-end="url(#arrA)"/>
+            <text x="490" y="148" font-size="14" fill="#395f94">2x 3in screws into each rail end</text>
+
+            <!-- Part labels -->
+            <text x="56" y="78" font-size="13" fill="#6a4a27">A1</text>
+            <text x="374" y="78" font-size="13" fill="#6a4a27">A1</text>
+            <text x="188" y="128" font-size="13" fill="#6a4a27">B1</text>
+            <text x="188" y="238" font-size="13" fill="#6a4a27">B1</text>
+            <text x="188" y="348" font-size="13" fill="#6a4a27">B1</text>
+
+            <!-- Side detail -->
+            <rect x="560" y="100" width="28" height="220" fill="url(#g2x4A)" stroke="#674d2d"/>
+            <rect x="588" y="164" width="144" height="24" fill="url(#g2x4A)" stroke="#674d2d"/>
+            <rect x="594" y="134" width="132" height="20" fill="url(#gPlyA)" stroke="#7c6038"/>
+            <line x1="660" y1="154" x2="660" y2="164" stroke="#395f94" stroke-width="2" marker-end="url(#arrA)"/>
+            <line x1="542" y1="176" x2="560" y2="176" stroke="#395f94" stroke-width="2" marker-end="url(#arrA)"/>
+            <text x="738" y="171" font-size="13" fill="#395f94">rail screws into post</text>
+            <text x="738" y="188" font-size="13" fill="#395f94">deck screws into rail</text>
+
+            <!-- Floor line -->
+            <line x1="50" y1="460" x2="810" y2="460" stroke="#b5c2d3" stroke-width="2"/>
+          </svg>
+          <div class="legend">
+            <span><span class="sw" style="background:#c89d6d"></span>2x4 lumber</span>
+            <span><span class="sw" style="background:#d9b98a"></span>3/4in plywood</span>
+            <span><span class="sw" style="background:#5f6773"></span>screw points</span>
+          </div>
+        </div>
+
+        <div class="notes">
+          <h3>How Pieces Attach</h3>
+          <ul>
+            <li>Build each shelf rectangle first from front/back rails plus side rails.</li>
+            <li>Clamp rectangle to posts at marked heights, then screw through rail ends into posts.</li>
+            <li>Drop shelf deck onto rails and fasten with 2-1/2in screws every 8-10in.</li>
+            <li>Check square at each level before driving final screws.</li>
+          </ul>
+          <div class="tip">Tip: Pre-drill 1/8in pilot holes at rail ends to reduce 2x4 splitting.</div>
+          <table class="cut-table">
+            <thead>
+              <tr><th>Label</th><th>Part</th><th>Qty</th><th>Exact Cut Length</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>A1</td><td>Vertical posts</td><td>4</td><td>78 in</td></tr>
+              <tr><td>B1</td><td>Front/back rails</td><td>6</td><td>48 in</td></tr>
+              <tr><td>C1</td><td>Side rails</td><td>6</td><td>21 in</td></tr>
+            </tbody>
+          </table>
+          <div class="qty-note">2x4 requirement: 9 boards (8 ft each), includes waste allowance.</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="head">
+        <h2>Model B: 4-Tier Narrow (36 x 20 x 84 in)</h2>
+        <div class="meta">Tight space version + anti-tip anchoring</div>
+      </div>
+      <div class="grid">
+        <div class="diagram">
+          <svg viewBox="0 0 860 520" width="100%" aria-label="4 tier narrow rack assembly">
+            <defs>
+              <marker id="arrB" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="#395f94"/>
+              </marker>
+              <linearGradient id="g2x4B" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#d9b98a"/>
+                <stop offset="1" stop-color="#b88754"/>
+              </linearGradient>
+              <linearGradient id="gPlyB" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#edd8b8"/>
+                <stop offset="1" stop-color="#d4ab77"/>
+              </linearGradient>
+            </defs>
+
+            <text x="18" y="28" fill="#1b2635" font-size="18">Narrow frame with 4 shelf levels and wall anchor interaction</text>
+
+            <rect x="90" y="50" width="24" height="410" fill="url(#g2x4B)" stroke="#674d2d"/>
+            <rect x="320" y="50" width="24" height="410" fill="url(#g2x4B)" stroke="#674d2d"/>
+
+            <rect x="114" y="118" width="206" height="22" fill="url(#g2x4B)" stroke="#674d2d"/>
+            <rect x="114" y="198" width="206" height="22" fill="url(#g2x4B)" stroke="#674d2d"/>
+            <rect x="114" y="278" width="206" height="22" fill="url(#g2x4B)" stroke="#674d2d"/>
+            <rect x="114" y="358" width="206" height="22" fill="url(#g2x4B)" stroke="#674d2d"/>
+
+            <rect x="120" y="90" width="194" height="18" fill="url(#gPlyB)" stroke="#7c6038"/>
+            <rect x="120" y="170" width="194" height="18" fill="url(#gPlyB)" stroke="#7c6038"/>
+            <rect x="120" y="250" width="194" height="18" fill="url(#gPlyB)" stroke="#7c6038"/>
+            <rect x="120" y="330" width="194" height="18" fill="url(#gPlyB)" stroke="#7c6038"/>
+
+            <!-- Tote examples -->
+            <rect x="140" y="145" width="74" height="45" rx="6" fill="#91b4da" opacity="0.55" stroke="#3b5f86"/>
+            <rect x="220" y="145" width="74" height="45" rx="6" fill="#91b4da" opacity="0.55" stroke="#3b5f86"/>
+            <rect x="140" y="225" width="74" height="45" rx="6" fill="#91b4da" opacity="0.55" stroke="#3b5f86"/>
+            <rect x="220" y="225" width="74" height="45" rx="6" fill="#91b4da" opacity="0.55" stroke="#3b5f86"/>
+
+            <!-- Part labels -->
+            <text x="76" y="72" font-size="13" fill="#6a4a27">A2</text>
+            <text x="328" y="72" font-size="13" fill="#6a4a27">A2</text>
+            <text x="192" y="114" font-size="13" fill="#6a4a27">B2</text>
+
+            <line x1="217" y1="108" x2="217" y2="118" stroke="#395f94" stroke-width="2" marker-end="url(#arrB)"/>
+            <line x1="217" y1="188" x2="217" y2="198" stroke="#395f94" stroke-width="2" marker-end="url(#arrB)"/>
+            <line x1="217" y1="268" x2="217" y2="278" stroke="#395f94" stroke-width="2" marker-end="url(#arrB)"/>
+            <line x1="217" y1="348" x2="217" y2="358" stroke="#395f94" stroke-width="2" marker-end="url(#arrB)"/>
+
+            <!-- Wall + anchor -->
+            <rect x="520" y="60" width="12" height="390" fill="#d8dee8"/>
+            <rect x="452" y="86" width="24" height="24" fill="url(#g2x4B)" stroke="#674d2d"/>
+            <line x1="476" y1="98" x2="520" y2="98" stroke="#395f94" stroke-width="2" marker-end="url(#arrB)"/>
+            <circle cx="503" cy="98" r="4" fill="#5f6773"/>
+            <text x="540" y="102" font-size="14" fill="#395f94">L-bracket + wall screw anchor</text>
+
+            <rect x="452" y="146" width="24" height="24" fill="url(#g2x4B)" stroke="#674d2d"/>
+            <line x1="476" y1="158" x2="520" y2="158" stroke="#395f94" stroke-width="2" marker-end="url(#arrB)"/>
+            <circle cx="503" cy="158" r="4" fill="#5f6773"/>
+            <text x="540" y="162" font-size="14" fill="#395f94">Second anti-tip point</text>
+
+            <line x1="60" y1="460" x2="820" y2="460" stroke="#b5c2d3" stroke-width="2"/>
+          </svg>
+          <div class="legend">
+            <span><span class="sw" style="background:#c19566"></span>2x4 lumber</span>
+            <span><span class="sw" style="background:#dfc18f"></span>plywood deck</span>
+            <span><span class="sw" style="background:#5f6773"></span>bracket / screws</span>
+          </div>
+        </div>
+
+        <div class="notes">
+          <h3>How Pieces Attach</h3>
+          <ul>
+            <li>Same rail-to-post screw method as Model A, repeated for 4 levels.</li>
+            <li>Narrow depth increases tip risk, so top rear posts must anchor to studs.</li>
+            <li>Use metal L-brackets at two heights to lock rack to wall.</li>
+            <li>Install shelves after frame is fully plumb and anchored.</li>
+          </ul>
+          <div class="tip">Tip: For rental spaces, use heavy-duty toggle anchors when no stud is available.</div>
+          <table class="cut-table">
+            <thead>
+              <tr><th>Label</th><th>Part</th><th>Qty</th><th>Exact Cut Length</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>A2</td><td>Vertical posts</td><td>4</td><td>84 in</td></tr>
+              <tr><td>B2</td><td>Front/back rails</td><td>8</td><td>36 in</td></tr>
+              <tr><td>C2</td><td>Side rails</td><td>8</td><td>17 in</td></tr>
+            </tbody>
+          </table>
+          <div class="qty-note">2x4 requirement: 9 boards (8 ft each), includes waste allowance.</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="head">
+        <h2>Model C: Heavy-Duty Garage (72 x 24 x 84 in)</h2>
+        <div class="meta">Center support + diagonal bracing for high load</div>
+      </div>
+      <div class="grid">
+        <div class="diagram">
+          <svg viewBox="0 0 860 520" width="100%" aria-label="heavy duty rack assembly">
+            <defs>
+              <marker id="arrC" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="#395f94"/>
+              </marker>
+              <linearGradient id="g2x4C" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#d4af7f"/>
+                <stop offset="1" stop-color="#b5814d"/>
+              </linearGradient>
+              <linearGradient id="gPlyC" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#e4ccaa"/>
+                <stop offset="1" stop-color="#c99a62"/>
+              </linearGradient>
+            </defs>
+
+            <text x="18" y="28" fill="#1b2635" font-size="18">Exploded structure: left bay + center bay + right bay with cross braces</text>
+
+            <!-- posts -->
+            <rect x="60" y="64" width="24" height="388" fill="url(#g2x4C)" stroke="#674d2d"/>
+            <rect x="248" y="64" width="24" height="388" fill="url(#g2x4C)" stroke="#674d2d"/>
+            <rect x="436" y="64" width="24" height="388" fill="url(#g2x4C)" stroke="#674d2d"/>
+            <rect x="624" y="64" width="24" height="388" fill="url(#g2x4C)" stroke="#674d2d"/>
+
+            <!-- rails -->
+            <rect x="84" y="130" width="540" height="22" fill="url(#g2x4C)" stroke="#674d2d"/>
+            <rect x="84" y="228" width="540" height="22" fill="url(#g2x4C)" stroke="#674d2d"/>
+            <rect x="84" y="326" width="540" height="22" fill="url(#g2x4C)" stroke="#674d2d"/>
+
+            <!-- decks exploded -->
+            <rect x="92" y="98" width="524" height="20" fill="url(#gPlyC)" stroke="#7c6038"/>
+            <rect x="92" y="196" width="524" height="20" fill="url(#gPlyC)" stroke="#7c6038"/>
+            <rect x="92" y="294" width="524" height="20" fill="url(#gPlyC)" stroke="#7c6038"/>
+
+            <!-- Tote examples -->
+            <rect x="112" y="160" width="98" height="62" rx="8" fill="#91b4da" opacity="0.55" stroke="#3b5f86"/>
+            <rect x="226" y="160" width="98" height="62" rx="8" fill="#91b4da" opacity="0.55" stroke="#3b5f86"/>
+            <rect x="340" y="160" width="98" height="62" rx="8" fill="#91b4da" opacity="0.55" stroke="#3b5f86"/>
+            <rect x="454" y="160" width="98" height="62" rx="8" fill="#91b4da" opacity="0.55" stroke="#3b5f86"/>
+            <text x="98" y="152" font-size="12" fill="#355c87">Large storage totes shown for fit</text>
+
+            <line x1="352" y1="118" x2="352" y2="130" stroke="#395f94" stroke-width="2" marker-end="url(#arrC)"/>
+            <line x1="352" y1="216" x2="352" y2="228" stroke="#395f94" stroke-width="2" marker-end="url(#arrC)"/>
+            <line x1="352" y1="314" x2="352" y2="326" stroke="#395f94" stroke-width="2" marker-end="url(#arrC)"/>
+
+            <!-- back braces -->
+            <line x1="84" y1="130" x2="624" y2="348" stroke="#5f6773" stroke-width="4"/>
+            <line x1="624" y1="130" x2="84" y2="348" stroke="#5f6773" stroke-width="4"/>
+            <line x1="654" y1="240" x2="724" y2="240" stroke="#395f94" stroke-width="2" marker-end="url(#arrC)"/>
+            <text x="732" y="244" font-size="14" fill="#395f94">cross braces screw into rear posts</text>
+
+            <!-- center support callout -->
+            <line x1="448" y1="44" x2="448" y2="64" stroke="#395f94" stroke-width="2" marker-end="url(#arrC)"/>
+            <text x="354" y="40" font-size="14" fill="#395f94">center posts split load across span</text>
+
+            <!-- Part labels -->
+            <text x="46" y="82" font-size="13" fill="#6a4a27">A3</text>
+            <text x="434" y="82" font-size="13" fill="#6a4a27">A3</text>
+            <text x="330" y="126" font-size="13" fill="#6a4a27">B3</text>
+            <text x="646" y="240" font-size="13" fill="#6a4a27">D3</text>
+
+            <line x1="40" y1="452" x2="820" y2="452" stroke="#b5c2d3" stroke-width="2"/>
+          </svg>
+          <div class="legend">
+            <span><span class="sw" style="background:#bf8e58"></span>2x4 structure</span>
+            <span><span class="sw" style="background:#d7b07c"></span>plywood decking</span>
+            <span><span class="sw" style="background:#5f6773"></span>steel braces / screws</span>
+          </div>
+        </div>
+
+        <div class="notes">
+          <h3>How Pieces Attach</h3>
+          <ul>
+            <li>Assemble as three connected bays: left, center, right.</li>
+            <li>Long rails tie all posts together at each shelf level.</li>
+            <li>Center posts prevent mid-span sag under heavy totes.</li>
+            <li>X-bracing on the rear prevents racking under dynamic loads.</li>
+            <li>Anchor top rail to wall or slab for maximum safety.</li>
+          </ul>
+          <div class="tip">Tip: For 150 lb per shelf target, use structural screws and adhesive at major joints.</div>
+          <table class="cut-table">
+            <thead>
+              <tr><th>Label</th><th>Part</th><th>Qty</th><th>Exact Cut Length</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>A3</td><td>Vertical posts</td><td>6</td><td>84 in</td></tr>
+              <tr><td>B3</td><td>Front/back rails</td><td>8</td><td>72 in</td></tr>
+              <tr><td>C3</td><td>Side rails</td><td>8</td><td>21 in</td></tr>
+              <tr><td>D3</td><td>Diagonal wood braces (optional)</td><td>4</td><td>90 in trim-to-fit</td></tr>
+            </tbody>
+          </table>
+          <div class="qty-note">2x4 requirement: 17 boards (8 ft each), includes waste allowance.</div>
+        </div>
+      </div>
+    </section>
+  </div>
+</body>
+</html>

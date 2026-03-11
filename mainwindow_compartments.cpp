@@ -2726,7 +2726,7 @@ void MainWindow::createMenuCompartment() {
 		{importIntoLayerAction_, importImageIntoLayerAction_, openCloudProjectAction_, renameCloudProjectAction_, duplicateCloudProjectAction_},
 		{exportGcodeAction_, exportBatchGcodeCsvAction_,
 		 exportSvgAction_, exportSelectionToSvgAction_, exportSvgTextOutlinedAction_, exportDspInterchangeAction_, uploadDspAction_, saveCloudProjectAction_, deleteCloudProjectAction_,
-		 orderCuttingAction_},
+		 exportListingPackAction_, orderCuttingAction_},
 		printDesignAction_, printPreviewDesignAction_);
 
 	// Populate EDIT section

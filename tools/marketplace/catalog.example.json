@@ -1,0 +1,208 @@
+{
+  "families": [
+    {
+      "family_id": "garage_storage_plans",
+      "template": {
+        "price": 14.99,
+        "quantity": 999,
+        "taxonomy_hint": "Patterns & Blueprints",
+        "shop_section": "Digital Plans",
+        "materials": [
+          "2x4 lumber",
+          "wood screws",
+          "PDF plans",
+          "digital files",
+          "cut list"
+        ],
+        "tags": [
+          "woodworking plans",
+          "garage storage plans",
+          "digital download",
+          "2x4 project plans",
+          "storage shelf plans"
+        ],
+        "description": "DIGITAL DOWNLOAD ONLY. NO PHYSICAL ITEM. {display_name}. Includes dimensioned plans, cut list, shopping list, and printable build sheets.",
+        "returns_policy": "no_returns_digital"
+      },
+      "variants": [
+        {
+          "listing_id": "garage_tote_rack_bundle",
+          "display_name": "Garage Tote Rack Plans Bundle",
+          "title": "Garage Tote Rack Woodworking Plans Bundle, 3 Storage Shelf Designs, DIY PDF Build Plans with Cut List and Measurements",
+          "gallery_images": [
+            "furniture_plans/etsy_upload/01_cover.png",
+            "furniture_plans/etsy_upload/02_hero_a.png",
+            "furniture_plans/etsy_upload/03_hero_b.png",
+            "furniture_plans/etsy_upload/04_hero_c.png",
+            "furniture_plans/etsy_upload/05_bundle_contents.png"
+          ],
+          "preview_3d_images": [
+            "furniture_plans/etsy_upload/02_hero_a.png",
+            "furniture_plans/etsy_upload/03_hero_b.png",
+            "furniture_plans/etsy_upload/04_hero_c.png"
+          ],
+          "instruction_files": [
+            "furniture_plans/etsy_upload/garage_tote_rack_bundle_instructions.md"
+          ],
+          "instruction_preview_images": [
+            "furniture_plans/etsy_upload/06_shop_sheet_a.png",
+            "furniture_plans/etsy_upload/07_shopping_list.png",
+            "furniture_plans/etsy_upload/08_license_disclaimer.png"
+          ],
+          "digital_files": [
+            "furniture_plans/etsy_upload/garage_tote_rack_plans_bundle.zip"
+          ],
+          "notes": [
+            "Existing concrete SKU ready for upload with instruction docs and preview screenshots.",
+            "Use this as the golden path before adding more generator-backed families."
+          ]
+        },
+        {
+          "listing_id": "workbench_tote_combo_72",
+          "display_name": "72in Tote Rack with Workbench Top",
+          "title": "72in Tote Rack Workbench Plans, DIY Garage Storage Bench with Bin Shelves, PDF Build Plans",
+          "generator": {
+            "kind": "storage-workbench-generator",
+            "seed": {
+              "width_in": 72,
+              "height_in": 84,
+              "depth_in": 24,
+              "tote_rows": 3,
+              "workbench_top": true,
+              "drawers": false
+            }
+          },
+          "notes": [
+            "Generator-backed concept.",
+            "Expected outputs: SVG cut files, instruction sheet PDF or Markdown, and at least 3 angled 3D preview screenshots."
+          ],
+          "tags": [
+            "workbench plans",
+            "garage workbench",
+            "tote rack plans",
+            "shop furniture",
+            "storage bench plans"
+          ]
+        }
+      ]
+    },
+    {
+      "family_id": "layered_city_maps",
+      "template": {
+        "price": 11.99,
+        "quantity": 999,
+        "taxonomy_hint": "Patterns & Blueprints",
+        "shop_section": "Maps",
+        "materials": [
+          "SVG file",
+          "laser cut template",
+          "digital download"
+        ],
+        "tags": [
+          "city map svg",
+          "layered map art",
+          "laser cut map",
+          "street map file",
+          "digital svg"
+        ],
+        "description": "DIGITAL DOWNLOAD ONLY. NO PHYSICAL ITEM. {display_name} layered map art export prepared for laser cutting.",
+        "returns_policy": "no_returns_digital"
+      },
+      "variants": [
+        {
+          "listing_id": "map_austin_tx_layered",
+          "display_name": "Austin Texas Layered City Map",
+          "title": "Austin Texas Layered City Map SVG, Laser Cut Street Map File, Digital Download",
+          "generator": {
+            "kind": "map_sign",
+            "seed": {
+              "city": "Austin, TX",
+              "bbox": {
+                "south": 30.1300,
+                "west": -97.9380,
+                "north": 30.5160,
+                "east": -97.5600
+              },
+              "width_mm": 300,
+              "height_mm": 200,
+              "roads_as_raised_pieces": true,
+              "include_water": true,
+              "include_parks": true
+            }
+          },
+          "notes": [
+            "Expected outputs: layered SVG, framed mockup preview, and an assembly or finishing instruction sheet."
+          ]
+        },
+        {
+          "listing_id": "map_nashville_tn_layered",
+          "display_name": "Nashville Tennessee Layered City Map",
+          "title": "Nashville Tennessee Layered City Map SVG, Laser Cut Street Map File, Digital Download",
+          "generator": {
+            "kind": "map_sign",
+            "seed": {
+              "city": "Nashville, TN",
+              "bbox": {
+                "south": 36.0500,
+                "west": -87.0200,
+                "north": 36.3100,
+                "east": -86.5600
+              },
+              "width_mm": 300,
+              "height_mm": 200,
+              "roads_as_raised_pieces": true,
+              "include_water": true,
+              "include_parks": false
+            }
+          },
+          "notes": [
+            "Expected outputs: layered SVG, framed mockup preview, and an assembly or finishing instruction sheet."
+          ]
+        }
+      ]
+    },
+    {
+      "family_id": "laser_box_products",
+      "template": {
+        "price": 9.99,
+        "quantity": 999,
+        "taxonomy_hint": "Patterns & Blueprints",
+        "shop_section": "Boxes",
+        "materials": [
+          "SVG file",
+          "cutting template",
+          "digital download"
+        ],
+        "tags": [
+          "laser box svg",
+          "wine box plans",
+          "gift box template",
+          "cnc box file",
+          "digital laser file"
+        ],
+        "description": "DIGITAL DOWNLOAD ONLY. NO PHYSICAL ITEM. {display_name} cut-ready box design for laser and CNC workflows.",
+        "returns_policy": "no_returns_digital"
+      },
+      "variants": [
+        {
+          "listing_id": "sliding_wine_box",
+          "display_name": "Sliding Lid Wine Gift Box",
+          "title": "Sliding Lid Wine Box SVG, Laser Cut Gift Box Template, Digital Download",
+          "generator": {
+            "kind": "box_generator",
+            "seed": {
+              "width_mm": 110,
+              "height_mm": 360,
+              "depth_mm": 110,
+              "lid_style": "sliding",
+              "material_mm": 3.0
+            }
+          },
+          "notes": [
+            "Expected outputs: panel SVG, exploded assembly sheet, and 3D assembled preview screenshots."
+          ]
+        }
+      ]
+    }
+  ]
+}

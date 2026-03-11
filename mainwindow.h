@@ -461,6 +461,7 @@ private:
 	void insertBuiltinAsset(const QJsonObject &asset);
 	void exportGcode();
 	void exportBatchGcodeCsv();
+	void openMarketplaceExportDialog();
 	void exportSvg();
 	void exportSelectionToSvg();
 	void exportSvgTextOutlined(bool forceSavePath = false);
@@ -1239,6 +1240,7 @@ private:
 	QAction *uploadDspAction_ = nullptr;
 	QAction *exportGcodeAction_ = nullptr;
 	QAction *exportBatchGcodeCsvAction_ = nullptr;
+	QAction *exportListingPackAction_ = nullptr;
 	QAction *orderCuttingAction_ = nullptr;
 	QAction *processJobAction_ = nullptr;
 	QAction *runQfdAnalysisAction_ = nullptr;

@@ -72,6 +72,9 @@ public:
     // Activate a license key (async - emits activationComplete)
     void activateLicense(const QString& licenseKey, const QString& email);
 
+    // Apply a successful activation response from the server (called by dialog after sync POST).
+    void applyActivationResponse(const QJsonObject& responseData);
+
     // Deactivate current device (async - emits deactivationComplete)
     void deactivateDevice();
 
@@ -117,6 +120,7 @@ private:
     QString licenseFilePath() const;
 
     // Network handlers
+    void sendActivationPost(const QByteArray& jsonPayload);
     void handleActivationReply(QNetworkReply* reply);
     void handleDeactivationReply(QNetworkReply* reply);
     void handleValidationReply(QNetworkReply* reply);

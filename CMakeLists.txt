@@ -784,6 +784,10 @@ set(LASERAPP_SOURCES
     accessibility_checker.cpp
     comment_overlay.h
     comment_overlay.cpp
+    marketplace_asset_exporter.h
+    marketplace_asset_exporter.cpp
+    marketplace_export_dialog.h
+    marketplace_export_dialog.cpp
     feature_script_engine.h
     feature_script_engine.cpp
     video_timeline.h
@@ -1343,6 +1347,39 @@ if(NOT _ANDROID_BUILD AND NOT _WASM_BUILD)
 
     if(TARGET Clipper2)
         target_link_libraries(SanityExport PRIVATE Clipper2)
+    endif()
+
+    if(COMMAND qt_add_executable)
+        qt_add_executable(MarketplaceAssetExporter
+            marketplace_export_main.cpp
+            marketplace_asset_exporter.cpp
+            map_sign_generator.cpp
+            network_helpers.cpp
+            smart_mockup.cpp
+            svg_structured.cpp
+        )
+    else()
+        add_executable(MarketplaceAssetExporter
+            marketplace_export_main.cpp
+            marketplace_asset_exporter.cpp
+            map_sign_generator.cpp
+            network_helpers.cpp
+            smart_mockup.cpp
+            svg_structured.cpp
+        )
+    endif()
+
+    target_include_directories(MarketplaceAssetExporter PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    if(TARGET Qt6::Core AND TARGET Qt6::Gui AND TARGET Qt6::Svg AND TARGET Qt6::Network)
+        target_link_libraries(MarketplaceAssetExporter PRIVATE
+            Qt6::Core
+            Qt6::Gui
+            Qt6::Svg
+            Qt6::Network
+        )
+    endif()
+    if(TARGET Clipper2)
+        target_link_libraries(MarketplaceAssetExporter PRIVATE Clipper2)
     endif()
 endif()
 

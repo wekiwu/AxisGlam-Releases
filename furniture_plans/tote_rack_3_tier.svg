@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="900" viewBox="0 0 1400 900">
+  <title>3 Tier Tote Rack Plan</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#333"/>
+    </marker>
+    <style>
+      .frame{fill:none;stroke:#111;stroke-width:3}
+      .thin{fill:none;stroke:#555;stroke-width:2}
+      .dim{fill:none;stroke:#333;stroke-width:2;marker-start:url(#arrow);marker-end:url(#arrow)}
+      .txt{font: 22px Arial, sans-serif; fill:#111}
+      .small{font: 18px Arial, sans-serif; fill:#333}
+      .note{font: 20px Arial, sans-serif; fill:#0b4f6c}
+    </style>
+  </defs>
+
+  <text x="40" y="52" class="txt">3-Tier Tote Rack (Most Sellable)</text>
+  <text x="40" y="82" class="small">Overall: 48in W x 24in D x 78in H | Material: 2x4 + 3/4in plywood shelves</text>
+
+  <!-- Front view -->
+  <text x="70" y="130" class="small">Front View</text>
+  <rect x="70" y="150" width="480" height="640" class="frame"/>
+  <line x1="70" y1="340" x2="550" y2="340" class="frame"/>
+  <line x1="70" y1="530" x2="550" y2="530" class="frame"/>
+  <line x1="70" y1="720" x2="550" y2="720" class="frame"/>
+
+  <!-- Side view -->
+  <text x="670" y="130" class="small">Side View</text>
+  <rect x="670" y="150" width="260" height="640" class="frame"/>
+  <line x1="670" y1="340" x2="930" y2="340" class="frame"/>
+  <line x1="670" y1="530" x2="930" y2="530" class="frame"/>
+  <line x1="670" y1="720" x2="930" y2="720" class="frame"/>
+
+  <!-- Dimension lines front -->
+  <line x1="70" y1="830" x2="550" y2="830" class="dim"/>
+  <text x="280" y="865" class="small">48in</text>
+  <line x1="600" y1="150" x2="600" y2="790" class="dim"/>
+  <text x="615" y="478" class="small">78in</text>
+
+  <!-- Dimension lines side -->
+  <line x1="670" y1="830" x2="930" y2="830" class="dim"/>
+  <text x="776" y="865" class="small">24in</text>
+
+  <!-- Shelf spacing notes -->
+  <line x1="970" y1="340" x2="1030" y2="340" class="thin"/>
+  <line x1="970" y1="530" x2="1030" y2="530" class="thin"/>
+  <line x1="970" y1="720" x2="1030" y2="720" class="thin"/>
+  <text x="1040" y="346" class="small">Shelf 1 @ 23in from floor</text>
+  <text x="1040" y="536" class="small">Shelf 2 @ 46in from floor</text>
+  <text x="1040" y="726" class="small">Shelf 3 @ 69in from floor</text>
+
+  <text x="1040" y="210" class="note">Load target: 75 lb per shelf</text>
+  <text x="1040" y="240" class="small">Use 3in construction screws</text>
+  <text x="1040" y="270" class="small">Predrill to avoid splitting</text>
+</svg>
