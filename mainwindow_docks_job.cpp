@@ -1173,12 +1173,7 @@ void MainWindow::createRasterSettingsDock() {
 
 		rootLayout->addWidget(rasterQuickModeBox_);
 
-		// Stack onto canvas grid cell (1,1) aligned to bottom-right
-		if (auto *cGrid = qobject_cast<QGridLayout*>(canvasContainer_->layout())) {
-
-			cGrid->addWidget(rasterSettingsDock_, 1, 1, Qt::AlignBottom | Qt::AlignRight);
-
-		}
+		// Floating child — NOT in the grid layout (prevents crect corruption).
 		rasterSettingsDock_->hide();
 
 

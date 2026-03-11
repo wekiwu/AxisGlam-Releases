@@ -1,0 +1,122 @@
+{
+  "run_directory": "D:\\Github\\LaserApp\\docs\\qfd_mesh_system\\runs\\20260309_234947",
+  "generated_utc": "2026-03-10T06:49:47Z",
+  "decision": "APPROVE",
+  "python_version": "3.14.2 (tags/v3.14.2:df79316, Dec  5 2025, 17:18:21) [MSC v.1944 64 bit (AMD64)]",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "input_files": [
+    "cfd_metrics_input_template.csv",
+    "cfd_qfd_mapping_template.csv",
+    "mesh_gate_checklist_template.csv",
+    "mesh_readiness_index_template.csv",
+    "qfd_house_of_quality_template.csv",
+    "release_decision_record_template.csv",
+    "risk_fmea_template.csv",
+    "traceability_matrix_template.csv",
+    "verification_plan_dvpr_template.csv"
+  ],
+  "output_files": [
+    "cfd_category_updates_output.csv",
+    "cfd_connector_summary.csv",
+    "cfd_flow_report.html",
+    "cfd_gate_updates_output.csv",
+    "full_qfd_pipeline_summary.csv",
+    "mri_decision_output.csv",
+    "qfd_policy_guard_report.csv",
+    "qfd_priority_output.csv",
+    "release_dashboard.html",
+    "release_decision_output.csv",
+    "run_manifest.csv",
+    "run_manifest.json"
+  ],
+  "file_sha256": {
+    "cfd_category_updates_output.csv": "d96f41d9ad03a20234c2e2411fc94991bdd1e6d072f43554afc594c0752c9bcb",
+    "cfd_connector_summary.csv": "488e6c1bde7f944c903b72ff4545d33274978b5c9eeb319cfd6b2098f4d1c663",
+    "cfd_flow_report.html": "38657d911f062a907953692882a7e3f527bfa665c266520efdfdd038a2a3d294",
+    "cfd_gate_updates_output.csv": "53db0fb1e71ed82b340857280faadb3b3bea4a7fc84c2ff8266a5ba2f24bd936",
+    "cfd_metrics_input_template.csv": "90865a3de52b6b2db90738a01a7901fa234e387cb4e3012a718003905e3272c5",
+    "cfd_qfd_mapping_template.csv": "f2e1bd7417e0dcdbe073ee72db5e3aa7115e2a805df2e095a7c637020bb3fefc",
+    "full_qfd_pipeline_summary.csv": "79e663f5f72203c67212e0ed96352685dfb4b0e86f159bce0f996ee5e8b47cb1",
+    "mesh_gate_checklist_template.csv": "a01ab3667a1ae3c9e230ebe431cdebd17538a08f8c333798a58a921fff6efd7c",
+    "mesh_readiness_index_template.csv": "2f298c92c17b9259f4ddf576f3db54a632fb6d5e38b0a573ba84987fe5705578",
+    "mri_decision_output.csv": "360177c5d543f85cc098bdaa0c919e166e4655cc2a334ae86b38a5fff371e762",
+    "qfd_house_of_quality_template.csv": "20f1f2016a63827ed1d7b213b1980ccbda217474d699fefc0eeec04997e6aa0c",
+    "qfd_policy_guard_report.csv": "301f50aec6a64faae29386e30479d88cc0d76d7e3dc6365ea64563baa972fe85",
+    "qfd_priority_output.csv": "9c05578a937b0f8554502f6d2feabda86e65d5ffca1491aabf30a78a4883dfbe",
+    "release_dashboard.html": "22c56ded924989b56f7e8fbc8992298e89bfda4cc8ef4a9766476aa2c6d90d1e",
+    "release_decision_output.csv": "360177c5d543f85cc098bdaa0c919e166e4655cc2a334ae86b38a5fff371e762",
+    "release_decision_record_template.csv": "1852e0be8bcf74040c097de71d60a5279a6d0eb4e4663cb7a3b0ca25ee567b83",
+    "risk_fmea_template.csv": "323c0306ed07b5af8289dd302b8e1b049423a08a4437e9c563ceca6c549199bd",
+    "run_manifest.csv": "d71041497c26e2f252465dfe661d65f247382fb7487d30a8304634cfdb8aa916",
+    "run_manifest.json": "3f3fc29696cf0993d7304ca605237b0e43a450122ac369290a2f79d48bf6ffc2",
+    "traceability_matrix_template.csv": "e33516105cff984dfeea5557f099cb6f2f4af0dd6b2ab287e4a425061da1aa8b",
+    "verification_plan_dvpr_template.csv": "f259343a450f8b61aac672490cf99d49ffc86803c1ac9717232abdc5d9de2390"
+  },
+  "tool_sha256": {
+    "qfd_cfd_connector.py": "08438eb0a6fda851aee91b6544cfee40a56a534a9fc574b4cfaeb1f29017d0d5",
+    "qfd_calculator.py": "de1a1142a916a11eceb00136f39b138e2b1975b8056ab4ee62a71de9e28e6171",
+    "run_full_qfd_pipeline.py": "a007e560dfc60b78e70cd0eec00a0c81f75818acbb79d0adfc0e6b8433b0a475"
+  },
+  "pipeline_steps": [
+    {
+      "Step": "License_Policy",
+      "ReturnCode": "0",
+      "Stdout": "policy=strict-commercial; run_solver=none",
+      "Stderr": ""
+    },
+    {
+      "Step": "Policy_Guard",
+      "ReturnCode": "0",
+      "Stdout": "Policy guard report: D:\\Github\\LaserApp\\docs\\qfd_mesh_system\\runs\\20260309_234947\\qfd_policy_guard_report.csv\nFailures: 0",
+      "Stderr": ""
+    },
+    {
+      "Step": "CFD_Solver",
+      "ReturnCode": "0",
+      "Stdout": "Solver stage skipped (--run-solver none)",
+      "Stderr": ""
+    },
+    {
+      "Step": "CFD_Postprocess",
+      "ReturnCode": "0",
+      "Stdout": "Postprocess stage skipped (no --postprocess-cmd provided)",
+      "Stderr": ""
+    },
+    {
+      "Step": "CFD_Connector",
+      "ReturnCode": "0",
+      "Stdout": "CFD connector complete.\nGate updates: 2\nCategory updates: 2\nGate pass ratio: 14/14",
+      "Stderr": ""
+    },
+    {
+      "Step": "QFD_Calculator",
+      "ReturnCode": "0",
+      "Stdout": "QFD calculation complete.\nTop HOW: H1 score=0.0000\nMRI=90.4000 threshold=85.0000 gates=Y risks=0 dvpr=100.00 decision=APPROVE",
+      "Stderr": ""
+    },
+    {
+      "Step": "Final_Decision",
+      "ReturnCode": "0",
+      "Stdout": "APPROVE",
+      "Stderr": ""
+    },
+    {
+      "Step": "Animation_Evidence_Link",
+      "ReturnCode": "0",
+      "Stdout": "No animation file found; evidence link step skipped",
+      "Stderr": ""
+    },
+    {
+      "Step": "Run_Directory",
+      "ReturnCode": "0",
+      "Stdout": "D:\\Github\\LaserApp\\docs\\qfd_mesh_system\\runs\\20260309_234947",
+      "Stderr": ""
+    },
+    {
+      "Step": "Manifest_Signature",
+      "ReturnCode": "0",
+      "Stdout": "UNSIGNED",
+      "Stderr": "Set QFD_SIGNING_KEY or qfd_signing_key.txt to enable signing"
+    }
+  ]
+}

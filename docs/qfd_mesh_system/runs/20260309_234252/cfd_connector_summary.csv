@@ -1,0 +1,5 @@
+Metric,Value,Notes
+Gate_Updates,2,Mapped gate updates from CFD metrics
+Category_Updates,2,Mapped MRI category updates from CFD metrics
+Gate_Pass_Ratio,2/14,Based on gate rows after applying mapped values
+Apply_Mode,N,"If Y, template files were updated in place"

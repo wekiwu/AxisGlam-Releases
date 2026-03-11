@@ -220,14 +220,12 @@ void PhotoScanDialog::buildUi()
 #endif
     advLayout->addRow(denseMvsCheck_);
 
-#if !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
     isoSplatCheck_ = new QCheckBox(tr("Iso-Splat Fusion \u2014 sparse TSDF + Gaussian splats (experimental)"), advBox);
     isoSplatCheck_->setChecked(false);
     isoSplatCheck_->setToolTip(tr(
         "Use Iso-Splat Fusion instead of dense TSDF. Produces per-vertex colour "
         "from Gaussian splats anchored to the SDF surface. Experimental."));
     advLayout->addRow(isoSplatCheck_);
-#endif
     contentLayout->addWidget(advBox);
 
     // ── Availability notice ───────────────────────────────────────────────────

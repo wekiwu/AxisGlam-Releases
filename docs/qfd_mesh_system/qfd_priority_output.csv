@@ -1,0 +1,11 @@
+HOW_ID,HOW_Name,QFD_Base_Score,RPN,Normalized_Risk,Environment_Multiplier,Priority_Score
+H1,Watertight/manifold integrity,0.0000,12.0000,0.0960,1.1500,0.0000
+H2,Self-intersection count,0.0000,16.0000,0.1280,1.1500,0.0000
+H3,Min wall thickness,0.0000,36.0000,0.2880,1.3000,0.0000
+H4,Element quality (solver quality metric),0.0000,27.0000,0.2160,1.1500,0.0000
+H5,Max von Mises stress / allowable,0.0000,45.0000,0.3600,1.3000,0.0000
+H6,Max displacement,0.0000,36.0000,0.2880,1.3000,0.0000
+H7,Buckling safety factor,0.0000,30.0000,0.2400,1.3000,0.0000
+H8,Fatigue life,0.0000,60.0000,0.4800,1.3000,0.0000
+H9,Thermal distortion,0.0000,24.0000,0.1920,1.3000,0.0000
+H10,Resonance separation margin,0.0000,36.0000,0.2880,1.3000,0.0000

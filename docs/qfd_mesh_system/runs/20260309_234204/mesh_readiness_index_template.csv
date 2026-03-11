@@ -1,0 +1,24 @@
+Section,Field,Value,Notes
+Context,Product/Part Name,,
+Context,Revision,,
+Context,Date,,
+Context,Owner,,
+Context,Safety Class,,
+Context,Release MRI Threshold,85,Use 75 for low-risk prototypes
+
+Category_ID,Category,Weight_Percent,Input_Metrics,Scoring_Method,Category_Score_0to100,Weighted_Score
+C1,Geometry Integrity,25,"manifold pass, self-intersection=0, normals consistency",Map pass/fail + quality % to 0-100,,
+C2,Manufacturability,25,"wall thickness, feature size, overhang/tool access",Percent of DFM criteria met with penalties for violations,,
+C3,Structural Robustness,30,"stress ratio, displacement, buckling, fatigue",Score from margin-to-limit curves,,
+C4,Environmental Robustness,20,"thermal, vibration, corrosion",Worst-case weighted case score,,
+
+Summary,Metric,Value,Notes
+S1,MRI,SUM(Weighted_Score),MRI = sum(category score * weight)
+S2,All hard gates passed (Y/N),,Must be Y
+S3,Release Decision,,APPROVE only if S1 >= threshold and S2 = Y
+
+Scoring_Guide,Rule,Value,Notes
+SG1,Immediate zero condition,Any hard gate fail,Set MRI decision to reject regardless of score
+SG2,Penalty rule,Each major nonconformance,-15 points,Apply before final MRI
+SG3,Safety-critical floor,Structural category minimum,80,Reject if C3 < 80 in critical class
+SG4,Safety-critical floor,Environmental category minimum,75,Reject if C4 < 75 in critical class

@@ -7,7 +7,7 @@
     <style>
         body { font-family: Segoe UI, Arial, sans-serif; margin: 24px; color: #1e1e1e; background: #f7f9fc; }
         .card { background: #fff; border: 1px solid #d9e1ef; border-radius: 12px; padding: 16px; margin-bottom: 14px; }
-        .decision { font-size: 22px; font-weight: 700; color: #a02222; }
+        .decision { font-size: 22px; font-weight: 700; color: #0a7a2f; }
         .grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(180px,1fr)); gap: 10px; }
         .k { color: #54627a; font-size: 12px; text-transform: uppercase; }
         .v { font-size: 18px; font-weight: 600; }
@@ -18,30 +18,29 @@
 </head>
 <body>
     <div class="card">
-        <div class="decision">Decision: REJECT</div>
-        <div style="margin-top:8px; color:#5d6c83;">Reasons: MRI below threshold; Open high/critical FMEA risks; DVPR incomplete</div>
+        <div class="decision">Decision: APPROVE</div>
+        <div style="margin-top:8px; color:#5d6c83;">Reasons: All release criteria satisfied</div>
     </div>
     <div class="card">
         <div class="grid">
-            <div><div class="k">MRI</div><div class="v">0.0000</div></div>
+            <div><div class="k">MRI</div><div class="v">90.4000</div></div>
             <div><div class="k">Threshold</div><div class="v">85.0000</div></div>
             <div><div class="k">Gates Passed</div><div class="v">Y</div></div>
-            <div><div class="k">Open High Risks</div><div class="v">3</div></div>
-            <div><div class="k">DVPR %</div><div class="v">0.00</div></div>
+            <div><div class="k">Open High Risks</div><div class="v">0</div></div>
+            <div><div class="k">DVPR %</div><div class="v">100.00</div></div>
         </div>
     </div>
     <div class="card">
         <h3 style="margin-top:0">Pipeline Steps</h3>
         <table>
             <thead><tr><th>Step</th><th>Code</th><th>Stdout</th><th>Stderr</th></tr></thead>
-            <tbody><tr><td>Policy_Guard</td><td>2</td><td>Policy guard report: D:\Github\LaserApp\docs\qfd_mesh_system\runs\20260309_220909\qfd_policy_guard_report.csv
-Failures: 3
-FAIL qfd_house_of_</td><td></td></tr><tr><td>CFD_Solver</td><td>0</td><td>Solver stage skipped (no case directory found)</td><td></td></tr><tr><td>CFD_Postprocess</td><td>0</td><td>Postprocess stage skipped (no --postprocess-cmd provided)</td><td></td></tr><tr><td>CFD_Connector</td><td>1</td><td></td><td>Traceback (most recent call last):
-  File "D:\Github\LaserApp\docs\qfd_mesh_system\qfd_cfd_connector.py", line 244, in <module>
-    main()
- </td></tr><tr><td>QFD_Calculator</td><td>0</td><td>QFD calculation complete.
-No HOW rows parsed.
-MRI=0.0000 threshold=85.0000 gates=Y risks=3 dvpr=0.00 decision=REJECT</td><td></td></tr><tr><td>Final_Decision</td><td>0</td><td>HOLD</td><td></td></tr><tr><td>Animation_Evidence_Link</td><td>0</td><td>No animation file found; evidence link step skipped</td><td></td></tr><tr><td>Run_Directory</td><td>0</td><td>D:\Github\LaserApp\docs\qfd_mesh_system\runs\20260309_220909</td><td></td></tr></tbody>
+            <tbody><tr><td>License_Policy</td><td>0</td><td>policy=strict-commercial; run_solver=none</td><td></td></tr><tr><td>Policy_Guard</td><td>0</td><td>Policy guard report: D:\Github\LaserApp\docs\qfd_mesh_system\runs\20260309_234947\qfd_policy_guard_report.csv
+Failures: 0</td><td></td></tr><tr><td>CFD_Solver</td><td>0</td><td>Solver stage skipped (--run-solver none)</td><td></td></tr><tr><td>CFD_Postprocess</td><td>0</td><td>Postprocess stage skipped (no --postprocess-cmd provided)</td><td></td></tr><tr><td>CFD_Connector</td><td>0</td><td>CFD connector complete.
+Gate updates: 2
+Category updates: 2
+Gate pass ratio: 14/14</td><td></td></tr><tr><td>QFD_Calculator</td><td>0</td><td>QFD calculation complete.
+Top HOW: H1 score=0.0000
+MRI=90.4000 threshold=85.0000 gates=Y risks=0 dvpr=100.00 decision=APPROVE</td><td></td></tr><tr><td>Final_Decision</td><td>0</td><td>APPROVE</td><td></td></tr><tr><td>Animation_Evidence_Link</td><td>0</td><td>No animation file found; evidence link step skipped</td><td></td></tr><tr><td>Run_Directory</td><td>0</td><td>D:\Github\LaserApp\docs\qfd_mesh_system\runs\20260309_234947</td><td></td></tr></tbody>
         </table>
     </div>
 </body>

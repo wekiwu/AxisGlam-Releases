@@ -1288,6 +1288,7 @@ void MainWindow::createToolBar() {
 
 			if (checked) {
 
+				repositionCanvasOverlays();
 				rasterSettingsDock_->raise();
 
 				if (preview_ && preview_->isStructuredMode()) {
@@ -1334,6 +1335,7 @@ void MainWindow::createToolBar() {
 			if (aiToolsCompartment_) {
 				aiToolsCompartment_->setVisible(checked);
 				if (checked) {
+					repositionCanvasOverlays();
 					aiToolsCompartment_->raise();
 				}
 			}

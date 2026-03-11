@@ -1,6 +1,6 @@
 # AxisGlam WebAssembly Build (Qt for WebAssembly)
 
-This repository now includes first-pass CMake support for building `LaserApp` with the Emscripten toolchain.
+This repository now includes first-pass CMake support for building LaserApp with the Emscripten toolchain.
 
 ## What is enabled
 
@@ -40,4 +40,27 @@ This is build-system groundwork for full-web compilation of the core app target.
 
 Some runtime functionality remains desktop-native by design (machine IO, firmware flashing, local process spawning, printer paths, native Windows integrations). Those subsystems need feature-specific wasm UI/transport substitutions for full parity in browser runtime.
 
-The existing browser-native Creator app under `server/AxisGlam-Server/static/creator/` remains the fastest production path for web delivery while wasm parity is expanded.
+The existing browser-native Creator app under server/AxisGlam-Server/static/creator/ remains the fastest production path for web delivery while wasm parity is expanded.
+
+## One Big Web App Shell
+
+The Creator UI now includes a WebApp mode that embeds the full wasm build in the same workspace shell:
+
+- Mode button: WebApp in the top mode switch
+- Embedded host viewport: static/creator/wasm/
+- Loader fallback: static/creator/wasm/index.html
+
+To enable the full runtime in that mode:
+
+1. Build wasm artifacts into your build-wasm directory.
+
+2. Copy the generated web bundle files (including LaserApp.html and .wasm/.js assets) into:
+
+- server/AxisGlam-Server/static/creator/wasm/
+
+1. Open /creator and switch to WebApp mode.
+
+The shell will try these entries in order:
+
+1. /creator/wasm/LaserApp.html
+2. /creator/wasm/index.html

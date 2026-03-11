@@ -53,7 +53,7 @@
 #include <QFormLayout>
 #include <QStandardPaths>
 #include <QSaveFile>
-#if !defined(__ANDROID__) && !defined(Q_OS_IOS)
+#if !defined(__ANDROID__) && !defined(Q_OS_IOS) && !defined(LASERAPP_WASM_BUILD)
 #include <QPrinter>
 #include <QPrintDialog>
 #include <QPrintPreviewDialog>
@@ -3881,7 +3881,7 @@ void MainWindow::editVariableTextForSelection() {
 
 // ---------- Printing support ----------
 
-#if !defined(__ANDROID__) && !defined(Q_OS_IOS)
+#if !defined(__ANDROID__) && !defined(Q_OS_IOS) && !defined(LASERAPP_WASM_BUILD)
 
 // Returns: 0 = actual size, 1 = scale to fit, -1 = cancelled
 static int askScaleToFit(QWidget *parent) {

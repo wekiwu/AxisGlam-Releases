@@ -1,0 +1,17 @@
+Step,ReturnCode,Stdout,Stderr
+License_Policy,0,policy=strict-commercial; run_solver=none,
+Policy_Guard,0,"Policy guard report: D:\Github\LaserApp\docs\qfd_mesh_system\runs\20260309_234252\qfd_policy_guard_report.csv
+Failures: 0",
+CFD_Solver,0,Solver stage skipped (--run-solver none),
+CFD_Postprocess,0,Postprocess stage skipped (no --postprocess-cmd provided),
+CFD_Connector,0,"CFD connector complete.
+Gate updates: 2
+Category updates: 2
+Gate pass ratio: 2/14",
+QFD_Calculator,0,"QFD calculation complete.
+Top HOW: H1 score=0.0000
+MRI=0.0000 threshold=85.0000 gates=N risks=3 dvpr=0.00 decision=REJECT",
+Final_Decision,0,REJECT,
+Animation_Evidence_Link,0,No animation file found; evidence link step skipped,
+Run_Directory,0,D:\Github\LaserApp\docs\qfd_mesh_system\runs\20260309_234252,
+Manifest_Signature,0,UNSIGNED,Set QFD_SIGNING_KEY or qfd_signing_key.txt to enable signing

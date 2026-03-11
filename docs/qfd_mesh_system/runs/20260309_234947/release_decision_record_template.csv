@@ -1,0 +1,16 @@
+Field,Value,Notes
+Product/Part Name,,
+Revision,,
+Date,,
+Safety Class,,
+MRI Score,,
+MRI Threshold,,
+All Hard Gates Passed (Y/N),,
+Open High/Critical Risks Count,,Must be 0 for release
+DVPR Completion Percent,,Must be 100% for release
+Decision (APPROVE/REJECT/HOLD),,
+Decision Rationale,,
+Required Follow-up Actions,,
+Approver Engineering,,
+Approver Quality,,
+Approver Program,,

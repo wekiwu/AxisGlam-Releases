@@ -463,6 +463,16 @@ void MainWindow::setObjectPropertiesVisible(bool visible) {
 
 			selectionOverlay_->move(std::max(8, x), std::max(8, y));
 			selectionOverlay_->raise();
+
+			// Reposition raster overrides overlay above selectionOverlay_ if visible
+			if (rasterOverridesOverlay_ && rasterOverridesOverlay_->isVisible()) {
+				rasterOverridesOverlay_->adjustSize();
+				static constexpr int kGap = 6;
+				const int rh = rasterOverridesOverlay_->height();
+				const int ry = y - rh - kGap;
+				rasterOverridesOverlay_->move(std::max(8, x), std::max(8, ry));
+				rasterOverridesOverlay_->raise();
+			}
 		}
 		selectionOverlay_->setVisible(visible);
 	}

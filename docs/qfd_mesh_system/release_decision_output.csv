@@ -1,2 +1,2 @@
 Raw_MRI,MRI,Penalty_Applied,Threshold,All_Hard_Gates_Passed,Failed_Gate_Count,Open_High_Risk_Count,DVPR_Completion_Percent,Safety_Class,Decision,Decision_Reasons
-0.0000,0.0000,0.0000,85.0000,Y,0,3,0.00,high,REJECT,MRI below threshold; Open high/critical FMEA risks; DVPR incomplete
+90.4000,90.4000,0.0000,85.0000,Y,0,0,100.00,high,APPROVE,All release criteria satisfied

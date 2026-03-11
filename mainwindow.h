@@ -54,6 +54,17 @@ class SensorManager;
 class HeightMap;
 class HeightMapScanner;
 class AuxiliaryManager;
+class CollaborationEngine;
+class AssemblyDocument;
+class ParametricFeatureEngine;
+class PcbAutoRouter;
+class SchematicModel;
+class GlobalParameterTable;
+class DesignConfigurationManager;
+class DesignTemplateLibrary;
+class SnapEngine;
+class OfflineSyncManager;
+class MotionStudy;
 } // namespace laserapp
 
 // Qt Widgets includes
@@ -591,6 +602,24 @@ private:
 	void createTransportDock();
 	void showTransportManager();
 
+	// ── Assembly / Collaboration / PCB advanced docks ──
+	void createAssemblyDock();
+	void createCollaborationDock();
+	void createPcbAdvancedDock();
+	void createSchematicDock();
+
+	// ── 3D Boolean Operations ──
+	void booleanUnionMeshes();
+	void booleanSubtractMeshes();
+	void booleanIntersectMeshes();
+
+	// ── Advanced 2D editing operations ──
+	void filletSelectedPaths();
+	void chamferSelectedPaths();
+	void offsetSelectedPaths();
+	void trimSelectedPath();
+	void extendSelectedPath();
+
 	// Workflow and initialization
 	void showStartupWorkflow(bool onLaunch);
 	void checkForUpdatesOnStartup();
@@ -798,6 +827,7 @@ private:
 	void enforceDockLayoutSafety(QDockWidget *triggerDock = nullptr);
 	QVector<QDockWidget *> dockWidgetsForLayoutSafety() const;
 	void ensurePanelsVisible();
+	void repositionCanvasOverlays();
 	void restoreWindowStateOrDefault();
 	void sanitizeWindowGeometryForCurrentScreen(bool enforceMinimumSize);
 	void anchorRightRailCompartment();
@@ -1966,6 +1996,29 @@ private:
 
 	// Transport system
 	QDockWidget *transportDock_ = nullptr;
+
+	// Assembly / Collaboration / PCB advanced
+	QDockWidget *assemblyDock_ = nullptr;
+	QDockWidget *collaborationDock_ = nullptr;
+	QDockWidget *pcbAdvancedDock_ = nullptr;
+	QDockWidget *schematicDock_ = nullptr;
+	laserapp::CollaborationEngine *collaborationEngine_ = nullptr;
+	laserapp::AssemblyDocument *activeAssemblyDoc_ = nullptr;
+	laserapp::ParametricFeatureEngine *parametricEngine_ = nullptr;
+	laserapp::SchematicModel *schematicModel_ = nullptr;
+	laserapp::GlobalParameterTable *globalParams_ = nullptr;
+	laserapp::DesignConfigurationManager *configManager_ = nullptr;
+	laserapp::DesignTemplateLibrary *templateLibrary_ = nullptr;
+	laserapp::SnapEngine *snapEngine_ = nullptr;
+	laserapp::OfflineSyncManager *offlineSyncManager_ = nullptr;
+	laserapp::MotionStudy *motionStudy_ = nullptr;
+
+	// 2D advanced ops actions
+	QAction *filletAction_ = nullptr;
+	QAction *chamferAction_ = nullptr;
+	QAction *offsetAction_ = nullptr;
+	QAction *trimAction_ = nullptr;
+	QAction *extendAction_ = nullptr;
 
 	// Auxiliary I/O
 	AuxiliaryCompartment *auxiliaryCompartment_ = nullptr;

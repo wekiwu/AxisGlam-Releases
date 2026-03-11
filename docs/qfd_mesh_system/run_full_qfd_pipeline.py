@@ -35,16 +35,33 @@ def utc_now_iso_z() -> str:
 
 def read_csv(path: pathlib.Path) -> List[Dict[str, str]]:
     with path.open("r", newline="", encoding="utf-8") as f:
-        return list(csv.DictReader(f))
+        out: List[Dict[str, str]] = []
+        for row in csv.DictReader(f):
+            clean: Dict[str, str] = {}
+            for k, v in row.items():
+                if k is None:
+                    continue
+                clean[str(k)] = "" if v is None else str(v)
+            out.append(clean)
+        return out
 
 
 def write_csv(path: pathlib.Path, rows: List[Dict[str, str]]) -> None:
     if not rows:
         return
+    clean_rows: List[Dict[str, str]] = []
+    for row in rows:
+        clean: Dict[str, str] = {}
+        for k, v in row.items():
+            if k is None:
+                continue
+            clean[str(k)] = "" if v is None else str(v)
+        clean_rows.append(clean)
+    fieldnames = [k for k in clean_rows[0].keys() if k is not None]
     with path.open("w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
+        w = csv.DictWriter(f, fieldnames=fieldnames, extrasaction="ignore")
         w.writeheader()
-        w.writerows(rows)
+        w.writerows(clean_rows)
 
 
 def run_python(script: pathlib.Path, args: List[str]) -> subprocess.CompletedProcess[str]:

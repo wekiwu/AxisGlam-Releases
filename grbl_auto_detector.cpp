@@ -13,7 +13,9 @@
 #include <QSerialPortInfo>
 #endif
 #include <QSettings>
+#if !defined(LASERAPP_WASM_BUILD)
 #include <QNetworkInterface>
+#endif
 #include <QHostInfo>
 #include <algorithm>
 
@@ -50,6 +52,9 @@ static QString grblDetectPrettyNameFromKey(const QString &key) {
 }
 
 static QString grblDetectLocalSubnetPrefix24() {
+#ifdef LASERAPP_WASM_BUILD
+	return QString();
+#else
 	// Best-effort: choose the first non-loopback IPv4 and assume /24.
 	for (const QNetworkInterface &iface : QNetworkInterface::allInterfaces()) {
 		if (!(iface.flags() & QNetworkInterface::IsUp) || !(iface.flags() & QNetworkInterface::IsRunning)) {
@@ -75,6 +80,7 @@ static QString grblDetectLocalSubnetPrefix24() {
 		}
 	}
 	return QString();
+#endif // !LASERAPP_WASM_BUILD
 }
 
 static QStringList grblParseCsvStrings(const QString &csv) {
@@ -135,6 +141,7 @@ static bool grblDetectLanHostsFromInterfaces(QStringList *hostsOut, QString *des
 	};
 
 	QVector<Candidate> candidates;
+#if !defined(LASERAPP_WASM_BUILD)
 	for (const QNetworkInterface &iface : QNetworkInterface::allInterfaces()) {
 		if (!(iface.flags() & QNetworkInterface::IsUp) || !(iface.flags() & QNetworkInterface::IsRunning)) {
 			continue;
@@ -171,6 +178,7 @@ static bool grblDetectLanHostsFromInterfaces(QStringList *hostsOut, QString *des
 			candidates.push_back(std::move(c));
 		}
 	}
+#endif // !LASERAPP_WASM_BUILD
 
 	if (candidates.isEmpty()) {
 		return false;

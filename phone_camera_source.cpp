@@ -2,7 +2,9 @@
 #include "phone_camera_source.h"
 
 #include <QHostAddress>
+#if !defined(LASERAPP_WASM_BUILD)
 #include <QNetworkInterface>
+#endif
 #include <QRandomGenerator>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -353,6 +355,9 @@ bool PhoneCameraSource::hasValidToken(const RequestState &st) const {
 }
 
 QString PhoneCameraSource::bestLanAddress() const {
+#ifdef LASERAPP_WASM_BUILD
+	return QString();
+#else
 	const QList<QNetworkInterface> interfaces = QNetworkInterface::allInterfaces();
 	for (const QNetworkInterface &iface : interfaces) {
 		if (!(iface.flags() & QNetworkInterface::IsUp) ||
@@ -369,6 +374,7 @@ QString PhoneCameraSource::bestLanAddress() const {
 		}
 	}
 	return QString();
+#endif // !LASERAPP_WASM_BUILD
 }
 
 QByteArray PhoneCameraSource::buildPhonePage() const {

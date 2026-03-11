@@ -21,10 +21,7 @@ void MainWindow::createCameraDock() {
 	// Alias for toggle action compatibility
 	cameraDock_ = cameraDockWidget_;
 
-	// Stack onto canvas grid cell (1,1) aligned to bottom
-	if (auto *cGrid = qobject_cast<QGridLayout*>(canvasContainer_->layout())) {
-		cGrid->addWidget(cameraDockWidget_, 1, 1, Qt::AlignBottom | Qt::AlignHCenter);
-	}
+	// Floating child — NOT in the grid layout (prevents crect corruption).
 	cameraDockWidget_->raise();
 	cameraDockWidget_->hide();
 
@@ -40,7 +37,10 @@ void MainWindow::createCameraDock() {
 
 				cameraDockWidget_->setVisible(visible);
 
-				if (visible) cameraDockWidget_->raise();
+				if (visible) {
+					repositionCanvasOverlays();
+					cameraDockWidget_->raise();
+				}
 
 			}
 

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>QFD Release Dashboard</title>
+    <style>
+        body { font-family: Segoe UI, Arial, sans-serif; margin: 24px; color: #1e1e1e; background: #f7f9fc; }
+        .card { background: #fff; border: 1px solid #d9e1ef; border-radius: 12px; padding: 16px; margin-bottom: 14px; }
+        .decision { font-size: 22px; font-weight: 700; color: #0a7a2f; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(180px,1fr)); gap: 10px; }
+        .k { color: #54627a; font-size: 12px; text-transform: uppercase; }
+        .v { font-size: 18px; font-weight: 600; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { border: 1px solid #d9e1ef; padding: 8px; font-size: 12px; text-align: left; }
+        th { background: #eef3fb; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <div class="decision">Decision: APPROVE</div>
+        <div style="margin-top:8px; color:#5d6c83;">Reasons: All release criteria satisfied</div>
+    </div>
+    <div class="card">
+        <div class="grid">
+            <div><div class="k">MRI</div><div class="v">90.4000</div></div>
+            <div><div class="k">Threshold</div><div class="v">85.0000</div></div>
+            <div><div class="k">Gates Passed</div><div class="v">Y</div></div>
+            <div><div class="k">Open High Risks</div><div class="v">0</div></div>
+            <div><div class="k">DVPR %</div><div class="v">100.00</div></div>
+        </div>
+    </div>
+    <div class="card">
+        <h3 style="margin-top:0">Pipeline Steps</h3>
+        <table>
+            <thead><tr><th>Step</th><th>Code</th><th>Stdout</th><th>Stderr</th></tr></thead>
+            <tbody><tr><td>License_Policy</td><td>0</td><td>policy=strict-commercial; run_solver=none</td><td></td></tr><tr><td>Policy_Guard</td><td>0</td><td>Policy guard report: D:\Github\LaserApp\docs\qfd_mesh_system\runs\20260309_234947\qfd_policy_guard_report.csv
+Failures: 0</td><td></td></tr><tr><td>CFD_Solver</td><td>0</td><td>Solver stage skipped (--run-solver none)</td><td></td></tr><tr><td>CFD_Postprocess</td><td>0</td><td>Postprocess stage skipped (no --postprocess-cmd provided)</td><td></td></tr><tr><td>CFD_Connector</td><td>0</td><td>CFD connector complete.
+Gate updates: 2
+Category updates: 2
+Gate pass ratio: 14/14</td><td></td></tr><tr><td>QFD_Calculator</td><td>0</td><td>QFD calculation complete.
+Top HOW: H1 score=0.0000
+MRI=90.4000 threshold=85.0000 gates=Y risks=0 dvpr=100.00 decision=APPROVE</td><td></td></tr><tr><td>Final_Decision</td><td>0</td><td>APPROVE</td><td></td></tr><tr><td>Animation_Evidence_Link</td><td>0</td><td>No animation file found; evidence link step skipped</td><td></td></tr><tr><td>Run_Directory</td><td>0</td><td>D:\Github\LaserApp\docs\qfd_mesh_system\runs\20260309_234947</td><td></td></tr></tbody>
+        </table>
+    </div>
+</body>
+</html>

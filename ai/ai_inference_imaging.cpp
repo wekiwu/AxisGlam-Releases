@@ -590,14 +590,21 @@ QImage AiModelRunner::estimateDepth(const QImage &input, const DepthEstimationPa
 		};
 
 		const std::vector<int64_t> outShape = outInfo.GetShape();
-		if (outShape.size() != 4 || outShape[0] != 1 || outShape[1] != 1) {
+		int outH = 0, outW = 0;
+		if (outShape.size() == 4 && outShape[0] == 1 && outShape[1] == 1) {
+			// [1, 1, H, W] — some MiDaS exports
+			outH = static_cast<int>(outShape[2]);
+			outW = static_cast<int>(outShape[3]);
+		} else if (outShape.size() == 3 && outShape[0] == 1) {
+			// [1, H, W] — standard MiDaS v2.1 small
+			outH = static_cast<int>(outShape[1]);
+			outW = static_cast<int>(outShape[2]);
+		} else {
 			if (errorOut) {
-				*errorOut = QStringLiteral("Unexpected depth output shape.");
+				*errorOut = QStringLiteral("Unexpected depth output shape (rank %1).").arg(outShape.size());
 			}
 			return QImage();
 		}
-		const int outH = static_cast<int>(outShape[2]);
-		const int outW = static_cast<int>(outShape[3]);
 
 		QImage depth(outW, outH, QImage::Format_Grayscale8);
 		if (depth.isNull()) {
@@ -632,6 +639,41 @@ QImage AiModelRunner::estimateDepth(const QImage &input, const DepthEstimationPa
 					row[x] = static_cast<uchar>(normalized * 255.0f);
 				}
 			}
+		}
+
+		const int w = depth.width();
+		const int h = depth.height();
+
+		// Apply user params (same as depthFallback)
+		if (params.invert) {
+			for (int y = 0; y < h; ++y) {
+				uchar *drow = depth.scanLine(y);
+				for (int x = 0; x < w; ++x) drow[x] = 255 - drow[x];
+			}
+		}
+		if (params.contrast != 1.0f && params.contrast > 0.01f) {
+			for (int y = 0; y < h; ++y) {
+				uchar *drow = depth.scanLine(y);
+				for (int x = 0; x < w; ++x) {
+					int adj = static_cast<int>((drow[x] - 128) * params.contrast) + 128;
+					drow[x] = static_cast<uchar>(std::clamp(adj, 0, 255));
+				}
+			}
+		}
+		if (params.colorize) {
+			QImage color(w, h, QImage::Format_RGB32);
+			for (int y = 0; y < h; ++y) {
+				const uchar *drow = depth.constScanLine(y);
+				QRgb *rrow = reinterpret_cast<QRgb*>(color.scanLine(y));
+				for (int x = 0; x < w; ++x) {
+					double t = drow[x] / 255.0;
+					int r = static_cast<int>(255 * std::max(0.0, (t - 0.33) * 1.5));
+					int g = static_cast<int>(255 * (1.0 - std::abs(t - 0.5) * 2.0));
+					int b = static_cast<int>(255 * (1.0 - t));
+					rrow[x] = qRgb(std::clamp(r, 0, 255), std::clamp(g, 0, 255), std::clamp(b, 0, 255));
+				}
+			}
+			return color;
 		}
 
 		return depth;

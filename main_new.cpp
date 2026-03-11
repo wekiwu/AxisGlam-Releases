@@ -172,11 +172,10 @@ int main(int argc, char **argv) {
 		// poisoned data from previous frameless/fullscreen builds.
 		{
 			QSettings s("AxisGlam", "AxisGlam");
-			// V4: clears dock positions saved when GRBL docks were added
-			// visible (pre-hide-before-addDockWidget fix), which encoded a
-			// window height > availableGeometry, causing the status bar to
-			// be pushed behind the taskbar on any layout event.
-			static const QString kCleanupKey = QStringLiteral("internal/geometryCleanupV4");
+			// V5: clears geometry saved when canvas overlay widgets (AI compartment,
+			// raster settings, layers dock, camera dock) were in the QGridLayout,
+			// causing window grow on visibility toggle.
+			static const QString kCleanupKey = QStringLiteral("internal/geometryCleanupV5");
 			if (!s.value(kCleanupKey, false).toBool()) {
 				s.remove(QStringLiteral("MainWindow/geometry"));
 				s.remove(QStringLiteral("MainWindow/state"));

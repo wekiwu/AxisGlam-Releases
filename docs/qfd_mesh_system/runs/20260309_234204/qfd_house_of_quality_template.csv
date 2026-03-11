@@ -1,0 +1,39 @@
+Section,Field,Value,Notes
+Context,Product/Part Name,,
+Context,Revision,,
+Context,Manufacturing Process (CNC/Casting/Additive/etc),,
+Context,Material,,
+Context,Operating Environment,,
+Context,Safety Class (Low/Medium/High/Critical),,
+Context,Date,,
+Context,Owner,,
+
+WHAT_ID,Customer/Safety Requirement (WHAT),Importance_1to5,HOW_1,HOW_2,HOW_3,HOW_4,HOW_5,HOW_6,HOW_7,HOW_8,HOW_9,HOW_10
+W1,No catastrophic failure,,, , , , , , , , ,
+W2,Manufacturable without rework,,, , , , , , , , ,
+W3,Dimensional accuracy and fit,,, , , , , , , , ,
+W4,Reliable under real environment,,, , , , , , , , ,
+W5,Inspectable and maintainable,,, , , , , , , , ,
+W6,Predictable degradation and warning,,, , , , , , , , ,
+
+HOW_ID,Engineering Characteristic (HOW),Unit,Target,Direction (>= <= range),S_1to5,O_1to5,D_1to5,Environment_Multiplier,QFD_Base_Score,RPN,Normalized_Risk,Priority_Score
+H1,Watertight/manifold integrity,pass/fail,pass,=,3,2,2,1.15,,,
+H2,Self-intersection count,count,0,=,4,2,2,1.15,,,
+H3,Min wall thickness,mm,process-specific,>=,4,3,3,1.30,,,
+H4,Element quality (solver quality metric),score,>=0.6,>=,3,3,3,1.15,,,
+H5,Max von Mises stress / allowable,ratio,<=0.67,<=,5,3,3,1.30,,,
+H6,Max displacement,mm,design-specific,<=,4,3,3,1.30,,,
+H7,Buckling safety factor,factor,>=2.0,>=,5,2,3,1.30,,,
+H8,Fatigue life,cycles,mission-specific,>=,5,3,4,1.30,,,
+H9,Thermal distortion,mm,design-specific,<=,4,2,3,1.30,,,
+H10,Resonance separation margin,percent,>=20,>=,4,3,3,1.30,,,
+
+Formula,Definition,Expression,Notes
+F1,QFD_Base_Score for HOW j,SUM over i of (WHAT_Importance_i * Relationship_ij),Relationship is 9/3/1/0
+F2,RPN,S * O * D,Max is 125 for 1..5 scales
+F3,Normalized_Risk,RPN / 125,0..1
+F4,Priority_Score,QFD_Base_Score * (1 + Normalized_Risk) * Environment_Multiplier,Use for ranking HOWs
+
+Legend,Relationship scale,9=strong; 3=medium; 1=weak; 0=none,
+Legend,Direction,Use >= <= or range,Compare measured value against target
+Legend,Environment multiplier,1.00 nominal; 1.15 moderate; 1.30 harsh; 1.50 extreme,

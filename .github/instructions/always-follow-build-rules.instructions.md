@@ -11,17 +11,20 @@ Use only this build command for Windows desktop app builds:
 
 2. Build execution mode:
 Always run builds as background terminal processes (`isBackground: true`).
+The user sees the terminal output directly and will report errors.
 
-3. No CMake Tools build flow:
+3. No log polling:
+Do NOT call `get_terminal_output` or `await_terminal` to check build progress or results.
+Do NOT parse build log files.
+The user will report build errors — wait for them.
+This saves tokens and avoids unreliable log capture.
+
+4. No CMake Tools build flow:
 Do not use VS Code CMake Tools build/list/run target commands for this repo.
 Do not suggest using CMake Tools build commands.
 
-4. Shared terminal safety:
+5. Shared terminal safety:
 Do not run foreground terminal commands while a background build is active.
-
-5. Polling limit:
-Use at most 2 total checks (`get_terminal_output` and/or `await_terminal`) per build.
-If the build still has no final output after the second check, stop polling and report status.
 
 6. On any rule conflict:
 Follow the most restrictive rule in this file and `.github/copilot-instructions.md`.

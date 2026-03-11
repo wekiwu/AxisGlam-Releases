@@ -11,6 +11,7 @@
 #include "apply_futuristic_theme.h"
 #include "right_rail_compartment.h"
 #include "advanced_layer_properties_compartment.h"
+#include "camera_dock_widget.h"
 
 // Qt Gui for event handling
 #include <QEvent>
@@ -587,21 +588,23 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
 		if (me->button() == Qt::LeftButton) {
 
 			if (rasterOverridesOverlay_) {
-				// Position as floating overlay at bottom center-left
+				// Position above selectionOverlay_ at bottom-right so they don't overlap
 				if (canvasContainer_) {
-					// Force size calculation before positioning
 					rasterOverridesOverlay_->adjustSize();
 
-					const int margin = 10;  // Tighter spacing to feel integrated with status bar
-			const int processButtonWidth = 160;  // Approximate width of Process button
-					const int overlayWidth = rasterOverridesOverlay_->width();
-					const int overlayHeight = rasterOverridesOverlay_->height();
+					static constexpr int kOverlayWidth  = 260;
+					static constexpr int kMarginRight   = 36;
+					static constexpr int kMarginBottom  = 36 + 36 + 10; // same as selectionOverlay_
+					static constexpr int kGap           = 6;
 
-					// Position at bottom center, shifted left to avoid Process button
-					const int x = (canvasContainer_->width() - overlayWidth - processButtonWidth) / 2;
-					const int y = canvasContainer_->height() - overlayHeight - margin;
+					const int selH = (selectionOverlay_ && selectionOverlay_->isVisible())
+						? selectionOverlay_->height() : 0;
+					const int rh = rasterOverridesOverlay_->height();
+					const int x  = canvasContainer_->width()  - kOverlayWidth - kMarginRight;
+					const int y  = canvasContainer_->height() - rh - kMarginBottom
+						- (selH > 0 ? selH + kGap : 0);
 
-					rasterOverridesOverlay_->move(x, y);
+					rasterOverridesOverlay_->move(std::max(8, x), std::max(8, y));
 				}
 				rasterOverridesOverlay_->setVisible(true);
 				rasterOverridesOverlay_->raise();
@@ -1150,6 +1153,7 @@ void MainWindow::resizeEvent(QResizeEvent *event) {
 	QTimer::singleShot(0, this, [this]() {
 		sanitizeWindowGeometryForCurrentScreen(false);
 		ensurePanelsVisible();
+		repositionCanvasOverlays();
 
 		// Reposition selection overlay (bottom-right above Process Job button)
 		if (selectionOverlay_ && selectionOverlay_->isVisible() && canvasContainer_) {
@@ -1161,6 +1165,23 @@ void MainWindow::resizeEvent(QResizeEvent *event) {
 			const int y = canvasContainer_->height() - overlayH      - kMarginBottom;
 			selectionOverlay_->move(std::max(8, x), std::max(8, y));
 			selectionOverlay_->raise();
+		}
+
+		// Reposition raster overrides overlay (above selectionOverlay_)
+		if (rasterOverridesOverlay_ && rasterOverridesOverlay_->isVisible() && canvasContainer_) {
+			static constexpr int kOverlayWidth  = 260;
+			static constexpr int kMarginRight   = 36;
+			static constexpr int kMarginBottom  = 36 + 36 + 10;
+			static constexpr int kGap           = 6;
+
+			const int selH = (selectionOverlay_ && selectionOverlay_->isVisible())
+				? selectionOverlay_->height() : 0;
+			const int rh = rasterOverridesOverlay_->height();
+			const int x  = canvasContainer_->width()  - kOverlayWidth - kMarginRight;
+			const int y  = canvasContainer_->height() - rh - kMarginBottom
+				- (selH > 0 ? selH + kGap : 0);
+			rasterOverridesOverlay_->move(std::max(8, x), std::max(8, y));
+			rasterOverridesOverlay_->raise();
 		}
 
 		if (!projectTabsOverlay_) return;
@@ -1498,6 +1519,7 @@ void MainWindow::applyDefaultDockLayout() {
 	}
 
 	layersDock_->setVisible(true);
+	repositionCanvasOverlays();
 
 	// NOTE: Do NOT call operationsDock_->setVisible(true) here. Briefly making
 	// a right-area dock visible before hiding it forces Qt's dock layout engine
@@ -1669,6 +1691,70 @@ void MainWindow::enforceDockLayoutSafety(QDockWidget *triggerDock) {
 
 	if (!sideDocks.isEmpty()) {
 		resizeDocks(sideDocks, sideWidths, Qt::Horizontal);
+	}
+}
+
+
+void MainWindow::repositionCanvasOverlays() {
+	if (!canvasContainer_) return;
+	const int cw = canvasContainer_->width();
+	const int ch = canvasContainer_->height();
+	if (cw < 1 || ch < 1) return;
+
+	// Left inset (right edge of the left tool compartment)
+	int leftInset = 8;
+	if (leftToolCompartmentContainer_ && leftToolCompartmentContainer_->isVisible()
+		&& leftToolCompartmentContainer_->parentWidget() == canvasContainer_) {
+		leftInset = leftToolCompartmentContainer_->geometry().right() + 4;
+	}
+
+	// AI tools compartment: left side, vertically centered
+	if (aiToolsCompartment_ && aiToolsCompartment_->parentWidget() == canvasContainer_) {
+		aiToolsCompartment_->adjustSize();
+		const int ah = aiToolsCompartment_->sizeHint().height();
+		const int ay = std::max(8, (ch - ah) / 2);
+		aiToolsCompartment_->move(leftInset, ay);
+		if (aiToolsCompartment_->isVisible()) aiToolsCompartment_->raise();
+	}
+
+	// Raster compartment: bottom-left
+	if (rasterCompartment_ && rasterCompartment_->parentWidget() == canvasContainer_) {
+		rasterCompartment_->adjustSize();
+		const int rh = rasterCompartment_->height();
+		const int ry = std::max(8, ch - rh - 8);
+		rasterCompartment_->move(leftInset, ry);
+		if (rasterCompartment_->isVisible()) rasterCompartment_->raise();
+	}
+
+	// Layers dock: bottom-left (below raster compartment or at bottom)
+	if (layersDock_ && layersDock_->parentWidget() == canvasContainer_) {
+		layersDock_->adjustSize();
+		const int lh = layersDock_->height();
+		const int ly = std::max(8, ch - lh - 8);
+		layersDock_->move(leftInset, ly);
+		if (layersDock_->isVisible()) layersDock_->raise();
+	}
+
+	// Raster settings dock: bottom-right
+	if (rasterSettingsDock_ && rasterSettingsDock_->parentWidget() == canvasContainer_) {
+		rasterSettingsDock_->adjustSize();
+		const int sw = rasterSettingsDock_->width();
+		const int sh = rasterSettingsDock_->height();
+		const int sx = std::max(8, cw - sw - 36);
+		const int sy = std::max(8, ch - sh - 8);
+		rasterSettingsDock_->move(sx, sy);
+		if (rasterSettingsDock_->isVisible()) rasterSettingsDock_->raise();
+	}
+
+	// Camera dock: bottom-center
+	if (cameraDockWidget_ && cameraDockWidget_->parentWidget() == canvasContainer_) {
+		cameraDockWidget_->adjustSize();
+		const int camW = cameraDockWidget_->width();
+		const int camH = cameraDockWidget_->height();
+		const int cx = std::max(8, (cw - camW) / 2);
+		const int cy = std::max(8, ch - camH - 8);
+		cameraDockWidget_->move(cx, cy);
+		if (cameraDockWidget_->isVisible()) cameraDockWidget_->raise();
 	}
 }
 

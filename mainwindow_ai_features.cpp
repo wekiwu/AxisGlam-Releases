@@ -18,6 +18,7 @@
 #include <QtConcurrent>
 #include <QStandardPaths>
 #include <QTime>
+#include <QDateTime>
 #include <QFileInfo>
 #include <QLabel>
 #include <QApplication>
@@ -42,9 +43,11 @@ void MainWindow::updateAiToolsPanelForSelection() {
 
 
 
-	// If selection changed while preview is active, cancel the preview
-
-	if (aiPreviewActive_) {
+	// If selection changed while preview is active, cancel the preview.
+	// But skip this during an AI-triggered doc refresh — the selection is
+	// temporarily cleared while showStructured() rebuilds items and will be
+	// restored afterward. Cancelling here would revert the just-applied result.
+	if (aiPreviewActive_ && !aiProcessingInProgress_) {
 
 		int newIdx = lastSelectionIndices_.isEmpty() ? -1 : lastSelectionIndices_.first();
 
@@ -75,22 +78,6 @@ void MainWindow::updateAiToolsPanelForSelection() {
 		}
 
 	}
-
-	QFile debugFile("ai_debug.txt");
-
-	const bool opened = debugFile.open(QIODevice::Append | QIODevice::Text);
-
-	if (opened) {
-
-		QTextStream out(&debugFile);
-
-		out << "Updating AI tools panel - hasImageSelected: " << (hasImageSelected ? "true" : "false") << " lastSelectionIndices_ size: " << lastSelectionIndices_.size() << "\n";
-
-		debugFile.close();
-
-	}
-
-	aiToolsPanel_->setEnabled(hasImageSelected);
 
 	aiToolsPanel_->setImageSelected(hasImageSelected);
 
@@ -317,6 +304,10 @@ void MainWindow::aiGenerateLivePreview(laserapp::ai::AiToolsPanel::Operation op)
 
 		debugFile.close();
 
+		statusBar()->showMessage(QStringLiteral("AI tools require a raster image. Import a PNG/JPG first."), 5000);
+
+		aiShowLoadingOverlay(false);
+
 		return;
 
 	}
@@ -339,15 +330,25 @@ void MainWindow::aiGenerateLivePreview(laserapp::ai::AiToolsPanel::Operation op)
 
 	}
 
-	aiPreviewActive_ = true;
-
 
 
 	// Load source image (always from original)
 
 	QImage srcImg = loadImageFromHref(aiPreviewOriginalHref_);
 
-	if (srcImg.isNull()) return;
+	if (srcImg.isNull()) {
+
+		statusBar()->showMessage(QStringLiteral("Failed to load source image for AI processing"), 5000);
+
+		aiPreviewOriginalHref_.clear();
+
+		aiPreviewShapeIndex_ = -1;
+
+		return;
+
+	}
+
+	aiPreviewActive_ = true;
 
 
 
@@ -510,43 +511,14 @@ void MainWindow::aiGenerateLivePreview(laserapp::ai::AiToolsPanel::Operation op)
 
 
 
-		QString error;
-
-		QImage result;
-
-		try {
-
-			result = laserapp::ai::AiModelRunner::instance().applyStyleTransfer(srcImg, params, &error);
-
-		} catch (...) {
-
-			result = QImage();
-
-			error = "Unexpected error";
-
-		}
-
-
-
-		if (result.isNull()) {
-
-			statusBar()->showMessage(QStringLiteral("Style transfer failed: ") + error, 3000);
-
-			aiShowLoadingOverlay(false);
-
-			return;
-
-		}
-
-
-
-		aiShowLoadingOverlay(false);
-		if (!structuredDoc_.has_value() || idx < 0 || idx >= structuredDoc_->shapes.size()) {
-			statusBar()->showMessage(QStringLiteral("Invalid shape index"), 3000);
-			return;
-		}
-		aiApplyPreviewToCanvas(idx, result);
-		statusBar()->showMessage(QStringLiteral("Preview ready - click Apply to finalize"), 3000);
+		QFuture<QImage> future = QtConcurrent::run([srcImg, params]() {
+			try {
+				return laserapp::ai::AiModelRunner::instance().applyStyleTransfer(srcImg, params);
+			} catch (...) {
+				return QImage();
+			}
+		});
+		aiStartPreviewWatcher(future, idx);
 
 	} else if (op == laserapp::ai::AiToolsPanel::Operation::DepthEstimation) {
 
@@ -568,45 +540,14 @@ void MainWindow::aiGenerateLivePreview(laserapp::ai::AiToolsPanel::Operation op)
 
 
 
-		// Call depth estimation function (Sobel or luminance depending on mode)
-
-		QString error;
-
-		QImage result;
-
-		try {
-
-			result = laserapp::ai::AiModelRunner::instance().estimateDepth(srcImg, params, &error);
-
-		} catch (...) {
-
-			result = QImage();
-
-			error = "Unexpected error";
-
-		}
-
-
-
-		if (result.isNull()) {
-
-			statusBar()->showMessage(QStringLiteral("Depth estimation failed: ") + error, 3000);
-
-			aiShowLoadingOverlay(false);
-
-			return;
-
-		}
-
-
-
-		aiShowLoadingOverlay(false);
-		if (!structuredDoc_.has_value() || idx < 0 || idx >= structuredDoc_->shapes.size()) {
-			statusBar()->showMessage(QStringLiteral("Invalid shape index"), 3000);
-			return;
-		}
-		aiApplyPreviewToCanvas(idx, result);
-		statusBar()->showMessage(QStringLiteral("Preview ready - click Apply to finalize"), 3000);
+		QFuture<QImage> future = QtConcurrent::run([srcImg, params]() {
+			try {
+				return laserapp::ai::AiModelRunner::instance().estimateDepth(srcImg, params);
+			} catch (...) {
+				return QImage();
+			}
+		});
+		aiStartPreviewWatcher(future, idx);
 
 	} else if (op == laserapp::ai::AiToolsPanel::Operation::Colorize) {
 
@@ -1402,13 +1343,39 @@ void MainWindow::aiApplyPreviewToCanvas(int shapeIdx, const QImage &img) {
 
 
 
+		// Ensure the image is in a format that QImage::save("*.png") handles universally.
+
+		// Depth estimation fallbacks return Format_Grayscale8 which some downstream
+
+		// loaders may not handle correctly.
+
+		QImage toSave = img;
+
+		if (toSave.format() != QImage::Format_ARGB32 && toSave.format() != QImage::Format_RGB32
+
+		    && toSave.format() != QImage::Format_ARGB32_Premultiplied) {
+
+			toSave = toSave.convertToFormat(QImage::Format_ARGB32);
+
+		}
+
+
+
 		// Save to temporary file instead of data URI to avoid overloading SVG
+
+		static std::atomic<int> sCounter{0};
 
 		QString tempDir = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
 
-		QString tempFile = tempDir + QStringLiteral("/laserapp_ai_preview_") + QString::number(QTime::currentTime().msec()) + QStringLiteral(".png");
+		QString tempFile = tempDir + QStringLiteral("/laserapp_ai_preview_")
 
-		if (!img.save(tempFile)) {
+			+ QString::number(QDateTime::currentMSecsSinceEpoch())
+
+			+ QStringLiteral("_") + QString::number(sCounter.fetch_add(1))
+
+			+ QStringLiteral(".png");
+
+		if (!toSave.save(tempFile)) {
 
 			statusBar()->showMessage(QStringLiteral("Failed to save preview image"), 3000);
 
@@ -1471,6 +1438,10 @@ void MainWindow::aiRefreshStructuredDoc() {
 		return;
 
 	}
+
+	// Guard: prevent updateAiToolsPanelForSelection from cancelling the
+	// preview while showStructured() rebuilds items (selection temporarily clears).
+	aiProcessingInProgress_ = true;
 
 
 
@@ -1544,8 +1515,12 @@ void MainWindow::aiRefreshStructuredDoc() {
 
 		svgBytes);
 
+	// Restore the selection that was active before the view rebuild.
+	if (!prevSel.isEmpty()) {
+		preview_->setSelectedShapeIndices(prevSel);
+	}
 
-
+	aiProcessingInProgress_ = false;
 	statusBar()->showMessage(QStringLiteral("Refresh complete"), 3000);
 
 }

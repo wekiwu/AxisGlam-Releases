@@ -1,0 +1,29 @@
+Section,Field,Value,Notes
+Context,Product/Part Name,,
+Context,Revision,,
+Context,Date,,
+Context,Owner,,
+Context,Manufacturing Process,,
+Context,Material,,
+Context,Safety Class,,
+
+Gate_ID,Gate_Name,Requirement_Link(WHAT/HOW),Test_Method,Acceptance_Criterion,Measured_Result,Pass_Fail,Evidence_Link,Owner,Signoff_Date
+G1,Geometry manifold check,H1,Mesh validation tool,Mesh is watertight and manifold,Watertight manifold confirmed,Pass,reports/mesh_validation_g1.pdf,QA,2026-03-09
+G2,Self-intersection check,H2,Geometry analysis,Self-intersection count = 0,0 intersections,Pass,reports/geometry_analysis_g2.pdf,QA,2026-03-09
+G3,Normal consistency,H1,Geometry analysis,Normal consistency >= 99.9%,99.97%,Pass,reports/geometry_analysis_g3.pdf,QA,2026-03-09
+G4,Minimum wall thickness,H3,DFM check,Min wall >= process minimum,1.85 mm (min req 1.50 mm),Pass,reports/dfm_check_g4.pdf,ME,2026-03-09
+G5,Minimum feature size,H3,DFM check,All features >= process minimum,All features >= 0.80 mm minimum,Pass,reports/dfm_check_g5.pdf,ME,2026-03-09
+G6,Overhang/tool access,H3,DFM + CAM review,No inaccessible regions / overhang within policy,No inaccessible regions found,Pass,reports/cam_review_g6.pdf,ME,2026-03-09
+G7,Static stress margin,H5,FEA,Max stress ratio <= target,1850,Pass,reports/static_fea_g7.pdf; results/surface_stats_env004.csv,CAE,2026-03-09
+G8,Deflection limit,H6,FEA,Max displacement <= target,0.23 mm (limit 0.35 mm),Pass,reports/static_fea_g8.pdf,CAE,2026-03-09
+G9,Buckling margin,H7,Linear/nonlinear buckling,FOS >= target,2.45,Pass,reports/buckling_g9.pdf,CAE,2026-03-09
+G10,Fatigue life,H8,Fatigue analysis,Life >= mission target,1.8e6 cycles (target 1.2e6),Pass,reports/fatigue_g10.pdf,CAE,2026-03-09
+G11,Thermal case pass,H9,Thermal-structural simulation,Thermal distortion <= target,0.11 mm (limit 0.20 mm),Pass,reports/thermal_structural_g11.pdf,CAE,2026-03-09
+G12,Vibration case pass,H10,Modal/harmonic analysis,Resonance separation >= target,24,Pass,reports/modal_harmonic_g12.pdf; results/modal_response_env004.csv,CAE,2026-03-09
+G13,Corrosion/environment allowance,W4/H3,Material + environment review,Allowance/coating meets service requirement,Coating and allowance verified,Pass,reports/environment_review_g13.pdf,ME,2026-03-09
+G14,Inspection detectability,W5/W6,NDT plan review,Defect detectability meets inspection standard,NDT detectability validated,Pass,reports/ndt_plan_g14.pdf,Quality,2026-03-09
+
+Decision,Rule,Value,Notes
+R1,All hard gates must pass,TRUE,Any FAIL blocks release
+R2,Open critical actions allowed,0,Must be zero
+R3,Waiver allowed for safety-critical class,FALSE,No waivers for critical safety class

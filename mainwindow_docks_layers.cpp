@@ -260,12 +260,7 @@ void MainWindow::createLayersDock() {
 
 
 
-	// Stack onto canvas grid cell (1,1) aligned to bottom-left
-	if (auto *cGrid = qobject_cast<QGridLayout*>(canvasContainer_->layout())) {
-
-		cGrid->addWidget(layersDock_, 1, 1, Qt::AlignBottom | Qt::AlignLeft);
-
-	}
+	// Floating child — NOT in the grid layout (prevents crect corruption).
 	layersDock_->raise();
 
 	if (toggleLayersDockAction_) {
@@ -280,7 +275,10 @@ void MainWindow::createLayersDock() {
 
 				layersDock_->setVisible(visible);
 
-				if (visible) layersDock_->raise();
+				if (visible) {
+					repositionCanvasOverlays();
+					layersDock_->raise();
+				}
 
 			}
 

@@ -26,18 +26,90 @@ from typing import Dict, List, Tuple
 PASS_VALUES = {"pass", "p", "yes", "y", "true", "1"}
 
 
+def _sanitize_row(row: Dict[str, str]) -> Dict[str, str]:
+    out: Dict[str, str] = {}
+    for k, v in row.items():
+        if k is None:
+            continue
+        out[str(k)] = "" if v is None else str(v)
+    return out
+
+
 def read_csv(path: pathlib.Path) -> List[Dict[str, str]]:
     with path.open("r", newline="", encoding="utf-8") as f:
-        return list(csv.DictReader(f))
+        return [_sanitize_row(r) for r in csv.DictReader(f)]
 
 
 def write_csv(path: pathlib.Path, rows: List[Dict[str, str]]) -> None:
     if not rows:
         return
+    clean_rows = [_sanitize_row(r) for r in rows]
+    fieldnames = [k for k in clean_rows[0].keys() if k is not None]
     with path.open("w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
+        w = csv.DictWriter(f, fieldnames=fieldnames, extrasaction="ignore")
         w.writeheader()
-        w.writerows(rows)
+        w.writerows(clean_rows)
+
+
+def _read_all_rows(path: pathlib.Path) -> List[List[str]]:
+    with path.open("r", newline="", encoding="utf-8") as f:
+        return [["" if c is None else str(c) for c in row] for row in csv.reader(f)]
+
+
+def _read_section_rows(path: pathlib.Path, required_headers: List[str]) -> List[Dict[str, str]]:
+    all_rows = _read_all_rows(path)
+    req = {h.strip() for h in required_headers}
+    for i, row in enumerate(all_rows):
+        header = [c.strip() for c in row]
+        if not req.issubset(set(header)):
+            continue
+        out: List[Dict[str, str]] = []
+        for j in range(i + 1, len(all_rows)):
+            r = all_rows[j]
+            if not any(c.strip() for c in r):
+                break
+            if req.issubset({c.strip() for c in r}):
+                continue
+            padded = list(r) + [""] * max(0, len(header) - len(r))
+            row_map = {header[k]: padded[k].strip() for k in range(len(header)) if header[k]}
+            if any(v for v in row_map.values()):
+                out.append(row_map)
+        return out
+    return []
+
+
+def _apply_updates_to_section_file(
+    path: pathlib.Path,
+    required_headers: List[str],
+    key_column: str,
+    updates: Dict[str, Dict[str, str]],
+    updater,
+) -> None:
+    all_rows = _read_all_rows(path)
+    req = {h.strip() for h in required_headers}
+    for i, row in enumerate(all_rows):
+        header = [c.strip() for c in row]
+        if not req.issubset(set(header)):
+            continue
+        index = {name: idx for idx, name in enumerate(header)}
+        if key_column not in index:
+            return
+        for j in range(i + 1, len(all_rows)):
+            r = all_rows[j]
+            if not any(c.strip() for c in r):
+                break
+            if req.issubset({c.strip() for c in r}):
+                continue
+            padded = list(r) + [""] * max(0, len(header) - len(r))
+            row_map = {header[k]: padded[k].strip() for k in range(len(header)) if header[k]}
+            key = row_map.get(key_column, "").strip()
+            if key and key in updates:
+                updater(row_map, updates[key])
+                all_rows[j] = [row_map.get(col, "") for col in header]
+        with path.open("w", newline="", encoding="utf-8") as f:
+            writer = csv.writer(f)
+            writer.writerows(all_rows)
+        return
 
 
 def to_float(v: str, default: float = 0.0) -> float:
@@ -195,8 +267,8 @@ def main() -> None:
 
     metrics = load_metrics(read_csv(metrics_file))
     mapping_rows = read_csv(mapping_file)
-    gate_rows = read_csv(gate_file)
-    mri_rows = read_csv(mri_file)
+    gate_rows = _read_section_rows(gate_file, ["Gate_ID", "Pass_Fail", "Evidence_Link"])
+    mri_rows = _read_section_rows(mri_file, ["Category_ID", "Category_Score_0to100"])
 
     gate_updates, category_updates = compute_updates(metrics, mapping_rows)
 
@@ -206,8 +278,35 @@ def main() -> None:
     if args.apply:
         gate_rows = apply_gate_updates(gate_rows, gate_updates)
         mri_rows = apply_category_updates(mri_rows, category_updates)
-        write_csv(gate_file, gate_rows)
-        write_csv(mri_file, mri_rows)
+        gate_updates_by_id = {u["Gate_ID"]: u for u in gate_updates if (u.get("Gate_ID") or "").strip()}
+        cat_updates_by_id = {u["Category_ID"]: u for u in category_updates if (u.get("Category_ID") or "").strip()}
+
+        def _gate_updater(row_map: Dict[str, str], upd: Dict[str, str]) -> None:
+            if is_truthy(upd.get("Write_Measured_Result", "Y"), True):
+                row_map["Measured_Result"] = upd.get("Measured_Result", row_map.get("Measured_Result", ""))
+            row_map["Pass_Fail"] = upd.get("Pass_Fail", row_map.get("Pass_Fail", ""))
+            evidence = row_map.get("Evidence_Link", "")
+            source = upd.get("Source_File", "")
+            if source and source not in evidence:
+                row_map["Evidence_Link"] = source if not evidence else f"{evidence}; {source}"
+
+        def _category_updater(row_map: Dict[str, str], upd: Dict[str, str]) -> None:
+            row_map["Category_Score_0to100"] = upd.get("Category_Score_0to100", row_map.get("Category_Score_0to100", ""))
+
+        _apply_updates_to_section_file(
+            gate_file,
+            ["Gate_ID", "Pass_Fail", "Evidence_Link"],
+            "Gate_ID",
+            gate_updates_by_id,
+            _gate_updater,
+        )
+        _apply_updates_to_section_file(
+            mri_file,
+            ["Category_ID", "Category_Score_0to100"],
+            "Category_ID",
+            cat_updates_by_id,
+            _category_updater,
+        )
 
     passed, total = gate_pass_ratio(gate_rows if args.apply else apply_gate_updates(gate_rows, gate_updates))
     summary = [

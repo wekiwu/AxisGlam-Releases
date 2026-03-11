@@ -1,0 +1,6 @@
+Mapping_ID,Metric_Name,Target_Type,Target_ID,Comparison,Threshold_Min,Threshold_Max,Pass_Score,Fail_Score,Weight,Write_Measured_Result,Notes
+MAP-001,separation_margin_percent,Gate,G12,>=,20,,100,0,1.0,Y,Pass when modal separation remains above 20%
+MAP-002,max_surface_pressure,Gate,G7,<=,,2200,100,0,1.0,Y,Map pressure bound into stress-risk gate proxy if direct FEA unavailable
+MAP-003,drag_coefficient,Category,C4,<=,,0.95,90,40,1.0,Y,Lower drag is better for aero stability and control margin
+MAP-004,rms_accel_response,Category,C3,<=,,0.80,88,35,1.0,Y,Lower vibration response improves structural robustness
+MAP-005,separation_margin_percent,Category,C4,>=,20,,95,30,1.0,Y,Higher separation margin boosts environmental robustness

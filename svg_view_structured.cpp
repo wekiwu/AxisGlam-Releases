@@ -1567,7 +1567,7 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 				// Recompute dimensions in case mask changed the bitmap.
 				w = imgResProcessed.width(); h = imgResProcessed.height();
 			}
-			if (w > 0 && h > 0) {
+			if (w > 0 && h > 0 && !skipAutoClearForImport) {
 				const int band = std::max(4, std::min(16, std::min(w,h)/32));
 				QHash<uint32_t,int> counts;
 				auto addPixel = [&](int x, int y){ QRgb px = reinterpret_cast<const QRgb*>(work.constScanLine(y))[x]; uint32_t key = (qRed(px)<<16) | (qGreen(px)<<8) | (qBlue(px)); counts[key]++; };
@@ -1839,7 +1839,10 @@ void SvgView::showStructured(const laserapp::SvgDocument &doc,
 						// in-document. First prefer element-level rasterization when an
 						// element id exists; otherwise fall back to a full-document
 						// render-and-crop which can reproduce ancestor-applied effects.
-						if (trans == 0) {
+						// Skip this entirely for user-imported raster images (file:// or
+						// data:image/) — their directly-decoded pixmap is already correct
+						// and re-rendering via QSvgRenderer produces partial/wrong results.
+						if (trans == 0 && !skipAutoClearForImport) {
 							// Determine element bounds (prefer renderer-calculated bounds when an id exists)
 							QRectF bounds = shape.rect;
 							QSize targetPx;

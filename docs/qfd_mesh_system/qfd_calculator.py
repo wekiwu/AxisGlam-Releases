@@ -48,7 +48,42 @@ class MriModel:
 
 def _read_csv(path: pathlib.Path) -> List[Dict[str, str]]:
     with path.open("r", newline="", encoding="utf-8") as f:
-        return list(csv.DictReader(f))
+        out: List[Dict[str, str]] = []
+        for row in csv.DictReader(f):
+            clean: Dict[str, str] = {}
+            for k, v in row.items():
+                if k is None:
+                    continue
+                clean[str(k)] = "" if v is None else str(v)
+            out.append(clean)
+        return out
+
+
+def _read_all_rows(path: pathlib.Path) -> List[List[str]]:
+    with path.open("r", newline="", encoding="utf-8") as f:
+        return [[("" if c is None else str(c)).strip() for c in row] for row in csv.reader(f)]
+
+
+def _read_section_csv(path: pathlib.Path, required_headers: List[str]) -> List[Dict[str, str]]:
+    rows = _read_all_rows(path)
+    required = {h.strip() for h in required_headers if h.strip()}
+    for i, row in enumerate(rows):
+        header = [c.strip() for c in row]
+        if not required.issubset(set(header)):
+            continue
+        out: List[Dict[str, str]] = []
+        for j in range(i + 1, len(rows)):
+            r = rows[j]
+            if not any(c.strip() for c in r):
+                break
+            if required.issubset(set(r)):
+                continue
+            padded = list(r) + [""] * max(0, len(header) - len(r))
+            row_map = {header[k]: padded[k].strip() for k in range(len(header)) if header[k]}
+            if any(v for v in row_map.values()):
+                out.append(row_map)
+        return out
+    return []
 
 
 def _to_float(value: str, default: float = 0.0) -> float:
@@ -59,15 +94,15 @@ def _to_float(value: str, default: float = 0.0) -> float:
 
 
 def parse_qfd(path: pathlib.Path) -> Tuple[Dict[str, float], List[HowRow], Dict[Tuple[str, str], float]]:
-    rows = _read_csv(path)
+    what_rows = _read_section_csv(path, ["WHAT_ID", "Importance_1to5"])
+    how_input_rows = _read_section_csv(path, ["HOW_ID", "Engineering Characteristic (HOW)"])
 
     what_importance: Dict[str, float] = {}
     how_rows: List[HowRow] = []
     relationships: Dict[Tuple[str, str], float] = {}
 
-    for r in rows:
+    for r in what_rows:
         what_id = (r.get("WHAT_ID") or "").strip()
-        how_id = (r.get("HOW_ID") or "").strip()
 
         if what_id:
             imp = _to_float(r.get("Importance_1to5", "0"))
@@ -76,6 +111,8 @@ def parse_qfd(path: pathlib.Path) -> Tuple[Dict[str, float], List[HowRow], Dict[
                 key = f"HOW_{idx}"
                 relationships[(what_id, f"H{idx}")] = _to_float(r.get(key, "0"))
 
+    for r in how_input_rows:
+        how_id = (r.get("HOW_ID") or "").strip()
         if how_id:
             how_rows.append(
                 HowRow(
@@ -120,7 +157,9 @@ def compute_qfd(what_importance: Dict[str, float], how_rows: List[HowRow], relat
 
 
 def parse_mri(path: pathlib.Path) -> MriModel:
-    rows = _read_csv(path)
+    context_rows = _read_section_csv(path, ["Section", "Field", "Value", "Notes"])
+    category_rows = _read_section_csv(path, ["Category_ID", "Weight_Percent", "Category_Score_0to100"])
+    scoring_rows = _read_section_csv(path, ["Scoring_Guide", "Rule", "Value", "Notes"])
     threshold = 85.0
     safety_class = "high"
     categories: List[Tuple[str, float, float]] = []
@@ -129,8 +168,7 @@ def parse_mri(path: pathlib.Path) -> MriModel:
     structural_floor = 80.0
     environmental_floor = 75.0
 
-    for r in rows:
-        section = (r.get("Section") or "").strip().lower()
+    for r in category_rows:
         cat_id = (r.get("Category_ID") or "").strip()
         if cat_id:
             w = _to_float(r.get("Weight_Percent", "0")) / 100.0
@@ -138,21 +176,22 @@ def parse_mri(path: pathlib.Path) -> MriModel:
             categories.append((cat_id, w, score))
             category_scores[cat_id] = score
 
+    for r in context_rows:
         if (r.get("Field") or "").strip() == "Release MRI Threshold":
             threshold = _to_float(r.get("Value", "85"), 85.0)
 
         if (r.get("Field") or "").strip() == "Safety Class":
             safety_class = (r.get("Value") or "high").strip().lower()
 
-        if section == "scoring_guide":
-            rule = (r.get("Rule") or "").strip().lower()
-            value = _to_float(r.get("Value", "0"), 0.0)
-            if "penalty rule" in rule:
-                penalty_per_nonconformance = abs(value)
-            elif "structural category minimum" in rule:
-                structural_floor = value
-            elif "environmental category minimum" in rule:
-                environmental_floor = value
+    for r in scoring_rows:
+        rule = (r.get("Rule") or "").strip().lower()
+        value = _to_float(r.get("Value", "0"), 0.0)
+        if "penalty rule" in rule:
+            penalty_per_nonconformance = abs(value)
+        elif "structural category minimum" in rule:
+            structural_floor = value
+        elif "environmental category minimum" in rule:
+            environmental_floor = value
 
     return MriModel(
         threshold=threshold,
@@ -166,7 +205,7 @@ def parse_mri(path: pathlib.Path) -> MriModel:
 
 
 def parse_gates(path: pathlib.Path) -> Tuple[bool, int, int]:
-    rows = _read_csv(path)
+    rows = _read_section_csv(path, ["Gate_ID", "Pass_Fail"])
     total = 0
     failed = 0
     for r in rows:
@@ -267,11 +306,19 @@ def compute_mri(
 def write_csv(path: pathlib.Path, rows: List[Dict[str, str]]) -> None:
     if not rows:
         return
-    fieldnames = list(rows[0].keys())
+    clean_rows: List[Dict[str, str]] = []
+    for row in rows:
+        clean: Dict[str, str] = {}
+        for k, v in row.items():
+            if k is None:
+                continue
+            clean[str(k)] = "" if v is None else str(v)
+        clean_rows.append(clean)
+    fieldnames = [k for k in clean_rows[0].keys() if k is not None]
     with path.open("w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        writer = csv.DictWriter(f, fieldnames=fieldnames, extrasaction="ignore")
         writer.writeheader()
-        writer.writerows(rows)
+        writer.writerows(clean_rows)
 
 
 def main() -> None:

@@ -802,10 +802,6 @@ void AiToolsPanel::onSettingChanged() {
 	if (onSettingsChanged) {
 		onSettingsChanged();
 	}
-	// Auto-preview if enabled
-	if (showPreviewCheck_->isChecked() && onPreviewRequested) {
-		onPreviewRequested(currentOperation());
-	}
 }
 
 void AiToolsPanel::onApplyClicked() {

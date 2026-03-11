@@ -9,7 +9,9 @@
 #if !defined(__ANDROID__) && defined(LASERAPP_USE_QT_SERIALPORT) && LASERAPP_USE_QT_SERIALPORT
 #include <QSerialPortInfo>
 #endif
+#if !defined(LASERAPP_WASM_BUILD)
 #include <QNetworkInterface>
+#endif
 #include <QNetworkReply>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -496,6 +498,7 @@ void DiscoveredMachinesCompartment::startNetworkScan() {
 	if (!savedHost.isEmpty()) {
 		seenHosts.insert(savedHost);
 	}
+#if !defined(LASERAPP_WASM_BUILD)
 	const auto interfaces = QNetworkInterface::allInterfaces();
 	for (const auto &iface : interfaces) {
 		if (!(iface.flags() & QNetworkInterface::IsUp)) continue;
@@ -509,6 +512,7 @@ void DiscoveredMachinesCompartment::startNetworkScan() {
 			}
 		}
 	}
+#endif
 
 	auto enqueueHost = [this, &seenHosts, &localIps](const QString &hostStr) {
 		if (hostStr.startsWith("169.254.")) return;

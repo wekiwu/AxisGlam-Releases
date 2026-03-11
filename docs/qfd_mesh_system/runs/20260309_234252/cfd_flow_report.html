@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CFD 3D Flow Report</title>
+<style>
+body{font-family:Segoe UI,Arial,sans-serif;margin:22px;background:#f5f8fc;color:#1f2a3d}
+.card{background:#fff;border:1px solid #d9e1ef;border-radius:12px;padding:14px;margin-bottom:12px}
+.title{font-size:22px;font-weight:700}
+.muted{color:#5f708b;font-size:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.k{font-size:12px;text-transform:uppercase;color:#5d6c83}
+.v{font-size:18px;font-weight:600}
+table{width:100%;border-collapse:collapse}
+th,td{border:1px solid #d9e1ef;padding:8px;font-size:12px;text-align:left}
+th{background:#eef3fb}
+.missing{padding:12px;border:1px dashed #b8c6de;border-radius:10px;background:#f7faff;color:#42526b}
+</style>
+</head>
+<body>
+  <div class="card"><div class="title">CFD 3D Flow And Load Evidence</div><div class="muted">Run folder: D:\Github\LaserApp\docs\qfd_mesh_system\runs\20260309_234252</div></div>
+  <div class="card"><div class="k">Animation Source</div><div class="v" style="font-size:14px">No animation file found</div><div style="margin-top:10px"><div class="missing">No animation file found. Add flow_animation.mp4/animation.mp4 to the QFD folder or pass --animation-path.</div></div></div>
+  <div class="card"><div class="grid">
+    <div><div class="k">Drag</div><div class="v">0.82 dimensionless</div></div>
+    <div><div class="k">Stress/Pressure</div><div class="v">1850 Pa</div></div>
+    <div><div class="k">Lift</div><div class="v">0.15 dimensionless</div></div>
+    <div><div class="k">Vibration/Separation</div><div class="v">0.62 g</div></div>
+  </div></div>
+  <div class="card"><h3 style="margin-top:0">Mapped Gate Results</h3>
+    <table><thead><tr><th>Gate</th><th>Metric</th><th>Measured</th><th>Pass/Fail</th></tr></thead><tbody><tr><td>G12</td><td>separation_margin_percent</td><td>24 percent</td><td>Pass</td></tr><tr><td>G7</td><td>max_surface_pressure</td><td>1850 Pa</td><td>Pass</td></tr></tbody></table>
+  </div>
+</body></html>

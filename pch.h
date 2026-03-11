@@ -125,7 +125,9 @@
 #include <QtNetwork/QAbstractSocket>
 #include <QtNetwork/QHostAddress>
 #include <QtNetwork/QHostInfo>
+#if !defined(LASERAPP_WASM_BUILD)
 #include <QtNetwork/QNetworkInterface>
+#endif
 #include <QtNetwork/QTcpSocket>
 
 // Qt Svg

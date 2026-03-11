@@ -445,8 +445,11 @@ void MainWindow::createAiToolsDock() {
 
 				} else {
 
+					const bool hadPreview = aiPreviewActive_;
 					aiGenerateLivePreview(op);
-					statusBar()->showMessage(QStringLiteral("Preview generated. Click Apply again to commit."), 3000);
+					if (aiPreviewActive_ && !hadPreview) {
+						statusBar()->showMessage(QStringLiteral("Preview generated. Click Apply again to commit."), 3000);
+					}
 
 				}
 
@@ -1753,13 +1756,12 @@ void MainWindow::createAiToolsCompartment() {
 			compartmentManager_->registerCompartment("AiTools", aiToolsCompartment_, 50);
 		}
 		
-		// Place on canvas grid at left side
-		if (auto *cGrid = qobject_cast<QGridLayout*>(canvasContainer_->layout())) {
-			cGrid->addWidget(aiToolsCompartment_, 1, 1, Qt::AlignLeft | Qt::AlignVCenter);
-		}
-		
-		aiToolsCompartment_->setVisible(false);  // Start hidden, toggle by clicking AI button
+		// Position as a floating child — NOT in the grid layout.
+		// Adding togglable widgets to the QGridLayout corrupts
+		// QMainWindowLayout's crect on visibility changes.
+		aiToolsCompartment_->setVisible(false);
 		aiToolsCompartment_->raise();
+		repositionCanvasOverlays();
 
 		// Any button opens the AI Tools dock with the selected operation
 		connect(aiToolsCompartment_, &AiToolsCompartment::operationRequested, this, [this](int opIndex) {
@@ -3656,7 +3658,10 @@ void MainWindow::createDefaultCompartment() {
 		connect(rasterSettingsBtn_, &QToolButton::toggled, this, [this](bool checked) {
 			if (!rasterSettingsDock_) return;
 			rasterSettingsDock_->setVisible(checked);
-			if (checked) rasterSettingsDock_->raise();
+			if (checked) {
+				repositionCanvasOverlays();
+				rasterSettingsDock_->raise();
+			}
 		});
 		if (rasterSettingsDock_) {
 			QSignalBlocker b(rasterSettingsBtn_);
@@ -3686,7 +3691,10 @@ void MainWindow::createDefaultCompartment() {
 			if (!aiToolsCompartment_) return;
 			const bool isVisible = aiToolsCompartment_->isVisible();
 			aiToolsCompartment_->setVisible(!isVisible);
-			if (!isVisible) aiToolsCompartment_->raise();
+			if (!isVisible) {
+				repositionCanvasOverlays();
+				aiToolsCompartment_->raise();
+			}
 		});
 
 		auto *imageMarketplaceBtn = addToolBtn(imageLayout, "trace", "Marketplace", nullptr);
@@ -3775,7 +3783,10 @@ void MainWindow::createDefaultCompartment() {
 			if (!aiToolsCompartment_) return;
 			const bool vis = aiToolsCompartment_->isVisible();
 			aiToolsCompartment_->setVisible(!vis);
-			if (!vis) aiToolsCompartment_->raise();
+			if (!vis) {
+				repositionCanvasOverlays();
+				aiToolsCompartment_->raise();
+			}
 		});
 
 		layout->addWidget(panelGrid);
@@ -3929,16 +3940,13 @@ void MainWindow::createRasterCompartment() {
 				const bool isVisible = aiToolsCompartment_->isVisible();
 				aiToolsCompartment_->setVisible(!isVisible);
 				if (!isVisible) {
+					repositionCanvasOverlays();
 					aiToolsCompartment_->raise();
 				}
 			}
 		});
 		
-		// Position at bottom-left of canvas
-		if (auto *cGrid = qobject_cast<QGridLayout*>(canvasContainer_->layout())) {
-			cGrid->addWidget(rasterCompartment_, 1, 1, Qt::AlignBottom | Qt::AlignLeft);
-		}
-		
+		// Floating child — NOT in the grid layout (prevents crect corruption).
 		// Shadow for raster bar
 		{
 			auto *shadow = new QGraphicsDropShadowEffect(rasterCompartment_);
