@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reddit Comments 3 - Personalized Trial-Key Outreach</title>
+  <style>
+    :root {
+      --bg: #f7f4ee;
+      --panel: #fffaf0;
+      --ink: #1f1f1f;
+      --muted: #5d5d5d;
+      --accent: #c24d2c;
+      --accent-2: #0f6b5b;
+      --line: #e2d8c6;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: "Segoe UI", "Trebuchet MS", Verdana, sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 10% 10%, #fff7e6 0%, transparent 35%),
+        radial-gradient(circle at 90% 90%, #e6f7f3 0%, transparent 30%),
+        var(--bg);
+      line-height: 1.5;
+    }
+
+    .wrap {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 28px 18px 40px;
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: 32px;
+      letter-spacing: 0.4px;
+    }
+
+    .subtitle {
+      margin: 0 0 20px;
+      color: var(--muted);
+      font-size: 15px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 14px;
+      margin: 12px 0;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.05);
+    }
+
+    .card h2 {
+      margin: 0 0 6px;
+      font-size: 19px;
+    }
+
+    .meta {
+      margin: 0 0 10px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .meta a {
+      color: var(--accent-2);
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    .meta a:hover { text-decoration: underline; }
+
+    textarea {
+      width: 100%;
+      min-height: 160px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 10px;
+      font: 14px/1.45 "Consolas", "Cascadia Code", monospace;
+      background: #fff;
+      color: #262626;
+      resize: vertical;
+    }
+
+    .btnrow {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      border: 1px solid var(--accent);
+      background: var(--accent);
+      color: #fff;
+      border-radius: 9px;
+      padding: 8px 12px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 13px;
+    }
+
+    button.alt {
+      border-color: #7b7b7b;
+      background: #f5f5f5;
+      color: #333;
+    }
+
+    .hint {
+      margin-top: 18px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    @media (max-width: 640px) {
+      h1 { font-size: 26px; }
+      textarea { min-height: 180px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <h1>Reddit Comments 3</h1>
+    <p class="subtitle">Personalized, help-first replies with a soft trial-key offer. Edit names/details before posting.</p>
+
+    <section class="card">
+      <h2>1) xTool + LightBurn Workaround</h2>
+      <p class="meta">Thread: <a href="https://www.reddit.com/r/lasercutting/comments/1rpxf2j/xtool_doesnt_natively_support_lightburn_but_is/" target="_blank" rel="noopener">r/lasercutting - xTool does not natively support LightBurn, workaround?</a></p>
+      <textarea id="msg1">Good question. If your exact xTool model is not directly supported, the clean path is usually one of these:
+
+1) Run it in the native app for motion/camera features, then import/export vectors from LightBurn
+2) Use a supported control board profile only if your firmware path is confirmed by other owners of that exact model
+3) Keep test jobs tiny first (low power, simple geometry) so you can validate coordinate direction, scaling, and origin behavior safely
+
+If you want, I can help you build a 5-minute compatibility checklist for your exact machine + firmware revision so you do not waste material.
+
+Also, full disclosure: I am building AxisGlam (laser design/control software). If you want, I can send you a free trial key and you can compare workflow side-by-side with your current stack. No pressure at all.</textarea>
+      <div class="btnrow">
+        <button onclick="copyText('msg1')">Copy Comment</button>
+        <button class="alt" onclick="resetText('msg1')">Reset</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>2) LightBurn + OmTech 70W Problem</h2>
+      <p class="meta">Thread: <a href="https://www.reddit.com/r/lasercutting/comments/1rput1j/problem_with_lightburn_and_omtech_70w_co2/" target="_blank" rel="noopener">r/lasercutting - Problem with LightBurn and OmTech 70W CO2</a></p>
+      <textarea id="msg2">That symptom usually points to one of three root causes: wrong machine profile dimensions, axis direction mismatch, or origin/start-from mode mismatch.
+
+Quick isolate flow:
+- Confirm device profile bed size exactly matches your OmTech model
+- Run a tiny 20mm square near machine origin and check direction/scaling
+- Verify start mode (Absolute Coords vs Current Position) and where your physical origin actually is
+- If results are mirrored or offset, check axis inversion and home corner settings
+
+If you share a screenshot of your device settings page + one failed preview/output photo, I can likely pinpoint it quickly.
+
+And transparent note: I build AxisGlam. Happy to send you a trial key if you want a second software path while troubleshooting, but I am also glad to just help debug your current setup.</textarea>
+      <div class="btnrow">
+        <button onclick="copyText('msg2')">Copy Comment</button>
+        <button class="alt" onclick="resetText('msg2')">Reset</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>3) LightBurn File Organization</h2>
+      <p class="meta">Thread: <a href="https://www.reddit.com/r/lasercutting/comments/1rnx3or/lightburn_file_organization/" target="_blank" rel="noopener">r/lasercutting - LightBurn file organization</a></p>
+      <textarea id="msg3">This is the same pain almost everyone hits after a few months. What has worked well for teams I help:
+
+- Top folders by output type: Signs, Jigs, Fixtures, Gifts, ClientWork
+- Then by material and thickness: Birch_3mm, Acrylic_2mm, etc.
+- Put machine profile and cut-test metadata in filename suffixes, for example:
+  coaster_round__birch3mm__omtech70w__v2.lbrn2
+- Keep one "templates" folder for reusable parametric bases and one "production" folder for locked final runs
+
+If useful, I can share a starter folder schema + naming convention you can drop in today.
+
+Disclosure: I am building AxisGlam and we are focusing hard on cleaner project management. If you want, I can offer a free trial key and you can see whether the organization flow is better for your workflow.</textarea>
+      <div class="btnrow">
+        <button onclick="copyText('msg3')">Copy Comment</button>
+        <button class="alt" onclick="resetText('msg3')">Reset</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>4) New User Research: LightBurn, Rotary, Depth Maps</h2>
+      <p class="meta">Thread: <a href="https://www.reddit.com/r/Laserengraving/comments/1rqaxv1/hey_everyone_doing_my_initial_research_for_a/" target="_blank" rel="noopener">r/Laserengraving - Initial research for a machine + software stack</a></p>
+      <textarea id="msg4">Great that you are researching before buying. That saves a lot of expensive mistakes.
+
+For your use case, I would evaluate in this order:
+1) Materials and max work area you actually need
+2) Rotary requirement (yes/no now vs later)
+3) Camera alignment need
+4) Software workflow speed (not just feature list)
+5) Serviceability and replacement parts availability
+
+Software-wise, LightBurn is a solid baseline to learn from, but definitely run trial comparisons with your real files before committing long term.
+
+I build AxisGlam, so if you want I can give you a trial key and a quick "first 30 minutes" checklist. If not, still happy to help you pick a clean starter setup with minimal regret cost.</textarea>
+      <div class="btnrow">
+        <button onclick="copyText('msg4')">Copy Comment</button>
+        <button class="alt" onclick="resetText('msg4')">Reset</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>5) STL Conversion Workflow for Engraving</h2>
+      <p class="meta">Thread: <a href="https://www.reddit.com/r/Laserengraving/comments/1rq1o4p/what_software_should_i_be_using_to_convert_stl/" target="_blank" rel="noopener">r/Laserengraving - What software to convert STL files?</a></p>
+      <textarea id="msg5">For laser workflows, STL is usually the wrong starting format unless you specifically need depth-map style processing.
+
+Typical practical flow:
+- If you need line art: convert mesh to vector contours (or redraw key edges)
+- If you need shaded engraving: bake/render grayscale height/depth map from the STL
+- Then tune DPI + interval + material tests before production
+
+Trying to force a raw STL straight into a laser job usually creates noisy outputs and long trial-and-error loops.
+
+If you want, I can outline a simple STL-to-laser pipeline based on your machine/material.
+
+Also, disclosure: I am building AxisGlam and can offer you a trial key if you want to test an alternate pipeline, but happy to help either way.</textarea>
+      <div class="btnrow">
+        <button onclick="copyText('msg5')">Copy Comment</button>
+        <button class="alt" onclick="resetText('msg5')">Reset</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>6) Galvo Lens Calibration Discussion</h2>
+      <p class="meta">Thread: <a href="https://www.reddit.com/r/Laserengraving/comments/1rmhn9q/adding_a_new_lens_to_my_galvo/" target="_blank" rel="noopener">r/Laserengraving - Adding a new lens to a galvo</a></p>
+      <textarea id="msg6">Nice project. Lens swaps on galvos can be great, but calibration discipline matters more than people expect.
+
+What I would lock down first:
+- Actual field size verification after lens change
+- Distortion check at center vs corners
+- Marking speed and jump delay retuning
+- Focus offset validation with your common material thickness range
+- Repeatability test on a small calibration grid before production jobs
+
+If you share your lens model and controller setup, I can suggest a tighter test sequence.
+
+Full transparency: I build AxisGlam and can offer a trial key if you want to compare calibration workflow tools, but no pressure, happy to help on setup regardless.</textarea>
+      <div class="btnrow">
+        <button onclick="copyText('msg6')">Copy Comment</button>
+        <button class="alt" onclick="resetText('msg6')">Reset</button>
+      </div>
+    </section>
+
+    <p class="hint">Tip: keep your opening 2 lines focused on solving their exact issue, then include the trial-key sentence at the end.</p>
+  </main>
+
+  <script>
+    const originals = {};
+    for (const ta of document.querySelectorAll("textarea")) {
+      originals[ta.id] = ta.value;
+    }
+
+    async function copyText(id) {
+      const el = document.getElementById(id);
+      try {
+        await navigator.clipboard.writeText(el.value);
+      } catch (_) {
+        el.select();
+        document.execCommand("copy");
+      }
+    }
+
+    function resetText(id) {
+      const el = document.getElementById(id);
+      el.value = originals[id] || "";
+    }
+  </script>
+</body>
+</html>

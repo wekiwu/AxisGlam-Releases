@@ -1,0 +1,56 @@
+{
+  "family_id": "garage_storage_plans",
+  "listing_id": "garage_tote_rack_bundle",
+  "slug": "garage-tote-rack-bundle",
+  "status": "staged",
+  "title": "Garage Tote Rack Woodworking Plans Bundle, 3 Storage Shelf Designs, DIY PDF Build Plans with Cut List and Measurements",
+  "description": "DIGITAL DOWNLOAD ONLY. NO PHYSICAL ITEM. Garage Tote Rack Plans Bundle. Includes dimensioned plans, cut list, shopping list, and printable build sheets.",
+  "price": 14.99,
+  "quantity": 999,
+  "taxonomy_hint": "Patterns & Blueprints",
+  "tags": [
+    "woodworking plans",
+    "garage storage plans",
+    "digital download",
+    "2x4 project plans",
+    "storage shelf plans"
+  ],
+  "materials": [
+    "2x4 lumber",
+    "wood screws",
+    "PDF plans",
+    "digital files",
+    "cut list"
+  ],
+  "shop_section": "Digital Plans",
+  "returns_policy": "no_returns_digital",
+  "gallery_images": [
+    "gallery\\01_cover.png",
+    "gallery\\02_hero_a.png",
+    "gallery\\03_hero_b.png",
+    "gallery\\04_hero_c.png",
+    "gallery\\05_bundle_contents.png"
+  ],
+  "digital_files": [
+    "downloads\\garage_tote_rack_plans_bundle.zip"
+  ],
+  "instruction_files": [
+    "instructions\\garage_tote_rack_bundle_instructions.md"
+  ],
+  "instruction_preview_images": [
+    "instruction_previews\\06_shop_sheet_a.png",
+    "instruction_previews\\07_shopping_list.png",
+    "instruction_previews\\08_license_disclaimer.png"
+  ],
+  "preview_3d_images": [
+    "preview_3d\\02_hero_a.png",
+    "preview_3d\\03_hero_b.png",
+    "preview_3d\\04_hero_c.png"
+  ],
+  "generator": null,
+  "generator_error": null,
+  "notes": [
+    "Existing concrete SKU ready for upload with instruction docs and preview screenshots.",
+    "Use this as the golden path before adding more generator-backed families."
+  ]
+}

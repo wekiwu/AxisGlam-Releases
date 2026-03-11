@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200">
+  <title>Premium 5 Layer Family Name Sign Template</title>
+  <desc>Laser-ready layered medallion with elegant frame, clean cartouche, and editable surname.</desc>
+
+  <defs>
+    <path id="teardrop" d="M0 -24 C11 -24 19 -13 19 0 C19 13 11 24 0 24 C-11 24 -19 13 -19 0 C-19 -13 -11 -24 0 -24 Z"/>
+    <path id="small_leaf" d="M0 0 C16 -14 37 -14 53 0 C37 14 16 14 0 0 Z"/>
+  </defs>
+
+  <!-- LAYER 1: BASE -->
+  <g id="layer_1_backer" fill="none" stroke="#000000" stroke-width="2">
+    <circle cx="600" cy="600" r="525"/>
+  </g>
+
+  <!-- LAYER 2: OUTER FRAME -->
+  <g id="layer_2_outer_frame" fill="none" stroke="#000000" stroke-width="2">
+    <circle cx="600" cy="600" r="492"/>
+    <circle cx="600" cy="600" r="458"/>
+    <circle cx="600" cy="600" r="424"/>
+
+    <g transform="translate(600 144)">
+      <use href="#teardrop"/>
+      <use href="#teardrop" transform="rotate(30) scale(0.9)"/>
+      <use href="#teardrop" transform="rotate(-30) scale(0.9)"/>
+      <circle cx="0" cy="36" r="6"/>
+    </g>
+    <g transform="translate(600 1056) rotate(180)">
+      <use href="#teardrop"/>
+      <use href="#teardrop" transform="rotate(30) scale(0.9)"/>
+      <use href="#teardrop" transform="rotate(-30) scale(0.9)"/>
+      <circle cx="0" cy="36" r="6"/>
+    </g>
+    <g transform="translate(144 600) rotate(-90)">
+      <use href="#teardrop"/>
+      <use href="#teardrop" transform="rotate(30) scale(0.9)"/>
+      <use href="#teardrop" transform="rotate(-30) scale(0.9)"/>
+      <circle cx="0" cy="36" r="6"/>
+    </g>
+    <g transform="translate(1056 600) rotate(90)">
+      <use href="#teardrop"/>
+      <use href="#teardrop" transform="rotate(30) scale(0.9)"/>
+      <use href="#teardrop" transform="rotate(-30) scale(0.9)"/>
+      <circle cx="0" cy="36" r="6"/>
+    </g>
+  </g>
+
+  <!-- LAYER 3: CARTOUCHE -->
+  <g id="layer_3_cartouche" fill="none" stroke="#000000" stroke-width="2">
+    <path d="M280 520 C350 486 474 468 600 468 C726 468 850 486 920 520 L920 680 C850 714 726 732 600 732 C474 732 350 714 280 680 Z"/>
+    <path d="M320 548 C392 520 496 506 600 506 C704 506 808 520 880 548 L880 652 C808 680 704 694 600 694 C496 694 392 680 320 652 Z"/>
+    <path d="M280 520 L240 490 L240 650 L280 680"/>
+    <path d="M920 520 L960 490 L960 650 L920 680"/>
+    <path d="M240 490 L208 522 L240 552"/>
+    <path d="M960 490 L992 522 L960 552"/>
+  </g>
+
+  <!-- LAYER 4: ORNAMENTS -->
+  <g id="layer_4_ornaments" fill="none" stroke="#000000" stroke-width="2">
+    <path d="M360 300 C460 250 740 250 840 300"/>
+    <path d="M360 900 C460 950 740 950 840 900"/>
+    <path d="M360 300 C342 320 338 346 344 370"/>
+    <path d="M840 300 C858 320 862 346 856 370"/>
+    <path d="M360 900 C342 880 338 854 344 830"/>
+    <path d="M840 900 C858 880 862 854 856 830"/>
+
+    <g transform="translate(355 560) rotate(-16)"><use href="#small_leaf"/></g>
+    <g transform="translate(352 600) rotate(-8)"><use href="#small_leaf"/></g>
+    <g transform="translate(355 640) rotate(2)"><use href="#small_leaf"/></g>
+
+    <g transform="translate(792 560) rotate(196)"><use href="#small_leaf"/></g>
+    <g transform="translate(795 600) rotate(188)"><use href="#small_leaf"/></g>
+    <g transform="translate(792 640) rotate(178)"><use href="#small_leaf"/></g>
+
+    <circle cx="600" cy="286" r="6"/>
+    <circle cx="600" cy="914" r="6"/>
+  </g>
+
+  <!-- LAYER 5: TEXT -->
+  <g id="layer_5_text" fill="none" stroke="#000000" stroke-width="2">
+    <text x="600" y="585" text-anchor="middle" font-family="Georgia, Times New Roman, serif" font-size="64" letter-spacing="8">THE</text>
+    <text x="600" y="662" text-anchor="middle" font-family="Times New Roman, Georgia, serif" font-size="120" font-style="italic" letter-spacing="3">WILLIAMS</text>
+    <path d="M394 708 C460 736 740 736 806 708"/>
+  </g>
+</svg>

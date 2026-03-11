@@ -42,3 +42,7 @@ build_output.log
 *.ipa
 *.gz
 *.dmg
+
+# Etsy API credentials
+.env
+.etsy_token.json

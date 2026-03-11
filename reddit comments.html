@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reddit Comments</title>
+  <style>
+    body {
+      font-family: Segoe UI, Arial, sans-serif;
+      line-height: 1.5;
+      margin: 24px;
+      color: #1a1a1a;
+      background: #f7f7f9;
+    }
+    h1 {
+      margin-bottom: 16px;
+    }
+    .item {
+      background: #fff;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .item h2 {
+      margin: 0 0 8px;
+      font-size: 18px;
+    }
+    .link {
+      margin-bottom: 10px;
+      word-break: break-all;
+    }
+    .comment {
+      white-space: pre-wrap;
+      background: #fafafa;
+      border: 1px solid #eee;
+      border-radius: 6px;
+      padding: 10px;
+    }
+  </style>
+</head>
+<body>
+  <h1>Reddit Comments (5 Focus Posts)</h1>
+
+  <div class="item">
+    <h2>1) A few questions after initial research</h2>
+    <div class="link">
+      <a href="https://www.reddit.com/r/Laserengraving/comments/1rqaxv1/a_few_questions_i_have_after_my_initial_research/" target="_blank" rel="noopener noreferrer">
+        https://www.reddit.com/r/Laserengraving/comments/1rqaxv1/a_few_questions_i_have_after_my_initial_research/
+      </a>
+    </div>
+    <div class="comment">Great questions, and you’re asking the right stuff early.
+On deep engraving, it’s usually not just run more passes. Height-map quality and pass strategy matter more than people expect. Defocusing can help in some cases, but it can also wash out detail quickly on small ring geometry.
+I’ll be transparent: I’m building AxisGlam for this exact multi-app pain, but I haven’t personally validated rotary workflows end-to-end yet, so I don’t want to oversell you. If you want, I can still help sanity-check your current LightBurn plus STL prep flow and point out where first-time ring jobs usually go wrong.</div>
+  </div>
+
+  <div class="item">
+    <h2>2) What software should I use to convert STL files?</h2>
+    <div class="link">
+      <a href="https://www.reddit.com/r/Laserengraving/comments/1rq1o4p/what_software_should_i_be_using_to_convert_stl/" target="_blank" rel="noopener noreferrer">
+        https://www.reddit.com/r/Laserengraving/comments/1rq1o4p/what_software_should_i_be_using_to_convert_stl/
+      </a>
+    </div>
+    <div class="comment">I went down this rabbit hole too. The hard part usually isn’t laser pass settings, it’s getting a clean and predictable STL-to-height-map conversion without crushing detail.
+If your target is coins and rings, I’d optimize for repeatability first: same conversion settings, same grayscale range, same material test matrix.
+I’m building AxisGlam to reduce this handoff mess between tools, but I’d rather be useful than pitchy. Happy to help you map a practical conversion workflow first, then share beta access if you want to test it.</div>
+  </div>
+
+  <div class="item">
+    <h2>3) Does anyone make depth maps for 3D engraving from a photo?</h2>
+    <div class="link">
+      <a href="https://www.reddit.com/r/Laserengraving/comments/1roopwm/does_anyone_here_make_depth_maps_for_3d_engraving/" target="_blank" rel="noopener noreferrer">
+        https://www.reddit.com/r/Laserengraving/comments/1roopwm/does_anyone_here_make_depth_maps_for_3d_engraving/
+      </a>
+    </div>
+    <div class="comment">Yes, people do, but success depends heavily on image prep, not just the machine.
+Most failures I see come from low-contrast source photos and over-aggressive edits that blow out midtones before engraving even starts.
+I’m building AxisGlam around this prep workflow because I got tired of bouncing between apps, but even if you stay in your current setup, I can share a prep checklist that usually improves first-pass results.</div>
+  </div>
+
+  <div class="item">
+    <h2>4) Curious about growing AI image tools for engraving</h2>
+    <div class="link">
+      <a href="https://www.reddit.com/r/Laserengraving/comments/1rptlw3/curious_how_people_here_feel_about_the_growing/" target="_blank" rel="noopener noreferrer">
+        https://www.reddit.com/r/Laserengraving/comments/1rptlw3/curious_how_people_here_feel_about_the_growing/
+      </a>
+    </div>
+    <div class="comment">I’m with you. Most AI tools look cool in demos and break down in real production.
+For me, AI only matters when it saves prep time and reduces reruns. If it doesn’t improve throughput, it’s noise.
+I’m building AxisGlam with that mindset, practical prep tools over novelty. Curious which single prep step eats the most time in your workflow right now.</div>
+  </div>
+
+  <div class="item">
+    <h2>5) Creating a Studio project file</h2>
+    <div class="link">
+      <a href="https://www.reddit.com/r/Laserengraving/comments/1rolyzi/creating_a_studio_project_file/" target="_blank" rel="noopener noreferrer">
+        https://www.reddit.com/r/Laserengraving/comments/1rolyzi/creating_a_studio_project_file/
+      </a>
+    </div>
+    <div class="comment">This is painfully relatable. Re-importing, repositioning, and re-assigning cut and engrave params over and over is exactly the kind of repetitive work that kills momentum.
+I started building AxisGlam partly because of this setup churn across tools.
+If you’re open to it, I’d love to compare your current automated SVG flow against what you wish project-level automation did, because that gap is exactly what I’m trying to close.</div>
+  </div>
+</body>
+</html>

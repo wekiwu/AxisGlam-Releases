@@ -1,0 +1,436 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1800" viewBox="0 0 2400 1800">
+  <title>Garage Workbench with Drawers (72 × 24 × 36 in)</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#222"/>
+    </marker>
+    <marker id="dot" viewBox="0 0 6 6" refX="3" refY="3" markerWidth="5" markerHeight="5">
+      <circle cx="3" cy="3" r="2.5" fill="#c0392b"/>
+    </marker>
+    <style>
+      text{font-family:'Segoe UI',Helvetica,Arial,sans-serif}
+      .title{font-size:28px;font-weight:700;fill:#111}
+      .sub{font-size:18px;fill:#444}
+      .label{font-size:15px;font-weight:600;fill:#111}
+      .dim-text{font-size:14px;fill:#222;text-anchor:middle}
+      .note{font-size:13px;fill:#0b4f6c}
+      .callout{font-size:12px;fill:#c0392b;font-weight:600}
+      .part-id{font-size:13px;fill:#fff;font-weight:700;text-anchor:middle;dominant-baseline:central}
+      .board{fill:#deb887;stroke:#8b6914;stroke-width:1.5}
+      .board-end{fill:#c8a96e;stroke:#8b6914;stroke-width:1.5}
+      .plywood{fill:#f0dca0;stroke:#a08030;stroke-width:1;stroke-dasharray:4,2}
+      .drawer-front{fill:#d2a05a;stroke:#7a5520;stroke-width:1.5}
+      .drawer-side{fill:#e8c98a;stroke:#a07830;stroke-width:1}
+      .drawer-bottom{fill:#f5e6c0;stroke:#b09050;stroke-width:0.8;stroke-dasharray:3,2}
+      .slide{fill:#888;stroke:#555;stroke-width:1}
+      .dim{fill:none;stroke:#333;stroke-width:1;marker-start:url(#arrow);marker-end:url(#arrow)}
+      .dim-ext{fill:none;stroke:#888;stroke-width:0.5;stroke-dasharray:3,3}
+      .screw-line{fill:none;stroke:#c0392b;stroke-width:1;stroke-dasharray:2,2;marker-end:url(#dot)}
+      .section-bg{fill:#f8f6f0;stroke:#ddd;stroke-width:1;rx:8}
+      .tag{rx:3;ry:3}
+      .grid{fill:none;stroke:#eee;stroke-width:0.5}
+    </style>
+  </defs>
+
+  <!-- Background -->
+  <rect width="2400" height="1800" fill="#fff"/>
+
+  <!-- Title block -->
+  <text x="50" y="48" class="title">GARAGE WORKBENCH WITH DRAWERS</text>
+  <text x="50" y="76" class="sub">Overall: 72 in W × 24 in D × 36 in H  |  Material: 2×4 frame + ¾ in plywood top/shelves  |  4 drawers with slides</text>
+  <line x1="50" y1="90" x2="2350" y2="90" stroke="#ddd" stroke-width="1"/>
+
+  <!-- ============================================================= -->
+  <!-- SECTION 1: FRONT ELEVATION -->
+  <!-- ============================================================= -->
+  <rect x="30" y="100" width="1100" height="680" class="section-bg"/>
+  <text x="580" y="132" class="label" text-anchor="middle">FRONT ELEVATION</text>
+
+  <!-- Scale: 1 in = 8 px.  72in = 576px, 36in = 288px -->
+  <!-- Workbench frame origin at (100, 160) -->
+
+  <!-- Legs A1: 4 legs, 2×4 (3.5×3.5 actual), 33 in tall (264px) -->
+  <!-- Top is 3 in thick (24px for doubled 2x4 + plywood) -->
+  <rect x="100" y="196" width="28" height="264" class="board"/>  <!-- Left front -->
+  <rect x="340" y="196" width="28" height="264" class="board"/>  <!-- Left-center -->
+  <rect x="408" y="196" width="28" height="264" class="board"/>  <!-- Right-center -->
+  <rect x="648" y="196" width="28" height="264" class="board"/>  <!-- Right front -->
+
+  <!-- Top surface: doubled 2×4 frame + plywood (3 in = 24px) -->
+  <rect x="100" y="172" width="576" height="12" class="plywood"/>
+  <rect x="100" y="184" width="576" height="12" class="board"/>
+
+  <!-- Bottom stretcher rails B1 -->
+  <rect x="100" y="432" width="576" height="28" class="board"/>
+
+  <!-- Mid rail B2 (for drawer support) -->
+  <rect x="100" y="315" width="576" height="28" class="board"/>
+
+  <!-- Drawer fronts (4 drawers across, each ~15.5 in wide = 124 px, in the space between legs) -->
+  <!-- Drawer bank sits between legs, below top, above mid rail -->
+  <!-- Row of 4 drawers between top (y=196) and mid rail (y=315) -->
+  <rect x="134" y="202" width="120" height="108" class="drawer-front" rx="3"/>
+  <rect x="260" y="202" width="120" height="108" class="drawer-front" rx="3"/>
+  <rect x="440" y="202" width="120" height="108" class="drawer-front" rx="3"/>
+  <rect x="566" y="202" width="120" height="108" class="drawer-front" rx="3"/>
+
+  <!-- Drawer pulls (simple circles) -->
+  <circle cx="194" cy="256" r="6" fill="#555" stroke="#333" stroke-width="1"/>
+  <circle cx="320" cy="256" r="6" fill="#555" stroke="#333" stroke-width="1"/>
+  <circle cx="500" cy="256" r="6" fill="#555" stroke="#333" stroke-width="1"/>
+  <circle cx="626" cy="256" r="6" fill="#555" stroke="#333" stroke-width="1"/>
+
+  <!-- Part ID tags -->
+  <rect x="62" y="310" width="30" height="20" fill="#2c3e50" class="tag"/>
+  <text x="77" y="322" class="part-id">A1</text>
+  <rect x="685" y="310" width="30" height="20" fill="#2c3e50" class="tag"/>
+  <text x="700" y="322" class="part-id">A1</text>
+
+  <rect x="345" y="438" width="30" height="20" fill="#8e44ad" class="tag"/>
+  <text x="360" y="450" class="part-id">B1</text>
+  <rect x="345" y="320" width="30" height="20" fill="#27ae60" class="tag"/>
+  <text x="360" y="332" class="part-id">B2</text>
+
+  <rect x="175" y="250" width="30" height="20" fill="#e67e22" class="tag"/>
+  <text x="190" y="262" class="part-id">D1</text>
+
+  <rect x="302" y="175" width="30" height="20" fill="#2980b9" class="tag"/>
+  <text x="317" y="187" class="part-id">T1</text>
+
+  <!-- Dimension lines — overall width -->
+  <line x1="100" y1="500" x2="676" y2="500" class="dim"/>
+  <text x="388" y="520" class="dim-text">72 in (1829 mm)</text>
+  <line x1="100" y1="465" x2="100" y2="505" class="dim-ext"/>
+  <line x1="676" y1="465" x2="676" y2="505" class="dim-ext"/>
+
+  <!-- Dimension — overall height -->
+  <line x1="730" y1="172" x2="730" y2="460" class="dim"/>
+  <text x="780" y="320" class="dim-text" text-anchor="start">36 in</text>
+  <line x1="680" y1="172" x2="735" y2="172" class="dim-ext"/>
+  <line x1="680" y1="460" x2="735" y2="460" class="dim-ext"/>
+
+  <!-- Dimension — drawer height -->
+  <line x1="80" y1="202" x2="80" y2="310" class="dim"/>
+  <text x="60" y="260" class="dim-text" text-anchor="end" font-size="12">13.5 in</text>
+  <line x1="95" y1="202" x2="75" y2="202" class="dim-ext"/>
+  <line x1="95" y1="310" x2="75" y2="310" class="dim-ext"/>
+
+  <!-- Dimension — leg height -->
+  <line x1="55" y1="196" x2="55" y2="460" class="dim"/>
+  <text x="40" y="330" class="dim-text" text-anchor="end" font-size="12">33 in</text>
+  <line x1="95" y1="196" x2="50" y2="196" class="dim-ext"/>
+  <line x1="95" y1="460" x2="50" y2="460" class="dim-ext"/>
+
+  <!-- Screw callouts -->
+  <line x1="133" y1="440" x2="133" y2="480" class="screw-line"/>
+  <text x="133" y="492" class="callout" text-anchor="middle">3" ×2</text>
+  <line x1="133" y1="325" x2="133" y2="355" class="screw-line"/>
+  <text x="133" y="367" class="callout" text-anchor="middle">3" ×2</text>
+
+  <!-- Notes -->
+  <text x="100" y="550" class="note">▸ 4 legs from 2×4 cut to 33 in</text>
+  <text x="100" y="570" class="note">▸ Top frame: doubled 2×4 perimeter + ¾" plywood</text>
+  <text x="100" y="590" class="note">▸ 4 drawers with 22 in full-extension slides</text>
+  <text x="100" y="610" class="note">▸ Lower shelf optional — ¾" plywood on B1 rails</text>
+
+  <!-- Drawer width dimension -->
+  <line x1="134" y1="530" x2="254" y2="530" class="dim"/>
+  <text x="194" y="548" class="dim-text" font-size="12">15 in</text>
+  <line x1="134" y1="465" x2="134" y2="535" class="dim-ext"/>
+  <line x1="254" y1="465" x2="254" y2="535" class="dim-ext"/>
+
+  <!-- ============================================================= -->
+  <!-- SECTION 2: SIDE ELEVATION -->
+  <!-- ============================================================= -->
+  <rect x="30" y="790" width="560" height="580" class="section-bg"/>
+  <text x="310" y="822" class="label" text-anchor="middle">SIDE ELEVATION (right)</text>
+
+  <!-- Side view: 24 in deep = 192 px, 36 in tall = 288 px -->
+  <!-- Origin at (100, 860) -->
+
+  <!-- Legs -->
+  <rect x="100" y="896" width="28" height="264" class="board"/>  <!-- Front -->
+  <rect x="264" y="896" width="28" height="264" class="board"/>  <!-- Rear -->
+
+  <!-- Top -->
+  <rect x="88" y="872" width="216" height="12" class="plywood"/>
+  <rect x="100" y="884" width="192" height="12" class="board"/>
+
+  <!-- Side rails C1 -->
+  <rect x="100" y="1015" width="192" height="28" class="board"/>
+  <rect x="100" y="1132" width="192" height="28" class="board"/>
+
+  <!-- Drawer (side view — shows depth) -->
+  <rect x="134" y="902" width="148" height="108" class="drawer-side" rx="2"/>
+  <rect x="134" y="1004" width="148" height="6" class="drawer-bottom"/>
+
+  <!-- Drawer slide -->
+  <rect x="130" y="965" width="160" height="4" class="slide"/>
+
+  <!-- Part tags -->
+  <rect x="62" y="1020" width="30" height="20" fill="#2c3e50" class="tag"/>
+  <text x="77" y="1032" class="part-id">A1</text>
+  <rect x="300" y="1020" width="30" height="20" fill="#2c3e50" class="tag"/>
+  <text x="315" y="1032" class="part-id">A1</text>
+
+  <rect x="170" y="1138" width="30" height="20" fill="#e74c3c" class="tag"/>
+  <text x="185" y="1150" class="part-id">C1</text>
+
+  <rect x="170" y="945" width="30" height="20" fill="#e67e22" class="tag"/>
+  <text x="185" y="957" class="part-id">D1</text>
+
+  <!-- Dimension — depth -->
+  <line x1="100" y1="1200" x2="292" y2="1200" class="dim"/>
+  <text x="196" y="1220" class="dim-text">24 in (610 mm)</text>
+  <line x1="100" y1="1165" x2="100" y2="1205" class="dim-ext"/>
+  <line x1="292" y1="1165" x2="292" y2="1205" class="dim-ext"/>
+
+  <!-- Dimension — height -->
+  <line x1="340" y1="872" x2="340" y2="1160" class="dim"/>
+  <text x="380" y="1020" class="dim-text" text-anchor="start">36 in</text>
+  <line x1="296" y1="872" x2="345" y2="872" class="dim-ext"/>
+  <line x1="296" y1="1160" x2="345" y2="1160" class="dim-ext"/>
+
+  <!-- Overhang dimension -->
+  <line x1="88" y1="860" x2="100" y2="860" class="dim"/>
+  <text x="74" y="855" class="dim-text" font-size="11">1½"</text>
+  <line x1="88" y1="868" x2="88" y2="855" class="dim-ext"/>
+
+  <!-- Notes -->
+  <text x="100" y="1260" class="note">▸ Side rails C1: 2×4 × 17 in (×4)</text>
+  <text x="100" y="1280" class="note">▸ Drawer slides: 22 in full-extension,</text>
+  <text x="110" y="1300" class="note">  mounted on C1 mid-rail</text>
+  <text x="100" y="1320" class="note">▸ Top overhangs 1½ in on each side</text>
+
+  <!-- ============================================================= -->
+  <!-- SECTION 3: TOP VIEW -->
+  <!-- ============================================================= -->
+  <rect x="610" y="790" width="560" height="580" class="section-bg"/>
+  <text x="890" y="822" class="label" text-anchor="middle">TOP VIEW (plywood removed)</text>
+
+  <!-- Top view: 72 in = 576 px W, 24 in = 192 px D -->
+  <!-- Origin at (660, 870) -->
+
+  <!-- Perimeter frame (doubled 2×4) -->
+  <rect x="660" y="870" width="500" height="28" class="board"/>   <!-- Front -->
+  <rect x="660" y="1034" width="500" height="28" class="board"/>  <!-- Rear -->
+  <rect x="660" y="870" width="28" height="192" class="board"/>   <!-- Left -->
+  <rect x="1132" y="870" width="28" height="192" class="board"/>  <!-- Right -->
+
+  <!-- Center divider -->
+  <rect x="892" y="870" width="28" height="192" class="board"/>
+
+  <!-- Cross supports -->
+  <rect x="688" y="898" width="204" height="20" class="board" opacity="0.6"/>
+  <rect x="920" y="898" width="212" height="20" class="board" opacity="0.6"/>
+
+  <!-- Drawer openings (shown as dashed rectangles) -->
+  <rect x="700" y="905" width="108" height="120" fill="none" stroke="#e67e22" stroke-width="1.5" stroke-dasharray="6,3" rx="2"/>
+  <rect x="815" y="905" width="108" height="120" fill="none" stroke="#e67e22" stroke-width="1.5" stroke-dasharray="6,3" rx="2"/>
+  <rect x="935" y="905" width="108" height="120" fill="none" stroke="#e67e22" stroke-width="1.5" stroke-dasharray="6,3" rx="2"/>
+  <rect x="1050" y="905" width="108" height="120" fill="none" stroke="#e67e22" stroke-width="1.5" stroke-dasharray="6,3" rx="2"/>
+
+  <!-- Drawer labels -->
+  <text x="754" y="970" class="callout" text-anchor="middle">D1</text>
+  <text x="869" y="970" class="callout" text-anchor="middle">D2</text>
+  <text x="989" y="970" class="callout" text-anchor="middle">D3</text>
+  <text x="1104" y="970" class="callout" text-anchor="middle">D4</text>
+
+  <!-- Part tags -->
+  <rect x="750" y="874" width="30" height="20" fill="#8e44ad" class="tag"/>
+  <text x="765" y="886" class="part-id">B1</text>
+  <rect x="660" y="950" width="20" height="20" fill="#2c3e50" class="tag"/>
+  <text x="670" y="962" class="part-id" font-size="10">A1</text>
+
+  <!-- Dimensions -->
+  <line x1="660" y1="1100" x2="1160" y2="1100" class="dim"/>
+  <text x="910" y="1120" class="dim-text">72 in</text>
+  <line x1="660" y1="1065" x2="660" y2="1105" class="dim-ext"/>
+  <line x1="1160" y1="1065" x2="1160" y2="1105" class="dim-ext"/>
+
+  <line x1="1200" y1="870" x2="1200" y2="1062" class="dim"/>
+  <text x="1235" y="970" class="dim-text" text-anchor="start">24 in</text>
+  <line x1="1165" y1="870" x2="1205" y2="870" class="dim-ext"/>
+  <line x1="1165" y1="1062" x2="1205" y2="1062" class="dim-ext"/>
+
+  <!-- Notes -->
+  <text x="660" y="1160" class="note">▸ Plywood top (not shown): ¾" × 75" × 27"</text>
+  <text x="660" y="1180" class="note">▸ Overhangs 1½" all sides</text>
+  <text x="660" y="1200" class="note">▸ Center divider supports drawer slides</text>
+
+  <!-- ============================================================= -->
+  <!-- SECTION 4: DRAWER DETAIL -->
+  <!-- ============================================================= -->
+  <rect x="1190" y="100" width="1180" height="680" class="section-bg"/>
+  <text x="1780" y="132" class="label" text-anchor="middle">DRAWER DETAIL (exploded)</text>
+
+  <!-- Exploded drawer view -->
+  <!-- Drawer box: 15 in W × 22 in D × 10 in H -->
+  <!-- At 6px/in for detail: 90px W × 132px D × 60px H -->
+
+  <!-- Bottom panel (¼" plywood) -->
+  <rect x="1370" y="520" width="200" height="120" class="drawer-bottom" rx="2"/>
+  <text x="1470" y="585" class="dim-text" font-size="12">¼" plywood bottom</text>
+  <text x="1470" y="600" class="dim-text" font-size="11">14½" × 21½"</text>
+
+  <!-- Left side -->
+  <rect x="1330" y="370" width="16" height="120" class="drawer-side"/>
+  <line x1="1290" y1="370" x2="1290" y2="490" class="dim"/>
+  <text x="1270" y="433" class="dim-text" text-anchor="end" font-size="11">10 in</text>
+  <line x1="1325" y1="370" x2="1285" y2="370" class="dim-ext"/>
+  <line x1="1325" y1="490" x2="1285" y2="490" class="dim-ext"/>
+
+  <!-- Right side -->
+  <rect x="1610" y="370" width="16" height="120" class="drawer-side"/>
+
+  <!-- Back panel -->
+  <rect x="1346" y="340" width="264" height="16" class="drawer-side"/>
+
+  <!-- Front panel (thicker, nicer) -->
+  <rect x="1330" y="510" width="296" height="24" class="drawer-front" rx="3"/>
+  <circle cx="1478" cy="522" r="8" fill="#555" stroke="#333" stroke-width="1.5"/>
+  <text x="1478" y="560" class="dim-text" font-size="12">Front: ¾" × 16" × 11"</text>
+
+  <!-- Side labels -->
+  <rect x="1310" y="425" width="24" height="18" fill="#e67e22" class="tag"/>
+  <text x="1322" y="436" class="part-id" font-size="10">D-S</text>
+  <rect x="1620" y="425" width="24" height="18" fill="#e67e22" class="tag"/>
+  <text x="1632" y="436" class="part-id" font-size="10">D-S</text>
+  <rect x="1450" y="344" width="24" height="18" fill="#e67e22" class="tag"/>
+  <text x="1462" y="355" class="part-id" font-size="10">D-B</text>
+  <rect x="1440" y="515" width="30" height="18" fill="#e67e22" class="tag"/>
+  <text x="1455" y="526" class="part-id" font-size="10">D-F</text>
+
+  <!-- Dimension — drawer width -->
+  <line x1="1330" y1="310" x2="1626" y2="310" class="dim"/>
+  <text x="1478" y="300" class="dim-text">15 in (front face: 16 in)</text>
+  <line x1="1330" y1="335" x2="1330" y2="305" class="dim-ext"/>
+  <line x1="1626" y1="335" x2="1626" y2="305" class="dim-ext"/>
+
+  <!-- Dimension — drawer depth -->
+  <line x1="1660" y1="340" x2="1660" y2="534" class="dim"/>
+  <text x="1700" y="440" class="dim-text" text-anchor="start">22 in</text>
+  <line x1="1630" y1="340" x2="1665" y2="340" class="dim-ext"/>
+  <line x1="1630" y1="534" x2="1665" y2="534" class="dim-ext"/>
+
+  <!-- Slide detail -->
+  <rect x="1700" y="370" width="180" height="80" fill="none" stroke="#888" stroke-width="1" rx="4"/>
+  <text x="1790" y="395" class="label" text-anchor="middle" font-size="13">SLIDE MOUNTING</text>
+  <rect x="1720" y="410" width="140" height="6" class="slide"/>
+  <text x="1790" y="435" class="dim-text" font-size="11">22" full-extension</text>
+
+  <!-- Assembly notes -->
+  <text x="1700" y="480" class="note" font-size="12">▸ Mount slide to C1 mid-rail</text>
+  <text x="1700" y="498" class="note" font-size="12">▸ Slide inner rail screws to drawer side</text>
+  <text x="1700" y="516" class="note" font-size="12">▸ Bottom sits in ¼" dado (or glued under)</text>
+  <text x="1700" y="534" class="note" font-size="12">▸ Front overlaps box by ½" each side</text>
+
+  <!-- Drawer parts list -->
+  <rect x="1240" y="610" width="450" height="140" fill="#f0f0f0" stroke="#ccc" stroke-width="1" rx="6"/>
+  <text x="1465" y="638" class="label" text-anchor="middle">DRAWER PARTS (×4 drawers)</text>
+  <text x="1260" y="665" class="note" font-size="12">D-F  Drawer front    ¾" plywood   16" × 11"     ×4</text>
+  <text x="1260" y="685" class="note" font-size="12">D-S  Drawer side     ½" plywood   22" × 10"     ×8</text>
+  <text x="1260" y="705" class="note" font-size="12">D-B  Drawer back     ½" plywood   14" × 10"     ×4</text>
+  <text x="1260" y="725" class="note" font-size="12">D-P  Drawer bottom   ¼" plywood   14½" × 21½"   ×4</text>
+  <text x="1260" y="745" class="note" font-size="12">     Slides 22" full-ext                        ×4 pair</text>
+
+  <!-- ============================================================= -->
+  <!-- SECTION 5: CUT LIST -->
+  <!-- ============================================================= -->
+  <rect x="1190" y="790" width="1180" height="580" class="section-bg"/>
+  <text x="1780" y="822" class="label" text-anchor="middle">CUT LIST &amp; SHOPPING LIST</text>
+
+  <!-- Cut list table -->
+  <rect x="1220" y="840" width="540" height="28" fill="#2c3e50" rx="3"/>
+  <text x="1240" y="860" fill="#fff" font-size="13" font-weight="600">Part</text>
+  <text x="1340" y="860" fill="#fff" font-size="13" font-weight="600">Material</text>
+  <text x="1470" y="860" fill="#fff" font-size="13" font-weight="600">Size</text>
+  <text x="1620" y="860" fill="#fff" font-size="13" font-weight="600">Qty</text>
+  <text x="1680" y="860" fill="#fff" font-size="13" font-weight="600">From</text>
+
+  <text x="1240" y="890" class="note" font-size="12">A1  Legs</text>
+  <text x="1340" y="890" class="note" font-size="12">2×4</text>
+  <text x="1470" y="890" class="note" font-size="12">33 in</text>
+  <text x="1620" y="890" class="note" font-size="12">4</text>
+  <text x="1680" y="890" class="note" font-size="12">2× 8ft</text>
+
+  <text x="1240" y="912" class="note" font-size="12">B1  Bottom rail</text>
+  <text x="1340" y="912" class="note" font-size="12">2×4</text>
+  <text x="1470" y="912" class="note" font-size="12">65 in</text>
+  <text x="1620" y="912" class="note" font-size="12">2</text>
+  <text x="1680" y="912" class="note" font-size="12">2× 8ft</text>
+
+  <text x="1240" y="934" class="note" font-size="12">B2  Mid rail</text>
+  <text x="1340" y="934" class="note" font-size="12">2×4</text>
+  <text x="1470" y="934" class="note" font-size="12">65 in</text>
+  <text x="1620" y="934" class="note" font-size="12">2</text>
+  <text x="1680" y="934" class="note" font-size="12">2× 8ft</text>
+
+  <text x="1240" y="956" class="note" font-size="12">B3  Top frame long</text>
+  <text x="1340" y="956" class="note" font-size="12">2×4</text>
+  <text x="1470" y="956" class="note" font-size="12">72 in</text>
+  <text x="1620" y="956" class="note" font-size="12">4</text>
+  <text x="1680" y="956" class="note" font-size="12">4× 8ft</text>
+
+  <text x="1240" y="978" class="note" font-size="12">C1  Side rails</text>
+  <text x="1340" y="978" class="note" font-size="12">2×4</text>
+  <text x="1470" y="978" class="note" font-size="12">17 in</text>
+  <text x="1620" y="978" class="note" font-size="12">6</text>
+  <text x="1680" y="978" class="note" font-size="12">2× 8ft</text>
+
+  <text x="1240" y="1000" class="note" font-size="12">T1  Top panel</text>
+  <text x="1340" y="1000" class="note" font-size="12">¾" ply</text>
+  <text x="1470" y="1000" class="note" font-size="12">75" × 27"</text>
+  <text x="1620" y="1000" class="note" font-size="12">1</text>
+  <text x="1680" y="1000" class="note" font-size="12">4×8 sheet</text>
+
+  <text x="1240" y="1022" class="note" font-size="12">D-F  Drawer fronts</text>
+  <text x="1340" y="1022" class="note" font-size="12">¾" ply</text>
+  <text x="1470" y="1022" class="note" font-size="12">16" × 11"</text>
+  <text x="1620" y="1022" class="note" font-size="12">4</text>
+  <text x="1680" y="1022" class="note" font-size="12">4×8 sheet</text>
+
+  <text x="1240" y="1044" class="note" font-size="12">D-S  Drawer sides</text>
+  <text x="1340" y="1044" class="note" font-size="12">½" ply</text>
+  <text x="1470" y="1044" class="note" font-size="12">22" × 10"</text>
+  <text x="1620" y="1044" class="note" font-size="12">8</text>
+  <text x="1680" y="1044" class="note" font-size="12">4×8 sheet</text>
+
+  <text x="1240" y="1066" class="note" font-size="12">D-B  Drawer backs</text>
+  <text x="1340" y="1066" class="note" font-size="12">½" ply</text>
+  <text x="1470" y="1066" class="note" font-size="12">14" × 10"</text>
+  <text x="1620" y="1066" class="note" font-size="12">4</text>
+  <text x="1680" y="1066" class="note" font-size="12">½" sheet</text>
+
+  <text x="1240" y="1088" class="note" font-size="12">D-P  Drawer bottoms</text>
+  <text x="1340" y="1088" class="note" font-size="12">¼" ply</text>
+  <text x="1470" y="1088" class="note" font-size="12">14½" × 21½"</text>
+  <text x="1620" y="1088" class="note" font-size="12">4</text>
+  <text x="1680" y="1088" class="note" font-size="12">4×8 sheet</text>
+
+  <line x1="1220" y1="1100" x2="1760" y2="1100" stroke="#ccc" stroke-width="0.5"/>
+
+  <!-- Shopping list -->
+  <rect x="1220" y="1115" width="540" height="28" fill="#27ae60" rx="3"/>
+  <text x="1490" y="1135" fill="#fff" font-size="14" font-weight="700" text-anchor="middle">SHOPPING LIST</text>
+
+  <text x="1240" y="1162" class="note" font-size="13">☐  2×4 × 8 ft studs ................................ 10</text>
+  <text x="1240" y="1184" class="note" font-size="13">☐  ¾" plywood 4×8 sheet .......................... 1</text>
+  <text x="1240" y="1206" class="note" font-size="13">☐  ½" plywood 4×8 sheet .......................... 1</text>
+  <text x="1240" y="1228" class="note" font-size="13">☐  ¼" plywood 4×8 sheet .......................... 1</text>
+  <text x="1240" y="1250" class="note" font-size="13">☐  3" wood screws (box of 100) ................... 1</text>
+  <text x="1240" y="1272" class="note" font-size="13">☐  2½" wood screws (box of 50) ................... 1</text>
+  <text x="1240" y="1294" class="note" font-size="13">☐  1¼" wood screws (box of 50) ................... 1</text>
+  <text x="1240" y="1316" class="note" font-size="13">☐  22" full-extension drawer slides .............. 4 pair</text>
+  <text x="1240" y="1338" class="note" font-size="13">☐  Drawer pulls / knobs .......................... 4</text>
+  <text x="1240" y="1360" class="note" font-size="13">☐  Wood glue ..................................... 1 bottle</text>
+
+  <rect x="1220" y="1375" width="540" height="30" fill="#f0f0f0" stroke="#ccc" stroke-width="0.5" rx="4"/>
+  <text x="1490" y="1396" class="label" text-anchor="middle" font-size="14">ESTIMATED COST: $60 – $85 (2×4 + plywood + hardware)</text>
+
+  <!-- Footer -->
+  <line x1="50" y1="1750" x2="2350" y2="1750" stroke="#ddd" stroke-width="1"/>
+  <text x="50" y="1775" class="note" font-size="12">BadBackCustoms  |  Garage Workbench with Drawers  |  Personal use license — do not redistribute plans</text>
+  <text x="2350" y="1775" class="note" font-size="12" text-anchor="end">Sheet 1 of 1</text>
+</svg>

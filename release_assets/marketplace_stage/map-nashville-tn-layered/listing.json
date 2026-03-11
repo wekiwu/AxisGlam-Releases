@@ -1,0 +1,50 @@
+{
+  "family_id": "layered_city_maps",
+  "listing_id": "map_nashville_tn_layered",
+  "slug": "map-nashville-tn-layered",
+  "status": "generator_pending",
+  "title": "Nashville Tennessee Layered City Map SVG, Laser Cut Street Map File, Digital Download",
+  "description": "DIGITAL DOWNLOAD ONLY. NO PHYSICAL ITEM. Nashville Tennessee Layered City Map layered map art export prepared for laser cutting.",
+  "price": 11.99,
+  "quantity": 999,
+  "taxonomy_hint": "Patterns & Blueprints",
+  "tags": [
+    "city map svg",
+    "layered map art",
+    "laser cut map",
+    "street map file",
+    "digital svg"
+  ],
+  "materials": [
+    "SVG file",
+    "laser cut template",
+    "digital download"
+  ],
+  "shop_section": "Maps",
+  "returns_policy": "no_returns_digital",
+  "gallery_images": [],
+  "digital_files": [],
+  "instruction_files": [],
+  "instruction_preview_images": [],
+  "preview_3d_images": [],
+  "generator": {
+    "kind": "map_sign",
+    "seed": {
+      "city": "Nashville, TN",
+      "bbox": {
+        "south": 36.05,
+        "west": -87.02,
+        "north": 36.31,
+        "east": -86.56
+      },
+      "width_mm": 300,
+      "height_mm": 200,
+      "roads_as_raised_pieces": true,
+      "include_water": true,
+      "include_parks": false
+    }
+  },
+  "notes": [
+    "Expected outputs: layered SVG, framed mockup preview, and an assembly or finishing instruction sheet."
+  ]
+}

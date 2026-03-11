@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reddit Comments 2</title>
+  <style>
+    body {
+      font-family: Segoe UI, Arial, sans-serif;
+      line-height: 1.5;
+      margin: 24px;
+      color: #1a1a1a;
+      background: #f7f7f9;
+    }
+    h1 {
+      margin-bottom: 16px;
+    }
+    .item {
+      background: #fff;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .item h2 {
+      margin: 0 0 8px;
+      font-size: 18px;
+    }
+    .link {
+      margin-bottom: 10px;
+      word-break: break-all;
+    }
+    .comment {
+      white-space: pre-wrap;
+      background: #fafafa;
+      border: 1px solid #eee;
+      border-radius: 6px;
+      padding: 10px;
+    }
+    .note {
+      color: #555;
+      font-size: 13px;
+      margin-top: 6px;
+    }
+  </style>
+</head>
+<body>
+  <h1>Reddit Comments 2 (Additional Focus Threads)</h1>
+
+  <div class="item">
+    <h2>1) xTool doesn’t natively support LightBurn, workaround?</h2>
+    <div class="link">
+      <a href="https://old.reddit.com/r/lasercutting/comments/1rpxf2j/xtool_doesnt_natively_support_lightburn_but_is/" target="_blank" rel="noopener noreferrer">
+        https://old.reddit.com/r/lasercutting/comments/1rpxf2j/xtool_doesnt_natively_support_lightburn_but_is/
+      </a>
+    </div>
+    <div class="comment">This is a super common frustration. Most people end up with a "design in one tool, prep in another, run in a third" workflow and lose time in every handoff.
+If your goal is reliability, I’d pick one repeatable path and avoid bouncing between settings profiles per job.
+I’m building AxisGlam partly because of this exact software-switching pain. It’s still early beta, but if you want to test a real project flow, I can share access and compare time-to-finish vs your current setup.</div>
+  </div>
+
+  <div class="item">
+    <h2>2) LightBurn file organization</h2>
+    <div class="link">
+      <a href="https://old.reddit.com/r/lasercutting/comments/1rnx3or/lightburn_file_organization/" target="_blank" rel="noopener noreferrer">
+        https://old.reddit.com/r/lasercutting/comments/1rnx3or/lightburn_file_organization/
+      </a>
+    </div>
+    <div class="comment">I ran into this too once projects started piling up.
+What helped me most was strict naming and versioning: material + thickness + operation + revision in the filename, then folders by product line and machine profile.
+I’m also building AxisGlam with this pain in mind because organization and repeatability matter just as much as design tools once volume increases.</div>
+  </div>
+
+  <div class="item">
+    <h2>3) Enclosed laser engraver choice (Falcon A1 Pro)</h2>
+    <div class="link">
+      <a href="https://old.reddit.com/r/Laserengraving/comments/1rqgqzo/would_you_choose_an_enclosed_laser_engraver_like/" target="_blank" rel="noopener noreferrer">
+        https://old.reddit.com/r/Laserengraving/comments/1rqgqzo/would_you_choose_an_enclosed_laser_engraver_like/
+      </a>
+    </div>
+    <div class="comment">I’d decide based on workflow, not marketing specs.
+If you’re in shared/indoor space, enclosed usually wins for safety and consistency. If you need larger odd-shaped setups, open frame can be more flexible.
+For most people doing mixed materials at home/small shop scale, enclosed is the less stressful long-term setup in my experience.</div>
+  </div>
+
+  <div class="item">
+    <h2>4) Monoport Galvo focusing issue</h2>
+    <div class="link">
+      <a href="https://old.reddit.com/r/Laserengraving/comments/1rqe8bv/monoport_galvo_laser_focusing/" target="_blank" rel="noopener noreferrer">
+        https://old.reddit.com/r/Laserengraving/comments/1rqe8bv/monoport_galvo_laser_focusing/
+      </a>
+    </div>
+    <div class="comment">You’re not crazy, that behavior usually points to a Z-limit or autofocus reference mismatch, not just "bad settings."
+I’d test in this order: disable autofocus, manually find focus with a ramp test at low speed/high enough power to mark, verify lens profile in software matches installed lens, then confirm Z travel limits/homing behavior.
+If you post your exact lens profile and current test params, I can help narrow it down step-by-step.</div>
+    <div class="note">No product pitch here. Pure troubleshooting builds trust fastest in these threads.</div>
+  </div>
+
+  <div class="item">
+    <h2>5) Problem with LightBurn and OmTech 70W CO2</h2>
+    <div class="link">
+      <a href="https://old.reddit.com/r/lasercutting/comments/1rput1j/problem_with_lightburn_and_omtech_70w_co2/" target="_blank" rel="noopener noreferrer">
+        https://old.reddit.com/r/lasercutting/comments/1rput1j/problem_with_lightburn_and_omtech_70w_co2/
+      </a>
+    </div>
+    <div class="comment">I’d start with a quick isolation pass: test file, known-good material, one operation, no imported transforms, then verify machine origin and controller settings before touching design assumptions.
+LightBurn + OmTech can be very stable once the baseline is clean, but when one parameter drifts, everything looks random.
+If you share your exact symptom and current settings block, I can help you isolate whether this is config, mechanics, or file-level.</div>
+  </div>
+
+  <div class="item">
+    <h2>6) Dot peen trade-offs for deep VIN marking</h2>
+    <div class="link">
+      <a href="https://old.reddit.com/r/Laserengraving/comments/1rqe8oy/anyone_else_using_dot_peen_for_deep_vin_marking/" target="_blank" rel="noopener noreferrer">
+        https://old.reddit.com/r/Laserengraving/comments/1rqe8oy/anyone_else_using_dot_peen_for_deep_vin_marking/
+      </a>
+    </div>
+    <div class="comment">You’re describing the exact trade-off most shops hit: depth durability vs throughput and setup complexity on non-perfect surfaces.
+At that point, process repeatability usually beats "feature count" every time: fixture consistency, datum strategy, and setup time per lot become the real KPI.
+Totally agree with your point that software usability matters more than flashy extras in production marking.</div>
+  </div>
+
+</body>
+</html>

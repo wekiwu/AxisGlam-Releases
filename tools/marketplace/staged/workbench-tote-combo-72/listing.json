@@ -1,0 +1,48 @@
+{
+  "family_id": "garage_storage_plans",
+  "listing_id": "workbench_tote_combo_72",
+  "slug": "workbench-tote-combo-72",
+  "status": "generator_pending",
+  "title": "72in Tote Rack Workbench Plans, DIY Garage Storage Bench with Bin Shelves, PDF Build Plans",
+  "description": "DIGITAL DOWNLOAD ONLY. NO PHYSICAL ITEM. 72in Tote Rack with Workbench Top. Includes dimensioned plans, cut list, shopping list, and printable build sheets.",
+  "price": 14.99,
+  "quantity": 999,
+  "taxonomy_hint": "Patterns & Blueprints",
+  "tags": [
+    "workbench plans",
+    "garage workbench",
+    "tote rack plans",
+    "shop furniture",
+    "storage bench plans"
+  ],
+  "materials": [
+    "2x4 lumber",
+    "wood screws",
+    "PDF plans",
+    "digital files",
+    "cut list"
+  ],
+  "shop_section": "Digital Plans",
+  "returns_policy": "no_returns_digital",
+  "gallery_images": [],
+  "digital_files": [],
+  "instruction_files": [],
+  "instruction_preview_images": [],
+  "preview_3d_images": [],
+  "generator": {
+    "kind": "storage-workbench-generator",
+    "seed": {
+      "width_in": 72,
+      "height_in": 84,
+      "depth_in": 24,
+      "tote_rows": 3,
+      "workbench_top": true,
+      "drawers": false
+    }
+  },
+  "generator_error": null,
+  "notes": [
+    "Generator-backed concept.",
+    "Expected outputs: SVG cut files, instruction sheet PDF or Markdown, and at least 3 angled 3D preview screenshots."
+  ]
+}

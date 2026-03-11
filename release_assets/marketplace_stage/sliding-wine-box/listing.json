@@ -1,0 +1,43 @@
+{
+  "family_id": "laser_box_products",
+  "listing_id": "sliding_wine_box",
+  "slug": "sliding-wine-box",
+  "status": "generator_pending",
+  "title": "Sliding Lid Wine Box SVG, Laser Cut Gift Box Template, Digital Download",
+  "description": "DIGITAL DOWNLOAD ONLY. NO PHYSICAL ITEM. Sliding Lid Wine Gift Box cut-ready box design for laser and CNC workflows.",
+  "price": 9.99,
+  "quantity": 999,
+  "taxonomy_hint": "Patterns & Blueprints",
+  "tags": [
+    "laser box svg",
+    "wine box plans",
+    "gift box template",
+    "cnc box file",
+    "digital laser file"
+  ],
+  "materials": [
+    "SVG file",
+    "cutting template",
+    "digital download"
+  ],
+  "shop_section": "Boxes",
+  "returns_policy": "no_returns_digital",
+  "gallery_images": [],
+  "digital_files": [],
+  "instruction_files": [],
+  "instruction_preview_images": [],
+  "preview_3d_images": [],
+  "generator": {
+    "kind": "box_generator",
+    "seed": {
+      "width_mm": 110,
+      "height_mm": 360,
+      "depth_mm": 110,
+      "lid_style": "sliding",
+      "material_mm": 3.0
+    }
+  },
+  "notes": [
+    "Expected outputs: panel SVG, exploded assembly sheet, and 3D assembled preview screenshots."
+  ]
+}

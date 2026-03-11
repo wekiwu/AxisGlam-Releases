@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200">
+  <title>Family Name Sign Premium Preview</title>
+  <desc>Color mockup preview matching the current 5-layer production layout.</desc>
+
+  <rect width="1200" height="1200" fill="#f1e8db"/>
+  <ellipse cx="600" cy="1046" rx="380" ry="58" fill="#000" opacity="0.16"/>
+
+  <circle cx="600" cy="606" r="525" fill="#c8a175"/>
+  <circle cx="600" cy="602" r="492" fill="none" stroke="#7a5230" stroke-width="8"/>
+  <circle cx="600" cy="602" r="458" fill="none" stroke="#7a5230" stroke-width="8"/>
+  <circle cx="600" cy="602" r="424" fill="none" stroke="#7a5230" stroke-width="6"/>
+
+  <path d="M280 522 C350 488 474 470 600 470 C726 470 850 488 920 522 L920 682 C850 716 726 734 600 734 C474 734 350 716 280 682 Z" fill="#2f2a28"/>
+  <path d="M320 550 C392 522 496 508 600 508 C704 508 808 522 880 550 L880 654 C808 682 704 696 600 696 C496 696 392 682 320 654 Z" fill="none" stroke="#efe4d1" stroke-width="4"/>
+  <path d="M280 522 L240 492 L240 652 L280 682" fill="#2f2a28"/>
+  <path d="M920 522 L960 492 L960 652 L920 682" fill="#2f2a28"/>
+
+  <g fill="none" stroke="#efe4d1" stroke-width="5">
+    <path d="M360 302 C460 252 740 252 840 302"/>
+    <path d="M360 902 C460 952 740 952 840 902"/>
+    <path d="M394 710 C460 738 740 738 806 710"/>
+  </g>
+
+  <text x="600" y="587" text-anchor="middle" font-family="Georgia, Times New Roman, serif" font-size="64" letter-spacing="8" fill="#efe4d1">THE</text>
+  <text x="600" y="664" text-anchor="middle" font-family="Times New Roman, Georgia, serif" font-size="120" font-style="italic" letter-spacing="3" fill="#efe4d1">WILLIAMS</text>
+</svg>

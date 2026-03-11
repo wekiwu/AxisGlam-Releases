@@ -1,0 +1,698 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AxisGlam Etsy Product Blueprint</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=Fraunces:opsz,wght@9..144,700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f9f6ef;
+      --paper: #fffdf8;
+      --ink: #1f1e1a;
+      --muted: #5f5c51;
+      --accent: #dd5c2f;
+      --accent-2: #176087;
+      --good: #157347;
+      --ring: rgba(221, 92, 47, 0.35);
+      --line: #e5ddcc;
+      --shadow: 0 12px 30px rgba(36, 33, 23, 0.1);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: "Space Grotesk", "Segoe UI", sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 8% 6%, #fff4df 0%, transparent 33%),
+        radial-gradient(circle at 85% 15%, #e7f4ff 0%, transparent 37%),
+        linear-gradient(160deg, #f9f6ef 0%, #f2ecdf 100%);
+      line-height: 1.55;
+    }
+
+    .hero {
+      padding: 56px 20px 34px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .hero::after {
+      content: "";
+      position: absolute;
+      width: 290px;
+      height: 290px;
+      right: -90px;
+      top: -70px;
+      border-radius: 50%;
+      background: conic-gradient(from 15deg, #ffd9b8, #ffe8d2, #d3efff, #ffd9b8);
+      opacity: 0.6;
+      filter: blur(8px);
+      pointer-events: none;
+    }
+
+    .hero-inner {
+      max-width: 1080px;
+      margin: 0 auto;
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      box-shadow: var(--shadow);
+      padding: 28px 28px 24px;
+      animation: rise 650ms ease-out;
+    }
+
+    @keyframes rise {
+      from { transform: translateY(14px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    h1, h2, h3 { margin: 0 0 10px; }
+
+    h1 {
+      font-family: "Fraunces", Georgia, serif;
+      font-size: clamp(2rem, 5vw, 3.1rem);
+      letter-spacing: 0.2px;
+      line-height: 1.08;
+    }
+
+    .tagline {
+      color: var(--muted);
+      max-width: 900px;
+      margin-bottom: 20px;
+      font-size: 1.05rem;
+    }
+
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .badge {
+      border: 1px solid #dbcdb1;
+      background: #fff7e8;
+      color: #6b4b17;
+      border-radius: 999px;
+      padding: 7px 12px;
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+
+    main {
+      max-width: 1080px;
+      margin: 18px auto 70px;
+      padding: 0 20px;
+      display: grid;
+      gap: 18px;
+    }
+
+    .panel {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      box-shadow: var(--shadow);
+      padding: 20px;
+      animation: fadeIn 560ms ease-out;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: none; }
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .metric {
+      border: 1px dashed #d8cfbb;
+      border-radius: 12px;
+      padding: 14px;
+      background: #fffdfa;
+    }
+
+    .metric b {
+      display: block;
+      color: var(--accent-2);
+      font-size: 1.2rem;
+      margin-top: 4px;
+    }
+
+    .product {
+      display: grid;
+      grid-template-columns: 1.2fr 0.8fr;
+      gap: 18px;
+      align-items: start;
+    }
+
+    .pill {
+      display: inline-block;
+      font-size: 0.82rem;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+      border-radius: 999px;
+      padding: 5px 10px;
+      margin-bottom: 8px;
+      border: 1px solid #d9ceba;
+      background: #fff5e5;
+      color: #8a4f18;
+    }
+
+    .price {
+      margin: 8px 0 14px;
+      color: var(--good);
+      font-weight: 700;
+      font-size: 1.04rem;
+    }
+
+    ul {
+      margin-top: 6px;
+      margin-bottom: 10px;
+      padding-left: 19px;
+    }
+
+    .drawing {
+      background: #f4f8fb;
+      border: 1px solid #d7e2ea;
+      border-radius: 14px;
+      padding: 10px;
+    }
+
+    .drawing h4 {
+      margin: 4px 0 8px;
+      font-size: 0.95rem;
+      color: #2c4a5a;
+    }
+
+    .roadmap {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .step {
+      border: 1px solid #e0d7c5;
+      border-radius: 12px;
+      background: #fffdf9;
+      padding: 12px;
+      min-height: 130px;
+    }
+
+    .step strong {
+      display: block;
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+
+    .footer-note {
+      color: var(--muted);
+      font-size: 0.92rem;
+      margin-top: 8px;
+    }
+
+    .table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.95rem;
+      background: #fff;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid #ddd5c3;
+    }
+
+    .table th, .table td {
+      text-align: left;
+      padding: 10px;
+      border-bottom: 1px solid #ede6d7;
+      vertical-align: top;
+    }
+
+    .table th {
+      background: #fff7e8;
+      color: #6d4717;
+      font-weight: 700;
+    }
+
+    .table tr:last-child td { border-bottom: none; }
+
+    .codebox {
+      border: 1px solid #ddd2bd;
+      border-radius: 12px;
+      background: #fffaf0;
+      padding: 12px;
+      font-family: "Consolas", "Courier New", monospace;
+      font-size: 0.9rem;
+      white-space: pre-wrap;
+      line-height: 1.45;
+      margin-top: 10px;
+    }
+
+    .thumb-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .thumb-card {
+      border: 1px solid #d9cfba;
+      border-radius: 12px;
+      background: #fff;
+      overflow: hidden;
+    }
+
+    .thumb-art {
+      background: linear-gradient(140deg, #ffe3c8, #f8f3e8 55%, #d8ecf8);
+      padding: 10px;
+      min-height: 145px;
+      display: grid;
+      place-items: center;
+    }
+
+    .thumb-copy {
+      padding: 10px;
+      font-size: 0.9rem;
+    }
+
+    .mini-note {
+      display: inline-block;
+      margin-top: 4px;
+      color: #6c6455;
+      font-size: 0.82rem;
+    }
+
+    @media (max-width: 900px) {
+      .product,
+      .grid-2,
+      .roadmap,
+      .thumb-grid {
+        grid-template-columns: 1fr;
+      }
+      .hero-inner {
+        padding: 22px 16px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <section class="hero">
+    <div class="hero-inner">
+      <h1>Etsy Fast-Revenue Blueprint for AxisGlam</h1>
+      <p class="tagline">
+        This report gives you specific digital products to design and sell as instant-download laser files: detailed plan structure, drawing previews, buyer instructions, pricing, and a realistic path toward $10,000 without inventory or shipping.
+      </p>
+      <div class="badges">
+        <span class="badge">No inventory needed</span>
+        <span class="badge">Digital file packs</span>
+        <span class="badge">Laser maker audience</span>
+        <span class="badge">Upsell friendly</span>
+      </div>
+    </div>
+  </section>
+
+  <main>
+    <section class="panel">
+      <h2>Revenue Model (Simple and Brutal)</h2>
+      <div class="grid-2">
+        <div class="metric">Target<b>$10,000</b></div>
+        <div class="metric">Average Order Value Goal<b>$28-$40</b></div>
+        <div class="metric">Needed Orders at $32 AOV<b>313 orders</b></div>
+        <div class="metric">Conversion Strategy<b>Bundles + License + Personalization</b></div>
+      </div>
+      <p class="footer-note">Use product ladders: base file ($9-$14), bundle ($24-$39), commercial license add-on ($39-$79), personalization upgrade ($15-$35).</p>
+    </section>
+
+    <section class="panel product">
+      <div>
+        <span class="pill">Product 1: Highest Demand</span>
+        <h3>Layered Name Sign Generator Kit</h3>
+        <p class="price">Sell price: $11.99 single style / $34.99 style bundle / +$49 commercial license</p>
+        <p><b>What to design:</b> parametric templates with editable names, frame styles, script + sans pairs, hanging holes, and backing layer offsets.</p>
+        <ul>
+          <li>Deliverables: SVG, DXF, PDF preview sheets, material guide, font pairing list.</li>
+          <li>Variants: nursery, wedding, pet, classroom, market booth signs.</li>
+          <li>Instructions included: layer order, glue map, kerf allowance table.</li>
+        </ul>
+        <p><b>Buyer instruction sheet (include in zip):</b> import file, set layer colors, assign cut/engrave speeds, dry-fit, glue order from back to front, clamp 20 minutes, finish edge burn with 220 grit.</p>
+      </div>
+      <div class="drawing">
+        <h4>Drawing Preview</h4>
+        <svg viewBox="0 0 320 210" width="100%" aria-label="Layered name sign drawing">
+          <rect x="10" y="10" width="300" height="190" rx="14" fill="#fff" stroke="#bdd0dc"/>
+          <ellipse cx="160" cy="105" rx="120" ry="70" fill="#ffe9cf" stroke="#d9b587"/>
+          <ellipse cx="160" cy="105" rx="106" ry="56" fill="none" stroke="#b27235" stroke-dasharray="4 4"/>
+          <text x="160" y="113" text-anchor="middle" font-size="34" fill="#2e5f7c" font-family="serif">Emma</text>
+          <circle cx="57" cy="55" r="5" fill="#fff" stroke="#2e5f7c"/>
+          <circle cx="263" cy="55" r="5" fill="#fff" stroke="#2e5f7c"/>
+          <line x1="57" y1="45" x2="57" y2="20" stroke="#2e5f7c" />
+          <line x1="263" y1="45" x2="263" y2="20" stroke="#2e5f7c" />
+          <text x="160" y="24" text-anchor="middle" font-size="11" fill="#2e5f7c">Hanging Holes</text>
+          <text x="160" y="188" text-anchor="middle" font-size="10" fill="#725632">3 Layers: Backer + Accent + Name</text>
+        </svg>
+      </div>
+    </section>
+
+    <section class="panel product">
+      <div>
+        <span class="pill">Product 2: B2B Repeat Buyers</span>
+        <h3>Craft Fair Display Stand Pack (Tab-and-Slot)</h3>
+        <p class="price">Sell price: $14.99 base / $27.99 deluxe dimensions pack</p>
+        <p><b>What to design:</b> adjustable display stands for earrings, signs, business cards, and table risers. Each with no-glue slot joints and optional engraved price tags.</p>
+        <ul>
+          <li>Deliverables: 3mm, 4mm, 6mm variants with tolerance options (+0.1, +0.2, +0.3 mm).</li>
+          <li>Include fold-flat travel versions for market sellers.</li>
+          <li>Add branded engraving zones for seller logos.</li>
+        </ul>
+        <p><b>Buyer instructions:</b> test fit the calibration comb first, choose tight/normal/loose slot profile, cut pieces, press-fit from center outward, lock with key tabs.</p>
+      </div>
+      <div class="drawing">
+        <h4>Drawing Preview</h4>
+        <svg viewBox="0 0 320 210" width="100%" aria-label="Display stand technical drawing">
+          <rect x="10" y="10" width="300" height="190" rx="14" fill="#fff" stroke="#bdd0dc"/>
+          <rect x="65" y="130" width="190" height="24" fill="#d9ecf7" stroke="#3f6c84"/>
+          <rect x="150" y="58" width="20" height="72" fill="#ffe3c2" stroke="#9d6736"/>
+          <rect x="108" y="78" width="104" height="14" fill="#ffe3c2" stroke="#9d6736"/>
+          <line x1="65" y1="165" x2="255" y2="165" stroke="#3f6c84" marker-start="url(#a)" marker-end="url(#a)"/>
+          <line x1="150" y1="44" x2="170" y2="44" stroke="#9d6736" marker-start="url(#a)" marker-end="url(#a)"/>
+          <text x="160" y="178" text-anchor="middle" font-size="10" fill="#3f6c84">190 mm base</text>
+          <text x="160" y="37" text-anchor="middle" font-size="10" fill="#9d6736">20 mm slot stem</text>
+          <defs>
+            <marker id="a" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="#4d4d4d" />
+            </marker>
+          </defs>
+        </svg>
+      </div>
+    </section>
+
+    <section class="panel product">
+      <div>
+        <span class="pill">Product 3: Seasonal Cashflow</span>
+        <h3>Interchangeable Door Sign System (Holiday Insert Packs)</h3>
+        <p class="price">Sell price: $19.99 starter board + $8.99 per insert pack</p>
+        <p><b>What to design:</b> one reusable base sign with magnetic or slot-in center area and monthly themed inserts (spring, patriotic, halloween, christmas, sports, teacher).</p>
+        <ul>
+          <li>Deliverables: base plate file + 12 insert sets + printable placement map.</li>
+          <li>Great for bundle strategy and repeat purchases from same customer.</li>
+          <li>Offer blank insert templates as upsell for custom text.</li>
+        </ul>
+        <p><b>Buyer instructions:</b> cut base once, cut insert set each season, paint by layer order map, seal, then swap inserts in under 30 seconds.</p>
+      </div>
+      <div class="drawing">
+        <h4>Drawing Preview</h4>
+        <svg viewBox="0 0 320 210" width="100%" aria-label="Interchangeable sign concept">
+          <rect x="10" y="10" width="300" height="190" rx="14" fill="#fff" stroke="#bdd0dc"/>
+          <rect x="70" y="30" width="180" height="150" rx="12" fill="#f8d9b8" stroke="#af6a30"/>
+          <rect x="100" y="75" width="120" height="60" rx="6" fill="#fff" stroke="#2e6f8c" stroke-dasharray="5 4"/>
+          <rect x="105" y="80" width="110" height="50" rx="4" fill="#dceef8" stroke="#2e6f8c"/>
+          <text x="160" y="106" text-anchor="middle" font-size="16" fill="#2e6f8c">SPRING</text>
+          <text x="160" y="152" text-anchor="middle" font-size="10" fill="#78401c">Swappable Insert Window</text>
+        </svg>
+      </div>
+    </section>
+
+    <section class="panel product">
+      <div>
+        <span class="pill">Product 4: Kids + Education</span>
+        <h3>STEM Mechanical Toy Cut Files (Safe Tab-Joint Series)</h3>
+        <p class="price">Sell price: $16.99 each / $44.99 4-model mega bundle</p>
+        <p><b>What to design:</b> low-part-count kinetic kits (spiro wheel, cam automata, mini marble lift, articulated animal) with no metal hardware required.</p>
+        <ul>
+          <li>Deliverables: assembly sheet, numbered parts, exploded drawing, teacher worksheet PDF.</li>
+          <li>Add two complexity levels per toy to widen buyer base.</li>
+          <li>Include classroom license option for higher-value sales.</li>
+        </ul>
+        <p><b>Buyer instructions:</b> cut numbered sheets, sort by part ID, dry run mechanism without glue, then lock axles and side plates in sequence.</p>
+      </div>
+      <div class="drawing">
+        <h4>Drawing Preview</h4>
+        <svg viewBox="0 0 320 210" width="100%" aria-label="Mechanical toy exploded drawing">
+          <rect x="10" y="10" width="300" height="190" rx="14" fill="#fff" stroke="#bdd0dc"/>
+          <circle cx="110" cy="105" r="38" fill="#ffe4c8" stroke="#9f6837"/>
+          <circle cx="110" cy="105" r="7" fill="#fff" stroke="#9f6837"/>
+          <rect x="168" y="80" width="96" height="18" fill="#d5ebf7" stroke="#2a6986"/>
+          <rect x="168" y="110" width="80" height="18" fill="#d5ebf7" stroke="#2a6986"/>
+          <line x1="148" y1="104" x2="168" y2="89" stroke="#525252" stroke-dasharray="4 3"/>
+          <line x1="148" y1="106" x2="168" y2="119" stroke="#525252" stroke-dasharray="4 3"/>
+          <text x="233" y="73" text-anchor="middle" font-size="10" fill="#2a6986">Rack</text>
+          <text x="110" y="159" text-anchor="middle" font-size="10" fill="#8a5b31">Gear + rack motion</text>
+        </svg>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Exactly What You Sell in Each Etsy ZIP</h2>
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Folder</th>
+            <th>Contents</th>
+            <th>Why buyers trust it</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>01_CUT_FILES</td>
+            <td>SVG + DXF grouped by material thickness and tolerance</td>
+            <td>Immediate machine compatibility</td>
+          </tr>
+          <tr>
+            <td>02_PREVIEWS</td>
+            <td>JPG mockups and exploded diagrams</td>
+            <td>Removes uncertainty before cutting</td>
+          </tr>
+          <tr>
+            <td>03_INSTRUCTIONS</td>
+            <td>Step-by-step PDF with paint/glue order</td>
+            <td>Lower support messages</td>
+          </tr>
+          <tr>
+            <td>04_LICENSE</td>
+            <td>Personal-use license + optional commercial terms</td>
+            <td>Clear legal usage confidence</td>
+          </tr>
+          <tr>
+            <td>05_QUICK_START</td>
+            <td>90-second setup cheatsheet for LightBurn and common diode settings</td>
+            <td>Faster success on first attempt</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="panel">
+      <h2>14-Day Launch Plan</h2>
+      <div class="roadmap">
+        <div class="step">
+          <strong>Days 1-3</strong>
+          Build Product 1 generator core, export 25 style variants, render 10 cover images.
+        </div>
+        <div class="step">
+          <strong>Days 4-6</strong>
+          Build Product 2 and Product 3 starter packs, create 8 listings, add FAQ and usage notes.
+        </div>
+        <div class="step">
+          <strong>Days 7-10</strong>
+          Publish Product 4 bundle, launch commercial license add-ons, post process clips to socials.
+        </div>
+        <div class="step">
+          <strong>Days 11-14</strong>
+          Split winners into more niches, improve thumbnails, duplicate top listing structure to 20+ listings.
+        </div>
+      </div>
+      <p class="footer-note">Focus on speed and listing volume. One flexible generator can create dozens of sellable listings quickly.</p>
+    </section>
+
+    <section class="panel">
+      <h2>Best Bet if You Need Money Fast</h2>
+      <p><b>Start with Product 1 and Product 2 first.</b> They are easiest to produce, solve urgent buyer pain, and support high-margin digital upsells.</p>
+      <p><b>Sales script for listing description opener:</b> "Tested laser-ready files with layered assembly map and thickness-specific slots, built to cut cleanly and assemble quickly on first pass."</p>
+      <p class="footer-note">You can duplicate this report style for your own buyer guides and include these drawings directly in your Etsy thumbnails and PDF instructions.</p>
+    </section>
+
+    <section class="panel">
+      <h2>Version 2: 10 Ready-to-Post Etsy Listings</h2>
+      <table class="table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Listing title</th>
+            <th>Price</th>
+            <th>Top tags (copy these)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>1</td>
+            <td>Layered Name Sign SVG Bundle - Laser Cut Nursery Door Sign Files</td>
+            <td>$34.99</td>
+            <td>layered name sign, laser cut svg, nursery sign svg, glowforge file, cricut laser files, wood sign template, personalized sign</td>
+          </tr>
+          <tr>
+            <td>2</td>
+            <td>Pet Name Sign SVG - 3 Layer Laser Cut Dog Cat Name Plaque</td>
+            <td>$12.99</td>
+            <td>pet name sign, dog name svg, cat sign file, laser cut template, layered wood sign, custom pet decor, cricut svg</td>
+          </tr>
+          <tr>
+            <td>3</td>
+            <td>Wedding Welcome Sign SVG Set - Layered Laser Cut Bundle</td>
+            <td>$19.99</td>
+            <td>wedding sign svg, welcome sign laser, bridal decor file, layered wedding sign, laser cut wedding, wood sign svg, wedding bundle</td>
+          </tr>
+          <tr>
+            <td>4</td>
+            <td>Craft Fair Display Stand SVG - No Glue Slot Stand for Earrings</td>
+            <td>$14.99</td>
+            <td>craft fair display, earring stand svg, laser stand file, market booth display, tab slot svg, product stand file, small business display</td>
+          </tr>
+          <tr>
+            <td>5</td>
+            <td>Business Card Holder Laser File - Fold Flat Vendor Booth Stand</td>
+            <td>$9.99</td>
+            <td>business card holder, laser cut stand, vendor booth setup, fold flat display, market stand svg, maker display file, booth organizer</td>
+          </tr>
+          <tr>
+            <td>6</td>
+            <td>Interchangeable Door Sign SVG - Base Board + 12 Seasonal Inserts</td>
+            <td>$24.99</td>
+            <td>interchangeable sign, seasonal door sign, holiday sign svg, laser cut decor, layered insert sign, porch sign file, farmhouse sign</td>
+          </tr>
+          <tr>
+            <td>7</td>
+            <td>Teacher Classroom Name Sign SVG - Layered Laser Cut Template</td>
+            <td>$11.99</td>
+            <td>teacher sign svg, classroom decor file, name plate laser, layered classroom sign, school sign svg, laser cut teacher gift, desk sign</td>
+          </tr>
+          <tr>
+            <td>8</td>
+            <td>STEM Gear Toy SVG - Mechanical Laser Cut Kit with Assembly Guide</td>
+            <td>$16.99</td>
+            <td>stem toy svg, mechanical laser file, gear toy template, educational laser kit, kids maker project, wooden toy file, assembly svg</td>
+          </tr>
+          <tr>
+            <td>9</td>
+            <td>Marble Lift Laser Files - Wooden Kinetic Puzzle SVG Bundle</td>
+            <td>$18.99</td>
+            <td>marble run svg, kinetic puzzle laser, wooden mechanism file, laser cut toy, maker project svg, stem activity file, diy puzzle</td>
+          </tr>
+          <tr>
+            <td>10</td>
+            <td>Laser File Commercial License Add-On (500 Physical Sales)</td>
+            <td>$49.00</td>
+            <td>commercial license, small business license, laser file license, svg license, sell physical products, crafter license, maker terms</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="panel">
+      <h2>Thumbnail Text Overlay Templates</h2>
+      <div class="thumb-grid">
+        <article class="thumb-card">
+          <div class="thumb-art">
+            <svg viewBox="0 0 260 130" width="100%" aria-label="Thumbnail idea one">
+              <rect x="5" y="5" width="250" height="120" rx="10" fill="#fff" stroke="#9e6b3a"/>
+              <text x="130" y="46" text-anchor="middle" font-size="24" fill="#1d5f82" font-family="serif">Name Sign</text>
+              <text x="130" y="72" text-anchor="middle" font-size="14" fill="#864f1f">3 Layers Included</text>
+              <text x="130" y="96" text-anchor="middle" font-size="12" fill="#2d2d2d">SVG + DXF + PDF</text>
+            </svg>
+          </div>
+          <div class="thumb-copy">
+            Overlay text: Name Sign SVG Bundle
+            <span class="mini-note">Subline: 3 Layer Templates + Commercial Option</span>
+          </div>
+        </article>
+
+        <article class="thumb-card">
+          <div class="thumb-art">
+            <svg viewBox="0 0 260 130" width="100%" aria-label="Thumbnail idea two">
+              <rect x="5" y="5" width="250" height="120" rx="10" fill="#fff" stroke="#35708e"/>
+              <rect x="20" y="24" width="220" height="24" fill="#dbedf7" stroke="#35708e"/>
+              <rect x="108" y="50" width="44" height="52" fill="#ffe4c8" stroke="#9d6736"/>
+              <text x="130" y="118" text-anchor="middle" font-size="11" fill="#2e5f7b">No Glue Slot Build</text>
+            </svg>
+          </div>
+          <div class="thumb-copy">
+            Overlay text: Craft Fair Display Stand
+            <span class="mini-note">Subline: Fold Flat + 3mm/4mm/6mm Versions</span>
+          </div>
+        </article>
+
+        <article class="thumb-card">
+          <div class="thumb-art">
+            <svg viewBox="0 0 260 130" width="100%" aria-label="Thumbnail idea three">
+              <rect x="5" y="5" width="250" height="120" rx="10" fill="#fff" stroke="#af6a30"/>
+              <rect x="58" y="18" width="144" height="94" rx="9" fill="#f8d9b8" stroke="#af6a30"/>
+              <rect x="84" y="44" width="92" height="42" rx="6" fill="#dceef8" stroke="#2e6f8c"/>
+              <text x="130" y="69" text-anchor="middle" font-size="13" fill="#2e6f8c">SEASONAL</text>
+            </svg>
+          </div>
+          <div class="thumb-copy">
+            Overlay text: Interchangeable Door Sign
+            <span class="mini-note">Subline: 12 Insert Packs Included</span>
+          </div>
+        </article>
+      </div>
+      <p class="footer-note">Quick rule: use one big headline (4 to 6 words), one proof line (2 to 5 words), one format line (SVG/DXF/PDF).</p>
+    </section>
+
+    <section class="panel">
+      <h2>Copy-Paste Listing Description Template</h2>
+      <div class="codebox">LASER-READY DIGITAL DOWNLOAD - NO PHYSICAL ITEM
+
+Create clean, professional results faster with this tested laser file pack.
+
+WHAT YOU GET
+- SVG and DXF cut files
+- Thickness-ready variants (3mm / 4mm / 6mm)
+- Preview images and assembly map
+- Quick-start PDF with layer order
+
+PERFECT FOR
+- Small business makers
+- Craft fair inventory
+- Personalized gift products
+
+IMPORTANT
+- This is a digital file pack only.
+- You need a laser machine and software to cut these files.
+- Due to digital nature, refunds are not available after download.
+
+LICENSE
+- Personal use included.
+- Commercial use requires add-on license listing.
+
+Need a custom version? Message me and I can create one for your material thickness and project style.</div>
+    </section>
+
+    <section class="panel">
+      <h2>Copy-Paste Etsy FAQ Blocks</h2>
+      <div class="codebox">Q: Do I receive a physical product?
+A: No. This is a digital download only.
+
+Q: What file types are included?
+A: SVG and DXF are included, plus a PDF instruction sheet.
+
+Q: Can I sell physical items I make from these files?
+A: Personal use is included. Please purchase the commercial license add-on for physical product sales.
+
+Q: Will this work with my laser?
+A: Most diode and CO2 workflows that accept SVG/DXF are compatible. Always run a small test cut first.
+
+Q: Can I request a custom name/style?
+A: Yes. Send your text, size, and material thickness and I can provide a custom variant.
+
+Q: Do you offer refunds?
+A: Because this is an instant digital download, refunds are not available once files are accessed.</div>
+      <p class="footer-note">Tip: Keep FAQ short and conversion-focused. Clear policy language reduces support load and chargebacks.</p>
+    </section>
+  </main>
+</body>
+</html>

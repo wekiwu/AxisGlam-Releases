@@ -1,48 +1,351 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="900" viewBox="0 0 1400 900">
-  <title>Heavy Duty Garage Tote Rack Plan</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1700" viewBox="0 0 2400 1700">
+  <title>Model C — Heavy-Duty Tote Rack (72 × 24 × 84 in)</title>
   <defs>
-    <marker id="arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M 0 0 L 10 5 L 0 10 z" fill="#333"/>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#222"/>
+    </marker>
+    <marker id="dot" viewBox="0 0 6 6" refX="3" refY="3" markerWidth="5" markerHeight="5">
+      <circle cx="3" cy="3" r="2.5" fill="#c0392b"/>
     </marker>
     <style>
-      .frame{fill:none;stroke:#111;stroke-width:4}
-      .brace{fill:none;stroke:#111;stroke-width:3}
-      .dim{fill:none;stroke:#333;stroke-width:2;marker-start:url(#arrow);marker-end:url(#arrow)}
-      .txt{font: 22px Arial, sans-serif; fill:#111}
-      .small{font: 18px Arial, sans-serif; fill:#333}
-      .note{font: 20px Arial, sans-serif; fill:#0b4f6c}
+      text{font-family:'Segoe UI',Helvetica,Arial,sans-serif}
+      .title{font-size:28px;font-weight:700;fill:#111}
+      .sub{font-size:18px;fill:#444}
+      .label{font-size:15px;font-weight:600;fill:#111}
+      .dim-text{font-size:14px;fill:#222;text-anchor:middle}
+      .note{font-size:13px;fill:#0b4f6c}
+      .callout{font-size:12px;fill:#c0392b;font-weight:600}
+      .part-id{font-size:13px;fill:#fff;font-weight:700;text-anchor:middle;dominant-baseline:central}
+      .board{fill:#deb887;stroke:#8b6914;stroke-width:1.5}
+      .brace{fill:#e8d4a0;stroke:#8b6914;stroke-width:1.5}
+      .plywood{fill:#f0dca0;stroke:#a08030;stroke-width:1;stroke-dasharray:4,2}
+      .dim{fill:none;stroke:#333;stroke-width:1;marker-start:url(#arrow);marker-end:url(#arrow)}
+      .dim-ext{fill:none;stroke:#888;stroke-width:0.5;stroke-dasharray:3,3}
+      .screw-line{fill:none;stroke:#c0392b;stroke-width:1;stroke-dasharray:2,2;marker-end:url(#dot)}
+      .section-bg{fill:#f8f6f0;stroke:#ddd;stroke-width:1;rx:8}
+      .tag{rx:3;ry:3}
+      .warn{fill:#e67e22;font-size:13px;font-weight:600}
     </style>
   </defs>
 
-  <text x="40" y="52" class="txt">Heavy-Duty Garage Tote Rack (High Load)</text>
-  <text x="40" y="82" class="small">Overall: 72in W x 24in D x 84in H | Built with 2x4 frame + 3/4in plywood + cross bracing</text>
+  <rect width="2400" height="1700" fill="#fff"/>
 
-  <text x="60" y="130" class="small">Front View</text>
-  <rect x="60" y="140" width="720" height="700" class="frame"/>
-  <line x1="60" y1="320" x2="780" y2="320" class="frame"/>
-  <line x1="60" y1="500" x2="780" y2="500" class="frame"/>
-  <line x1="60" y1="680" x2="780" y2="680" class="frame"/>
-  <line x1="420" y1="140" x2="420" y2="840" class="frame"/>
+  <!-- Title block -->
+  <text x="50" y="48" class="title">MODEL C — HEAVY-DUTY TOTE RACK</text>
+  <text x="50" y="76" class="sub">Overall: 72 in W × 24 in D × 84 in H  |  Material: 2×4 framing + ¾ in plywood  |  17 boards from 8 ft stock  |  Center support + rear bracing</text>
+  <line x1="50" y1="90" x2="2350" y2="90" stroke="#ddd" stroke-width="1"/>
 
-  <line x1="60" y1="140" x2="780" y2="840" class="brace"/>
-  <line x1="780" y1="140" x2="60" y2="840" class="brace"/>
+  <!-- SECTION 1: FRONT ELEVATION -->
+  <rect x="30" y="100" width="980" height="1050" class="section-bg"/>
+  <text x="520" y="132" class="label" text-anchor="middle">FRONT ELEVATION</text>
 
-  <text x="880" y="130" class="small">Side View</text>
-  <rect x="880" y="140" width="260" height="700" class="frame"/>
-  <line x1="880" y1="320" x2="1140" y2="320" class="frame"/>
-  <line x1="880" y1="500" x2="1140" y2="500" class="frame"/>
-  <line x1="880" y1="680" x2="1140" y2="680" class="frame"/>
+  <!-- Scale: 1 in = 6.5 px.  72W = 468,  84H = 546 -->
+  <!-- Posts A3 — 6 pcs @ 84 in (including center support) -->
+  <!-- Left post -->
+  <rect x="100" y="230" width="23" height="546" class="board"/>
+  <!-- Center post (support) -->
+  <rect x="322" y="230" width="23" height="546" class="board"/>
+  <!-- Right post -->
+  <rect x="545" y="230" width="23" height="546" class="board"/>
+  <!-- Rear posts (shown slightly offset for depth) -->
+  <rect x="108" y="237" width="23" height="546" class="board" opacity="0.4"/>
+  <rect x="330" y="237" width="23" height="546" class="board" opacity="0.4"/>
+  <rect x="553" y="237" width="23" height="546" class="board" opacity="0.4"/>
 
-  <line x1="60" y1="872" x2="780" y2="872" class="dim"/>
-  <text x="394" y="896" class="small">72in</text>
-  <line x1="830" y1="140" x2="830" y2="840" class="dim"/>
-  <text x="846" y="500" class="small">84in</text>
-  <line x1="880" y1="872" x2="1140" y2="872" class="dim"/>
-  <text x="984" y="896" class="small">24in</text>
+  <!-- Rails B3 — 8 pcs @ 72 in -->
+  <!-- Bottom -->
+  <rect x="100" y="724" width="468" height="23" class="board"/>
+  <!-- Shelf 1 @ 21 in -->
+  <rect x="100" y="640" width="468" height="23" class="board"/>
+  <!-- Shelf 2 @ 42 in -->
+  <rect x="100" y="503" width="468" height="23" class="board"/>
+  <!-- Shelf 3 @ 63 in -->
+  <rect x="100" y="366" width="468" height="23" class="board"/>
 
-  <text x="1180" y="230" class="note">Load target:</text>
-  <text x="1180" y="258" class="small">150 lb per shelf</text>
-  <text x="1180" y="302" class="small">Use structural screws</text>
-  <text x="1180" y="330" class="small">and 4 wall anchors.</text>
+  <!-- Plywood shelves -->
+  <rect x="100" y="718" width="468" height="5" class="plywood"/>
+  <rect x="100" y="634" width="468" height="5" class="plywood"/>
+  <rect x="100" y="497" width="468" height="5" class="plywood"/>
+  <rect x="100" y="360" width="468" height="5" class="plywood"/>
+
+  <!-- Diagonal braces D3 (rear, shown as dashed) -->
+  <line x1="115" y1="724" x2="330" y2="370" stroke="#b8860b" stroke-width="2.5" stroke-dasharray="6,3" opacity="0.7"/>
+  <line x1="553" y1="724" x2="338" y2="370" stroke="#b8860b" stroke-width="2.5" stroke-dasharray="6,3" opacity="0.7"/>
+
+  <!-- Part ID tags -->
+  <rect x="60" y="490" width="30" height="20" fill="#2c3e50" class="tag"/>
+  <text x="75" y="502" class="part-id">A3</text>
+  <rect x="280" y="490" width="30" height="20" fill="#2c3e50" class="tag"/>
+  <text x="295" y="502" class="part-id">A3</text>
+  <text x="295" y="520" class="note" text-anchor="middle">center</text>
+  <rect x="580" y="490" width="30" height="20" fill="#2c3e50" class="tag"/>
+  <text x="595" y="502" class="part-id">A3</text>
+
+  <rect x="200" y="730" width="30" height="20" fill="#8e44ad" class="tag"/>
+  <text x="215" y="742" class="part-id">B3</text>
+  <rect x="420" y="510" width="30" height="20" fill="#8e44ad" class="tag"/>
+  <text x="435" y="522" class="part-id">B3</text>
+
+  <rect x="190" y="540" width="30" height="20" fill="#d4a017" class="tag"/>
+  <text x="205" y="552" class="part-id">D3</text>
+
+  <!-- Screw callouts -->
+  <line x1="128" y1="735" x2="128" y2="760" class="screw-line"/>
+  <text x="128" y="772" class="callout" text-anchor="middle">×2</text>
+  <line x1="350" y1="735" x2="350" y2="760" class="screw-line"/>
+  <text x="350" y="772" class="callout" text-anchor="middle">×2</text>
+
+  <!-- Dimension — width -->
+  <line x1="100" y1="820" x2="568" y2="820" class="dim"/>
+  <text x="334" y="842" class="dim-text">72 in (1829 mm)</text>
+  <line x1="100" y1="780" x2="100" y2="825" class="dim-ext"/>
+  <line x1="568" y1="780" x2="568" y2="825" class="dim-ext"/>
+
+  <!-- Half-width dimension -->
+  <line x1="100" y1="850" x2="334" y2="850" class="dim"/>
+  <text x="217" y="868" class="dim-text">36 in</text>
+  <line x1="334" y1="850" x2="568" y2="850" class="dim"/>
+  <text x="451" y="868" class="dim-text">36 in</text>
+
+  <!-- Dimension — height -->
+  <line x1="620" y1="230" x2="620" y2="776" class="dim"/>
+  <text x="650" y="508" class="dim-text" text-anchor="start">84 in (2134 mm)</text>
+  <line x1="573" y1="230" x2="625" y2="230" class="dim-ext"/>
+  <line x1="573" y1="776" x2="625" y2="776" class="dim-ext"/>
+
+  <!-- Shelf spacing -->
+  <line x1="690" y1="724" x2="690" y2="640" class="dim"/>
+  <text x="718" y="686" class="dim-text" text-anchor="start">14 in</text>
+  <line x1="690" y1="640" x2="690" y2="503" class="dim"/>
+  <text x="718" y="575" class="dim-text" text-anchor="start">21 in</text>
+  <line x1="690" y1="503" x2="690" y2="366" class="dim"/>
+  <text x="718" y="438" class="dim-text" text-anchor="start">21 in</text>
+
+  <line x1="70" y1="776" x2="600" y2="776" stroke="#999" stroke-width="1" stroke-dasharray="8,4"/>
+  <text x="75" y="794" class="note">floor</text>
+
+  <!-- Load target -->
+  <rect x="700" y="230" width="280" height="50" fill="#fff" stroke="#27ae60" stroke-width="2" rx="6"/>
+  <text x="840" y="253" class="note" text-anchor="middle" style="fill:#27ae60;font-weight:700">LOAD TARGET</text>
+  <text x="840" y="272" class="note" text-anchor="middle" style="fill:#27ae60">Up to 150 lb per shelf w/ anchors</text>
+
+  <!-- SECTION 2: SIDE ELEVATION -->
+  <rect x="1030" y="100" width="420" height="550" class="section-bg"/>
+  <text x="1240" y="132" class="label" text-anchor="middle">SIDE ELEVATION</text>
+
+  <!-- 24 in deep = 156 px at 6.5px/in -->
+  <rect x="1090" y="230" width="23" height="346" class="board"/>
+  <rect x="1223" y="230" width="23" height="346" class="board"/>
+  <rect x="1090" y="524" width="156" height="23" class="board"/>
+  <rect x="1090" y="440" width="156" height="23" class="board"/>
+  <rect x="1090" y="303" width="156" height="23" class="board"/>
+  <rect x="1090" y="518" width="156" height="5" class="plywood"/>
+  <rect x="1090" y="434" width="156" height="5" class="plywood"/>
+  <rect x="1090" y="297" width="156" height="5" class="plywood"/>
+
+  <!-- Diagonal brace (visible in side view) -->
+  <line x1="1230" y1="524" x2="1230" y2="305" stroke="#b8860b" stroke-width="2.5" opacity="0.7"/>
+  <rect x="1255" y="400" width="30" height="20" fill="#d4a017" class="tag"/>
+  <text x="1270" y="412" class="part-id">D3</text>
+
+  <rect x="1140" y="530" width="30" height="20" fill="#27ae60" class="tag"/>
+  <text x="1155" y="542" class="part-id">C3</text>
+
+  <!-- Depth dimension -->
+  <line x1="1090" y1="610" x2="1246" y2="610" class="dim"/>
+  <text x="1168" y="632" class="dim-text">24 in (610 mm)</text>
+  <line x1="1090" y1="580" x2="1090" y2="615" class="dim-ext"/>
+  <line x1="1246" y1="580" x2="1246" y2="615" class="dim-ext"/>
+
+  <!-- Wall anchor -->
+  <line x1="1246" y1="260" x2="1290" y2="245" class="screw-line"/>
+  <text x="1295" y="250" class="callout" text-anchor="start">anchor</text>
+
+  <line x1="1060" y1="576" x2="1270" y2="576" stroke="#999" stroke-width="1" stroke-dasharray="8,4"/>
+
+  <!-- SECTION 3: TOP VIEW -->
+  <rect x="1030" y="670" width="420" height="480" class="section-bg"/>
+  <text x="1240" y="702" class="label" text-anchor="middle">TOP VIEW (looking down)</text>
+
+  <!-- 72W = 312 px, 24D = 104 px at 4.33 px/in -->
+  <rect x="1084" y="730" width="312" height="104" fill="none" stroke="#8b6914" stroke-width="2"/>
+
+  <!-- Posts seen as squares from top -->
+  <rect x="1084" y="730" width="15" height="15" class="board"/>
+  <rect x="1084" y="819" width="15" height="15" class="board"/>
+  <rect x="1225" y="730" width="15" height="15" class="board"/>
+  <rect x="1225" y="819" width="15" height="15" class="board"/>
+  <rect x="1381" y="730" width="15" height="15" class="board"/>
+  <rect x="1381" y="819" width="15" height="15" class="board"/>
+
+  <!-- Center support label -->
+  <text x="1232" y="770" class="note" text-anchor="middle" style="font-size:11px">center support</text>
+
+  <!-- X brace shown from top -->
+  <line x1="1099" y1="745" x2="1225" y2="819" stroke="#b8860b" stroke-width="1.5" stroke-dasharray="4,2"/>
+  <line x1="1099" y1="819" x2="1225" y2="745" stroke="#b8860b" stroke-width="1.5" stroke-dasharray="4,2"/>
+  <line x1="1240" y1="745" x2="1381" y2="819" stroke="#b8860b" stroke-width="1.5" stroke-dasharray="4,2"/>
+  <line x1="1240" y1="819" x2="1381" y2="745" stroke="#b8860b" stroke-width="1.5" stroke-dasharray="4,2"/>
+
+  <text x="1162" y="795" class="dim-text" style="font-size:11px">rear X braces</text>
+
+  <!-- Top view dimensions -->
+  <line x1="1084" y1="870" x2="1396" y2="870" class="dim"/>
+  <text x="1240" y="892" class="dim-text">72 in</text>
+  <line x1="1430" y1="730" x2="1430" y2="834" class="dim"/>
+  <text x="1448" y="786" class="dim-text" text-anchor="start">24 in</text>
+
+  <!-- SECTION 4: EXPLODED ASSEMBLY -->
+  <rect x="1470" y="100" width="900" height="1050" class="section-bg"/>
+  <text x="1920" y="132" class="label" text-anchor="middle">EXPLODED ASSEMBLY VIEW</text>
+
+  <!-- Posts -->
+  <rect x="1540" y="190" width="14" height="320" class="board" opacity="0.9"/>
+  <rect x="1720" y="190" width="14" height="320" class="board" opacity="0.9"/>
+  <rect x="1900" y="190" width="14" height="320" class="board" opacity="0.9"/>
+  <rect x="1555" y="210" width="14" height="320" class="board" opacity="0.5"/>
+  <rect x="1735" y="210" width="14" height="320" class="board" opacity="0.5"/>
+  <rect x="1915" y="210" width="14" height="320" class="board" opacity="0.5"/>
+  <rect x="1490" y="330" width="36" height="18" fill="#2c3e50" class="tag"/>
+  <text x="1508" y="342" class="part-id" style="font-size:11px">A3 ×6</text>
+
+  <!-- Long rails -->
+  <rect x="1540" y="540" width="374" height="12" class="board" opacity="0.9"/>
+  <rect x="1555" y="556" width="374" height="12" class="board" opacity="0.5"/>
+  <rect x="2000" y="542" width="36" height="18" fill="#8e44ad" class="tag"/>
+  <text x="2018" y="554" class="part-id" style="font-size:11px">B3 ×8</text>
+
+  <!-- Side rails -->
+  <rect x="1540" y="600" width="90" height="12" class="board" opacity="0.9"/>
+  <rect x="1650" y="600" width="90" height="12" class="board" opacity="0.9"/>
+  <rect x="1830" y="600" width="90" height="12" class="board" opacity="0.9"/>
+  <rect x="2000" y="602" width="36" height="18" fill="#27ae60" class="tag"/>
+  <text x="2018" y="614" class="part-id" style="font-size:11px">C3 ×8</text>
+
+  <!-- Diagonal braces -->
+  <line x1="1550" y1="670" x2="1700" y2="640" class="brace" stroke-width="3" opacity="0.8"/>
+  <line x1="1720" y1="670" x2="1870" y2="640" class="brace" stroke-width="3" opacity="0.8"/>
+  <rect x="2000" y="652" width="36" height="18" fill="#d4a017" class="tag"/>
+  <text x="2018" y="664" class="part-id" style="font-size:11px">D3 ×4</text>
+
+  <!-- Plywood -->
+  <rect x="1530" y="710" width="390" height="7" class="plywood"/>
+  <text x="1725" y="735" class="dim-text">¾ in plywood shelf ×4</text>
+
+  <!-- Assembly arrows -->
+  <line x1="1727" y1="556" x2="1727" y2="530" stroke="#c0392b" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="1585" y1="600" x2="1585" y2="575" stroke="#c0392b" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="1625" y1="660" x2="1625" y2="620" stroke="#c0392b" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="1725" y1="710" x2="1725" y2="685" stroke="#c0392b" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- Fastener detail -->
+  <rect x="1500" y="780" width="440" height="200" fill="#fff" stroke="#ddd" stroke-width="1" rx="6"/>
+  <text x="1720" y="808" class="label" text-anchor="middle">FASTENER DETAIL</text>
+  <line x1="1540" y1="840" x2="1590" y2="840" stroke="#555" stroke-width="3"/>
+  <polygon points="1590,835 1605,840 1590,845" fill="#555"/>
+  <text x="1615" y="845" class="note">3 in structural screw — all joints (×130)</text>
+  <line x1="1540" y1="875" x2="1580" y2="875" stroke="#555" stroke-width="2.5"/>
+  <polygon points="1580,871 1593,875 1580,879" fill="#555"/>
+  <text x="1615" y="880" class="note">2½ in screw — deck attachment (×92)</text>
+  <text x="1540" y="915" class="note">• Predrill ⅛ in at all rail and brace ends</text>
+  <text x="1540" y="938" class="note">• Install center supports before decking</text>
+  <text x="1540" y="961" class="warn">• Rear X braces before shelf decks — structural</text>
+
+  <!-- Build order -->
+  <rect x="1500" y="1000" width="440" height="130" fill="#fff" stroke="#27ae60" stroke-width="1.5" rx="6"/>
+  <text x="1720" y="1028" class="label" text-anchor="middle">ASSEMBLY ORDER</text>
+  <text x="1540" y="1055" class="note">1. Build shelf rectangles flat, confirm square</text>
+  <text x="1540" y="1075" class="note">2. Attach frames to all 6 posts (bottom → top)</text>
+  <text x="1540" y="1095" class="note">3. Install rear X braces (both bays)</text>
+  <text x="1540" y="1115" class="note">4. Install plywood decks, then anchor to wall</text>
+
+  <!-- PARTS LIST -->
+  <rect x="30" y="1170" width="2340" height="200" class="section-bg"/>
+  <text x="50" y="1200" class="label">PARTS LIST</text>
+  <text x="60" y="1230" class="note" font-weight="700">ID</text>
+  <text x="120" y="1230" class="note" font-weight="700">Part</text>
+  <text x="380" y="1230" class="note" font-weight="700">Qty</text>
+  <text x="440" y="1230" class="note" font-weight="700">Cut Length</text>
+  <text x="650" y="1230" class="note" font-weight="700">Material</text>
+
+  <rect x="52" y="1240" width="24" height="16" fill="#2c3e50" class="tag"/><text x="64" y="1252" class="part-id" style="font-size:11px">A3</text>
+  <text x="120" y="1255" class="note">Posts (incl. center)</text><text x="380" y="1255" class="note">6</text><text x="440" y="1255" class="note">84 in (2134 mm)</text><text x="650" y="1255" class="note">2×4 SPF</text>
+
+  <rect x="52" y="1264" width="24" height="16" fill="#8e44ad" class="tag"/><text x="64" y="1276" class="part-id" style="font-size:11px">B3</text>
+  <text x="120" y="1279" class="note">Front/back rails</text><text x="380" y="1279" class="note">8</text><text x="440" y="1279" class="note">72 in (1829 mm)</text><text x="650" y="1279" class="note">2×4 SPF</text>
+
+  <rect x="52" y="1288" width="24" height="16" fill="#27ae60" class="tag"/><text x="64" y="1300" class="part-id" style="font-size:11px">C3</text>
+  <text x="120" y="1303" class="note">Side rails</text><text x="380" y="1303" class="note">8</text><text x="440" y="1303" class="note">21 in (533 mm)</text><text x="650" y="1303" class="note">2×4 SPF</text>
+
+  <rect x="52" y="1312" width="24" height="16" fill="#d4a017" class="tag"/><text x="64" y="1324" class="part-id" style="font-size:11px">D3</text>
+  <text x="120" y="1327" class="note">Diagonal braces</text><text x="380" y="1327" class="note">4</text><text x="440" y="1327" class="note">90 in trim-to-fit (2286 mm)</text><text x="650" y="1327" class="note">2×4 SPF</text>
+
+  <text x="80" y="1351" class="note">—</text><text x="120" y="1351" class="note">Shelf decks</text><text x="380" y="1351" class="note">4</text>
+  <text x="440" y="1351" class="note">69 × 21 in (1753 × 533 mm)</text><text x="650" y="1351" class="note">¾ in plywood</text>
+
+  <text x="900" y="1230" class="note" font-weight="700">HARDWARE</text>
+  <text x="900" y="1255" class="note">3 in structural wood screws (#9)</text><text x="1260" y="1255" class="note">130 pcs</text>
+  <text x="900" y="1279" class="note">2½ in wood screws</text><text x="1260" y="1279" class="note">92 pcs</text>
+  <text x="900" y="1303" class="note">L-brackets + wall anchors</text><text x="1260" y="1303" class="note">4–6 sets</text>
+
+  <text x="1500" y="1230" class="note" font-weight="700">LUMBER SUMMARY</text>
+  <text x="1500" y="1255" class="note">2×4 × 8 ft boards: 17 total (incl. 1 spare)</text>
+  <text x="1500" y="1279" class="note">¾ in plywood (4×8 ft sheet): 2 sheets</text>
+  <text x="1500" y="1303" class="note">Est. material cost: $170–$280</text>
+
+  <!-- BOARD CUTTING MAP -->
+  <rect x="30" y="1430" width="2340" height="250" class="section-bg"/>
+  <text x="50" y="1462" class="label">BOARD CUTTING MAP (from 8 ft / 96 in stock)</text>
+
+  <!-- Boards 1–6: 84 each (posts) -->
+  <rect x="60" y="1480" width="300" height="18" fill="#eee" stroke="#bbb" stroke-width="1"/>
+  <rect x="60" y="1480" width="263" height="18" fill="#7fb3d8" stroke="#2c6fa0" stroke-width="1"/>
+  <text x="191" y="1494" class="dim-text" style="font-size:11px">84</text>
+  <text x="370" y="1494" class="note">Boards 1–6: A3 posts (12 in waste each)</text>
+
+  <!-- Boards 7–10: 72 each (long rails) -->
+  <rect x="60" y="1505" width="300" height="18" fill="#eee" stroke="#bbb" stroke-width="1"/>
+  <rect x="60" y="1505" width="225" height="18" fill="#deb887" stroke="#8b6914" stroke-width="1"/>
+  <text x="172" y="1519" class="dim-text" style="font-size:11px">72</text>
+  <text x="370" y="1519" class="note">Boards 7–14: B3 long rails + C3 side rails</text>
+
+  <!-- Boards 11–14: 21×4 = 84, packs with rails -->
+  <rect x="60" y="1530" width="300" height="18" fill="#eee" stroke="#bbb" stroke-width="1"/>
+  <rect x="60" y="1530" width="66" height="18" fill="#a3d9a5" stroke="#4a8b4d" stroke-width="1"/>
+  <rect x="126" y="1530" width="66" height="18" fill="#a3d9a5" stroke="#4a8b4d" stroke-width="1"/>
+  <rect x="192" y="1530" width="66" height="18" fill="#a3d9a5" stroke="#4a8b4d" stroke-width="1"/>
+  <rect x="258" y="1530" width="66" height="18" fill="#a3d9a5" stroke="#4a8b4d" stroke-width="1"/>
+  <text x="93" y="1544" class="dim-text" style="font-size:11px">21</text>
+  <text x="159" y="1544" class="dim-text" style="font-size:11px">21</text>
+  <text x="225" y="1544" class="dim-text" style="font-size:11px">21</text>
+  <text x="291" y="1544" class="dim-text" style="font-size:11px">21</text>
+  <text x="370" y="1544" class="note">Side rails packing: 4×C3 per board</text>
+
+  <!-- Boards 15–16: 90 each (braces, trim-to-fit) -->
+  <rect x="60" y="1555" width="300" height="18" fill="#eee" stroke="#bbb" stroke-width="1"/>
+  <rect x="60" y="1555" width="281" height="18" fill="#f0d080" stroke="#b8860b" stroke-width="1"/>
+  <text x="200" y="1569" class="dim-text" style="font-size:11px">90 (trim to fit)</text>
+  <text x="370" y="1569" class="note">Boards 15–16: D3 diagonal braces</text>
+
+  <!-- Board 17: spare -->
+  <rect x="60" y="1580" width="300" height="18" fill="#eee" stroke="#bbb" stroke-width="1"/>
+  <rect x="60" y="1580" width="300" height="18" fill="#e8e8e8" stroke="#bbb" stroke-width="1"/>
+  <text x="210" y="1594" class="dim-text" style="font-size:11px">spare / error recovery</text>
+  <text x="370" y="1594" class="note">Board 17: intentional contingency board</text>
+
+  <rect x="60" y="1620" width="16" height="12" fill="#7fb3d8" stroke="#2c6fa0" stroke-width="1"/>
+  <text x="82" y="1631" class="note">A3 posts</text>
+  <rect x="180" y="1620" width="16" height="12" fill="#deb887" stroke="#8b6914" stroke-width="1"/>
+  <text x="202" y="1631" class="note">B3 rails</text>
+  <rect x="300" y="1620" width="16" height="12" fill="#a3d9a5" stroke="#4a8b4d" stroke-width="1"/>
+  <text x="322" y="1631" class="note">C3 side rails</text>
+  <rect x="440" y="1620" width="16" height="12" fill="#f0d080" stroke="#b8860b" stroke-width="1"/>
+  <text x="462" y="1631" class="note">D3 braces</text>
+
+  <text x="2350" y="1660" class="note" text-anchor="end">17 boards total incl. contingency</text>
+
+  <line x1="50" y1="1680" x2="2350" y2="1680" stroke="#ddd" stroke-width="1"/>
+  <text x="50" y="1696" class="note">Model C — Heavy-Duty Tote Rack  |  Sheet 1 of 1  |  AxisGlam Plan Pack  |  Personal use license  |  All dimensions ± ⅛ in</text>
+  <text x="2350" y="1696" class="note" text-anchor="end">DO NOT SCALE FROM DRAWING — use dimensioned values only</text>
 </svg>
