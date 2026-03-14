@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1600" viewBox="0 0 2400 1600">
+  <title>Garage Cabinet Bundle - Sheet Goods Layout Guide</title>
+  <style>
+    text{font-family:'Segoe UI',Helvetica,Arial,sans-serif}
+    .title{font-size:30px;font-weight:700;fill:#111}
+    .sub{font-size:18px;fill:#555}
+    .sheet{fill:#f3e4bc;stroke:#8b6b2d;stroke-width:3}
+    .part{stroke:#6d4f20;stroke-width:2}
+    .p1{fill:#d7b57a}.p2{fill:#c69a62}.p3{fill:#e0c998}.p4{fill:#b98852}.p5{fill:#f0dec0}
+    .label{font-size:18px;font-weight:600;fill:#111}
+    .small{font-size:15px;fill:#333}
+    .note{font-size:14px;fill:#0b4f6c}
+  </style>
+  <rect width="2400" height="1600" fill="#fff"/>
+  <text x="50" y="55" class="title">GARAGE CABINET BUNDLE - SHEET GOODS LAYOUT GUIDE</text>
+  <text x="50" y="86" class="sub">High-level breakdown to speed material planning. Verify exact blade kerf and nesting before cutting.</text>
+
+  <g transform="translate(70 150)">
+    <text x="0" y="-20" class="label">Sheet 1 - Base cabinet carcass</text>
+    <rect x="0" y="0" width="900" height="1200" class="sheet"/>
+    <rect x="30" y="30" width="288" height="552" class="part p1"/>
+    <text x="54" y="70" class="label">S1</text><text x="54" y="96" class="small">34.5 x 24 (x2)</text>
+    <rect x="348" y="30" width="288" height="552" class="part p1"/>
+    <text x="372" y="70" class="label">S1</text><text x="372" y="96" class="small">34.5 x 24</text>
+    <rect x="30" y="612" width="414" height="186" class="part p2"/>
+    <text x="54" y="652" class="label">B1</text><text x="54" y="678" class="small">34.5 x 23.25 (x2)</text>
+    <rect x="474" y="612" width="414" height="186" class="part p2"/>
+    <text x="498" y="652" class="label">B1</text><text x="498" y="678" class="small">34.5 x 23.25</text>
+    <rect x="30" y="828" width="414" height="182" class="part p3"/>
+    <text x="54" y="868" class="label">SH1</text><text x="54" y="894" class="small">34.5 x 22.75</text>
+    <rect x="474" y="828" width="414" height="56" class="part p4"/>
+    <text x="498" y="864" class="label">TK1</text><text x="498" y="888" class="small">34.5 x 3.5</text>
+  </g>
+
+  <g transform="translate(1020 150)">
+    <text x="0" y="-20" class="label">Sheet 2 - Wall cabinet carcass</text>
+    <rect x="0" y="0" width="900" height="1200" class="sheet"/>
+    <rect x="30" y="30" width="144" height="480" class="part p1"/>
+    <text x="48" y="70" class="label">WS1</text><text x="48" y="96" class="small">30 x 12 (x2)</text>
+    <rect x="204" y="30" width="144" height="480" class="part p1"/>
+    <text x="222" y="70" class="label">WS1</text><text x="222" y="96" class="small">30 x 12</text>
+    <rect x="378" y="30" width="414" height="180" class="part p2"/>
+    <text x="402" y="70" class="label">WB1</text><text x="402" y="96" class="small">34.5 x 11.25 (x2)</text>
+    <rect x="378" y="240" width="414" height="180" class="part p2"/>
+    <text x="402" y="280" class="label">WB1</text><text x="402" y="306" class="small">34.5 x 11.25</text>
+    <rect x="30" y="540" width="414" height="172" class="part p3"/>
+    <text x="54" y="580" class="label">WSH1</text><text x="54" y="606" class="small">34.5 x 10.75 (x2)</text>
+    <rect x="474" y="540" width="414" height="172" class="part p3"/>
+    <text x="498" y="580" class="label">WSH1</text><text x="498" y="606" class="small">34.5 x 10.75</text>
+    <rect x="30" y="742" width="414" height="48" class="part p4"/>
+    <text x="54" y="776" class="label">WC1</text><text x="54" y="798" class="small">34.5 x 3</text>
+  </g>
+
+  <g transform="translate(70 1400)">
+    <text x="0" y="0" class="note">- Tall cabinet sides usually consume two full sheets by themselves; plan that unit separately for easier handling.</text>
+    <text x="0" y="26" class="note">- Door slabs can be nested from remaining 3/4 in stock after final carcass optimization.</text>
+    <text x="0" y="52" class="note">- Use a cut map like this as a planning tool, not as a substitute for final shop verification.</text>
+  </g>
+</svg>

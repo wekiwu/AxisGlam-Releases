@@ -373,6 +373,14 @@ QString MainWindow::opTypeToDisplayName(laserapp::LayerOperationType t) {
 
 			return "Engrave";
 
+		case laserapp::LayerOperationType::Tool:
+
+			return "Tool";
+
+		case laserapp::LayerOperationType::Label:
+
+			return "Label";
+
 	}
 
 	return "Cut";
@@ -382,17 +390,43 @@ QString MainWindow::opTypeToDisplayName(laserapp::LayerOperationType t) {
 
 
 static laserapp::LayerOperationType opTypeFromIndex(int index) {
-
-	return index == 1 ? laserapp::LayerOperationType::Engrave : laserapp::LayerOperationType::Cut;
+	switch (index) {
+		case 1:
+		case 2:
+			return laserapp::LayerOperationType::Engrave;
+		case 3:
+			return laserapp::LayerOperationType::Tool;
+		case 4:
+			return laserapp::LayerOperationType::Label;
+		default:
+			return laserapp::LayerOperationType::Cut;
+	}
 
 }
 
 
 
-static int opTypeToIndex(laserapp::LayerOperationType t) {
+static int opTypeToIndex(laserapp::LayerOperationType t, laserapp::EngraveMode m = laserapp::EngraveMode::Fill) {
+	switch (t) {
+		case laserapp::LayerOperationType::Cut:
+			return 0;
+		case laserapp::LayerOperationType::Engrave:
+			return m == laserapp::EngraveMode::Line ? 2 : 1;
+		case laserapp::LayerOperationType::Tool:
+			return 3;
+		case laserapp::LayerOperationType::Label:
+			return 4;
+	}
+	return 0;
 
-	return t == laserapp::LayerOperationType::Engrave ? 1 : 0;
+}
 
+static bool isScoreTypeIndex(int index) {
+	return index == 2;
+}
+
+static bool isScoreLayer(const laserapp::SvgLayer &layer) {
+	return layer.opType == laserapp::LayerOperationType::Engrave && layer.engraveMode == laserapp::EngraveMode::Line;
 }
 
 
@@ -697,8 +731,8 @@ void MainWindow::createOperationsDock() {
 		structuredDoc_->layers[activeLayerIndex_].opType = opTypeFromIndex(idx);
 
 		if (structuredDoc_->layers[activeLayerIndex_].opType == laserapp::LayerOperationType::Engrave) {
-
-			structuredDoc_->layers[activeLayerIndex_].engraveMode = laserapp::EngraveMode::Fill;
+			structuredDoc_->layers[activeLayerIndex_].engraveMode =
+				isScoreTypeIndex(idx) ? laserapp::EngraveMode::Line : laserapp::EngraveMode::Fill;
 
 		}
 
@@ -1872,23 +1906,22 @@ void MainWindow::syncLayerPaletteUiFromDoc() {
 
 			}
 
-			// Use actual widget visibility for robust toggle (flag can get out of sync)
-			const bool panelVisible = (layerToolbarCompartment_ && layerToolbarCompartment_->isVisible()) || layerPropsCompartmentVisible_;
 #ifdef Q_OS_ANDROID
 			qWarning() << "[LayerTap] i=" << i << "activeIdx=" << activeLayerIndex_ << "flagVisible=" << layerPropsCompartmentVisible_ << "widgetVisible=" << (layerToolbarCompartment_ ? layerToolbarCompartment_->isVisible() : false);
 #endif
-			if (activeLayerIndex_ == i && panelVisible) {
+
+			// Tapping the same swatch twice toggles the panel off
+			if (layerPropsCompartmentVisible_ && layerPropsCompartmentLayerIndex_ == i) {
 				setLayerPropertiesVisible(false);
 				layerPropsCompartmentLayerIndex_ = -1;
-#ifdef Q_OS_ANDROID
-				qWarning() << "[LayerTap] CLOSED layer props";
-#endif
 				return;
 			}
 
 			activeLayerIndex_ = i;
 
 			layerPropsCompartmentLayerIndex_ = i;
+
+			keepLayerPropsOnSelectionChange_ = true;
 
 			setLayerPropertiesVisible(true);
 
@@ -1899,7 +1932,6 @@ void MainWindow::syncLayerPaletteUiFromDoc() {
 				operationsTable_->setCurrentCell(i, 0);
 
 			}
-			keepLayerPropsOnSelectionChange_ = true;
 			selectAllShapesInLayer(i);
 
 		};
@@ -2270,6 +2302,7 @@ void MainWindow::rebuildLayerPaletteBarBase() {
 			connect(settingsAct, &QAction::triggered, this, [this] {
 
 				QDialog dlg(this);
+				QSettings s("AxisGlam", "AxisGlam");
 
 				dlg.setWindowTitle("Layer Settings");
 
@@ -2287,7 +2320,13 @@ void MainWindow::rebuildLayerPaletteBarBase() {
 
 				opCombo->addItem(opTypeToDisplayName(laserapp::LayerOperationType::Engrave), int(laserapp::LayerOperationType::Engrave));
 
-				opCombo->setCurrentIndex(opTypeToIndex(defaultLayerOpType_));
+				opCombo->addItem(QStringLiteral("Score"), int(laserapp::LayerOperationType::Engrave));
+
+				opCombo->addItem(opTypeToDisplayName(laserapp::LayerOperationType::Tool), int(laserapp::LayerOperationType::Tool));
+
+				opCombo->addItem(opTypeToDisplayName(laserapp::LayerOperationType::Label), int(laserapp::LayerOperationType::Label));
+
+				opCombo->setCurrentIndex(opTypeToIndex(defaultLayerOpType_, defaultLayerEngraveMode_));
 
 				form->addRow("Default type", opCombo);
 
@@ -2307,6 +2346,12 @@ void MainWindow::rebuildLayerPaletteBarBase() {
 
 				form->addRow("UI", compactCheck);
 
+				auto *enhancedTransitionsCheck = new QCheckBox("Enable enhanced transitions (spin)", &dlg);
+
+				enhancedTransitionsCheck->setChecked(s.value("ui/enhancedTransitions", false).toBool());
+
+				form->addRow("Motion", enhancedTransitionsCheck);
+
 				v->addLayout(form);
 
 				auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
@@ -2321,17 +2366,21 @@ void MainWindow::rebuildLayerPaletteBarBase() {
 
 				defaultLayerOpType_ = opTypeFromIndex(opCombo->currentIndex());
 
-				defaultLayerEngraveMode_ = engraveModeFromIndex(modeCombo->currentIndex());
+				if (isScoreTypeIndex(opCombo->currentIndex())) {
+					defaultLayerEngraveMode_ = laserapp::EngraveMode::Line;
+				} else {
+					defaultLayerEngraveMode_ = engraveModeFromIndex(modeCombo->currentIndex());
+				}
 
 				layerPaletteCompactMode_ = compactCheck->isChecked();
-
-				QSettings s("AxisGlam", "AxisGlam");
 
 				s.setValue("layers/defaultOpType", int(defaultLayerOpType_));
 
 				s.setValue("layers/defaultEngraveMode", int(defaultLayerEngraveMode_));
 
 				s.setValue("layers/compactMode", layerPaletteCompactMode_);
+
+				s.setValue("ui/enhancedTransitions", enhancedTransitionsCheck->isChecked());
 
 				rebuildLayerPaletteBarBase();
 
@@ -2735,11 +2784,11 @@ void MainWindow::syncLayerToolbarFromDoc() {
 
 		layerPropsToolbarName_->setText(layer.name);
 
-		layerPropsToolbarType_->setCurrentIndex(opTypeToIndex(layer.opType));
+		layerPropsToolbarType_->setCurrentIndex(opTypeToIndex(layer.opType, layer.engraveMode));
 
 		layerPropsToolbarMode_->setCurrentIndex(engraveModeToIndex(layer.engraveMode));
 
-		const bool modeEnabled = (layer.opType == laserapp::LayerOperationType::Engrave);
+		const bool modeEnabled = (layer.opType == laserapp::LayerOperationType::Engrave) && !isScoreLayer(layer);
 
 		layerPropsToolbarMode_->setEnabled(modeEnabled);
 
@@ -2780,7 +2829,7 @@ void MainWindow::syncLayerToolbarFromDoc() {
 		// Also sync the layer toolbar compartment controls
 		if (layerToolbarCompartment_) {
 			layerToolbarCompartment_->nameEdit()->setText(layer.name);
-			layerToolbarCompartment_->typeCombo()->setCurrentIndex(opTypeToIndex(layer.opType));
+			layerToolbarCompartment_->typeCombo()->setCurrentIndex(opTypeToIndex(layer.opType, layer.engraveMode));
 			layerToolbarCompartment_->modeCombo()->setCurrentIndex(engraveModeToIndex(layer.engraveMode));
 			layerToolbarCompartment_->modeCombo()->setEnabled(modeEnabled);
 			layerToolbarCompartment_->speedSpin()->setValue(std::max(0.0, layer.feedRateMmPerMin) / 60.0);
@@ -2857,7 +2906,8 @@ void MainWindow::syncLayersUiFromDoc() {
 				layersTable_->setItem(i, 0, nameItem);
 
 				// Type column
-				auto *typeItem = new QTableWidgetItem(opTypeToDisplayName(layer.opType));
+				const QString typeName = isScoreLayer(layer) ? QStringLiteral("Score") : opTypeToDisplayName(layer.opType);
+				auto *typeItem = new QTableWidgetItem(typeName);
 				typeItem->setFlags((typeItem->flags() & ~Qt::ItemIsEditable) | Qt::ItemIsDragEnabled | Qt::ItemIsDropEnabled);
 				layersTable_->setItem(i, 1, typeItem);
 
@@ -2988,7 +3038,7 @@ void MainWindow::syncBasicLayerPanelFromDoc() {
 
 			const QString name = layer.name.trimmed().isEmpty() ? QString("Layer %1").arg(activeLayerIndex_ + 1) : layer.name.trimmed();
 
-			const QString typeStr = opTypeToDisplayName(layer.opType);
+			const QString typeStr = isScoreLayer(layer) ? QStringLiteral("Score") : opTypeToDisplayName(layer.opType);
 
 			const QString modeStr = (layer.opType == laserapp::LayerOperationType::Engrave)
 
@@ -3008,11 +3058,11 @@ void MainWindow::syncBasicLayerPanelFromDoc() {
 
 		layerBasicNameEdit_->setText(layer.name);
 
-		layerBasicTypeCombo_->setCurrentIndex(opTypeToIndex(layer.opType));
+		layerBasicTypeCombo_->setCurrentIndex(opTypeToIndex(layer.opType, layer.engraveMode));
 
 		layerBasicModeCombo_->setCurrentIndex(engraveModeToIndex(layer.engraveMode));
 
-		const bool modeEnabled = (layer.opType == laserapp::LayerOperationType::Engrave);
+		const bool modeEnabled = (layer.opType == laserapp::LayerOperationType::Engrave) && !isScoreLayer(layer);
 
 		layerBasicModeCombo_->setEnabled(modeEnabled);
 
@@ -3155,7 +3205,13 @@ void MainWindow::syncOperationsUiFromDoc() {
 
 			typeCombo->addItem(opTypeToDisplayName(laserapp::LayerOperationType::Engrave));
 
-			typeCombo->setCurrentIndex(opTypeToIndex(layer.opType));
+			typeCombo->addItem(QStringLiteral("Score"));
+
+			typeCombo->addItem(opTypeToDisplayName(laserapp::LayerOperationType::Tool));
+
+			typeCombo->addItem(opTypeToDisplayName(laserapp::LayerOperationType::Label));
+
+			typeCombo->setCurrentIndex(opTypeToIndex(layer.opType, layer.engraveMode));
 
 			operationsTable_->setCellWidget(i, 1, typeCombo);
 
@@ -3184,8 +3240,8 @@ void MainWindow::syncOperationsUiFromDoc() {
 				if (structuredDoc_->layers[i].opType == laserapp::LayerOperationType::Engrave) {
 
 					// Default engrave mode for new engrave layers.
-
-					structuredDoc_->layers[i].engraveMode = laserapp::EngraveMode::Fill;
+					structuredDoc_->layers[i].engraveMode =
+						isScoreTypeIndex(idx) ? laserapp::EngraveMode::Line : laserapp::EngraveMode::Fill;
 
 				}
 
@@ -3212,7 +3268,7 @@ void MainWindow::syncOperationsUiFromDoc() {
 
 			modeCombo->setCurrentIndex(engraveModeToIndex(layer.engraveMode));
 
-			const bool modeEnabled = (layer.opType == laserapp::LayerOperationType::Engrave);
+			const bool modeEnabled = (layer.opType == laserapp::LayerOperationType::Engrave) && !isScoreLayer(layer);
 
 			modeCombo->setEnabled(modeEnabled);
 

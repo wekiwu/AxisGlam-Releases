@@ -29,7 +29,132 @@
 #include <QSpinBox>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QPropertyAnimation>
+#include <QParallelAnimationGroup>
+#include <QAbstractAnimation>
+#include <QGraphicsOpacityEffect>
+#include <QEasingCurve>
+#include <QVariant>
+#include <QPointer>
 #include <cmath>
+
+namespace {
+
+constexpr int kDefaultTransitionMs = 140;
+constexpr int kEnhancedTransitionMs = 220;
+
+bool enhancedTransitionsEnabled() {
+	QSettings s("AxisGlam", "AxisGlam");
+	return s.value("ui/enhancedTransitions", false).toBool();
+}
+
+void animatePanelVisibility(QWidget *widget,
+							bool visible,
+							const QPoint &targetPos,
+							bool enhanced) {
+	if (!widget) return;
+
+	// Cancel any in-flight panel animation on this widget to avoid stale
+	// finished callbacks hiding a panel that was re-opened.
+	if (QObject *prevObj = widget->property("_panelAnimGroup").value<QObject *>()) {
+		if (auto *prevAnim = qobject_cast<QAbstractAnimation *>(prevObj)) {
+			if (prevAnim->state() != QAbstractAnimation::Stopped) {
+				prevAnim->stop();
+			}
+		}
+	}
+
+	const int animToken = widget->property("_panelAnimToken").toInt() + 1;
+	widget->setProperty("_panelAnimToken", animToken);
+
+	if (!visible && !widget->isVisible()) {
+		return;
+	}
+
+	if (!visible && !widget->graphicsEffect()) {
+		widget->move(targetPos);
+		widget->setVisible(false);
+		return;
+	}
+
+	auto *effect = qobject_cast<QGraphicsOpacityEffect *>(widget->graphicsEffect());
+	if (!effect) {
+		effect = new QGraphicsOpacityEffect(widget);
+		widget->setGraphicsEffect(effect);
+	}
+
+	if (visible && widget->isVisible() && widget->pos() == targetPos && effect->opacity() >= 0.99) {
+		widget->raise();
+		return;
+	}
+
+	if (visible) {
+		widget->move(targetPos);
+		widget->setVisible(true);
+		widget->raise();
+	}
+
+	auto *group = new QParallelAnimationGroup(widget);
+	auto *opacityAnim = new QPropertyAnimation(effect, "opacity", group);
+	auto *posAnim = new QPropertyAnimation(widget, "pos", group);
+
+	const int durationMs = enhanced ? kEnhancedTransitionMs : kDefaultTransitionMs;
+	opacityAnim->setDuration(durationMs);
+	posAnim->setDuration(durationMs);
+	opacityAnim->setEasingCurve(QEasingCurve::InOutQuad);
+	posAnim->setEasingCurve(enhanced ? QEasingCurve::OutBack : QEasingCurve::OutCubic);
+
+	const QPoint defaultStartOffset(0, 14);
+	const QPoint defaultEndOffset(0, 10);
+	const QPoint enhancedStartOffset(20, -10);
+	const QPoint enhancedEndOffset(18, 10);
+
+	if (visible) {
+		effect->setOpacity(0.0);
+		opacityAnim->setStartValue(0.0);
+		opacityAnim->setEndValue(1.0);
+		const QPoint startPos = targetPos + (enhanced ? enhancedStartOffset : defaultStartOffset);
+		if (enhanced) {
+			posAnim->setKeyValueAt(0.0, startPos);
+			posAnim->setKeyValueAt(0.55, targetPos + QPoint(-8, 6));
+			posAnim->setEndValue(targetPos);
+		} else {
+			posAnim->setStartValue(startPos);
+			posAnim->setEndValue(targetPos);
+		}
+	} else {
+		effect->setOpacity(1.0);
+		opacityAnim->setStartValue(1.0);
+		opacityAnim->setEndValue(0.0);
+		const QPoint endPos = targetPos + (enhanced ? enhancedEndOffset : defaultEndOffset);
+		if (enhanced) {
+			posAnim->setStartValue(targetPos);
+			posAnim->setKeyValueAt(0.45, targetPos + QPoint(-10, -8));
+			posAnim->setEndValue(endPos);
+		} else {
+			posAnim->setStartValue(targetPos);
+			posAnim->setEndValue(endPos);
+		}
+	}
+
+	widget->setProperty("_panelAnimGroup", QVariant::fromValue(static_cast<QObject *>(group)));
+
+	QObject::connect(group, &QParallelAnimationGroup::finished, widget, [widget, effect, visible, targetPos, animToken]() {
+		if (!widget || widget->property("_panelAnimToken").toInt() != animToken) {
+			return;
+		}
+		if (!visible) {
+			widget->setVisible(false);
+			widget->move(targetPos);
+			effect->setOpacity(1.0);
+		}
+		widget->setProperty("_panelAnimGroup", QVariant::fromValue(static_cast<QObject *>(nullptr)));
+	});
+
+	group->start(QAbstractAnimation::DeleteWhenStopped);
+}
+
+}
 
 // ============================================================
 // STATUS BAR CREATION
@@ -444,6 +569,7 @@ void MainWindow::updatePropertiesDockVisibility() {
 }
 
 void MainWindow::setObjectPropertiesVisible(bool visible) {
+	const bool enhancedTransitions = enhancedTransitionsEnabled();
 	if (objectPropsHeaderRow_) objectPropsHeaderRow_->setVisible(visible);
 	if (selectionOverlay_) {
 		if (visible && canvasContainer_) {
@@ -474,7 +600,7 @@ void MainWindow::setObjectPropertiesVisible(bool visible) {
 				rasterOverridesOverlay_->raise();
 			}
 		}
-		selectionOverlay_->setVisible(visible);
+		animatePanelVisibility(selectionOverlay_, visible, selectionOverlay_->pos(), enhancedTransitions);
 	}
 	if (objectSizePanel_) objectSizePanel_->setVisible(visible);
 	
@@ -490,8 +616,10 @@ void MainWindow::setObjectPropertiesVisible(bool visible) {
 }
 
 void MainWindow::setLayerPropertiesVisible(bool visible) {
+	qWarning() << "[LayerProps]" << (visible ? "SHOW" : "CLOSE") << "called";
 	layerPropsVisible_ = visible;
 	layerPropsCompartmentVisible_ = visible;
+	const bool enhancedTransitions = enhancedTransitionsEnabled();
 
 	if (layerPropsHeaderRow_) layerPropsHeaderRow_->setVisible(false);
 	if (layerPropsBasicPanel_) layerPropsBasicPanel_->setVisible(false);
@@ -520,44 +648,57 @@ void MainWindow::setLayerPropertiesVisible(bool visible) {
 		}
 		qWarning() << "[LayerProps] setLayerPropertiesVisible(" << visible << ") widget->isVisible()=" << layerToolbarCompartment_->isVisible();
 		#else
-		if (compartmentManager_) {
-			compartmentManager_->setCompartmentVisible("LayerToolbar", visible);
-		} else {
-			layerToolbarCompartment_->setCompartmentVisible(visible);
+		if (visible) {
+			if (compartmentManager_) {
+				compartmentManager_->setCompartmentVisible("LayerToolbar", true);
+			} else {
+				layerToolbarCompartment_->setCompartmentVisible(true);
+			}
 		}
 		#endif
 
 		if (visible && canvasContainer_) {
-			const int margin = 12;
-			const int w = layerToolbarCompartment_->width();
-			const int h = layerToolbarCompartment_->height();
-			int x = margin;
-			if (leftToolCompartmentContainer_ && leftToolCompartmentContainer_->isVisible() &&
-				leftToolCompartmentContainer_->parentWidget() == canvasContainer_) {
-				x = qMax(x, leftToolCompartmentContainer_->geometry().right() + 10);
-			}
-			int y = canvasContainer_->height() - h - margin;
-			const int xMax = std::max(margin, canvasContainer_->width() - w - margin);
-			const int yMax = std::max(margin, canvasContainer_->height() - h - margin);
-			x = std::clamp(x, margin, xMax);
-			y = std::clamp(y, margin, yMax);
+			// Match the selection overlay margins: 36px from right, above the Process Job button.
+			static constexpr int kMarginRight  = 36;
+			static constexpr int kMarginBottom = 36 + 36 + 10;  // btn height + btn margin + gap
+			// adjustSize() ensures we get the real layout height before the first show,
+			// not the default 0 that a widget has before it has ever been displayed.
+			layerToolbarCompartment_->adjustSize();
+			const int w = qMax(40, layerToolbarCompartment_->width());
+			const int h = qMax(40, layerToolbarCompartment_->height());
+			// Stack above the layer palette if it's visible.
+			const int paletteGap = (layerPaletteOverlay_ && layerPaletteOverlay_->isVisible())
+				? layerPaletteOverlay_->height() + 8 : 0;
+			int x = canvasContainer_->width() - w - kMarginRight;
+			int y = canvasContainer_->height() - h - kMarginBottom - paletteGap;
+			x = std::max(8, x);
+			y = std::max(8, y);
 			#ifndef Q_OS_ANDROID
+			// Force position every time (ignore hasUserTransform so the panel
+			// always appears somewhere visible, not at a stale saved position).
 			if (compartmentManager_) {
 				compartmentManager_->setCompartmentDefaultPosition("LayerToolbar", QPointF(x, y));
-				compartmentManager_->setCompartmentPosition("LayerToolbar", QPointF(x, y));
+				compartmentManager_->setCompartmentVisible("LayerToolbar", true);
+				compartmentManager_->setCompartmentPosition("LayerToolbar", QPointF(x, y), /*force=*/true);
 			} else {
 				layerToolbarCompartment_->move(x, y);
+				layerToolbarCompartment_->setVisible(true);
 			}
+			layerToolbarCompartment_->raise();
+			qWarning() << "[LayerProps] SHOW at" << x << y << "canvas=" << canvasContainer_->width() << "x" << canvasContainer_->height();
 			#else
 			layerToolbarCompartment_->move(x, y);
 			layerToolbarCompartment_->raise();
 			layerToolbarCompartment_->show();
 			#endif
-		}
-
-		if (visible && compartmentManager_) {
+		} else if (!visible) {
 			#ifndef Q_OS_ANDROID
-			compartmentManager_->raiseCompartment("LayerToolbar");
+			if (compartmentManager_) {
+				compartmentManager_->setCompartmentVisible("LayerToolbar", false);
+			} else {
+				layerToolbarCompartment_->setVisible(false);
+			}
+			qWarning() << "[LayerProps] HIDE direct (no animation)";
 			#endif
 		}
 	}
@@ -574,7 +715,17 @@ void MainWindow::setLayerPropertiesVisible(bool visible) {
 
 laserapp::LayerOperationType MainWindow::opTypeFromIndex(int index) const {
 
-	return index == 1 ? laserapp::LayerOperationType::Engrave : laserapp::LayerOperationType::Cut;
+	switch (index) {
+		case 1:
+		case 2:
+			return laserapp::LayerOperationType::Engrave;
+		case 3:
+			return laserapp::LayerOperationType::Tool;
+		case 4:
+			return laserapp::LayerOperationType::Label;
+		default:
+			return laserapp::LayerOperationType::Cut;
+	}
 
 }
 

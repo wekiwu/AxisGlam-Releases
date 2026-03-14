@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1800" viewBox="0 0 2400 1800">
+  <title>Wall Garage Cabinet (36 x 12 x 30 in)</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#222"/>
+    </marker>
+    <style>
+      text{font-family:'Segoe UI',Helvetica,Arial,sans-serif}
+      .title{font-size:28px;font-weight:700;fill:#111}
+      .sub{font-size:18px;fill:#444}
+      .label{font-size:15px;font-weight:600;fill:#111}
+      .dim-text{font-size:14px;fill:#222;text-anchor:middle}
+      .note{font-size:13px;fill:#0b4f6c}
+      .ply{fill:#e8d4a8;stroke:#9b7a33;stroke-width:1.5}
+      .door{fill:#c59b63;stroke:#6f4d28;stroke-width:1.5}
+      .shelf{fill:#d8b880;stroke:#8a6630;stroke-width:1.2}
+      .back{fill:#f3e7c8;stroke:#ab915a;stroke-width:1;stroke-dasharray:4,2}
+      .dim{fill:none;stroke:#333;stroke-width:1;marker-start:url(#arrow);marker-end:url(#arrow)}
+      .dim-ext{fill:none;stroke:#888;stroke-width:0.5;stroke-dasharray:3,3}
+      .section-bg{fill:#f8f6f0;stroke:#ddd;stroke-width:1}
+    </style>
+  </defs>
+  <rect width="2400" height="1800" fill="#fff"/>
+  <text x="50" y="48" class="title">WALL GARAGE CABINET</text>
+  <text x="50" y="76" class="sub">Overall: 36 in W x 12 in D x 30 in H  |  Material: 3/4 in plywood + 1/4 in back  |  Adjustable shelving</text>
+  <line x1="50" y1="90" x2="2350" y2="90" stroke="#ddd" stroke-width="1"/>
+
+  <rect x="40" y="120" width="1090" height="660" class="section-bg"/>
+  <text x="585" y="152" class="label" text-anchor="middle">FRONT ELEVATION</text>
+  <rect x="170" y="230" width="288" height="240" class="ply"/>
+  <rect x="184" y="244" width="126" height="212" class="door" rx="4"/>
+  <rect x="318" y="244" width="126" height="212" class="door" rx="4"/>
+  <circle cx="300" cy="350" r="5" fill="#555"/>
+  <circle cx="328" cy="350" r="5" fill="#555"/>
+  <rect x="188" y="305" width="252" height="12" class="shelf"/>
+  <rect x="188" y="380" width="252" height="12" class="shelf"/>
+  <line x1="170" y1="530" x2="458" y2="530" class="dim"/>
+  <text x="314" y="550" class="dim-text">36 in</text>
+  <line x1="170" y1="485" x2="170" y2="535" class="dim-ext"/>
+  <line x1="458" y1="485" x2="458" y2="535" class="dim-ext"/>
+  <line x1="515" y1="230" x2="515" y2="470" class="dim"/>
+  <text x="560" y="355" class="dim-text" text-anchor="start">30 in</text>
+  <line x1="462" y1="230" x2="520" y2="230" class="dim-ext"/>
+  <line x1="462" y1="470" x2="520" y2="470" class="dim-ext"/>
+  <text x="170" y="620" class="note">- Sized to sit above workbenches without overwhelming wall space</text>
+  <text x="170" y="642" class="note">- Two adjustable shelves support paint, fasteners, and portable tools</text>
+
+  <rect x="40" y="810" width="1090" height="580" class="section-bg"/>
+  <text x="585" y="842" class="label" text-anchor="middle">SIDE ELEVATION</text>
+  <rect x="200" y="930" width="96" height="240" class="ply"/>
+  <rect x="214" y="944" width="68" height="212" class="back"/>
+  <rect x="214" y="1010" width="68" height="10" class="shelf"/>
+  <rect x="214" y="1085" width="68" height="10" class="shelf"/>
+  <line x1="200" y1="1230" x2="296" y2="1230" class="dim"/>
+  <text x="248" y="1250" class="dim-text">12 in</text>
+  <line x1="200" y1="1188" x2="200" y2="1234" class="dim-ext"/>
+  <line x1="296" y1="1188" x2="296" y2="1234" class="dim-ext"/>
+  <text x="200" y="1320" class="note">- French cleat or ledger recommended for secure wall mounting</text>
+
+  <rect x="1180" y="120" width="1160" height="1270" class="section-bg"/>
+  <text x="1760" y="152" class="label" text-anchor="middle">CUT LIST SUMMARY</text>
+  <g transform="translate(1230 220)" font-family="Segoe UI" font-size="15" fill="#222">
+    <rect x="0" y="0" width="1060" height="44" fill="#2c3e50"/>
+    <text x="40" y="28" fill="#fff">Part</text><text x="260" y="28" fill="#fff">Material</text><text x="520" y="28" fill="#fff">Size</text><text x="910" y="28" fill="#fff">Qty</text>
+    <rect x="0" y="44" width="1060" height="42" fill="#f8f8f8"/>
+    <text x="40" y="70">Side panels</text><text x="260" y="70">3/4 in ply</text><text x="520" y="70">30 x 12 in</text><text x="910" y="70">2</text>
+    <text x="40" y="112">Top / bottom</text><text x="260" y="112">3/4 in ply</text><text x="520" y="112">34.5 x 11.25 in</text><text x="910" y="112">2</text>
+    <rect x="0" y="128" width="1060" height="42" fill="#f8f8f8"/>
+    <text x="40" y="154">Adjustable shelves</text><text x="260" y="154">3/4 in ply</text><text x="520" y="154">34.5 x 10.75 in</text><text x="910" y="154">2</text>
+    <text x="40" y="196">Back panel</text><text x="260" y="196">1/4 in ply</text><text x="520" y="196">35.25 x 29.25 in</text><text x="910" y="196">1</text>
+    <rect x="0" y="212" width="1060" height="42" fill="#f8f8f8"/>
+    <text x="40" y="238">Door slabs</text><text x="260" y="238">3/4 in ply</text><text x="520" y="238">17.5 x 27.5 in</text><text x="910" y="238">2</text>
+    <text x="40" y="280">Mount cleat</text><text x="260" y="280">3/4 in ply</text><text x="520" y="280">34.5 x 3 in</text><text x="910" y="280">1</text>
+  </g>
+  <text x="1230" y="620" class="note">- Match door spacing and handle placement to the base cabinet for a unified set</text>
+</svg>

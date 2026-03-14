@@ -972,26 +972,18 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
 #ifdef Q_OS_ANDROID
 				// On Android, handle ALL simple taps here and consume the event.
 				if (!layerSwatchDragging_) {
-					const bool panelUp = (layerToolbarCompartment_ && layerToolbarCompartment_->isVisible()) || layerPropsCompartmentVisible_;
-					if (idx == activeLayerIndex_ && panelUp) {
-						// Same swatch, panel open → close
-						setLayerPropertiesVisible(false);
-						layerPropsCompartmentLayerIndex_ = -1;
-					} else {
-						// Different swatch or panel closed → open
-						activeLayerIndex_ = idx;
-						layerPropsCompartmentLayerIndex_ = idx;
-						setLayerPropertiesVisible(true);
-						if (operationsTable_) {
-							const QSignalBlocker tb(operationsTable_);
-							operationsTable_->setCurrentCell(idx, 0);
-						}
-						keepLayerPropsOnSelectionChange_ = true;
-						selectAllShapesInLayer(idx);
-						// Update checked state visually
-						for (int ai = 0; ai < layerPaletteActions_.size(); ++ai) {
-							layerPaletteActions_[ai]->setChecked(ai == idx);
-						}
+					activeLayerIndex_ = idx;
+					layerPropsCompartmentLayerIndex_ = idx;
+					keepLayerPropsOnSelectionChange_ = true;
+					setLayerPropertiesVisible(true);
+					if (operationsTable_) {
+						const QSignalBlocker tb(operationsTable_);
+						operationsTable_->setCurrentCell(idx, 0);
+					}
+					selectAllShapesInLayer(idx);
+					// Update checked state visually
+					for (int ai = 0; ai < layerPaletteActions_.size(); ++ai) {
+						layerPaletteActions_[ai]->setChecked(ai == idx);
 					}
 					layerSwatchDragIndex_ = -1;
 					layerSwatchDragging_ = false;
@@ -1871,9 +1863,31 @@ void MainWindow::ensurePanelsVisible() {
 			}
 		};
 
-		// Layers UI should live bottom-left.
+		auto anchorOverlayBottomRight = [this](QWidget *w, int marginX, int marginY) {
+			if (!w || !w->isVisible() || w->parentWidget() != canvasContainer_) {
+				return;
+			}
+			const int ww = qMax(40, w->width());
+			const int wh = qMax(40, w->height());
+			const int nx = qMax(marginX, canvasContainer_->width() - ww - marginX);
+			const int ny = qMax(marginY, canvasContainer_->height() - wh - marginY);
+			if (nx != w->x() || ny != w->y()) {
+				if (compartmentManager_) {
+					QString id;
+					if (w == layerPaletteOverlay_) id = QStringLiteral("LayerPalette");
+					else if (w == layerToolbarCompartment_) id = QStringLiteral("LayerToolbar");
+					if (!id.isEmpty()) {
+						compartmentManager_->setCompartmentPosition(id, QPointF(nx, ny), true);
+						return;
+					}
+				}
+				w->move(nx, ny);
+			}
+		};
+
+		// Layers palette stays bottom-left; layer properties now reuse bottom-right selection compartment anchoring.
 		anchorOverlayBottomLeft(layerPaletteOverlay_, 12, 12);
-		anchorOverlayBottomLeft(layerToolbarCompartment_, 12, 12);
+		anchorOverlayBottomRight(layerToolbarCompartment_, 12, 12);
 
 		auto clampOverlay = [this](QWidget *w, int marginX, int marginY) {
 			if (!w || !w->isVisible() || w->parentWidget() != canvasContainer_) {

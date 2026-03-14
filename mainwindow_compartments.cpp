@@ -191,19 +191,22 @@ void MainWindow:: createLayerToolbarCompartment() {
 		// Create the layer toolbar as a floating overlay compartment
 		layerToolbarCompartment_ = new LayerToolbarCompartment(canvasContainer_);
 		layerToolbarCompartment_->setProperty("compartmentIgnoreDismiss", true);
-		int leftX = 12;
-		if (leftToolCompartmentContainer_ && leftToolCompartmentContainer_->isVisible() &&
-			leftToolCompartmentContainer_->parentWidget() == canvasContainer_) {
-			leftX = qMax(leftX, leftToolCompartmentContainer_->geometry().right() + 10);
+		int initialX = 12;
+		int initialY = 12;
+		if (canvasContainer_) {
+			const int w = qMax(40, layerToolbarCompartment_->width());
+			const int h = qMax(40, layerToolbarCompartment_->height());
+			initialX = qMax(8, canvasContainer_->width() - w - 12);
+			initialY = qMax(8, canvasContainer_->height() - h - 12);
 		}
 		// Set initial position before registration (will be overridden by saved state if it exists)
-		layerToolbarCompartment_->move(leftX, 420);
+		layerToolbarCompartment_->move(initialX, initialY);
 		
 		// Register with compartment manager
 		if (compartmentManager_) {
 #ifndef Q_OS_ANDROID
-			compartmentManager_->registerCompartment("LayerToolbar", layerToolbarCompartment_, 45);
-			compartmentManager_->setCompartmentDefaultPosition("LayerToolbar", QPointF(leftX, 420));
+			compartmentManager_->registerCompartment("LayerToolbar", layerToolbarCompartment_, 47);
+			compartmentManager_->setCompartmentDefaultPosition("LayerToolbar", QPointF(initialX, initialY));
 #endif
 		}
 		
@@ -240,11 +243,46 @@ void MainWindow:: createLayerToolbarCompartment() {
 			if (syncingLayerBasicUi_ || !structuredDoc_.has_value()) return;
 			const int idx = qBound(0, activeLayerIndex_, structuredDoc_->layers.size() - 1);
 			if (idx >= 0 && idx < structuredDoc_->layers.size()) {
-				structuredDoc_->layers[idx].opType = opTypeFromIndex(typeCombo->currentIndex());
-				if (structuredDoc_->layers[idx].opType == laserapp::LayerOperationType::Engrave) {
-					structuredDoc_->layers[idx].engraveMode = laserapp::EngraveMode::Fill;
+				const int typeIdx = typeCombo->currentIndex();
+				switch (typeIdx) {
+					case 0:
+						structuredDoc_->layers[idx].opType = laserapp::LayerOperationType::Cut;
+						break;
+					case 1:
+					case 2:
+						structuredDoc_->layers[idx].opType = laserapp::LayerOperationType::Engrave;
+						structuredDoc_->layers[idx].engraveMode =
+							(typeIdx == 2) ? laserapp::EngraveMode::Line : laserapp::EngraveMode::Fill;
+						break;
+					case 3:
+						structuredDoc_->layers[idx].opType = laserapp::LayerOperationType::Tool;
+						break;
+					case 4:
+						structuredDoc_->layers[idx].opType = laserapp::LayerOperationType::Label;
+						break;
+					default:
+						structuredDoc_->layers[idx].opType = laserapp::LayerOperationType::Cut;
+						break;
 				}
-				if (layerPropsToolbarType_) layerPropsToolbarType_->setCurrentIndex(typeCombo->currentIndex());
+				if (layerPropsToolbarType_) {
+					int toolbarTypeIndex = 0;
+					switch (structuredDoc_->layers[idx].opType) {
+						case laserapp::LayerOperationType::Cut:
+							toolbarTypeIndex = 0;
+							break;
+						case laserapp::LayerOperationType::Engrave:
+							toolbarTypeIndex =
+								(structuredDoc_->layers[idx].engraveMode == laserapp::EngraveMode::Line) ? 2 : 1;
+							break;
+						case laserapp::LayerOperationType::Tool:
+							toolbarTypeIndex = 3;
+							break;
+						case laserapp::LayerOperationType::Label:
+							toolbarTypeIndex = 4;
+							break;
+					}
+					layerPropsToolbarType_->setCurrentIndex(toolbarTypeIndex);
+				}
 				keepLayerPropsOnSelectionChange_ = true;  // Keep layer properties open during edit
 				applyDocument(*structuredDoc_, true);
 				syncLayersUiFromDoc();
@@ -314,11 +352,20 @@ void MainWindow:: createLayerToolbarCompartment() {
 				advancedLayerPropertiesCompartment_->raise();
 			}
 		});
+
+		// Close button dismisses the panel
+		connect(layerToolbarCompartment_, &LayerToolbarCompartment::closeRequested, this, [this]() {
+			setLayerPropertiesVisible(false);
+			layerPropsCompartmentLayerIndex_ = -1;
+		});
 	}
 	
 void MainWindow:: createAdvancedLayerPropertiesCompartment() {
 		// Create the advanced layer properties as a floating overlay compartment
 		advancedLayerPropertiesCompartment_ = new AdvancedLayerPropertiesCompartment(canvasContainer_);
+		// Prevent canvas click-outside dismissal: the user explicitly opens/closes
+		// this panel via the Advanced button in the layer toolbar.
+		advancedLayerPropertiesCompartment_->setProperty("compartmentIgnoreDismiss", true);
 		// Set initial position before registration (will be overridden by saved state if it exists)
 		advancedLayerPropertiesCompartment_->move(632, 26);
 		
@@ -3761,10 +3808,7 @@ void MainWindow::createDefaultCompartment() {
 		};
 
 		makePanelShortcut(QStringLiteral("LYR"), QStringLiteral("Toggle Layer Properties Panel"), [this]() {
-			if (!layerToolbarCompartment_) return;
-			const bool vis = layerToolbarCompartment_->isVisible();
-			layerToolbarCompartment_->setVisible(!vis);
-			if (!vis) layerToolbarCompartment_->raise();
+			setLayerPropertiesVisible(!layerPropsVisible_);
 		});
 
 		makePanelShortcut(QStringLiteral("MAT"), QStringLiteral("Toggle Materials Library Panel"), [this]() {

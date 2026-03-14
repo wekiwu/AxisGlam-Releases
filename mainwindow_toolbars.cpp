@@ -1448,6 +1448,12 @@ void MainWindow::createToolBar() {
 
 		layerType->addItem(opTypeToDisplayName(laserapp::LayerOperationType::Engrave));
 
+		layerType->addItem(QStringLiteral("Score"));
+
+		layerType->addItem(opTypeToDisplayName(laserapp::LayerOperationType::Tool));
+
+		layerType->addItem(opTypeToDisplayName(laserapp::LayerOperationType::Label));
+
 		layerType->setMaximumWidth(100);
 
 		layerPropsToolbar_->addWidget(layerType);
@@ -1660,11 +1666,13 @@ void MainWindow::createToolBar() {
 
 			if (idx >= 0 && idx < structuredDoc_->layers.size()) {
 
-				structuredDoc_->layers[idx].opType = opTypeFromIndex(layerType->currentIndex());
+				const int typeIdx = layerType->currentIndex();
+				structuredDoc_->layers[idx].opType = opTypeFromIndex(typeIdx);
 
 				if (structuredDoc_->layers[idx].opType == laserapp::LayerOperationType::Engrave) {
 
-					structuredDoc_->layers[idx].engraveMode = laserapp::EngraveMode::Fill;
+					structuredDoc_->layers[idx].engraveMode =
+						(typeIdx == 2) ? laserapp::EngraveMode::Line : laserapp::EngraveMode::Fill;
 
 				}
 

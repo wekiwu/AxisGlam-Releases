@@ -364,17 +364,6 @@ MainWindow::MainWindow() {
 	activeHeightMap_ = new laserapp::HeightMap();
 	heightMapScanner_ = new laserapp::HeightMapScanner(this);
 
-	// When compartments are dismissed by click-outside, sync MainWindow state
-	connect(compartmentManager_, &CanvasCompartmentManager::compartmentDismissed, this, [this](const QString &id) {
-		if (id == QStringLiteral("LayerToolbar") || id == QStringLiteral("LayerPalette")) {
-			if (layerPropsCompartmentVisible_) {
-				layerPropsVisible_ = false;
-				layerPropsCompartmentVisible_ = false;
-				layerPropsCompartmentLayerIndex_ = -1;
-			}
-		}
-	});
-
 	hRuler_ = new RulerWidget(RulerWidget::Horizontal, canvasContainer_);
 
 	vRuler_ = new RulerWidget(RulerWidget::Vertical, canvasContainer_);
@@ -404,15 +393,6 @@ MainWindow::MainWindow() {
 		}
 	}
 #endif
-
-	// Install event filter to close layer properties on canvas click
-	auto canvasClickFilter = new CanvasClickFilter([this]() {
-		if (layerPropsCompartmentVisible_) {
-			setLayerPropertiesVisible(false);
-			layerPropsCompartmentLayerIndex_ = -1;
-		}
-	}, this);
-	preview_->installEventFilter(canvasClickFilter);
 
 	// Load canvas background setting from preferences
 	QSettings s("AxisGlam", "AxisGlam");
@@ -1893,20 +1873,7 @@ MainWindow::MainWindow() {
 
 		const bool hasSize = hasSelection && bounds.isValid() && bounds.width() > 1e-9 && bounds.height() > 1e-9;
 
-		if (keepLayerPropsOnSelectionChange_) {
-
-			// Don't close the panel. Defer clearing the flag to the next
-			// event loop iteration so it survives ALL selection changes during
-			// the current synchronous rebuild (showStructuredDoc triggers both
-			// a clear-items and a re-select, each of which fires selectionChanged).
-			QTimer::singleShot(0, this, [this]() {
-				keepLayerPropsOnSelectionChange_ = false;
-			});
-
-		} else {
-			setLayerPropertiesVisible(false);
-
-		}
+		keepLayerPropsOnSelectionChange_ = false;
 
 		// Only update properties visibility when selection state actually changes
 		// This prevents closing the panel when typing in input boxes (which triggers selection change events)

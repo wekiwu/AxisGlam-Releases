@@ -33,6 +33,7 @@ public:
 
 signals:
 	void advancedClicked();
+	void closeRequested();
 
 protected:
 	void createContent() override;
@@ -46,6 +47,7 @@ private:
 	QSpinBox *passesSpin_ = nullptr;
 	
 	QPushButton *advancedBtn_ = nullptr;
+	QPushButton *closeBtn_ = nullptr;
 };
 
 #endif // LAYER_TOOLBAR_COMPARTMENT_H

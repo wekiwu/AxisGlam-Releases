@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1800" viewBox="0 0 2400 1800">
+  <title>Tall Utility Cabinet (30 x 24 x 84 in)</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#222"/>
+    </marker>
+    <style>
+      text{font-family:'Segoe UI',Helvetica,Arial,sans-serif}
+      .title{font-size:28px;font-weight:700;fill:#111}
+      .sub{font-size:18px;fill:#444}
+      .label{font-size:15px;font-weight:600;fill:#111}
+      .dim-text{font-size:14px;fill:#222;text-anchor:middle}
+      .note{font-size:13px;fill:#0b4f6c}
+      .ply{fill:#e8d4a8;stroke:#9b7a33;stroke-width:1.5}
+      .door{fill:#c59b63;stroke:#6f4d28;stroke-width:1.5}
+      .shelf{fill:#d8b880;stroke:#8a6630;stroke-width:1.2}
+      .back{fill:#f3e7c8;stroke:#ab915a;stroke-width:1;stroke-dasharray:4,2}
+      .dim{fill:none;stroke:#333;stroke-width:1;marker-start:url(#arrow);marker-end:url(#arrow)}
+      .dim-ext{fill:none;stroke:#888;stroke-width:0.5;stroke-dasharray:3,3}
+      .section-bg{fill:#f8f6f0;stroke:#ddd;stroke-width:1}
+    </style>
+  </defs>
+  <rect width="2400" height="1800" fill="#fff"/>
+  <text x="50" y="48" class="title">TALL UTILITY CABINET</text>
+  <text x="50" y="76" class="sub">Overall: 30 in W x 24 in D x 84 in H  |  Material: 3/4 in plywood + 1/4 in back  |  Multi-shelf storage tower</text>
+  <line x1="50" y1="90" x2="2350" y2="90" stroke="#ddd" stroke-width="1"/>
+
+  <rect x="40" y="120" width="1090" height="1320" class="section-bg"/>
+  <text x="585" y="152" class="label" text-anchor="middle">FRONT ELEVATION</text>
+  <rect x="200" y="210" width="240" height="840" class="ply"/>
+  <rect x="214" y="224" width="212" height="812" class="door" rx="5"/>
+  <circle cx="390" cy="630" r="6" fill="#555"/>
+  <rect x="214" y="420" width="212" height="12" class="shelf"/>
+  <rect x="214" y="610" width="212" height="12" class="shelf"/>
+  <rect x="214" y="800" width="212" height="12" class="shelf"/>
+
+  <line x1="200" y1="1100" x2="440" y2="1100" class="dim"/>
+  <text x="320" y="1120" class="dim-text">30 in</text>
+  <line x1="200" y1="1058" x2="200" y2="1105" class="dim-ext"/>
+  <line x1="440" y1="1058" x2="440" y2="1105" class="dim-ext"/>
+  <line x1="500" y1="210" x2="500" y2="1050" class="dim"/>
+  <text x="545" y="640" class="dim-text" text-anchor="start">84 in</text>
+  <line x1="444" y1="210" x2="505" y2="210" class="dim-ext"/>
+  <line x1="444" y1="1050" x2="505" y2="1050" class="dim-ext"/>
+
+  <text x="200" y="1190" class="note">- Single full-height door keeps the tall cabinet visually clean</text>
+  <text x="200" y="1212" class="note">- Ideal for chemicals, paint cans, extension cords, and shop supplies</text>
+  <text x="200" y="1234" class="note">- Anchor to wall studs for safety in garage environments</text>
+
+  <rect x="1180" y="120" width="1160" height="1320" class="section-bg"/>
+  <text x="1760" y="152" class="label" text-anchor="middle">SIDE + CUT LIST SUMMARY</text>
+  <rect x="1260" y="250" width="150" height="840" class="ply"/>
+  <rect x="1274" y="264" width="122" height="812" class="back"/>
+  <rect x="1274" y="450" width="122" height="10" class="shelf"/>
+  <rect x="1274" y="640" width="122" height="10" class="shelf"/>
+  <rect x="1274" y="830" width="122" height="10" class="shelf"/>
+  <line x1="1260" y1="1130" x2="1410" y2="1130" class="dim"/>
+  <text x="1335" y="1150" class="dim-text">24 in</text>
+  <line x1="1260" y1="1090" x2="1260" y2="1134" class="dim-ext"/>
+  <line x1="1410" y1="1090" x2="1410" y2="1134" class="dim-ext"/>
+
+  <g transform="translate(1500 250)" font-family="Segoe UI" font-size="15" fill="#222">
+    <rect x="0" y="0" width="760" height="44" fill="#2c3e50"/>
+    <text x="35" y="28" fill="#fff">Part</text><text x="220" y="28" fill="#fff">Material</text><text x="400" y="28" fill="#fff">Size</text><text x="680" y="28" fill="#fff">Qty</text>
+    <rect x="0" y="44" width="760" height="42" fill="#f8f8f8"/>
+    <text x="35" y="70">Side panels</text><text x="220" y="70">3/4 in ply</text><text x="400" y="70">84 x 24 in</text><text x="680" y="70">2</text>
+    <text x="35" y="112">Top / bottom</text><text x="220" y="112">3/4 in ply</text><text x="400" y="112">28.5 x 23.25 in</text><text x="680" y="112">2</text>
+    <rect x="0" y="128" width="760" height="42" fill="#f8f8f8"/>
+    <text x="35" y="154">Fixed / adj shelves</text><text x="220" y="154">3/4 in ply</text><text x="400" y="154">28.5 x 22.75 in</text><text x="680" y="154">3</text>
+    <text x="35" y="196">Back panel</text><text x="220" y="196">1/4 in ply</text><text x="400" y="196">29.25 x 83.25 in</text><text x="680" y="196">1</text>
+    <rect x="0" y="212" width="760" height="42" fill="#f8f8f8"/>
+    <text x="35" y="238">Door slab</text><text x="220" y="238">3/4 in ply</text><text x="400" y="238">28.75 x 79.5 in</text><text x="680" y="238">1</text>
+  </g>
+  <text x="1500" y="620" class="note">- Use 5 concealed hinges or a heavy-duty piano hinge depending on door weight</text>
+  <text x="1500" y="644" class="note">- Add vertical divider or pull-out trays later as premium variant upgrades</text>
+</svg>

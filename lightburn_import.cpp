@@ -26,6 +26,7 @@ struct LbCutSetting {
 	double interval = 0.0;   // mm
 	int priority = 0;
 	int passes = 1;
+	bool doOutput = true;    // false when user has disabled the layer output in LightBurn
 };
 
 static bool toInt(const QString &s, int &out) {
@@ -282,7 +283,9 @@ static QRectF transformedBounds(const SvgShape &shape) {
 	QRectF b;
 	switch (shape.type) {
 		case SvgShapeType::Rect: {
-			b = QRectF(0, 0, shape.rect.width(), shape.rect.height());
+			// LightBurn stores rects centered at origin: QRectF(-w/2, -h/2, w, h).
+			// Must use shape.rect directly — not (0,0,w,h) — to get the correct bounds offset.
+			b = shape.rect;
 			break;
 		}
 		case SvgShapeType::Path: {
@@ -290,7 +293,8 @@ static QRectF transformedBounds(const SvgShape &shape) {
 			break;
 		}
 		case SvgShapeType::Image: {
-			b = QRectF(0, 0, shape.rect.width(), shape.rect.height());
+			// Same as Rect: use the actual stored rect, not a (0,0,w,h) approximation.
+			b = shape.rect;
 			break;
 		}
 		case SvgShapeType::Text: {
@@ -317,10 +321,11 @@ static void normalizeDocToPositiveSpace(SvgDocument &doc) {
 	if (bounds.isNull() || bounds.isEmpty()) {
 		return;
 	}
-	if (bounds.left() >= 0.0 && bounds.top() >= 0.0) {
+	// Always normalize to (0, 0) origin — positive offsets still create empty dead space on the canvas.
+	const QPointF delta(-bounds.left(), -bounds.top());
+	if (qFuzzyIsNull(delta.x()) && qFuzzyIsNull(delta.y())) {
 		return;
 	}
-	const QPointF delta(-bounds.left(), -bounds.top());
 	for (auto &s : doc.shapes) {
 		s.translate += delta;
 	}
@@ -500,7 +505,16 @@ static void parseShapeElement(QXmlStreamReader &xs,
 	shape.style.strokeWidth = 1.0;
 	shape.style.fill = Qt::transparent;
 	shape.style.fillNone = true;
-	shape.transform = parentXform * localXform.value_or(QTransform());
+	{
+		// The canvas rendering pipeline (setShapePositionAndTransform) expects the world
+		// translation in shape.translate and the rotation/scale/shear in shape.transform with
+		// dx=0, dy=0. Split the composed XForm here so the item renders at the correct position.
+		const QTransform composed = parentXform * localXform.value_or(QTransform());
+		shape.translate = QPointF(composed.dx(), composed.dy());
+		shape.transform.setMatrix(composed.m11(), composed.m12(), composed.m13(),
+								  composed.m21(), composed.m22(), composed.m23(),
+								  0.0, 0.0, composed.m33());
+	}
 
 	if (type.compare("Rect", Qt::CaseInsensitive) == 0) {
 		double w = 0.0, h = 0.0;
@@ -561,6 +575,22 @@ static void parseShapeElement(QXmlStreamReader &xs,
 		return;
 	}
 
+	if (type.compare("Ellipse", Qt::CaseInsensitive) == 0) {
+		double rx = 0.0, ry = 0.0;
+		toDouble(a.value("Rx").toString(), rx);
+		toDouble(a.value("Ry").toString(), ry);
+		if (rx > 0.0 && ry > 0.0) {
+			// LightBurn Ellipse: Rx/Ry are semi-axes; the XForm translates the center (same
+			// convention as Rect/Bitmap). Synthesize as a closed QPainterPath arc pair.
+			QPainterPath ep;
+			ep.addEllipse(QPointF(0.0, 0.0), rx, ry);
+			shape.type = SvgShapeType::Path;
+			shape.path = ep;
+			doc.shapes.push_back(shape);
+		}
+		return;
+	}
+
 	if (type.compare("Text", Qt::CaseInsensitive) == 0) {
 		// Prefer BackupPath if available (keeps appearance consistent even if font is missing).
 		if (!backupVert.isEmpty() && !backupPrim.isEmpty()) {
@@ -570,7 +600,11 @@ static void parseShapeElement(QXmlStreamReader &xs,
 			const QVector<LbSeg> segs = parsePrimList(backupPrim, verts.size());
 			s2.path = buildPathFromVertsAndPrims(verts, segs);
 			const QTransform localBackup = backupXform.value_or(localXform.value_or(QTransform()));
-			s2.transform = parentXform * localBackup;
+			const QTransform composedBackup = parentXform * localBackup;
+			s2.translate = QPointF(composedBackup.dx(), composedBackup.dy());
+			s2.transform.setMatrix(composedBackup.m11(), composedBackup.m12(), composedBackup.m13(),
+								   composedBackup.m21(), composedBackup.m22(), composedBackup.m23(),
+								   0.0, 0.0, composedBackup.m33());
 			doc.shapes.push_back(s2);
 		} else {
 			shape.type = SvgShapeType::Text;
@@ -650,6 +684,9 @@ ParseResult tryParseLightBurnProjectXml(const QByteArray &xmlUtf8, const QString
 				toInt(val, cs.priority);
 			} else if (key.compare("passes", Qt::CaseInsensitive) == 0) {
 				toInt(val, cs.passes);
+			} else if (key.compare("doOutput", Qt::CaseInsensitive) == 0) {
+				int v = 1;
+				if (toInt(val, v)) cs.doOutput = (v != 0);
 			}
 
 			// Consume element (these are typically empty nodes like <speed Value=".."/>)
@@ -710,6 +747,18 @@ ParseResult tryParseLightBurnProjectXml(const QByteArray &xmlUtf8, const QString
 		layer.color = lightburnPaletteColor(cs.index);
 
 		const QString t = cs.type.trimmed().toLower();
+		if (t == "tool" || !cs.doOutput) {
+			// LightBurn "Tool" layers and layers with doOutput=0 are guide/reference
+			// layers — map to Label so they are imported but not sent to the machine.
+			layer.opType = LayerOperationType::Label;
+			layer.engraveMode = EngraveMode::Line;
+			layer.feedRateMmPerMin = defaults.feedRateMmPerMin;
+			layer.powerS = 0;
+			layer.passes = 1;
+			cutIndexToLayerIndex.insert(cs.index, doc.layers.size());
+			doc.layers.push_back(layer);
+			continue;
+		}
 		if (t == "scan" || t == "image") {
 			layer.opType = LayerOperationType::Engrave;
 			layer.engraveMode = EngraveMode::Fill;
@@ -770,7 +819,6 @@ ParseResult tryParseLightBurnProjectXml(const QByteArray &xmlUtf8, const QString
 	// transform of the design for editing. Applying them here can make the imported canvas appear
 	// mirrored relative to the thumbnail/UI. For editing parity, we currently ignore these flags.
 	// applyMirrorIfNeeded(doc, mirrorX, mirrorY);
-	normalizeDocToPositiveSpace(doc);
 
 	// Derive document size from bounds.
 	QRectF bounds = computeDocBounds(doc);

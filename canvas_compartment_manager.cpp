@@ -76,7 +76,12 @@ void CanvasCompartmentManager::raiseCompartment(const QString &id) {
 	if (it == compartments_.end()) return;
 
 	visibleOrder_.removeAll(id);
-	visibleOrder_.append(id);
+	// Only track in visibleOrder_ if the widget is actually visible.
+	// Appending a hidden widget here would make hideAllCompartments() see it
+	// and dismiss it, even though it was never registered via setCompartmentVisible.
+	if (it->widget && it->widget->isVisible()) {
+		visibleOrder_.append(id);
+	}
 	updateZOrder();
 }
 
