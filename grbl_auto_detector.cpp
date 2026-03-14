@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 #include "grbl_auto_detector.h"
 #include "grbl_controller.h"
 #include "thread_safe_delete.h"

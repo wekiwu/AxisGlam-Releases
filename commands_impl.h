@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 // Implementations rely on MainWindow friendship (defined in main.cpp).
 #include "commands.h"
 #include "svg_view.h"

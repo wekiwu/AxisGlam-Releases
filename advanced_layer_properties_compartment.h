@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 #ifndef ADVANCED_LAYER_PROPERTIES_COMPARTMENT_H
 #define ADVANCED_LAYER_PROPERTIES_COMPARTMENT_H
 

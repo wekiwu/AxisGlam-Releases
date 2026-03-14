@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 #include "pch.h"
 #include "discovered_machines_compartment.h"
 #include "profiles_manager.h"

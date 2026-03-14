@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 // moshi_controller.cpp — Moshiboard MS10105 controller implementation.
 
 #include "moshi_controller.h"

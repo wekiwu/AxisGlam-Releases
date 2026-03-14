@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 #pragma once
 // plasma_controls_widget.h -- THC display and controls for plasma cutting.
 //

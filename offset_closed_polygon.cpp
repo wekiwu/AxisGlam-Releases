@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 #include "offset_closed_polygon.h"
 #include "signed_area.h"
 #include "cross2.h"

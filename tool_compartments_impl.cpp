@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 // Tool Compartment System Implementation
 // Context-sensitive left toolbar that transforms based on selection
 // Add this code to MainWindow class in main.cpp

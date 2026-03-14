@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 // wobble_effects.h — Wobble / oscillation pattern effects for laser toolpaths.
 //
 // Inspired by MeerK40t's wobble module.  Each pattern modifies a straight-line

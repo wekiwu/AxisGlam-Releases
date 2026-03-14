@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 #include "load_image_from_href.h"
 #include "data_uri_utils.h"
 #include <QUrl>

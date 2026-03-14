@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 // UI creation and initialization functions for MainWindow
 // Extracted from main.cpp to improve compilation performance
 

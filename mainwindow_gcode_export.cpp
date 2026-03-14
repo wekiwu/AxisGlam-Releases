@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 // G-code export, batch export, and dry-run helpers for MainWindow.
 // Extracted from mainwindow_grbl_jobs.cpp.
 

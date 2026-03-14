@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 #include "layer_item_delegate.h"
 #include <QPainter>
 #include <QMouseEvent>

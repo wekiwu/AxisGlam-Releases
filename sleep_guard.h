@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 // sleep_guard.h — System sleep prevention during laser jobs.
 //
 // Prevents the OS from entering sleep/screensaver mode while a laser job

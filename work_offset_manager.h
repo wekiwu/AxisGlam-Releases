@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 #pragma once
 // work_offset_manager.h — G54-G59 work coordinate system management.
 //

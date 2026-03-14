@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 #pragma once
 // kinematics_robot.h — 6-DOF articulated robot kinematics (DH convention).
 //

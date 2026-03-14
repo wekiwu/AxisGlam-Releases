@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 #include "geometry_helpers.h"
 #include "cross2.h"
 #include "main_helpers.h"

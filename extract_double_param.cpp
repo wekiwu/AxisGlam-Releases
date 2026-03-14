@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 #include "extract_double_param.h"
 
 bool extractDoubleParam(const QString &s, QChar key, double &out) {

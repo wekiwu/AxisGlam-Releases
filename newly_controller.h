@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 #pragma once
 // newly_controller.h — NewlyDraw System 8.1 laser controller backend.
 //

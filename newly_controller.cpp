@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 // newly_controller.cpp — NewlyDraw / RayLaser controller implementation.
 //
 // Uses USB (VID 0x0471, PID 0x0999) with semi-colon delimited HPGL-like

@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 // Path Optimization Module for G-code Export
 // 
 // This module was extracted from gcode_export.cpp to provide modular path optimization

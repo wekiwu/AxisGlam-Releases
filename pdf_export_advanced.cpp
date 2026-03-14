@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 #include "pch.h"
 #include "pdf_export_advanced.h"
 #include "svg_structured.h"

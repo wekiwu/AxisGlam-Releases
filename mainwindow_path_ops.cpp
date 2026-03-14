@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 // mainwindow_path_ops.cpp - Path and text operations for MainWindow
 //
 // This file contains path manipulation and text-to-path operations extracted from main.cpp:

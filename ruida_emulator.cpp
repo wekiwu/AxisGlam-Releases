@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 // ruida_emulator.cpp — Ruida DSP emulation server implementation.
 //
 // Listens on UDP 50200/50207 and optional TCP 5005 (LB2RD bridge),

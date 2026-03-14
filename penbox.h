@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 // penbox.h — Penbox per-pass parameter control system for laser operations.
 //
 // Inspired by MeerK40t's Penbox feature.  A Penbox defines how laser

@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 #pragma once
 // Internal helpers shared across svg_view*.cpp split files.
 // These functions are defined in svg_view_node_edit.cpp (with external linkage).

@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 // sleep_guard.cpp — System sleep prevention implementation.
 
 #include "sleep_guard.h"

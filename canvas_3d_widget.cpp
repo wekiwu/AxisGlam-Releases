@@ -1,4 +1,7 @@
-﻿#include "pch.h"
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
+#include "pch.h"
 #include "canvas_3d_widget.h"
 #include "tool_3d_compartment.h"
 #include "stress_overlay_simulator.h"

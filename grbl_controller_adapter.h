@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 #pragma once
 // grbl_controller_adapter.h -- Adapter wrapping the legacy GrblController
 // (std::function callbacks) into the LaserController interface (Qt signals).

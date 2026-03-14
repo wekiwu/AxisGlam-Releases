@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 // fill_algorithms.cpp — Advanced fill/hatch algorithm implementations.
 //
 // Provides eulerian-circuit and spiral-contour fills beyond the basic

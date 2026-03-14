@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 #ifndef MAIN_PARTS_OFFSET_SELECTION_UTILS_H
 #define MAIN_PARTS_OFFSET_SELECTION_UTILS_H
 

@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 // industrial_controller.cpp — Industrial Modbus TCP laser controller.
 //
 // Implements full Modbus TCP client (Application Protocol V1.1b3) over

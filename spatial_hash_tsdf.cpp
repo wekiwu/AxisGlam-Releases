@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 #include "pch.h"
 #include "spatial_hash_tsdf.h"
 #include "tsdf_volume.h" // DepthFrame + extern MC tables

@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 #include "network_helpers.h"
 #include "thread_safe_delete.h"
 #include <QNetworkAccessManager>

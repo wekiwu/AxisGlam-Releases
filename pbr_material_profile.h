@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 // pbr_material_profile.h
 // Helper utilities for working with PBR-enhanced MaterialProfiles
 // Provides a non-invasive way to extend ProfilesManager::MaterialProfile with PBR metadata

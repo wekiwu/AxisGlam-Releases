@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 #ifndef CANVAS_COMPARTMENT_H
 #define CANVAS_COMPARTMENT_H
 

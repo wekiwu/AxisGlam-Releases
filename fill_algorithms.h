@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 // fill_algorithms.h — Advanced fill/hatch algorithms for laser engraving.
 //
 // Extends the existing scanline fill with:

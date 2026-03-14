@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 #pragma once
 // gcode_post_processor.h — Converts machine-agnostic toolpath operations
 // into firmware-specific G-code text using a DialectConfig.

@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 #pragma once
 // k40_controller.h — Lihuiyu M2/M3-Nano (K40) laser controller backend.
 //

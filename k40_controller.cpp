@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 // k40_controller.cpp — Lihuiyu M2/M3-Nano (K40) laser controller implementation.
 //
 // Communicates with the K40 CO2 laser via CH341 USB chip using the

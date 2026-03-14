@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 // material_test_generator.cpp — Standalone material test grid generator.
 
 #define _USE_MATH_DEFINES

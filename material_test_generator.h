@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 // material_test_generator.h — Standalone material test grid generator.
 //
 // Generates a complete power/speed test grid with labeled axes,

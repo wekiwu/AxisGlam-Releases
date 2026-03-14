@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 #pragma once
 // k40_protocol.h — Lihuiyu M2/M3-Nano (K40) protocol primitives.
 //

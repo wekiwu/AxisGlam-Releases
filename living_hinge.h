@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 // living_hinge.h — Living hinge pattern generator for laser cutting.
 //
 // A living hinge is a thin, flexible section of material created by cutting

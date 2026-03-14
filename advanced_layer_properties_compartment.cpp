@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 #include "advanced_layer_properties_compartment.h"
 #include <QFrame>
 #include <QGridLayout>

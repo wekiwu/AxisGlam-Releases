@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 void MainWindow::updateImageRasterOverrideUi(const QVector<int> &indices) {
 
 		const bool canEdit = structuredDoc_.has_value() && preview_ && preview_->isStructuredMode();

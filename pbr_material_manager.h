@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 // pbr_material_manager.h
 // PBR Material Manager - Core component for managing physically-based rendering materials
 // Handles loading, caching, and downloading of PBR texture sets from ambientcg.com

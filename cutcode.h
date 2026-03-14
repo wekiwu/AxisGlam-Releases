@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 // cutcode.h — CutCode intermediate representation for laser toolpaths.
 //
 // Inspired by MeerK40t's CutCode system.  CutCode primitives form a

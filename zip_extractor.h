@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 // zip_extractor.h
 // Lightweight ZIP file extraction utility
 // Uses Qt6's built-in QZipReader (private API) - no external dependencies required

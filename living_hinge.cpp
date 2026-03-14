@@ -1,3 +1,6 @@
+// Copyright (c) 2024-2026 AxisGlam. All rights reserved.
+// Proprietary and confidential. Unauthorized copying is prohibited.
+
 // living_hinge.cpp — Living hinge pattern generator implementations.
 
 #include "living_hinge.h"
