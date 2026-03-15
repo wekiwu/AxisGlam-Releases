@@ -3,6 +3,7 @@
 
 #include "mainwindow.h"
 #include "themed_overlay_widget.h"
+#include "reorderable_operations_table.h"
 #include "menu_compartment.h"
 #include "canvas_3d_widget.h"
 #include "shortcut_overlay.h"
