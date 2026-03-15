@@ -7,6 +7,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QLinearGradient>
+#include <functional>
 
 /// Overlay container that paints its own gradient background + border.
 /// This bypasses Qt's stylesheet system entirely — paintEvent draws
@@ -42,7 +43,16 @@ public:
 
     bool isDarkTheme() const { return isDark_; }
 
+    /// Fired after the widget is resized (e.g. when a child widget is shown/hidden).
+    /// Assign a lambda here to re-anchor the overlay position from the canvas bottom.
+    std::function<void()> onResized;
+
 protected:
+    void resizeEvent(QResizeEvent *e) override {
+        QWidget::resizeEvent(e);
+        if (onResized) onResized();
+    }
+
     void paintEvent(QPaintEvent *) override {
         const Theme &t = isDark_ ? dark_ : light_;
 

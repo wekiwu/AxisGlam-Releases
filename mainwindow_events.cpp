@@ -9,7 +9,6 @@
 #include "autosave_helpers.h"
 #include "generator_overlay.h"
 #include "auxiliary_manager.h"
-#include "layer_toolbar_compartment.h"
 #include "ai_tools_compartment.h"
 #include "apply_futuristic_theme.h"
 #include "right_rail_compartment.h"
@@ -446,7 +445,6 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
 						? QStringLiteral("QStatusBar { background: rgba(28, 34, 44, 0.98); border-top: 1px solid rgba(150,170,196,0.28); }")
 						: QStringLiteral("QStatusBar { background: rgba(224, 232, 242, 0.96); border-top: 1px solid rgba(36,120,185,0.18); }"));
 				}
-				if (layerToolbarCompartment_) layerToolbarCompartment_->refreshThemeStyling();
 				if (advancedLayerPropertiesCompartment_) advancedLayerPropertiesCompartment_->refreshThemeStyling();
 				refreshStatusChipThemes();
 
@@ -976,9 +974,14 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
 				// On Android, handle ALL simple taps here and consume the event.
 				if (!layerSwatchDragging_) {
 					activeLayerIndex_ = idx;
-					layerPropsCompartmentLayerIndex_ = idx;
-					keepLayerPropsOnSelectionChange_ = true;
-					setLayerPropertiesVisible(true);
+					// Show the layers table if hidden
+					if (layersDock_ && !layersDock_->isVisible()) {
+						layersDock_->setVisible(true);
+					}
+					if (layersTable_) {
+						const QSignalBlocker tb(layersTable_);
+						layersTable_->setCurrentCell(idx, 0);
+					}
 					if (operationsTable_) {
 						const QSignalBlocker tb(operationsTable_);
 						operationsTable_->setCurrentCell(idx, 0);
@@ -1345,14 +1348,6 @@ void MainWindow::keyPressEvent(QKeyEvent *event) {
 			event->accept();
 			return;
 		}
-
-		// Close layer properties compartment on ESC
-		if (layerPropsCompartmentVisible_) {
-			setLayerPropertiesVisible(false);
-			layerPropsCompartmentLayerIndex_ = -1;
-			event->accept();
-			return;
-		}
 	}
 
 	// Enter commits active overlay
@@ -1513,8 +1508,7 @@ void MainWindow::applyDefaultDockLayout() {
 		return;
 	}
 
-	layersDock_->setVisible(true);
-	repositionCanvasOverlays();
+	layersDock_->setVisible(false);
 
 	// NOTE: Do NOT call operationsDock_->setVisible(true) here. Briefly making
 	// a right-area dock visible before hiding it forces Qt's dock layout engine
@@ -1721,11 +1715,27 @@ void MainWindow::repositionCanvasOverlays() {
 		if (rasterCompartment_->isVisible()) rasterCompartment_->raise();
 	}
 
-	// Layers dock: bottom-left (below raster compartment or at bottom)
+	// Layers dock: bottom-left, stacked above the layer palette swatch bar.
+	// Use the swatch bar's actual position when available (it may be managed by
+	// compartmentManager and thus not at the computed bottom edge yet).
 	if (layersDock_ && layersDock_->parentWidget() == canvasContainer_) {
 		layersDock_->adjustSize();
 		const int lh = layersDock_->height();
-		const int ly = std::max(8, ch - lh - 8);
+		int paletteTop = ch - 8; // fallback: near bottom
+		if (layerPaletteOverlay_
+		    && layerPaletteOverlay_->isVisible()
+		    && layerPaletteOverlay_->parentWidget() == canvasContainer_) {
+			const int py = layerPaletteOverlay_->y();
+			const int ph = layerPaletteOverlay_->height();
+			if (py > 40) {
+				// swatch bar has been given a real position — sit just above it
+				paletteTop = py;
+			} else {
+				// not yet positioned — estimate from height
+				paletteTop = ch - ph - 12;
+			}
+		}
+		const int ly = std::max(8, paletteTop - lh - 8);
 		layersDock_->move(leftInset, ly);
 		if (layersDock_->isVisible()) layersDock_->raise();
 	}
@@ -1831,7 +1841,6 @@ void MainWindow::ensurePanelsVisible() {
 				if (compartmentManager_) {
 					QString id;
 					if (w == layerPaletteOverlay_) id = QStringLiteral("LayerPalette");
-					else if (w == layerToolbarCompartment_) id = QStringLiteral("LayerToolbar");
 					if (!id.isEmpty()) {
 						compartmentManager_->setCompartmentPosition(id, QPointF(nx, ny), true);
 						return;
@@ -1856,7 +1865,6 @@ void MainWindow::ensurePanelsVisible() {
 				if (compartmentManager_) {
 					QString id;
 					if (w == layerPaletteOverlay_) id = QStringLiteral("LayerPalette");
-					else if (w == layerToolbarCompartment_) id = QStringLiteral("LayerToolbar");
 					if (!id.isEmpty()) {
 						compartmentManager_->setCompartmentPosition(id, QPointF(nx, ny), true);
 						return;
@@ -1878,7 +1886,6 @@ void MainWindow::ensurePanelsVisible() {
 				if (compartmentManager_) {
 					QString id;
 					if (w == layerPaletteOverlay_) id = QStringLiteral("LayerPalette");
-					else if (w == layerToolbarCompartment_) id = QStringLiteral("LayerToolbar");
 					if (!id.isEmpty()) {
 						compartmentManager_->setCompartmentPosition(id, QPointF(nx, ny), true);
 						return;
@@ -1890,7 +1897,6 @@ void MainWindow::ensurePanelsVisible() {
 
 		// Layers palette stays bottom-left; layer properties now reuse bottom-right selection compartment anchoring.
 		anchorOverlayBottomLeft(layerPaletteOverlay_, 12, 12);
-		anchorOverlayBottomRight(layerToolbarCompartment_, 12, 12);
 
 		auto clampOverlay = [this](QWidget *w, int marginX, int marginY) {
 			if (!w || !w->isVisible() || w->parentWidget() != canvasContainer_) {
@@ -1906,7 +1912,6 @@ void MainWindow::ensurePanelsVisible() {
 				if (compartmentManager_) {
 					QString id;
 					if (w == layerPaletteOverlay_) id = QStringLiteral("LayerPalette");
-					else if (w == layerToolbarCompartment_) id = QStringLiteral("LayerToolbar");
 					else if (w == aiToolsCompartment_) id = QStringLiteral("AiTools");
 					else if (w == menuCompartment_) id = QStringLiteral("MenuCompartment");
 					if (!id.isEmpty()) {
@@ -1920,7 +1925,6 @@ void MainWindow::ensurePanelsVisible() {
 
 		// Keep right-side overlays (and menu) fully visible within canvas.
 		clampOverlay(layerPaletteOverlay_, 8, 8);
-		clampOverlay(layerToolbarCompartment_, 8, 8);
 		clampOverlay(aiToolsCompartment_, 8, 8);
 		clampOverlay(menuCompartment_, 8, 8);
 	}

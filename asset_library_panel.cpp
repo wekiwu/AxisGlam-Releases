@@ -24,10 +24,35 @@
 #include <QSettings>
 #include <QTabWidget>
 #include <QTimer>
+#include <QListView>
+#include <QStyledItemDelegate>
 #include <QToolButton>
 #include <QVBoxLayout>
 
 namespace {
+
+// ── Card metric constants ────────────────────────────────────────────────────
+static constexpr int kCardInnerW = 210;
+static constexpr int kCardInnerH = 196;
+static constexpr int kCardMargin =   5;
+static constexpr int kThumbH    = 116;
+static constexpr int kBodyPad   =   9;
+
+// ── Design palette ───────────────────────────────────────────────────────────
+struct Pal {
+	static QColor bg()        { return QColor(0x11, 0x18, 0x27); }
+	static QColor bgThumb()   { return QColor(0x1a, 0x22, 0x35); }
+	static QColor border()    { return QColor(0x1e, 0x29, 0x3b); }
+	static QColor borderHov() { return QColor(0x7b, 0x6e, 0xf6,  90); }
+	static QColor borderSel() { return QColor(0x7b, 0x6e, 0xf6); }
+	static QColor text()      { return QColor(0xe0, 0xe6, 0xf0); }
+	static QColor subtext()   { return QColor(0x64, 0x74, 0x8b); }
+	static QColor purple()    { return QColor(0x7b, 0x6e, 0xf6); }
+	static QColor green()     { return QColor(0x22, 0xc5, 0x5e); }
+	static QColor amber()     { return QColor(0xf5, 0x9e, 0x0b); }
+	static QColor badgeBg()   { return QColor(0x1e, 0x29, 0x3b); }
+	static QColor skeleton()  { return QColor(0x16, 0x1f, 0x30); }
+};
 
 class AssetCatalogListWidget final : public QListWidget {
 public:
@@ -38,19 +63,13 @@ protected:
 	void startDrag(Qt::DropActions supportedActions) override {
 		Q_UNUSED(supportedActions)
 		QListWidgetItem *item = currentItem();
-		if (!item) {
-			return;
-		}
+		if (!item) return;
 		const QJsonObject catalog = item->data(Qt::UserRole).toJsonObject();
-		if (catalog.isEmpty()) {
-			return;
-		}
-
+		if (catalog.isEmpty()) return;
 		const QJsonObject asset = catalog.contains(QStringLiteral("asset"))
 			? catalog.value(QStringLiteral("asset")).toObject()
 			: catalog;
 		const QString secureUrl = asset.value(QStringLiteral("secure_url")).toString().trimmed();
-
 		auto *mime = new QMimeData();
 		mime->setData(QStringLiteral("application/x-axisglam-catalog-item"),
 			QJsonDocument(catalog).toJson(QJsonDocument::Compact));
@@ -58,23 +77,201 @@ protected:
 			mime->setText(secureUrl);
 			mime->setUrls({QUrl(secureUrl)});
 		}
-
 		auto *drag = new QDrag(this);
 		drag->setMimeData(mime);
 		drag->exec(Qt::CopyAction);
 	}
 };
 
+// ── Beautiful card delegate ──────────────────────────────────────────────────
+class AssetCardDelegate final : public QStyledItemDelegate {
+public:
+	explicit AssetCardDelegate(QObject *parent = nullptr)
+		: QStyledItemDelegate(parent) {}
+
+	QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &) const override {
+		return QSize(kCardInnerW + 2 * kCardMargin, kCardInnerH + 2 * kCardMargin);
+	}
+
+	void paint(QPainter *painter, const QStyleOptionViewItem &opt, const QModelIndex &index) const override {
+		painter->save();
+		painter->setRenderHint(QPainter::Antialiasing, true);
+		painter->setRenderHint(QPainter::SmoothPixmapTransform, true);
+
+		const QRect r = opt.rect.adjusted(kCardMargin, kCardMargin, -kCardMargin, -kCardMargin);
+		const bool selected = opt.state & QStyle::State_Selected;
+		const bool hovered  = opt.state & QStyle::State_MouseOver;
+
+		const QJsonObject data = index.data(Qt::UserRole).toJsonObject();
+		const bool isLoading   = data.isEmpty();
+
+		// Card surface
+		QPainterPath cardPath;
+		cardPath.addRoundedRect(r, 10, 10);
+		painter->fillPath(cardPath, Pal::bg());
+		painter->setPen(QPen(
+			selected ? Pal::borderSel() : hovered ? Pal::borderHov() : Pal::border(),
+			selected ? 2.0 : 1.5));
+		painter->drawPath(cardPath);
+
+		// Thumbnail zone (rounded top, square bottom)
+		const QRect thumbRect(r.x(), r.y(), r.width(), kThumbH);
+		{
+			QPainterPath thumbClip;
+			thumbClip.addRoundedRect(QRectF(r.x(), r.y(), r.width(), kThumbH + 10), 10, 10);
+			painter->fillPath(thumbClip, Pal::bgThumb());
+			if (!isLoading) {
+				const QIcon  icon = index.data(Qt::DecorationRole).value<QIcon>();
+				const QPixmap px  = icon.pixmap(thumbRect.size());
+				if (!px.isNull()) {
+					painter->save();
+					painter->setClipPath(thumbClip);
+					const double sx = (double)thumbRect.width()  / px.width();
+					const double sy = (double)kThumbH             / px.height();
+					const double s  = qMax(sx, sy);
+					const int    sw = qRound((double)thumbRect.width()  / s);
+					const int    sh = qRound((double)kThumbH             / s);
+					const QRect  src((px.width() - sw) / 2, (px.height() - sh) / 2, sw, sh);
+					painter->drawPixmap(thumbRect, px, src);
+					painter->restore();
+				}
+			} else {
+				painter->fillRect(thumbRect.adjusted(1, 1, -1, 0), Pal::skeleton());
+			}
+		}
+
+		// Skeleton mode — grey bars then exit
+		if (isLoading) {
+			const int ty = r.y() + kThumbH + kBodyPad;
+			painter->setPen(Qt::NoPen);
+			painter->setBrush(Pal::skeleton());
+			painter->drawRoundedRect(QRect(r.x() + kBodyPad, ty,
+			                               r.width() - 2*kBodyPad, 11), 3, 3);
+			painter->drawRoundedRect(QRect(r.x() + kBodyPad, ty + 18,
+			                               (r.width() - 2*kBodyPad) * 2/3, 9), 3, 3);
+			painter->restore();
+			return;
+		}
+
+		// Parse item
+		const QJsonObject listing  = data.value(QStringLiteral("listing")).toObject();
+		const QJsonObject assetObj = data.contains(QStringLiteral("asset"))
+		                            ? data.value(QStringLiteral("asset")).toObject() : data;
+		const QString title       = listing.value(QStringLiteral("title")).toString().trimmed();
+		const QString creatorName = listing.value(QStringLiteral("creator_name")).toString().trimmed();
+		const QString format      = assetObj.value(QStringLiteral("format")).toString().trimmed().toUpper();
+		const bool    isPaid      = listing.value(QStringLiteral("is_paid")).toBool(false);
+		const int     priceCents  = listing.value(QStringLiteral("price_cents")).toInt(0);
+		const double  ratingAvg   = listing.value(QStringLiteral("rating_avg")).toDouble(0.0);
+		const bool    entitled    = data.value(QStringLiteral("is_entitled")).toBool(!isPaid);
+
+		int cy = r.y() + kThumbH + kBodyPad;
+
+		// Title
+		{
+			QFont f = painter->font();
+			f.setPixelSize(13); f.setWeight(QFont::DemiBold);
+			painter->setFont(f);
+			painter->setPen(Pal::text());
+			painter->drawText(
+				QRect(r.x() + kBodyPad, cy, r.width() - 2*kBodyPad, 17),
+				Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine,
+				title.isEmpty() ? QStringLiteral("(untitled)") : title);
+			cy += 20;
+		}
+
+		// Creator
+		{
+			QFont f = painter->font();
+			f.setPixelSize(11); f.setWeight(QFont::Normal);
+			painter->setFont(f);
+			painter->setPen(Pal::subtext());
+			painter->drawText(
+				QRect(r.x() + kBodyPad, cy, r.width() - 2*kBodyPad, 14),
+				Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine,
+				creatorName.isEmpty() ? QStringLiteral("Creator") : creatorName);
+		}
+
+		// Bottom row
+		const int bottomY = r.bottom() - 20;
+
+		// Format badge
+		if (!format.isEmpty()) {
+			QFont f = painter->font();
+			f.setPixelSize(9); f.setWeight(QFont::Bold);
+			painter->setFont(f);
+			const int tw = QFontMetrics(f).horizontalAdvance(format);
+			const QRect br(r.x() + kBodyPad, bottomY + 2, tw + 10, 14);
+			painter->setPen(Qt::NoPen);
+			painter->setBrush(Pal::badgeBg());
+			painter->drawRoundedRect(br, 4, 4);
+			painter->setPen(Pal::subtext());
+			painter->drawText(br, Qt::AlignCenter, format);
+		}
+
+		// Star rating
+		if (ratingAvg > 0.05) {
+			QFont f = painter->font();
+			f.setPixelSize(10); f.setWeight(QFont::Normal);
+			painter->setFont(f);
+			painter->setPen(Pal::amber());
+			painter->drawText(
+				QRect(r.x() + kBodyPad + 52, bottomY + 1, 48, 16),
+				Qt::AlignLeft | Qt::AlignVCenter,
+				QStringLiteral("\u2605 %1").arg(QString::number(ratingAvg, 'f', 1)));
+		}
+
+		// Price
+		{
+			const bool isFree = !isPaid || priceCents == 0;
+			const QString ps  = isFree
+			    ? QStringLiteral("Free")
+			    : QStringLiteral("$%1.%2")
+			        .arg(priceCents / 100)
+			        .arg(QString::number(priceCents % 100).rightJustified(2, QLatin1Char('0')));
+			QFont f = painter->font();
+			f.setPixelSize(13); f.setWeight(QFont::Bold);
+			painter->setFont(f);
+			painter->setPen(isFree ? Pal::green() : Pal::purple());
+			painter->drawText(
+				QRect(r.x(), bottomY, r.width() - kBodyPad, 18),
+				Qt::AlignRight | Qt::AlignVCenter, ps);
+		}
+
+		// "OWNED" overlay badge (top-right of thumbnail) for paid entitled items
+		if (entitled && isPaid) {
+			QFont f = painter->font();
+			f.setPixelSize(9); f.setWeight(QFont::Bold);
+			painter->setFont(f);
+			const QRect br(r.right() - 51, r.top() + 8, 43, 15);
+			painter->setPen(Qt::NoPen);
+			painter->setBrush(Pal::purple());
+			painter->drawRoundedRect(br, 4, 4);
+			painter->setPen(Qt::white);
+			painter->drawText(br, Qt::AlignCenter, QStringLiteral("OWNED"));
+		}
+
+		painter->restore();
+	}
+};
+
 QPixmap makePlaceholderThumb() {
-	QPixmap px(64, 64);
-	px.fill(QColor(26, 35, 48));
+	QPixmap px(kCardInnerW, kThumbH);
+	px.fill(QColor(0x1a, 0x22, 0x35));
 	QPainter p(&px);
 	p.setRenderHint(QPainter::Antialiasing, true);
-	p.setPen(QPen(QColor(130, 170, 220), 2));
-	p.drawRoundedRect(QRect(6, 6, 52, 52), 6, 6);
-	p.drawLine(16, 44, 28, 30);
-	p.drawLine(28, 30, 36, 38);
-	p.drawLine(36, 38, 48, 22);
+	p.setPen(Qt::NoPen);
+	p.setBrush(QColor(0x2d, 0x3f, 0x56));
+	p.drawRoundedRect(QRectF(60, 8, 90, 90), 8, 8);
+	p.setBrush(QColor(0x1a, 0x22, 0x35));
+	p.drawRoundedRect(QRectF(67, 15, 76, 76), 5, 5);
+	p.setBrush(QColor(0x2d, 0x3f, 0x56));
+	const QPointF leftMtn[]  = {QPointF(69, 84), QPointF(93, 47), QPointF(117, 84)};
+	const QPointF rightMtn[] = {QPointF(92, 84), QPointF(112, 56), QPointF(140, 84)};
+	p.drawConvexPolygon(leftMtn,  3);
+	p.drawConvexPolygon(rightMtn, 3);
+	p.setBrush(QColor(0x3d, 0x52, 0x70));
+	p.drawEllipse(QPointF(128, 35), 9, 9);
 	p.end();
 	return px;
 }
@@ -125,6 +322,7 @@ AssetLibraryPanel::AssetLibraryPanel(QWidget *parent)
 	idsLayout->addWidget(creatorIdEdit_, 1);
 	idsLayout->addWidget(consumerEmailEdit_, 2);
 	root->addWidget(idsRow);
+	idsRow->setVisible(false); // collapsed: library/creator IDs are server-side defaults now
 
 	auto *actionRow = new QWidget(this);
 	auto *actionLayout = new QHBoxLayout(actionRow);
@@ -161,6 +359,7 @@ AssetLibraryPanel::AssetLibraryPanel(QWidget *parent)
 	primaryActionButton_ = new QToolButton(actionRow);
 	primaryActionButton_->setText(QStringLiteral("Install"));
 	primaryActionButton_->setToolTip(QStringLiteral("One-click install or buy for selected asset"));
+	primaryActionButton_->setObjectName(QStringLiteral("primaryActionBtn"));
 	primaryActionButton_->setEnabled(false);
 
 	loadMoreButton_ = new QToolButton(actionRow);
@@ -179,16 +378,25 @@ AssetLibraryPanel::AssetLibraryPanel(QWidget *parent)
 
 	catalogCountLabel_ = new QLabel(this);
 	catalogCountLabel_->setText(QStringLiteral("Catalog: 0 available"));
-	catalogCountLabel_->setStyleSheet(QStringLiteral("QLabel { color: rgba(180, 210, 240, 0.88); font-size: 10px; font-weight: 600; }") );
+	catalogCountLabel_->setStyleSheet(QStringLiteral("QLabel { color: #64748b; font-size: 12px; font-weight: 500; padding: 2px 0; }"));
 	root->addWidget(catalogCountLabel_);
 
 	assetsList_ = new AssetCatalogListWidget(this);
 	assetsList_->setSelectionMode(QAbstractItemView::SingleSelection);
 	assetsList_->setUniformItemSizes(true);
-	assetsList_->setAlternatingRowColors(true);
+	assetsList_->setAlternatingRowColors(false);
 	assetsList_->setDragEnabled(true);
 	assetsList_->setDragDropMode(QAbstractItemView::DragOnly);
 	assetsList_->setDefaultDropAction(Qt::CopyAction);
+	assetsList_->setViewMode(QListView::IconMode);
+	assetsList_->setResizeMode(QListView::Adjust);
+	assetsList_->setGridSize(QSize(kCardInnerW + 2*kCardMargin, kCardInnerH + 2*kCardMargin));
+	assetsList_->setIconSize(QSize(kCardInnerW, kThumbH));
+	assetsList_->setSpacing(0);
+	assetsList_->setMouseTracking(true);
+	assetsList_->viewport()->setMouseTracking(true);
+	assetsList_->viewport()->setAttribute(Qt::WA_Hover, true);
+	assetsList_->setItemDelegate(new AssetCardDelegate(assetsList_));
 	root->addWidget(assetsList_, 1);
 
 	detailsTabs_ = new QTabWidget(this);
@@ -299,8 +507,9 @@ AssetLibraryPanel::AssetLibraryPanel(QWidget *parent)
 	reportRowLayout->addWidget(reportSubmitButton_);
 	reportLayout->addWidget(reportRow);
 	detailsTabs_->addTab(reportTab, QStringLiteral("Report"));
+	detailsTabs_->setMaximumHeight(175);
 
-	root->addWidget(detailsTabs_, 1);
+	root->addWidget(detailsTabs_);
 
 	statusLabel_ = new QLabel(this);
 	statusLabel_->setText(QStringLiteral("Cloud library ready."));
@@ -309,19 +518,57 @@ AssetLibraryPanel::AssetLibraryPanel(QWidget *parent)
 
 	setMinimumWidth(340);
 	setStyleSheet(QStringLiteral(
-		"QLineEdit, QComboBox, QListWidget {"
-		" color: rgba(226, 232, 240, 0.98);"
-		" background: rgba(8, 12, 20, 0.88);"
-		" border: 1px solid rgba(56, 189, 248, 0.20);"
-		" }"
-		"QListWidget::item {"
-		" color: rgba(226, 232, 240, 0.98);"
-		" min-height: 22px;"
-		" }"
-		"QListWidget::item:selected {"
-		" background: rgba(56, 189, 248, 0.24);"
-		" color: rgba(255, 255, 255, 1.0);"
-		" }"
+		"QWidget { background: #0d1117; }"
+		"QLineEdit {"
+		"  background: #1e293b; border: 1px solid #2d3f56; border-radius: 8px;"
+		"  padding: 7px 12px; color: #e0e6f0; font-size: 13px;"
+		"  selection-background-color: #7b6ef6; }"
+		"QLineEdit:focus { border-color: #7b6ef6; }"
+		"QLineEdit:hover { border-color: #334d6e; }"
+		"QComboBox {"
+		"  background: #1e293b; border: 1px solid #2d3f56; border-radius: 8px;"
+		"  padding: 6px 10px; color: #94a3b8; font-size: 13px; font-weight: 500; }"
+		"QComboBox:hover { border-color: #334d6e; color: #e0e6f0; }"
+		"QComboBox:focus { border-color: #7b6ef6; color: #e0e6f0; }"
+		"QComboBox::drop-down { border: none; width: 20px; }"
+		"QComboBox QAbstractItemView {"
+		"  background: #1e293b; border: 1px solid #334d6e; color: #e0e6f0;"
+		"  selection-background-color: #7b6ef6; selection-color: #fff; padding: 4px; }"
+		"QToolButton {"
+		"  background: #1e293b; border: 1px solid #2d3f56; border-radius: 8px;"
+		"  padding: 6px 14px; color: #e0e6f0; font-size: 13px; font-weight: 600; }"
+		"QToolButton:hover { background: #253049; border-color: #7b6ef6; color: #fff; }"
+		"QToolButton:pressed { background: #5b4fd4; border-color: #5b4fd4; }"
+		"QToolButton:disabled { color: #475569; background: #111827; border-color: #1e293b; }"
+		"QToolButton#primaryActionBtn {"
+		"  background: #7b6ef6; border-color: #7b6ef6; color: #fff; }"
+		"QToolButton#primaryActionBtn:hover { background: #6a5de3; border-color: #6a5de3; }"
+		"QToolButton#primaryActionBtn:disabled {"
+		"  background: #2d3656; border-color: #2d3656; color: #64748b; }"
+		"QListWidget {"
+		"  background: #0d1117; border: none; outline: none; }"
+		"QListWidget::item { background: transparent; border: none; }"
+		"QListWidget::item:selected { background: transparent; }"
+		"QListWidget::item:hover { background: transparent; }"
+		"QTabWidget::pane {"
+		"  background: #0d1117; border: 1px solid #1e293b; border-radius: 8px;"
+		"  margin-top: -1px; }"
+		"QTabBar::tab {"
+		"  background: transparent; color: #64748b; padding: 7px 14px;"
+		"  font-size: 12px; border-bottom: 2px solid transparent; font-weight: 500; }"
+		"QTabBar::tab:selected { color: #7b6ef6; border-bottom: 2px solid #7b6ef6; }"
+		"QTabBar::tab:hover { color: #94a3b8; }"
+		"QLabel { color: #64748b; font-size: 12px; background: transparent; }"
+		"QScrollBar:vertical { background: #0d1117; width: 8px; border-radius: 4px; }"
+		"QScrollBar::handle:vertical {"
+		"  background: #1e293b; border-radius: 4px; min-height: 30px; }"
+		"QScrollBar::handle:vertical:hover { background: #334d6e; }"
+		"QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }"
+		"QScrollBar:horizontal { background: #0d1117; height: 8px; border-radius: 4px; }"
+		"QScrollBar::handle:horizontal {"
+		"  background: #1e293b; border-radius: 4px; min-width: 30px; }"
+		"QScrollBar::handle:horizontal:hover { background: #334d6e; }"
+		"QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0; }"
 	));
 
 	QSettings settings;
@@ -832,10 +1079,9 @@ void AssetLibraryPanel::showCatalogLoadingState() {
 	catalogLoading_ = true;
 	updateLoadingPulseState();
 	assetsList_->clear();
-	for (int i = 0; i < 4; ++i) {
-		auto *row = new QListWidgetItem(QStringLiteral("⏳ Loading marketplace assets"), assetsList_);
+	for (int i = 0; i < 9; ++i) {
+		auto *row = new QListWidgetItem(QString(), assetsList_);
 		row->setFlags(Qt::NoItemFlags);
-		row->setIcon(QIcon(makePlaceholderThumb()));
 	}
 	if (catalogCountLabel_) {
 		catalogCountLabel_->setText(QStringLiteral("Catalog: loading..."));
@@ -1410,7 +1656,7 @@ void AssetLibraryPanel::ensureThumbnailFetch(const QJsonObject &item) {
 		if (px.isNull()) {
 			return;
 		}
-		thumbnailCache_.insert(publicId, px.scaled(64, 64, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation));
+		thumbnailCache_.insert(publicId, px.scaled(kCardInnerW, kThumbH, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation));
 		rebuildFilteredList();
 	});
 }

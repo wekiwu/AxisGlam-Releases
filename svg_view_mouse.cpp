@@ -43,6 +43,10 @@ void SvgView::mousePressEvent(QMouseEvent *event) {
 		return;
 	}
 
+	// Notify listeners of any left-button canvas press (e.g., to dismiss overlay panels)
+	if (event->button() == Qt::LeftButton && onCanvasPressed)
+		onCanvasPressed();
+
 	// Check for camera overlay click-to-position callback
 	if (event->button() == Qt::LeftButton && cameraOverlayEnabled_ && !cameraOverlayImage_.isNull() && onCameraOverlayClicked) {
 		const QPointF scenePos = mapToScene(event->position().toPoint());

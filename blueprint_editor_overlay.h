@@ -7,14 +7,17 @@
 #include "blueprint_types.h"
 #include "blueprint_expression.h"
 
+#include <QGraphicsEllipseItem>
 #include <QGraphicsScene>
 #include <QGraphicsView>
 #include <QListWidget>
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QTableWidget>
+#include <QUndoStack>
 
 class QLineEdit;
+class QPlainTextEdit;
 class QComboBox;
 class QCheckBox;
 class QLabel;
@@ -68,6 +71,7 @@ signals:
 
 protected:
     // GeneratorOverlay interface
+    void activate() override;
     QString generatorTitle() const override;
     QString settingsKeyBase() const override;
     void buildForm(QFormLayout *form) override;
@@ -78,6 +82,8 @@ protected:
     int overlayWidth() const override { return 700; }
     int overlayMaxHeight() const override { return 600; }
     QColor accentColor() const override { return QColor(120, 100, 255); }
+    bool eventFilter(QObject *obj, QEvent *ev) override;
+    void keyPressEvent(QKeyEvent *e) override;
 
 private slots:
     void onToolChanged(int toolIndex);
@@ -88,6 +94,7 @@ private slots:
     void onSaveBlueprint();
     void onLoadBlueprint();
 	void onPublishToMarketplace();
+    void onParamUndoTimeout();
     // UI building
     void buildEditorUi(QFormLayout *form);
     QWidget *buildToolbar();
@@ -107,6 +114,17 @@ private slots:
     QString addRect(const QString &originPt, double w, double h);
     QString addCircle(const QString &centerPt, double radius);
     QString addArc(const QString &centerPt, double radius, double startDeg, double sweepDeg);
+    QString addSpline(const QStringList &ctrlPtIds, bool closed = false);
+
+    // Snap indicator
+    void updateSnapIndicator(QPointF scenePos);
+    void removeSnapIndicator();
+
+    // Undo helpers
+    void reloadBlueprintState(const blueprint::Blueprint &bp);
+    void captureUndoBefore(const QString &desc);
+    void commitUndo();
+    void discardUndoBefore();
 
     // Expression resolution
     void resolveExpressions();
@@ -130,7 +148,22 @@ private:
     QString pendingStartPoint_;
     QPointF lastMousePos_;
     bool isDrawing_ = false;
+    bool gridVisible_ = true;
     QString selectedEntityId_;
+
+    // Spline-in-progress control points
+    QStringList splinePoints_;
+
+    // Snap-indicator item (owned by scene, nulled on clear)
+    QGraphicsEllipseItem *snapDot_ = nullptr;
+
+    // Undo / redo
+    QUndoStack *undoStack_ = nullptr;
+    blueprint::Blueprint undoBefore_;
+    QString undoDesc_;
+    bool undoCaptured_ = false;
+    bool paramUndoDirty_ = false;
+    QTimer *paramUndoTimer_ = nullptr;
 
     // UI widgets
     QGraphicsScene *sketchScene_ = nullptr;
@@ -141,10 +174,14 @@ private:
     QLineEdit *categoryEdit_ = nullptr;
     QComboBox *toolCombo_ = nullptr;
     QLabel *statusLabel_ = nullptr;
+    QLabel *coordLabel_ = nullptr;
+    QPlainTextEdit *descEdit_ = nullptr;
+    QVector<QToolButton *> toolBtns_;
 
     // Scene item tracking
     QHash<QString, QGraphicsItem *> entityItems_;
     QVector<QGraphicsItem *> constraintItems_;
+    QGraphicsItem *tempPreviewItem_ = nullptr;
 
     using VarMap = blueprint::ExpressionEvaluator::VarMap;
 };

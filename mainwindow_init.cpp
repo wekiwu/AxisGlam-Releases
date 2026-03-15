@@ -178,7 +178,6 @@
 #include "pbr_material_profile.h"
 #include "canvas_compartment_manager.h"
 #include "canvas_compartment.h"
-#include "layer_toolbar_compartment.h"
 #include "advanced_layer_properties_compartment.h"
 #include "materials_library_compartment.h"
 #include "machine_manager_compartment.h"
@@ -2463,11 +2462,12 @@ MainWindow::MainWindow() {
 
 	createLayerPaletteBar();
 
+	createLayersDock();
+
 	createGrblDock();
 
 	setupAutoSave();
 
-	createLayerToolbarCompartment();
 	createAdvancedLayerPropertiesCompartment();
 
 	createMaterialsLibraryCompartment();
@@ -2586,6 +2586,13 @@ MainWindow::MainWindow() {
 			commitTextFromOverlay();
 		}
 		showTextToolOverlay(scenePos);
+	};
+
+	preview_->onCanvasPressed = [this]() {
+		if (layersDock_ && layersDock_->isVisible()) {
+			layersDock_->hide();
+			if (layerPaletteOverlay_) layerPaletteOverlay_->adjustSize();
+		}
 	};
 
 	preview_->onShapeEdited = [this](int shapeIndex, const laserapp::SvgShape &shape, QString label) {

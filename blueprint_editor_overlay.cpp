@@ -7,28 +7,60 @@
 
 #include <QComboBox>
 #include <QDesktopServices>
+#include <QDir>
 #include <QDoubleSpinBox>
+#include <QInputDialog>
 #include <QFileDialog>
 #include <QGraphicsEllipseItem>
 #include <QGraphicsLineItem>
 #include <QGraphicsPathItem>
+#include <QGraphicsRectItem>
 #include <QGraphicsSceneMouseEvent>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPen>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSpinBox>
 #include <QSplitter>
 #include <QTabWidget>
 #include <QTableWidget>
+#include <QTimer>
 #include <QToolButton>
+#include <QUndoCommand>
+#include <QUndoStack>
 #include <QVBoxLayout>
 
 using namespace blueprint;
+
+// ═══════════════════════════════════════════════════════════════
+//  Undo command — stores full blueprint snapshots
+// ═══════════════════════════════════════════════════════════════
+
+namespace {
+class BlueprintSnapshotCommand : public QUndoCommand {
+    std::function<void(const blueprint::Blueprint &)> apply_;
+    blueprint::Blueprint before_, after_;
+public:
+    BlueprintSnapshotCommand(
+        std::function<void(const blueprint::Blueprint &)> apply,
+        blueprint::Blueprint before,
+        blueprint::Blueprint after,
+        const QString &text)
+        : QUndoCommand(text)
+        , apply_(std::move(apply))
+        , before_(std::move(before))
+        , after_(std::move(after))
+    {}
+    void undo() override { apply_(before_); }
+    void redo() override { apply_(after_); }
+};
+} // namespace
 
 // ═══════════════════════════════════════════════════════════════
 //  Scene subclass for mouse events
@@ -67,6 +99,14 @@ BlueprintEditorOverlay::BlueprintEditorOverlay(
     blueprint_.id = Blueprint::newId();
     blueprint_.name = QStringLiteral("New Blueprint");
     blueprint_.category = QStringLiteral("Custom");
+
+    undoStack_ = new QUndoStack(this);
+    undoStack_->setUndoLimit(50);
+
+    paramUndoTimer_ = new QTimer(this);
+    paramUndoTimer_->setSingleShot(true);
+    connect(paramUndoTimer_, &QTimer::timeout,
+            this, &BlueprintEditorOverlay::onParamUndoTimeout);
 }
 
 BlueprintEditorOverlay::~BlueprintEditorOverlay() = default;
@@ -76,16 +116,48 @@ void BlueprintEditorOverlay::loadBlueprint(const Blueprint &bp)
     blueprint_ = bp;
     if (nameEdit_) nameEdit_->setText(bp.name);
     if (categoryEdit_) categoryEdit_->setText(bp.category);
+    if (descEdit_) descEdit_->setPlainText(bp.description);
     syncParameterTable();
     syncConstraintList();
     resolveExpressions();
     refreshSketchCanvas();
+    if (sketchView_ && sketchScene_) {
+        QRectF br = sketchScene_->itemsBoundingRect();
+        if (!br.isEmpty()) {
+            br.adjust(-20, -20, 20, 20);
+            sketchView_->fitInView(br, Qt::KeepAspectRatio);
+        }
+    }
     schedulePreviewUpdate();
 }
 
 // ═══════════════════════════════════════════════════════════════
 //  GeneratorOverlay interface
 // ═══════════════════════════════════════════════════════════════
+
+void BlueprintEditorOverlay::activate()
+{
+    GeneratorOverlay::activate();
+    if (!canvasContainer_) return;
+    // Remove fixed-size constraints set by setCompartmentStyle so we can fill the canvas
+    setMinimumSize(0, 0);
+    setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
+    // Fill the full canvas with a small border margin
+    const int margin = 8;
+    resize(canvasContainer_->width() - margin * 2,
+           canvasContainer_->height() - margin * 2);
+    move(margin, margin);
+    // Fit view after layout settles
+    if (sketchView_) {
+        QTimer::singleShot(50, this, [this]() {
+            if (!sketchScene_ || !sketchView_) return;
+            QRectF br = sketchScene_->itemsBoundingRect();
+            if (br.isEmpty()) br = QRectF(-200, -200, 400, 400);
+            br.adjust(-30, -30, 30, 30);
+            sketchView_->fitInView(br, Qt::KeepAspectRatio);
+        });
+    }
+}
 
 QString BlueprintEditorOverlay::generatorTitle() const
 {
@@ -176,7 +248,7 @@ void BlueprintEditorOverlay::buildEditorUi(QFormLayout *form)
     // Right side: tabbed params + constraints + metadata
     auto *rightTabs = new QTabWidget;
     rightTabs->setDocumentMode(true);
-    rightTabs->setMaximumWidth(260);
+    rightTabs->setMinimumWidth(280);
     rightTabs->addTab(buildParameterPanel(), QStringLiteral("Parameters"));
     rightTabs->addTab(buildConstraintPanel(), QStringLiteral("Constraints"));
     rightTabs->addTab(buildMetadataPanel(), QStringLiteral("Info"));
@@ -187,41 +259,88 @@ void BlueprintEditorOverlay::buildEditorUi(QFormLayout *form)
 
     root->addWidget(splitter, 1);
 
-    // ── Status bar ──
+    // ── Status + coordinate bar ──
+    auto *statusRow = new QHBoxLayout;
+    statusRow->setContentsMargins(0, 0, 0, 0);
+    statusRow->setSpacing(4);
     statusLabel_ = new QLabel(QStringLiteral("Select a tool to start drawing"));
     statusLabel_->setStyleSheet(QStringLiteral(
-        "color: #94a3b8; font-size: 11px; padding: 2px 4px;"));
-    root->addWidget(statusLabel_);
+        "color: #94a3b8; font-size: 11px; padding: 2px 6px;"
+        "background: #0a0f1a; border: 1px solid #1e293b; border-radius: 3px;"));
+    statusRow->addWidget(statusLabel_, 1);
+    coordLabel_ = new QLabel(QStringLiteral("x: 0.0   y: 0.0"));
+    coordLabel_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    coordLabel_->setStyleSheet(QStringLiteral(
+        "color: #475569; font-size: 11px; font-family: monospace; padding: 2px 10px;"
+        "background: #0a0f1a; border: 1px solid #1e293b; border-radius: 3px;"));
+    statusRow->addWidget(coordLabel_);
+    root->addLayout(statusRow);
 
     // ── Bottom buttons ──
     auto *btnRow = new QHBoxLayout;
-    auto *saveBtn = new QPushButton(QStringLiteral("Save Blueprint..."));
-    saveBtn->setStyleSheet(QStringLiteral(
-        "background: #1e293b; color: #a78bfa; border: 1px solid #a78bfa40;"
-        "padding: 6px 14px; border-radius: 4px; font-weight: 600;"));
-    connect(saveBtn, &QPushButton::clicked, this, &BlueprintEditorOverlay::onSaveBlueprint);
+    btnRow->setSpacing(6);
 
-    auto *loadBtn = new QPushButton(QStringLiteral("Load Blueprint..."));
+    auto *newBtn = new QPushButton(QStringLiteral("New"));
+    newBtn->setStyleSheet(QStringLiteral(
+        "background: #1e293b; color: #64748b; border: 1px solid #33415540;"
+        "padding: 6px 12px; border-radius: 4px; font-weight: 600;"));
+    connect(newBtn, &QPushButton::clicked, this, [this]() {
+        captureUndoBefore(QStringLiteral("New Blueprint"));
+        blueprint_ = Blueprint{};
+        blueprint_.id = Blueprint::newId();
+        blueprint_.name = QStringLiteral("New Blueprint");
+        blueprint_.category = QStringLiteral("Custom");
+        if (nameEdit_) nameEdit_->setText(blueprint_.name);
+        if (categoryEdit_) categoryEdit_->setText(blueprint_.category);
+        if (descEdit_) descEdit_->clear();
+        selectedEntityId_.clear();
+        isDrawing_ = false;
+        pendingStartPoint_.clear();
+        syncParameterTable();
+        syncConstraintList();
+        refreshSketchCanvas();
+        schedulePreviewUpdate();
+        commitUndo();
+        if (statusLabel_) statusLabel_->setText(QStringLiteral("New blueprint started"));
+    });
+
+    auto *loadBtn = new QPushButton(QStringLiteral("Load..."));
     loadBtn->setStyleSheet(QStringLiteral(
         "background: #1e293b; color: #38bdf8; border: 1px solid #38bdf840;"
-        "padding: 6px 14px; border-radius: 4px; font-weight: 600;"));
+        "padding: 6px 12px; border-radius: 4px; font-weight: 600;"));
     connect(loadBtn, &QPushButton::clicked, this, &BlueprintEditorOverlay::onLoadBlueprint);
 
-    auto *publishBtn = new QPushButton(QStringLiteral("\u2b06 Publish to Marketplace..."));
+    auto *saveBtn = new QPushButton(QStringLiteral("Save..."));
+    saveBtn->setStyleSheet(QStringLiteral(
+        "background: #1e293b; color: #a78bfa; border: 1px solid #a78bfa40;"
+        "padding: 6px 12px; border-radius: 4px; font-weight: 600;"));
+    connect(saveBtn, &QPushButton::clicked, this, &BlueprintEditorOverlay::onSaveBlueprint);
+
+    auto *publishBtn = new QPushButton(QStringLiteral("\u2b06 Publish..."));
     publishBtn->setStyleSheet(QStringLiteral(
         "background: #1e293b; color: #f59e0b; border: 1px solid #f59e0b40;"
-        "padding: 6px 14px; border-radius: 4px; font-weight: 600;"));
+        "padding: 6px 12px; border-radius: 4px; font-weight: 600;"));
     connect(publishBtn, &QPushButton::clicked,
             this, &BlueprintEditorOverlay::onPublishToMarketplace);
 
+    auto *commitBtn = new QPushButton(QStringLiteral("\u2713 Add to Canvas"));
+    commitBtn->setStyleSheet(QStringLiteral(
+        "background: #14532d; color: #4ade80; border: 1px solid #4ade8060;"
+        "padding: 6px 20px; border-radius: 4px; font-weight: 700; font-size: 12px;"));
+    connect(commitBtn, &QPushButton::clicked, this, [this]() { commitAndClose(); });
+
+    btnRow->addWidget(newBtn);
+    btnRow->addSpacing(8);
     btnRow->addWidget(loadBtn);
     btnRow->addWidget(saveBtn);
     btnRow->addWidget(publishBtn);
     btnRow->addStretch();
+    btnRow->addWidget(commitBtn);
     root->addLayout(btnRow);
 
     auto *container = new QWidget;
     container->setLayout(root);
+    container->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     form->addRow(container);
 }
 
@@ -244,7 +363,8 @@ QWidget *BlueprintEditorOverlay::buildToolbar()
         {QStringLiteral("\u25EF"), BlueprintTool::DrawCircle, QStringLiteral("Circle (C)")},
         {QStringLiteral("\u25DC"), BlueprintTool::DrawArc, QStringLiteral("Arc (A)")},
         {QStringLiteral("\u223F"), BlueprintTool::DrawSpline, QStringLiteral("Spline (S)")},
-        {QStringLiteral("\u2504"), BlueprintTool::ConstructionLine, QStringLiteral("Construction Line")},
+        {QStringLiteral("\u2504"), BlueprintTool::ConstructionLine, QStringLiteral("Construction Line (X)")},
+
         {QStringLiteral("\u2194"), BlueprintTool::AddDimension, QStringLiteral("Dimension (D)")},
         {QStringLiteral("\u22A5"), BlueprintTool::AddConstraint, QStringLiteral("Constraint (K)")},
     };
@@ -262,17 +382,64 @@ QWidget *BlueprintEditorOverlay::buildToolbar()
             "QToolButton:hover { background: #1e293b; color: #e2e8f0; }"
             "QToolButton:checked { background: #1e3a5f; color: #38bdf8;"
             "  border-color: #38bdf860; }"));
-        connect(btn, &QToolButton::clicked, this, [this, i, tools, btn]() {
-            // Uncheck siblings
-            for (auto *sib : btn->parentWidget()->findChildren<QToolButton *>())
-                sib->setChecked(false);
-            btn->setChecked(true);
+        toolBtns_.append(btn);
+        connect(btn, &QToolButton::clicked, this, [this, i]() {
             onToolChanged(i);
         });
         lay->addWidget(btn);
     }
 
     lay->addStretch();
+
+    // Undo button
+    auto *undoBtn = new QToolButton;
+    undoBtn->setText(QStringLiteral("\u21B6"));
+    undoBtn->setToolTip(QStringLiteral("Undo (Ctrl+Z)"));
+    undoBtn->setFixedSize(28, 28);
+    undoBtn->setStyleSheet(QStringLiteral(
+        "QToolButton { background: #0f172a; color: #475569; border: 1px solid #1e293b;"
+        "  border-radius: 4px; font-size: 14px; }"
+        "QToolButton:hover { color: #94a3b8; border-color: #334155; }"
+        "QToolButton:disabled { color: #1e293b; }"));
+    connect(undoBtn, &QToolButton::clicked, this, [this]() { undoStack_->undo(); });
+    connect(undoStack_, &QUndoStack::canUndoChanged, undoBtn, &QToolButton::setEnabled);
+    undoBtn->setEnabled(false);
+    lay->addWidget(undoBtn);
+
+    // Redo button
+    auto *redoBtn = new QToolButton;
+    redoBtn->setText(QStringLiteral("\u21B7"));
+    redoBtn->setToolTip(QStringLiteral("Redo (Ctrl+Y)"));
+    redoBtn->setFixedSize(28, 28);
+    redoBtn->setStyleSheet(QStringLiteral(
+        "QToolButton { background: #0f172a; color: #475569; border: 1px solid #1e293b;"
+        "  border-radius: 4px; font-size: 14px; }"
+        "QToolButton:hover { color: #94a3b8; border-color: #334155; }"
+        "QToolButton:disabled { color: #1e293b; }"));
+    connect(redoBtn, &QToolButton::clicked, this, [this]() { undoStack_->redo(); });
+    connect(undoStack_, &QUndoStack::canRedoChanged, redoBtn, &QToolButton::setEnabled);
+    redoBtn->setEnabled(false);
+    lay->addWidget(redoBtn);
+
+    lay->addSpacing(6);
+
+    // Fit view button
+    auto *fitBtn = new QToolButton;
+    fitBtn->setText(QStringLiteral("\u229E")); // ⊞
+    fitBtn->setToolTip(QStringLiteral("Fit view to content (F)"));
+    fitBtn->setFixedSize(32, 28);
+    fitBtn->setStyleSheet(QStringLiteral(
+        "QToolButton { background: #0f172a; color: #475569; border: 1px solid #1e293b;"
+        "  border-radius: 4px; font-size: 13px; }"
+        "QToolButton:hover { color: #38bdf8; border-color: #38bdf830; }"));
+    connect(fitBtn, &QToolButton::clicked, this, [this]() {
+        if (!sketchView_) return;
+        QRectF br = sketchScene_ ? sketchScene_->itemsBoundingRect() : QRectF();
+        if (br.isEmpty()) br = QRectF(-200, -200, 400, 400);
+        br.adjust(-30, -30, 30, 30);
+        sketchView_->fitInView(br, Qt::KeepAspectRatio);
+    });
+    lay->addWidget(fitBtn);
 
     // Grid toggle
     auto *gridBtn = new QToolButton;
@@ -285,7 +452,25 @@ QWidget *BlueprintEditorOverlay::buildToolbar()
         "QToolButton { background: #0f172a; color: #475569; border: 1px solid #1e293b;"
         "  border-radius: 4px; font-size: 12px; font-weight: bold; }"
         "QToolButton:checked { color: #38bdf8; border-color: #38bdf830; }"));
+    connect(gridBtn, &QToolButton::toggled, this, [this](bool on) {
+        gridVisible_ = on;
+        refreshSketchCanvas();
+    });
     lay->addWidget(gridBtn);
+
+    lay->addSpacing(6);
+
+    // Close button
+    auto *closeBtn = new QToolButton;
+    closeBtn->setText(QStringLiteral("\u00D7"));
+    closeBtn->setToolTip(QStringLiteral("Close Blueprint Editor (Esc)"));
+    closeBtn->setFixedSize(28, 28);
+    closeBtn->setStyleSheet(QStringLiteral(
+        "QToolButton { background: #0f172a; color: #475569; border: 1px solid #1e293b;"
+        "  border-radius: 4px; font-size: 16px; font-weight: bold; }"
+        "QToolButton:hover { background: #450a0a; color: #f87171; border-color: #f8717140; }"));
+    connect(closeBtn, &QToolButton::clicked, this, [this]() { deactivate(); });
+    lay->addWidget(closeBtn);
 
     return bar;
 }
@@ -302,9 +487,12 @@ QWidget *BlueprintEditorOverlay::buildSketchCanvas()
     sketchView_ = new QGraphicsView(scene);
     sketchView_->setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
     sketchView_->setDragMode(QGraphicsView::NoDrag);
-    sketchView_->setMinimumSize(300, 250);
+    sketchView_->setTransformationAnchor(QGraphicsView::AnchorUnderMouse);
+    sketchView_->setFocusPolicy(Qt::StrongFocus);
     sketchView_->setStyleSheet(QStringLiteral(
         "QGraphicsView { border: 1px solid #1e293b; border-radius: 4px; }"));
+    sketchView_->installEventFilter(this);
+    sketchView_->viewport()->installEventFilter(this);
 
     // Draw origin crosshair + grid
     refreshSketchCanvas();
@@ -345,9 +533,9 @@ QWidget *BlueprintEditorOverlay::buildParameterPanel()
          QStringLiteral("Min"), QStringLiteral("Max"),
          QStringLiteral("Expression")});
     paramTable_->horizontalHeader()->setStretchLastSection(true);
-    paramTable_->horizontalHeader()->setDefaultSectionSize(50);
-    paramTable_->setColumnWidth(0, 70);
-    paramTable_->setColumnWidth(1, 50);
+    paramTable_->horizontalHeader()->setDefaultSectionSize(55);
+    paramTable_->setColumnWidth(0, 90);
+    paramTable_->setColumnWidth(1, 65);
     paramTable_->verticalHeader()->setDefaultSectionSize(24);
     paramTable_->setStyleSheet(QStringLiteral(
         "QTableWidget { background: #0a0f1a; color: #e2e8f0;"
@@ -416,6 +604,7 @@ QWidget *BlueprintEditorOverlay::buildConstraintPanel()
                 statusLabel_->setText(QStringLiteral("Select an entity first, then add constraint"));
                 return;
             }
+            captureUndoBefore(QStringLiteral("Add Constraint"));
             Constraint c;
             c.id = Blueprint::newId();
             c.type = ctype;
@@ -424,6 +613,7 @@ QWidget *BlueprintEditorOverlay::buildConstraintPanel()
             syncConstraintList();
             refreshSketchCanvas();
             schedulePreviewUpdate();
+            commitUndo();
         });
         grid->addWidget(btn, i / 3, i % 3);
     }
@@ -446,10 +636,12 @@ QWidget *BlueprintEditorOverlay::buildConstraintPanel()
     connect(delBtn, &QPushButton::clicked, this, [this]() {
         int row = constraintList_->currentRow();
         if (row >= 0 && row < blueprint_.constraints.size()) {
+            captureUndoBefore(QStringLiteral("Delete Constraint"));
             blueprint_.constraints.removeAt(row);
             syncConstraintList();
             refreshSketchCanvas();
             schedulePreviewUpdate();
+            commitUndo();
         }
     });
     lay->addWidget(delBtn);
@@ -483,13 +675,14 @@ QWidget *BlueprintEditorOverlay::buildMetadataPanel()
     });
     lay->addRow(QStringLiteral("Category:"), categoryEdit_);
 
-    auto *descEdit = new QLineEdit;
-    descEdit->setStyleSheet(editStyle);
-    descEdit->setPlaceholderText(QStringLiteral("Description..."));
-    connect(descEdit, &QLineEdit::textChanged, this, [this](const QString &t) {
-        blueprint_.description = t;
+    descEdit_ = new QPlainTextEdit;
+    descEdit_->setStyleSheet(editStyle);
+    descEdit_->setPlaceholderText(QStringLiteral("Description..."));
+    descEdit_->setFixedHeight(62);
+    connect(descEdit_, &QPlainTextEdit::textChanged, this, [this]() {
+        blueprint_.description = descEdit_->toPlainText();
     });
-    lay->addRow(QStringLiteral("Description:"), descEdit);
+    lay->addRow(QStringLiteral("Description:"), descEdit_);
 
     auto *tagsEdit = new QLineEdit;
     tagsEdit->setStyleSheet(editStyle);
@@ -520,9 +713,23 @@ QWidget *BlueprintEditorOverlay::buildMetadataPanel()
 
 void BlueprintEditorOverlay::onToolChanged(int toolIndex)
 {
+    // If a multi-step draw was in progress, discard its pending undo capture
+    if (undoCaptured_) discardUndoBefore();
+
     currentTool_ = static_cast<BlueprintTool>(toolIndex);
     isDrawing_ = false;
     pendingStartPoint_.clear();
+    // Discard any in-progress spline control points when switching tools
+    for (const auto &pid : splinePoints_) {
+        blueprint_.entities.erase(
+            std::remove_if(blueprint_.entities.begin(), blueprint_.entities.end(),
+                [&](const SketchEntity &ent) { return entityId(ent) == pid; }),
+            blueprint_.entities.end());
+    }
+    splinePoints_.clear();
+    // Sync toolbar button checked states
+    for (int i = 0; i < toolBtns_.size(); ++i)
+        toolBtns_[i]->setChecked(i == toolIndex);
 
     const QStringList toolNames = {
         QStringLiteral("Select — click entities to select"),
@@ -555,15 +762,53 @@ void BlueprintEditorOverlay::canvasMousePress(QPointF scenePos)
 
     switch (currentTool_) {
     case BlueprintTool::Select: {
-        // Find nearest entity
         selectedEntityId_.clear();
-        double bestDist = 15.0;
+        double bestDist = 12.0;
         for (const auto &e : blueprint_.entities) {
-            QString eid = entityId(e);
-            if (auto *pt = std::get_if<SketchPoint>(&e)) {
-                double d = QLineF(sp, QPointF(pt->x, pt->y)).length();
-                if (d < bestDist) { bestDist = d; selectedEntityId_ = eid; }
-            }
+            const QString eid = entityId(e);
+            double d = std::numeric_limits<double>::max();
+            std::visit([&](const auto &v) {
+                using T = std::decay_t<decltype(v)>;
+                if constexpr (std::is_same_v<T, SketchPoint>) {
+                    d = QLineF(sp, QPointF(v.x, v.y)).length();
+                } else if constexpr (std::is_same_v<T, SketchLine>) {
+                    const auto *p1 = blueprint_.findPoint(v.startPointId);
+                    const auto *p2 = blueprint_.findPoint(v.endPointId);
+                    if (p1 && p2) {
+                        const double dx = p2->x - p1->x, dy = p2->y - p1->y;
+                        const double lenSq = dx*dx + dy*dy;
+                        if (lenSq > 0) {
+                            const double t = std::clamp(((sp.x()-p1->x)*dx + (sp.y()-p1->y)*dy) / lenSq, 0.0, 1.0);
+                            d = QLineF(sp, QPointF(p1->x + t*dx, p1->y + t*dy)).length();
+                        }
+                    }
+                } else if constexpr (std::is_same_v<T, SketchCircle>) {
+                    const auto *c = blueprint_.findPoint(v.centerPointId);
+                    if (c) d = std::abs(QLineF(sp, QPointF(c->x, c->y)).length() - v.radius);
+                } else if constexpr (std::is_same_v<T, SketchArc>) {
+                    const auto *c = blueprint_.findPoint(v.centerPointId);
+                    if (c) d = std::abs(QLineF(sp, QPointF(c->x, c->y)).length() - v.radius);
+                } else if constexpr (std::is_same_v<T, SketchRect>) {
+                    const auto *o = blueprint_.findPoint(v.originPointId);
+                    if (o) {
+                        const QRectF r(o->x, o->y, v.width, v.height);
+                        const bool inX = sp.x() >= r.left() && sp.x() <= r.right();
+                        const bool inY = sp.y() >= r.top()  && sp.y() <= r.bottom();
+                        if (inX && inY) {
+                            d = std::min({std::abs(sp.x()-r.left()), std::abs(sp.x()-r.right()),
+                                          std::abs(sp.y()-r.top()),  std::abs(sp.y()-r.bottom())});
+                        } else if (inX) {
+                            d = std::min(std::abs(sp.y()-r.top()), std::abs(sp.y()-r.bottom()));
+                        } else if (inY) {
+                            d = std::min(std::abs(sp.x()-r.left()), std::abs(sp.x()-r.right()));
+                        } else {
+                            d = std::min({QLineF(sp,r.topLeft()).length(), QLineF(sp,r.topRight()).length(),
+                                          QLineF(sp,r.bottomLeft()).length(), QLineF(sp,r.bottomRight()).length()});
+                        }
+                    }
+                }
+            }, e);
+            if (d < bestDist) { bestDist = d; selectedEntityId_ = eid; }
         }
         onEntitySelected(selectedEntityId_);
         refreshSketchCanvas();
@@ -572,6 +817,9 @@ void BlueprintEditorOverlay::canvasMousePress(QPointF scenePos)
     case BlueprintTool::DrawLine:
     case BlueprintTool::ConstructionLine: {
         if (!isDrawing_) {
+            captureUndoBefore(currentTool_ == BlueprintTool::ConstructionLine
+                ? QStringLiteral("Draw Construction Line")
+                : QStringLiteral("Draw Line"));
             pendingStartPoint_ = addPoint(sp.x(), sp.y());
             isDrawing_ = true;
             statusLabel_->setText(QStringLiteral("Click end point for line"));
@@ -583,26 +831,140 @@ void BlueprintEditorOverlay::canvasMousePress(QPointF scenePos)
             pendingStartPoint_.clear();
             refreshSketchCanvas();
             schedulePreviewUpdate();
+            commitUndo();
             statusLabel_->setText(QStringLiteral("Line created. Click to start another."));
         }
         break;
     }
     case BlueprintTool::DrawRect: {
+        captureUndoBefore(QStringLiteral("Draw Rectangle"));
         pendingStartPoint_ = addPoint(sp.x(), sp.y());
         isDrawing_ = true;
         statusLabel_->setText(QStringLiteral("Drag to set rectangle size"));
         break;
     }
     case BlueprintTool::DrawCircle: {
+        captureUndoBefore(QStringLiteral("Draw Circle"));
         pendingStartPoint_ = addPoint(sp.x(), sp.y());
         isDrawing_ = true;
         statusLabel_->setText(QStringLiteral("Drag to set radius"));
         break;
     }
     case BlueprintTool::DrawArc: {
+        captureUndoBefore(QStringLiteral("Draw Arc"));
         pendingStartPoint_ = addPoint(sp.x(), sp.y());
         isDrawing_ = true;
         statusLabel_->setText(QStringLiteral("Drag to set arc radius and sweep"));
+        break;
+    }
+    case BlueprintTool::DrawSpline: {
+        // Double-click (second click very close to last) finishes the spline
+        const bool closeEnough = !splinePoints_.isEmpty() &&
+            [&]() {
+                const auto *last = blueprint_.findPoint(splinePoints_.last());
+                return last && QLineF(sp, QPointF(last->x, last->y)).length() < 8.0;
+            }();
+        if (closeEnough && splinePoints_.size() >= 2) {
+            // Finish: add the spline entity from accumulated control points
+            addSpline(splinePoints_);
+            splinePoints_.clear();
+            isDrawing_ = false;
+            refreshSketchCanvas();
+            schedulePreviewUpdate();
+            commitUndo();
+            statusLabel_->setText(QStringLiteral("Spline created — click to start another"));
+        } else {
+            if (splinePoints_.isEmpty())
+                captureUndoBefore(QStringLiteral("Draw Spline"));
+            // Add a new control point
+            const QString ptId = addPoint(sp.x(), sp.y(), true);
+            splinePoints_.append(ptId);
+            isDrawing_ = true;
+            const int n = splinePoints_.size();
+            statusLabel_->setText(
+                QStringLiteral("Spline: %1 point(s) — click again or double-click near last point to finish").arg(n));
+        }
+        break;
+    }
+    case BlueprintTool::AddDimension: {
+        // Find entity under cursor
+        selectedEntityId_.clear();
+        double bestDist = 16.0;
+        for (const auto &e : blueprint_.entities) {
+            const QString eid = entityId(e);
+            double d = std::numeric_limits<double>::max();
+            std::visit([&](const auto &v) {
+                using T = std::decay_t<decltype(v)>;
+                if constexpr (std::is_same_v<T, SketchPoint>) {
+                    d = QLineF(sp, QPointF(v.x, v.y)).length();
+                } else if constexpr (std::is_same_v<T, SketchLine>) {
+                    const auto *p1 = blueprint_.findPoint(v.startPointId);
+                    const auto *p2 = blueprint_.findPoint(v.endPointId);
+                    if (p1 && p2) {
+                        const double dx = p2->x - p1->x, dy = p2->y - p1->y;
+                        const double lenSq = dx*dx + dy*dy;
+                        if (lenSq > 0) {
+                            const double t = std::clamp(((sp.x()-p1->x)*dx + (sp.y()-p1->y)*dy) / lenSq, 0.0, 1.0);
+                            d = QLineF(sp, QPointF(p1->x + t*dx, p1->y + t*dy)).length();
+                        }
+                    }
+                } else if constexpr (std::is_same_v<T, SketchCircle> || std::is_same_v<T, SketchArc>) {
+                    const auto *c = blueprint_.findPoint(v.centerPointId);
+                    if (c) d = std::abs(QLineF(sp, QPointF(c->x, c->y)).length() - v.radius);
+                }
+            }, e);
+            if (d < bestDist) { bestDist = d; selectedEntityId_ = eid; }
+        }
+        if (selectedEntityId_.isEmpty()) {
+            statusLabel_->setText(QStringLiteral("Dimension: click a line or circle/arc to add a measurement"));
+            break;
+        }
+        // Determine dimension type from entity type
+        ConstraintType dimType = ConstraintType::Distance;
+        double defaultVal = 50.0;
+        for (const auto &e : blueprint_.entities) {
+            if (entityId(e) != selectedEntityId_) continue;
+            std::visit([&](const auto &v) {
+                using T = std::decay_t<decltype(v)>;
+                if constexpr (std::is_same_v<T, SketchLine>) {
+                    dimType = ConstraintType::Distance;
+                    const auto *p1 = blueprint_.findPoint(v.startPointId);
+                    const auto *p2 = blueprint_.findPoint(v.endPointId);
+                    if (p1 && p2)
+                        defaultVal = QLineF(p1->x, p1->y, p2->x, p2->y).length();
+                } else if constexpr (std::is_same_v<T, SketchCircle>) {
+                    dimType = ConstraintType::Radius;
+                    defaultVal = v.radius;
+                } else if constexpr (std::is_same_v<T, SketchArc>) {
+                    dimType = ConstraintType::Radius;
+                    defaultVal = v.radius;
+                }
+            }, e);
+            break;
+        }
+        bool ok = false;
+        const double val = QInputDialog::getDouble(
+            this,
+            QStringLiteral("Add Dimension"),
+            dimType == ConstraintType::Radius
+                ? QStringLiteral("Radius (mm):")
+                : QStringLiteral("Length (mm):"),
+            defaultVal, 0.01, 100000.0, 2, &ok);
+        if (!ok) { selectedEntityId_.clear(); break; }
+        captureUndoBefore(QStringLiteral("Add Dimension"));
+        Constraint c;
+        c.id = Blueprint::newId();
+        c.type = dimType;
+        c.entityA = selectedEntityId_;
+        c.dimValue = val;
+        blueprint_.constraints.append(c);
+        onEntitySelected(selectedEntityId_);
+        syncConstraintList();
+        refreshSketchCanvas();
+        schedulePreviewUpdate();
+        commitUndo();
+        statusLabel_->setText(
+            QStringLiteral("Dimension %1 mm added").arg(val, 0, 'f', 2));
         break;
     }
     default:
@@ -615,7 +977,84 @@ void BlueprintEditorOverlay::canvasMousePress(QPointF scenePos)
 void BlueprintEditorOverlay::canvasMouseMove(QPointF scenePos)
 {
     lastMousePos_ = snapToGrid(scenePos);
-    // Rubber-band preview could be drawn here in the future
+
+    // Update coordinate display
+    if (coordLabel_)
+        coordLabel_->setText(QStringLiteral("x: %1   y: %2")
+            .arg(lastMousePos_.x(), 6, 'f', 1)
+            .arg(lastMousePos_.y(), 6, 'f', 1));
+
+    // Always show snap dot at grid-snapped cursor position
+    updateSnapIndicator(lastMousePos_);
+
+    if (!isDrawing_ && splinePoints_.isEmpty()) return;
+    if (!sketchScene_) return;
+
+    // For Spline: rubber-band from last control point to cursor
+    if (currentTool_ == BlueprintTool::DrawSpline && !splinePoints_.isEmpty()) {
+        if (tempPreviewItem_) {
+            sketchScene_->removeItem(tempPreviewItem_);
+            delete tempPreviewItem_;
+            tempPreviewItem_ = nullptr;
+        }
+        // Draw a polyline through all control points then to current cursor
+        QPainterPath poly;
+        bool first = true;
+        for (const auto &pid : splinePoints_) {
+            const auto *pt = blueprint_.findPoint(pid);
+            if (!pt) continue;
+            if (first) { poly.moveTo(pt->x, pt->y); first = false; }
+            else poly.lineTo(pt->x, pt->y);
+        }
+        poly.lineTo(lastMousePos_.x(), lastMousePos_.y());
+        const QPen dashPen(kAccentPurple, 1.0, Qt::DashLine);
+        tempPreviewItem_ = sketchScene_->addPath(poly, dashPen);
+        return;
+    }
+
+    if (!isDrawing_ || pendingStartPoint_.isEmpty()) return;
+
+    const auto *startPt = blueprint_.findPoint(pendingStartPoint_);
+    if (!startPt) return;
+
+    // Remove stale rubber-band item
+    if (tempPreviewItem_) {
+        sketchScene_->removeItem(tempPreviewItem_);
+        delete tempPreviewItem_;
+        tempPreviewItem_ = nullptr;
+    }
+
+    const QPen dashPen(kAccentBlue, 1.0, Qt::DashLine);
+    const QPen constrPen(kConstructionColor, 1.0, Qt::DashLine);
+
+    switch (currentTool_) {
+    case BlueprintTool::DrawLine:
+        tempPreviewItem_ = sketchScene_->addLine(
+            startPt->x, startPt->y,
+            lastMousePos_.x(), lastMousePos_.y(), dashPen);
+        break;
+    case BlueprintTool::ConstructionLine:
+        tempPreviewItem_ = sketchScene_->addLine(
+            startPt->x, startPt->y,
+            lastMousePos_.x(), lastMousePos_.y(), constrPen);
+        break;
+    case BlueprintTool::DrawRect: {
+        const double x1 = std::min(startPt->x, lastMousePos_.x());
+        const double y1 = std::min(startPt->y, lastMousePos_.y());
+        const double rw = std::abs(lastMousePos_.x() - startPt->x);
+        const double rh = std::abs(lastMousePos_.y() - startPt->y);
+        tempPreviewItem_ = sketchScene_->addRect(x1, y1, rw, rh, dashPen);
+        break;
+    }
+    case BlueprintTool::DrawCircle: {
+        const double r = QLineF(QPointF(startPt->x, startPt->y), lastMousePos_).length();
+        tempPreviewItem_ = sketchScene_->addEllipse(
+            startPt->x - r, startPt->y - r, r * 2, r * 2, dashPen);
+        break;
+    }
+    default:
+        break;
+    }
 }
 
 void BlueprintEditorOverlay::canvasMouseRelease(QPointF scenePos)
@@ -636,12 +1075,15 @@ void BlueprintEditorOverlay::canvasMouseRelease(QPointF scenePos)
                     addRect(pendingStartPoint_, w, h);
                     statusLabel_->setText(
                         QStringLiteral("Rectangle %1 x %2 created").arg(w).arg(h));
+                } else {
+                    discardUndoBefore(); // too small — discard
                 }
             }
             isDrawing_ = false;
             pendingStartPoint_.clear();
             refreshSketchCanvas();
             schedulePreviewUpdate();
+            commitUndo(); // no-op if discarded above
         }
         break;
     }
@@ -654,12 +1096,15 @@ void BlueprintEditorOverlay::canvasMouseRelease(QPointF scenePos)
                     addCircle(pendingStartPoint_, r);
                     statusLabel_->setText(
                         QStringLiteral("Circle r=%1 created").arg(r, 0, 'f', 1));
+                } else {
+                    discardUndoBefore();
                 }
             }
             isDrawing_ = false;
             pendingStartPoint_.clear();
             refreshSketchCanvas();
             schedulePreviewUpdate();
+            commitUndo();
         }
         break;
     }
@@ -673,12 +1118,15 @@ void BlueprintEditorOverlay::canvasMouseRelease(QPointF scenePos)
                                               sp.x() - center->x) * 180.0 / M_PI;
                     addArc(pendingStartPoint_, r, angle, 90.0);
                     statusLabel_->setText(QStringLiteral("Arc created"));
+                } else {
+                    discardUndoBefore();
                 }
             }
             isDrawing_ = false;
             pendingStartPoint_.clear();
             refreshSketchCanvas();
             schedulePreviewUpdate();
+            commitUndo();
         }
         break;
     }
@@ -746,6 +1194,16 @@ QString BlueprintEditorOverlay::addArc(const QString &centerPt, double radius,
     a.sweepAngleDeg = sweepDeg;
     blueprint_.entities.append(a);
     return a.id;
+}
+
+QString BlueprintEditorOverlay::addSpline(const QStringList &ctrlPtIds, bool closed)
+{
+    SketchSpline s;
+    s.id = Blueprint::newId();
+    s.controlPointIds = ctrlPtIds;
+    s.closed = closed;
+    blueprint_.entities.append(s);
+    return s.id;
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -848,15 +1306,19 @@ void BlueprintEditorOverlay::refreshSketchCanvas()
 {
     if (!sketchScene_) return;
     sketchScene_->clear();
+    tempPreviewItem_ = nullptr; // items destroyed with scene
+    snapDot_ = nullptr;         // also destroyed with scene
     entityItems_.clear();
     constraintItems_.clear();
 
     // Grid
-    QPen gridPen(kGridColor, 0.5);
-    for (double x = -500; x <= 500; x += 10)
-        sketchScene_->addLine(x, -500, x, 500, gridPen);
-    for (double y = -500; y <= 500; y += 10)
-        sketchScene_->addLine(-500, y, 500, y, gridPen);
+    if (gridVisible_) {
+        QPen gridPen(kGridColor, 0.5);
+        for (double x = -500; x <= 500; x += 10)
+            sketchScene_->addLine(x, -500, x, 500, gridPen);
+        for (double y = -500; y <= 500; y += 10)
+            sketchScene_->addLine(-500, y, 500, y, gridPen);
+    }
 
     // Origin axes
     QPen axisXPen(QColor(248, 113, 113, 80), 1);
@@ -870,6 +1332,10 @@ void BlueprintEditorOverlay::refreshSketchCanvas()
 
     // Draw constraint annotations
     drawConstraintAnnotations();
+
+    // Restore snap indicator at last known cursor position
+    if (sketchView_ && sketchView_->underMouse())
+        updateSnapIndicator(lastMousePos_);
 }
 
 void BlueprintEditorOverlay::drawEntity(const SketchEntity &entity)
@@ -965,9 +1431,22 @@ void BlueprintEditorOverlay::drawConstraintAnnotations()
         for (const auto &e : blueprint_.entities) {
             if (entityId(e) != c.entityA) continue;
             double cx = 0, cy = 0;
-            if (auto *pt = std::get_if<SketchPoint>(&e)) {
-                cx = pt->x; cy = pt->y;
-            }
+            std::visit([&](const auto &v) {
+                using T = std::decay_t<decltype(v)>;
+                if constexpr (std::is_same_v<T, SketchPoint>) {
+                    cx = v.x; cy = v.y;
+                } else if constexpr (std::is_same_v<T, SketchLine>) {
+                    const auto *p1 = blueprint_.findPoint(v.startPointId);
+                    const auto *p2 = blueprint_.findPoint(v.endPointId);
+                    if (p1 && p2) { cx = (p1->x + p2->x) / 2; cy = (p1->y + p2->y) / 2; }
+                } else if constexpr (std::is_same_v<T, SketchCircle> || std::is_same_v<T, SketchArc>) {
+                    const auto *cpt = blueprint_.findPoint(v.centerPointId);
+                    if (cpt) { cx = cpt->x; cy = cpt->y; }
+                } else if constexpr (std::is_same_v<T, SketchRect>) {
+                    const auto *o = blueprint_.findPoint(v.originPointId);
+                    if (o) { cx = o->x + v.width / 2; cy = o->y + v.height / 2; }
+                }
+            }, e);
             // Constraint icon
             auto *text = sketchScene_->addSimpleText(
                 QStringLiteral("\u2713"),
@@ -985,6 +1464,83 @@ void BlueprintEditorOverlay::highlightEntity(const QString &id, bool selected)
     Q_UNUSED(id);
     Q_UNUSED(selected);
     refreshSketchCanvas();
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  Undo helpers
+// ═══════════════════════════════════════════════════════════════
+
+void BlueprintEditorOverlay::reloadBlueprintState(const blueprint::Blueprint &bp)
+{
+    blueprint_ = bp;
+    if (nameEdit_)     nameEdit_->setText(bp.name);
+    if (categoryEdit_) categoryEdit_->setText(bp.category);
+    if (descEdit_)     descEdit_->setPlainText(bp.description);
+    selectedEntityId_.clear();
+    isDrawing_ = false;
+    pendingStartPoint_.clear();
+    splinePoints_.clear();
+    syncParameterTable();
+    syncConstraintList();
+    resolveExpressions();
+    refreshSketchCanvas();
+    schedulePreviewUpdate();
+    if (statusLabel_) statusLabel_->setText(QStringLiteral("State restored"));
+}
+
+void BlueprintEditorOverlay::captureUndoBefore(const QString &desc)
+{
+    if (undoCaptured_) return; // no nested captures
+    undoBefore_ = blueprint_;
+    undoDesc_   = desc;
+    undoCaptured_ = true;
+}
+
+void BlueprintEditorOverlay::commitUndo()
+{
+    if (!undoCaptured_) return;
+    undoCaptured_ = false;
+    blueprint::Blueprint after = blueprint_;
+    auto applyFn = [this](const blueprint::Blueprint &bp) { reloadBlueprintState(bp); };
+    undoStack_->push(new BlueprintSnapshotCommand(
+        applyFn, std::move(undoBefore_), std::move(after), undoDesc_));
+}
+
+void BlueprintEditorOverlay::discardUndoBefore()
+{
+    undoCaptured_ = false;
+    undoBefore_ = {};
+    undoDesc_.clear();
+}
+
+void BlueprintEditorOverlay::onParamUndoTimeout()
+{
+    paramUndoDirty_ = false;
+    commitUndo();
+}
+
+void BlueprintEditorOverlay::updateSnapIndicator(QPointF scenePos)
+{
+    if (!sketchScene_) return;
+    // Create or move the snap dot — it must survive scene refreshes,
+    // so we re-add it after every refreshSketchCanvas() by calling this.
+    // Here we just position it; it is added fresh after each canvas refresh.
+    if (!snapDot_) {
+        QPen dotPen(QColor(148, 163, 184, 120), 1.0);
+        snapDot_ = sketchScene_->addEllipse(
+            -4, -4, 8, 8, dotPen, QBrush(QColor(148, 163, 184, 40)));
+        snapDot_->setZValue(100);
+    }
+    snapDot_->setPos(scenePos);
+}
+
+void BlueprintEditorOverlay::removeSnapIndicator()
+{
+    if (snapDot_ && sketchScene_) {
+        sketchScene_->removeItem(snapDot_);
+        delete snapDot_;
+    }
+    snapDot_ = nullptr;
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -1043,14 +1599,31 @@ void BlueprintEditorOverlay::syncConstraintList()
 void BlueprintEditorOverlay::onEntitySelected(const QString &eid)
 {
     selectedEntityId_ = eid;
-    if (eid.isEmpty())
+    if (eid.isEmpty()) {
         statusLabel_->setText(QStringLiteral("No entity selected"));
-    else
-        statusLabel_->setText(QStringLiteral("Selected: ") + eid.left(8));
+        return;
+    }
+    QString typeName = QStringLiteral("Entity");
+    for (const auto &e : blueprint_.entities) {
+        if (entityId(e) != eid) continue;
+        std::visit([&](const auto &v) {
+            using T = std::decay_t<decltype(v)>;
+            if constexpr (std::is_same_v<T, SketchPoint>)   typeName = QStringLiteral("Point");
+            else if constexpr (std::is_same_v<T, SketchLine>)   typeName = QStringLiteral("Line");
+            else if constexpr (std::is_same_v<T, SketchCircle>) typeName = QStringLiteral("Circle");
+            else if constexpr (std::is_same_v<T, SketchArc>)    typeName = QStringLiteral("Arc");
+            else if constexpr (std::is_same_v<T, SketchRect>)   typeName = QStringLiteral("Rectangle");
+            else if constexpr (std::is_same_v<T, SketchSpline>) typeName = QStringLiteral("Spline");
+        }, e);
+        break;
+    }
+    statusLabel_->setText(QStringLiteral("Selected: ") + typeName
+                          + QStringLiteral("  \u2014 add constraint or Delete to remove"));
 }
 
 void BlueprintEditorOverlay::onAddParameter()
 {
+    captureUndoBefore(QStringLiteral("Add Parameter"));
     Parameter p;
     p.id = QStringLiteral("param") + QString::number(blueprint_.parameters.size() + 1);
     p.name = p.id;
@@ -1061,22 +1634,43 @@ void BlueprintEditorOverlay::onAddParameter()
     p.unit = QStringLiteral("mm");
     blueprint_.parameters.append(p);
     syncParameterTable();
+    commitUndo();
+    const int newRow = blueprint_.parameters.size() - 1;
+    paramTable_->scrollToItem(paramTable_->item(newRow, 0));
+    paramTable_->setCurrentCell(newRow, 0);
+    paramTable_->editItem(paramTable_->item(newRow, 0));
+    schedulePreviewUpdate();
 }
 
 void BlueprintEditorOverlay::onRemoveParameter()
 {
     int row = paramTable_->currentRow();
     if (row >= 0 && row < blueprint_.parameters.size()) {
+        // Flush any pending param-edit undo first
+        if (paramUndoDirty_) {
+            paramUndoTimer_->stop();
+            paramUndoDirty_ = false;
+            discardUndoBefore();
+        }
+        captureUndoBefore(QStringLiteral("Remove Parameter"));
         blueprint_.parameters.removeAt(row);
         syncParameterTable();
         resolveExpressions();
         refreshSketchCanvas();
         schedulePreviewUpdate();
+        commitUndo();
     }
 }
 
 void BlueprintEditorOverlay::onParameterChanged()
 {
+    // Debounced undo: capture before-state on the first keystroke of an edit session
+    if (!paramUndoDirty_) {
+        captureUndoBefore(QStringLiteral("Edit Parameter"));
+        paramUndoDirty_ = true;
+    }
+    paramUndoTimer_->start(800);
+
     for (int i = 0; i < paramTable_->rowCount() && i < blueprint_.parameters.size(); ++i) {
         auto &p = blueprint_.parameters[i];
         if (paramTable_->item(i, 0)) p.name = paramTable_->item(i, 0)->text();
@@ -1160,4 +1754,130 @@ void BlueprintEditorOverlay::onPublishToMarketplace()
             QStringLiteral("Saved \u2192 upload ")
             + QFileInfo(path).fileName()
             + QStringLiteral(" on the marketplace page"));
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  Event filter — wheel zoom on sketch canvas
+// ═══════════════════════════════════════════════════════════════
+
+bool BlueprintEditorOverlay::eventFilter(QObject *obj, QEvent *ev)
+{
+    if (sketchView_ && ev->type() == QEvent::KeyPress
+        && (obj == sketchView_ || obj == sketchView_->viewport())) {
+        keyPressEvent(static_cast<QKeyEvent *>(ev));
+        return true;
+    }
+    if (sketchView_ && obj == sketchView_->viewport()
+        && ev->type() == QEvent::Wheel) {
+        auto *we = static_cast<QWheelEvent *>(ev);
+        const double factor = we->angleDelta().y() > 0 ? 1.15 : (1.0 / 1.15);
+        sketchView_->scale(factor, factor);
+        return true;
+    }
+    return QObject::eventFilter(obj, ev);
+}
+
+void BlueprintEditorOverlay::keyPressEvent(QKeyEvent *e)
+{
+    if (e->modifiers() & Qt::ControlModifier) {
+        if (e->key() == Qt::Key_S) { onSaveBlueprint(); return; }
+        if (e->key() == Qt::Key_Z) {
+            if (e->modifiers() & Qt::ShiftModifier) undoStack_->redo();
+            else undoStack_->undo();
+            return;
+        }
+        if (e->key() == Qt::Key_Y) { undoStack_->redo(); return; }
+        QWidget::keyPressEvent(e);
+        return;
+    }
+    switch (e->key()) {
+    case Qt::Key_Escape:
+        if (isDrawing_ || !splinePoints_.isEmpty()) {
+            // Cancel current drawing — remove the pending start point
+            if (!pendingStartPoint_.isEmpty()) {
+                blueprint_.entities.erase(
+                    std::remove_if(blueprint_.entities.begin(), blueprint_.entities.end(),
+                        [&](const SketchEntity &ent) { return entityId(ent) == pendingStartPoint_; }),
+                    blueprint_.entities.end());
+                pendingStartPoint_.clear();
+            }
+            // Cancel in-progress spline — remove accumulated control points
+            for (const auto &pid : splinePoints_) {
+                blueprint_.entities.erase(
+                    std::remove_if(blueprint_.entities.begin(), blueprint_.entities.end(),
+                        [&](const SketchEntity &ent) { return entityId(ent) == pid; }),
+                    blueprint_.entities.end());
+            }
+            splinePoints_.clear();
+            if (tempPreviewItem_) {
+                sketchScene_->removeItem(tempPreviewItem_);
+                delete tempPreviewItem_;
+                tempPreviewItem_ = nullptr;
+            }
+            isDrawing_ = false;
+            discardUndoBefore(); // cancel, don't push undo for an aborted draw
+            refreshSketchCanvas();
+            if (statusLabel_) statusLabel_->setText(QStringLiteral("Drawing cancelled — press Esc again to close"));
+        } else {
+            deactivate();
+        }
+        break;
+    case Qt::Key_Delete:
+    case Qt::Key_Backspace:
+        if (!selectedEntityId_.isEmpty()) {
+            captureUndoBefore(QStringLiteral("Delete Entity"));
+            // Remove entity
+            blueprint_.entities.erase(
+                std::remove_if(blueprint_.entities.begin(), blueprint_.entities.end(),
+                    [&](const SketchEntity &ent) { return entityId(ent) == selectedEntityId_; }),
+                blueprint_.entities.end());
+            // Remove any constraints referencing this entity
+            blueprint_.constraints.erase(
+                std::remove_if(blueprint_.constraints.begin(), blueprint_.constraints.end(),
+                    [&](const Constraint &c) {
+                        return c.entityA == selectedEntityId_ || c.entityB == selectedEntityId_;
+                    }),
+                blueprint_.constraints.end());
+            selectedEntityId_.clear();
+            syncConstraintList();
+            refreshSketchCanvas();
+            schedulePreviewUpdate();
+            commitUndo();
+            if (statusLabel_) statusLabel_->setText(QStringLiteral("Entity deleted"));
+        }
+        break;
+    case Qt::Key_F:
+        if (sketchView_) {
+            QRectF br = sketchScene_ ? sketchScene_->itemsBoundingRect() : QRectF();
+            if (br.isEmpty()) br = QRectF(-200, -200, 400, 400);
+            br.adjust(-30, -30, 30, 30);
+            sketchView_->fitInView(br, Qt::KeepAspectRatio);
+        }
+        break;
+    case Qt::Key_V: onToolChanged(0); break; // Select
+    case Qt::Key_L: onToolChanged(1); break; // Line
+    case Qt::Key_R: onToolChanged(2); break; // Rectangle
+    case Qt::Key_C: onToolChanged(3); break; // Circle
+    case Qt::Key_A: onToolChanged(4); break; // Arc
+    case Qt::Key_S: onToolChanged(5); break; // Spline
+    case Qt::Key_X: onToolChanged(6); break; // Construction Line
+    case Qt::Key_D: onToolChanged(7); break; // Dimension
+    case Qt::Key_K: onToolChanged(8); break; // Constraint
+    case Qt::Key_Return:
+    case Qt::Key_Enter:
+        // Finish spline on Enter key (alternative to double-click)
+        if (currentTool_ == BlueprintTool::DrawSpline && splinePoints_.size() >= 2) {
+            addSpline(splinePoints_);
+            splinePoints_.clear();
+            isDrawing_ = false;
+            refreshSketchCanvas();
+            schedulePreviewUpdate();
+            commitUndo();
+            if (statusLabel_) statusLabel_->setText(QStringLiteral("Spline created — click to start another"));
+        }
+        break;
+    default:
+        QWidget::keyPressEvent(e);
+        break;
+    }
 }

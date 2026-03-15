@@ -33,7 +33,7 @@ public:
 	~GeneratorOverlay() override;
 
 	/// Show and activate the overlay. Loads settings and starts preview.
-	void activate();
+	virtual void activate();
 
 	/// Hide and deactivate the overlay. Clears preview.
 	void deactivate();
@@ -130,7 +130,11 @@ private:
 	void setupOverlay();
 
 	GeneratorOverlayHost *host_ = nullptr;
+
+protected:
 	QWidget *canvasContainer_ = nullptr;
+
+private:
 	bool active_ = false;
 	bool formBuilt_ = false;
 	QFormLayout *form_ = nullptr;

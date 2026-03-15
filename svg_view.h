@@ -106,6 +106,9 @@ public:
 	// Called when user clicks on canvas with Text tool (scene coordinates)
 	std::function<void(const QPointF &scenePos)> onTextPlacementClicked;
 
+	// Called on any left-button press on the canvas (e.g., to dismiss overlay panels)
+	std::function<void()> onCanvasPressed;
+
 	// Live text preview on canvas
 	void setTextPreviewPath(const QPainterPath &path, const QPointF &scenePos);
 	void clearTextPreview();

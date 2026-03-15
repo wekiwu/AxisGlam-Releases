@@ -13,7 +13,6 @@
 #include "canvas_compartment_manager.h"
 #include "themed_overlay_widget.h"
 #include "canvas_compartment.h"
-#include "layer_toolbar_compartment.h"
 #include "advanced_layer_properties_compartment.h"
 #include "materials_library_compartment.h"
 #include "machine_manager_compartment.h"
@@ -190,179 +189,6 @@ void MainWindow::createToolCompartments() {
 		updateToolCompartmentForSelection();
 	}
 
-void MainWindow:: createLayerToolbarCompartment() {
-		// Create the layer toolbar as a floating overlay compartment
-		layerToolbarCompartment_ = new LayerToolbarCompartment(canvasContainer_);
-		layerToolbarCompartment_->setProperty("compartmentIgnoreDismiss", true);
-		int initialX = 12;
-		int initialY = 12;
-		if (canvasContainer_) {
-			const int w = qMax(40, layerToolbarCompartment_->width());
-			const int h = qMax(40, layerToolbarCompartment_->height());
-			initialX = qMax(8, canvasContainer_->width() - w - 12);
-			initialY = qMax(8, canvasContainer_->height() - h - 12);
-		}
-		// Set initial position before registration (will be overridden by saved state if it exists)
-		layerToolbarCompartment_->move(initialX, initialY);
-		
-		// Register with compartment manager
-		if (compartmentManager_) {
-#ifndef Q_OS_ANDROID
-			compartmentManager_->registerCompartment("LayerToolbar", layerToolbarCompartment_, 47);
-			compartmentManager_->setCompartmentDefaultPosition("LayerToolbar", QPointF(initialX, initialY));
-#endif
-		}
-		
-		// Keep floating; position when shown
-		
-		layerToolbarCompartment_->setVisible(false);  // Hidden by default
-		layerToolbarCompartment_->raise();
-		
-		// Wire up compartment controls to update the document (same handlers as toolbar)
-		auto updateDocFromCompartment = [this]() {
-			if (syncingLayerBasicUi_ || !structuredDoc_.has_value()) return;
-			const int idx = qBound(0, activeLayerIndex_, structuredDoc_->layers.size() - 1);
-			if (idx < 0 || idx >= structuredDoc_->layers.size()) return;
-		};
-		
-		// Name changes
-		auto *nameEdit = layerToolbarCompartment_->nameEdit();
-		connect(nameEdit, &QLineEdit::editingFinished, this, [this, nameEdit]() {
-			if (syncingLayerBasicUi_ || !structuredDoc_.has_value()) return;
-			const int idx = qBound(0, activeLayerIndex_, structuredDoc_->layers.size() - 1);
-			if (idx >= 0 && idx < structuredDoc_->layers.size()) {
-				structuredDoc_->layers[idx].name = nameEdit->text();
-				// Also update toolbar for consistency
-				if (layerPropsToolbarName_) layerPropsToolbarName_->setText(nameEdit->text());
-				keepLayerPropsOnSelectionChange_ = true;  // Keep layer properties open during edit
-				applyDocument(*structuredDoc_, true);
-				syncLayersUiFromDoc();
-			}
-		});
-		
-		// Type changes
-		auto *typeCombo = layerToolbarCompartment_->typeCombo();
-		connect(typeCombo, QOverload<int>::of(&QComboBox::activated), this, [this, typeCombo](int) {
-			if (syncingLayerBasicUi_ || !structuredDoc_.has_value()) return;
-			const int idx = qBound(0, activeLayerIndex_, structuredDoc_->layers.size() - 1);
-			if (idx >= 0 && idx < structuredDoc_->layers.size()) {
-				const int typeIdx = typeCombo->currentIndex();
-				switch (typeIdx) {
-					case 0:
-						structuredDoc_->layers[idx].opType = laserapp::LayerOperationType::Cut;
-						break;
-					case 1:
-					case 2:
-						structuredDoc_->layers[idx].opType = laserapp::LayerOperationType::Engrave;
-						structuredDoc_->layers[idx].engraveMode =
-							(typeIdx == 2) ? laserapp::EngraveMode::Line : laserapp::EngraveMode::Fill;
-						break;
-					case 3:
-						structuredDoc_->layers[idx].opType = laserapp::LayerOperationType::Tool;
-						break;
-					case 4:
-						structuredDoc_->layers[idx].opType = laserapp::LayerOperationType::Label;
-						break;
-					default:
-						structuredDoc_->layers[idx].opType = laserapp::LayerOperationType::Cut;
-						break;
-				}
-				if (layerPropsToolbarType_) {
-					int toolbarTypeIndex = 0;
-					switch (structuredDoc_->layers[idx].opType) {
-						case laserapp::LayerOperationType::Cut:
-							toolbarTypeIndex = 0;
-							break;
-						case laserapp::LayerOperationType::Engrave:
-							toolbarTypeIndex =
-								(structuredDoc_->layers[idx].engraveMode == laserapp::EngraveMode::Line) ? 2 : 1;
-							break;
-						case laserapp::LayerOperationType::Tool:
-							toolbarTypeIndex = 3;
-							break;
-						case laserapp::LayerOperationType::Label:
-							toolbarTypeIndex = 4;
-							break;
-					}
-					layerPropsToolbarType_->setCurrentIndex(toolbarTypeIndex);
-				}
-				keepLayerPropsOnSelectionChange_ = true;  // Keep layer properties open during edit
-				applyDocument(*structuredDoc_, true);
-				syncLayersUiFromDoc();
-				syncLayerToolbarFromDoc();
-			}
-		});
-
-		// Mode changes
-		auto *modeCombo = layerToolbarCompartment_->modeCombo();
-		connect(modeCombo, QOverload<int>::of(&QComboBox::activated), this, [this, modeCombo](int) {
-			if (syncingLayerBasicUi_ || !structuredDoc_.has_value()) return;
-			const int idx = qBound(0, activeLayerIndex_, structuredDoc_->layers.size() - 1);
-			if (idx >= 0 && idx < structuredDoc_->layers.size() &&
-				structuredDoc_->layers[idx].opType == laserapp::LayerOperationType::Engrave) {
-				structuredDoc_->layers[idx].engraveMode = engraveModeFromIndex(modeCombo->currentIndex());
-				if (layerPropsToolbarMode_) layerPropsToolbarMode_->setCurrentIndex(modeCombo->currentIndex());
-				keepLayerPropsOnSelectionChange_ = true;  // Keep layer properties open during edit
-				applyDocument(*structuredDoc_, true);
-				syncLayersUiFromDoc();
-			}
-		});
-		
-		// Speed changes
-		auto *speedSpin = layerToolbarCompartment_->speedSpin();
-		connect(speedSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this, speedSpin](double) {
-			if (syncingLayerBasicUi_ || !structuredDoc_.has_value()) return;
-			const int idx = qBound(0, activeLayerIndex_, structuredDoc_->layers.size() - 1);
-			if (idx >= 0 && idx < structuredDoc_->layers.size()) {
-				structuredDoc_->layers[idx].feedRateMmPerMin = std::max(0.01, speedSpin->value()) * 60.0;
-				if (layerPropsToolbarSpeed_) layerPropsToolbarSpeed_->setValue(speedSpin->value());
-				keepLayerPropsOnSelectionChange_ = true;  // Keep layer properties open during edit
-				applyDocument(*structuredDoc_, true);
-			}
-		});
-
-		// Power changes
-		auto *powerSpin = layerToolbarCompartment_->powerSpin();
-		connect(powerSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this, powerSpin](double) {
-			if (syncingLayerBasicUi_ || !structuredDoc_.has_value()) return;
-			const int idx = qBound(0, activeLayerIndex_, structuredDoc_->layers.size() - 1);
-			if (idx >= 0 && idx < structuredDoc_->layers.size()) {
-				const int s = int(std::lround(std::clamp(powerSpin->value(), 0.0, 100.0) * 10.0));
-				structuredDoc_->layers[idx].powerS = std::clamp(s, 0, 1000);
-				if (layerPropsToolbarPower_) layerPropsToolbarPower_->setValue(powerSpin->value());
-				keepLayerPropsOnSelectionChange_ = true;  // Keep layer properties open during edit
-				applyDocument(*structuredDoc_, true);
-			}
-		});
-
-			// Passes changes
-		auto *passesSpin = layerToolbarCompartment_->passesSpin();
-		connect(passesSpin, QOverload<int>::of(&QSpinBox::valueChanged), this, [this, passesSpin](int) {
-			if (syncingLayerBasicUi_ || !structuredDoc_.has_value()) return;
-			const int idx = qBound(0, activeLayerIndex_, structuredDoc_->layers.size() - 1);
-			if (idx >= 0 && idx < structuredDoc_->layers.size()) {
-				structuredDoc_->layers[idx].passes = passesSpin->value();
-				if (layerPropsToolbarPasses_) layerPropsToolbarPasses_->setValue(passesSpin->value());
-				keepLayerPropsOnSelectionChange_ = true;  // Keep layer properties open during edit
-				applyDocument(*structuredDoc_, true);
-			}
-		});
-		
-		// Connect Advanced button to show advanced compartment
-		connect(layerToolbarCompartment_, &LayerToolbarCompartment::advancedClicked, this, [this]() {
-			if (advancedLayerPropertiesCompartment_) {
-				advancedLayerPropertiesCompartment_->setVisible(!advancedLayerPropertiesCompartment_->isVisible());
-				advancedLayerPropertiesCompartment_->raise();
-			}
-		});
-
-		// Close button dismisses the panel
-		connect(layerToolbarCompartment_, &LayerToolbarCompartment::closeRequested, this, [this]() {
-			setLayerPropertiesVisible(false);
-			layerPropsCompartmentLayerIndex_ = -1;
-		});
-	}
-	
 void MainWindow:: createAdvancedLayerPropertiesCompartment() {
 		// Create the advanced layer properties as a floating overlay compartment
 		advancedLayerPropertiesCompartment_ = new AdvancedLayerPropertiesCompartment(canvasContainer_);
@@ -399,7 +225,6 @@ void MainWindow:: createAdvancedLayerPropertiesCompartment() {
 			const int idx = qBound(0, activeLayerIndex_, structuredDoc_->layers.size() - 1);
 			if (idx >= 0 && idx < structuredDoc_->layers.size()) {
 				structuredDoc_->layers[idx].wobbleEnabled = on;
-				if (layerPropsToolbarWobble_) layerPropsToolbarWobble_->setChecked(on);
 				keepLayerPropsOnSelectionChange_ = true;  // Keep layer properties open during edit
 				applyDocument(*structuredDoc_, true);
 			}
@@ -411,7 +236,6 @@ void MainWindow:: createAdvancedLayerPropertiesCompartment() {
 			const int idx = qBound(0, activeLayerIndex_, structuredDoc_->layers.size() - 1);
 			if (idx >= 0 && idx < structuredDoc_->layers.size()) {
 				structuredDoc_->layers[idx].wobblePattern = wobblePatternCombo->currentData().toInt();
-				if (layerPropsToolbarWobblePattern_) layerPropsToolbarWobblePattern_->setCurrentIndex(wobblePatternCombo->currentIndex());
 				keepLayerPropsOnSelectionChange_ = true;  // Keep layer properties open during edit
 				applyDocument(*structuredDoc_, true);
 			}
@@ -3486,7 +3310,6 @@ void MainWindow::createDefaultCompartment() {
 			}
 
 			if (rightRailCompartment_) rightRailCompartment_->refreshThemeStyling(darkOn);
-			if (layerToolbarCompartment_) layerToolbarCompartment_->refreshThemeStyling();
 			if (advancedLayerPropertiesCompartment_) advancedLayerPropertiesCompartment_->refreshThemeStyling();
 			refreshStatusChipThemes();
 

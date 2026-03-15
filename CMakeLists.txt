@@ -905,7 +905,6 @@ set(LASERAPP_SOURCES
     nesting_ornament_overlay.cpp
     geodesic_ornament_overlay.cpp
     mainwindow_generator_overlays.cpp
-    layer_toolbar_compartment.cpp
     advanced_layer_properties_compartment.cpp
     materials_library_compartment.cpp
     machine_manager_compartment.cpp

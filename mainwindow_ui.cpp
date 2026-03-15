@@ -6,7 +6,6 @@
 
 #include "mainwindow.h"
 #include "svg_view.h"
-#include "layer_toolbar_compartment.h"
 #include "themed_overlay_widget.h"
 #include "commands.h"
 
@@ -496,6 +495,25 @@ layerPaletteOverlay_ = new ThemedOverlayWidget(canvasContainer_);
 		});
 #else
 		compartmentManager_->registerCompartment("LayerPalette", layerPaletteOverlay_, 46);
+		// When the overlay height changes (layer table shown/hidden), re-anchor its bottom edge.
+		layerPaletteOverlay_->onResized = [this]() {
+			if (!canvasContainer_ || !layerPaletteOverlay_) return;
+			const int ch = canvasContainer_->height();
+			if (ch < 50) return;
+			const int wh = layerPaletteOverlay_->height();
+			int nx = 12;
+			if (leftToolCompartmentContainer_ && leftToolCompartmentContainer_->isVisible() &&
+				leftToolCompartmentContainer_->parentWidget() == canvasContainer_) {
+				nx = qMax(nx, leftToolCompartmentContainer_->geometry().right() + 10);
+			}
+			const int ny = qMax(12, ch - wh - 12);
+			if (compartmentManager_) {
+				compartmentManager_->setCompartmentPosition(
+					QStringLiteral("LayerPalette"), QPointF(nx, ny), true);
+			} else {
+				layerPaletteOverlay_->move(nx, ny);
+			}
+		};
 		// One-time migration: clear old saved position so new bottom-left default applies.
 		{
 			QSettings s("AxisGlam", "AxisGlam");
@@ -619,98 +637,15 @@ void MainWindow::setObjectPropertiesVisible(bool visible) {
 }
 
 void MainWindow::setLayerPropertiesVisible(bool visible) {
-	qWarning() << "[LayerProps]" << (visible ? "SHOW" : "CLOSE") << "called";
 	layerPropsVisible_ = visible;
 	layerPropsCompartmentVisible_ = visible;
-	const bool enhancedTransitions = enhancedTransitionsEnabled();
 
 	if (layerPropsHeaderRow_) layerPropsHeaderRow_->setVisible(false);
 	if (layerPropsBasicPanel_) layerPropsBasicPanel_->setVisible(false);
-	
-	if (layerPropsAdvancedToggle_) {
-		layerPropsAdvancedToggle_->setVisible(false);
-		layerPropsAdvancedToggle_->setChecked(false);
-	}
-	
-	if (layerPropsAdvancedPanel_) {
-		layerPropsAdvancedPanel_->setVisible(false);
-	}
-
-	// Show layer toolbar compartment instead of old toolbar (hidden)
-	if (layerPropsToolbar_) {
-		layerPropsToolbar_->setVisible(false);  // Hide old toolbar
-	}
-	
-	if (layerToolbarCompartment_) {
-		#ifdef Q_OS_ANDROID
-		layerToolbarCompartment_->setCompartmentVisible(visible);
-		if (!visible) {
-			// Explicitly hide — Android sometimes needs belt-and-suspenders
-			layerToolbarCompartment_->hide();
-			layerToolbarCompartment_->lower();
-		}
-		qWarning() << "[LayerProps] setLayerPropertiesVisible(" << visible << ") widget->isVisible()=" << layerToolbarCompartment_->isVisible();
-		#else
-		if (visible) {
-			if (compartmentManager_) {
-				compartmentManager_->setCompartmentVisible("LayerToolbar", true);
-			} else {
-				layerToolbarCompartment_->setCompartmentVisible(true);
-			}
-		}
-		#endif
-
-		if (visible && canvasContainer_) {
-			// Match the selection overlay margins: 36px from right, above the Process Job button.
-			static constexpr int kMarginRight  = 36;
-			static constexpr int kMarginBottom = 36 + 36 + 10;  // btn height + btn margin + gap
-			// adjustSize() ensures we get the real layout height before the first show,
-			// not the default 0 that a widget has before it has ever been displayed.
-			layerToolbarCompartment_->adjustSize();
-			const int w = qMax(40, layerToolbarCompartment_->width());
-			const int h = qMax(40, layerToolbarCompartment_->height());
-			// Stack above the layer palette if it's visible.
-			const int paletteGap = (layerPaletteOverlay_ && layerPaletteOverlay_->isVisible())
-				? layerPaletteOverlay_->height() + 8 : 0;
-			int x = canvasContainer_->width() - w - kMarginRight;
-			int y = canvasContainer_->height() - h - kMarginBottom - paletteGap;
-			x = std::max(8, x);
-			y = std::max(8, y);
-			#ifndef Q_OS_ANDROID
-			// Force position every time (ignore hasUserTransform so the panel
-			// always appears somewhere visible, not at a stale saved position).
-			if (compartmentManager_) {
-				compartmentManager_->setCompartmentDefaultPosition("LayerToolbar", QPointF(x, y));
-				compartmentManager_->setCompartmentVisible("LayerToolbar", true);
-				compartmentManager_->setCompartmentPosition("LayerToolbar", QPointF(x, y), /*force=*/true);
-			} else {
-				layerToolbarCompartment_->move(x, y);
-				layerToolbarCompartment_->setVisible(true);
-			}
-			layerToolbarCompartment_->raise();
-			qWarning() << "[LayerProps] SHOW at" << x << y << "canvas=" << canvasContainer_->width() << "x" << canvasContainer_->height();
-			#else
-			layerToolbarCompartment_->move(x, y);
-			layerToolbarCompartment_->raise();
-			layerToolbarCompartment_->show();
-			#endif
-		} else if (!visible) {
-			#ifndef Q_OS_ANDROID
-			if (compartmentManager_) {
-				compartmentManager_->setCompartmentVisible("LayerToolbar", false);
-			} else {
-				layerToolbarCompartment_->setVisible(false);
-			}
-			qWarning() << "[LayerProps] HIDE direct (no animation)";
-			#endif
-		}
-	}
+	if (layerPropsAdvancedPanel_) layerPropsAdvancedPanel_->setVisible(false);
 
 	setObjectPropertiesVisible(!visible);
-	if (visible) {
-		syncBasicLayerPanelFromDoc();
-		syncLayerToolbarFromDoc();
-	}
+	if (visible) syncBasicLayerPanelFromDoc();
 	updatePropertiesDockVisibility();
 }
 

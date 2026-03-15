@@ -7,7 +7,6 @@
 #include "layer_item_delegate.h"
 #include "reorderable_operations_table.h"
 #include "advanced_layer_properties_compartment.h"
-#include "layer_toolbar_compartment.h"
 
 #include <QWidget>
 #include <QDockWidget>
@@ -46,8 +45,9 @@
 
 void MainWindow::createLayersDock() {
 
-	// Layers overlay panel – floats on top of the canvas
-	layersDock_ = new QWidget(canvasContainer_);
+	// Layers table section — lives INSIDE layerPaletteOverlay_ so both panels
+	// share one ThemedOverlayWidget container (one background, one border).
+	layersDock_ = new QWidget(layerPaletteOverlay_);
 
 	layersDock_->setObjectName(QStringLiteral("LayersOverlay"));
 
@@ -55,9 +55,10 @@ void MainWindow::createLayersDock() {
 
 	layersDock_->setStyleSheet(
 
-		"QWidget#LayersOverlay { background: rgba(0,0,0,0.6); border: 1px solid rgba(79,170,255,0.25); border-radius: 10px; }");
+		"QWidget#LayersOverlay { background: transparent; border: none; }");
 
 	layersDock_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+	layersDock_->setMinimumWidth(380);  // 6 inline columns
 
 
 	auto *container = layersDock_;
@@ -86,53 +87,52 @@ void MainWindow::createLayersDock() {
 
 	layersTable_ = new ReorderableOperationsTable(container);
 
-	layersTable_->setColumnCount(7);
+	layersTable_->setColumnCount(6);
 
-	layersTable_->setHorizontalHeaderLabels({"Layer", "Type", "Mode", "Interval (mm)", "Speed (mm/s)", "Power (%)", ""});
+	layersTable_->setHorizontalHeaderLabels({"Layer", "Type", "Speed", "Power", "Passes", ""});
 	{
-		auto *flagsHeader = new QTableWidgetItem();
-		flagsHeader->setTextAlignment(Qt::AlignCenter);
-		const QColor iconColor = palette().color(QPalette::WindowText);
-		const QPixmap eyePm = icons_helpers::makeVisibilityToggleIcon(true, iconColor).pixmap(16, 16);
-		const QPixmap lockPm = icons_helpers::makeLockToggleIcon(true, iconColor).pixmap(16, 16);
-		QPixmap combo(40, 16);
-		combo.fill(Qt::transparent);
-		{
-			QPainter p(&combo);
-			p.drawPixmap(0, 0, eyePm);
-			p.drawPixmap(20, 0, lockPm);
-		}
-		flagsHeader->setIcon(QIcon(combo));
-		layersTable_->setHorizontalHeaderItem(6, flagsHeader);
+		auto *hdr = layersTable_->horizontalHeader();
+		hdr->setSectionResizeMode(0, QHeaderView::Stretch);
+		hdr->setSectionResizeMode(1, QHeaderView::Interactive);
+		hdr->setSectionResizeMode(2, QHeaderView::Interactive);
+		hdr->setSectionResizeMode(3, QHeaderView::Interactive);
+		hdr->setSectionResizeMode(4, QHeaderView::Interactive);
+		hdr->setSectionResizeMode(5, QHeaderView::ResizeToContents);
+		hdr->setStretchLastSection(false);
+		hdr->setDefaultSectionSize(100);
+		hdr->setSectionsMovable(false);
+		// Tooltips for truncated units
+		layersTable_->horizontalHeaderItem(2)->setToolTip("Speed (mm/s)");
+		layersTable_->horizontalHeaderItem(3)->setToolTip("Power (%)");
 	}
 
-	layersTable_->horizontalHeader()->setStretchLastSection(false);
-
-	layersTable_->horizontalHeader()->setDefaultSectionSize(100);
-
-	layersTable_->horizontalHeader()->setSectionsMovable(false);
-
-	layersTable_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
-
-	layersTable_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Interactive);
-
-	layersTable_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Interactive);
-
-	layersTable_->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Interactive);
-
-	layersTable_->horizontalHeader()->setSectionResizeMode(4, QHeaderView::Interactive);
-
-	layersTable_->horizontalHeader()->setSectionResizeMode(5, QHeaderView::Interactive);
-
-	layersTable_->horizontalHeader()->setSectionResizeMode(6, QHeaderView::ResizeToContents);
-
+	layersTable_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+	layersTable_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 	layersTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
 
 	layersTable_->setSelectionMode(QAbstractItemView::SingleSelection);
 
-	layersTable_->setColumnWidth(6, 40);
+	// Initial column widths — snug for inline widgets
+	layersTable_->setColumnWidth(1, 80);  // Type (wider — no Mode column)
+	layersTable_->setColumnWidth(2, 62);  // Speed
+	layersTable_->setColumnWidth(3, 58);  // Power
+	layersTable_->setColumnWidth(4, 50);  // Passes
+	layersTable_->setColumnWidth(5, 46);  // Flags
+	{
+		// Eye+lock icon combo in flags column header
+		auto *flagsHeader = new QTableWidgetItem();
+		flagsHeader->setTextAlignment(Qt::AlignCenter);
+		const QColor iconColor = QColor(180, 190, 210);
+		const QPixmap eyePm = icons_helpers::makeVisibilityToggleIcon(true, iconColor).pixmap(16, 16);
+		const QPixmap lockPm = icons_helpers::makeLockToggleIcon(true, iconColor).pixmap(16, 16);
+		QPixmap combo(40, 16);
+		combo.fill(Qt::transparent);
+		{ QPainter p(&combo); p.drawPixmap(0, 0, eyePm); p.drawPixmap(22, 0, lockPm); }
+		flagsHeader->setIcon(QIcon(combo));
+		layersTable_->setHorizontalHeaderItem(5, flagsHeader);
+	}
 
-	layersTable_->setRowHeight(0, 32);
+	layersTable_->setRowHeight(0, 30);
 
 	layersTable_->verticalHeader()->setVisible(false);
 
@@ -148,6 +148,8 @@ void MainWindow::createLayersDock() {
 
 	auto *layerDelegate = new LayerItemDelegate(layersTable_);
 
+	layerDelegate->setShowLayerNames(true);
+
 	layerDelegate->setCallbacks(
 
 		[this](int layerIndex) { onLayerVisibilityToggled(layerIndex); },
@@ -157,12 +159,12 @@ void MainWindow::createLayersDock() {
 	);
 
 	layersTable_->setItemDelegateForColumn(0, layerDelegate);
-	layersTable_->setItemDelegateForColumn(6, layerDelegate);
+	layersTable_->setItemDelegateForColumn(5, layerDelegate);
 	layersTable_->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
 
 
 
-	layout->addWidget(layersTable_, 1);
+	layout->addWidget(layersTable_, 0);
 
 	// Wire drag-drop reordering for the overlay layers table
 	layersTable_->onMove = [this](int fromRow, int toRow) {
@@ -187,7 +189,7 @@ void MainWindow::createLayersDock() {
 
 	static_cast<QToolButton *>(addLayerButton_)->setAutoRaise(true);
 
-	static_cast<QToolButton *>(addLayerButton_)->setIconSize(QSize(32, 32));
+	static_cast<QToolButton *>(addLayerButton_)->setIconSize(QSize(20, 20));
 
 	static_cast<QToolButton *>(addLayerButton_)->setIcon(makeAddLayerIcon(palette().color(QPalette::Highlight), palette().color(QPalette::WindowText)));
 
@@ -203,7 +205,7 @@ void MainWindow::createLayersDock() {
 
 	static_cast<QToolButton *>(deleteLayerButton_)->setAutoRaise(true);
 
-	static_cast<QToolButton *>(deleteLayerButton_)->setIconSize(QSize(32, 32));
+	static_cast<QToolButton *>(deleteLayerButton_)->setIconSize(QSize(20, 20));
 
 	static_cast<QToolButton *>(deleteLayerButton_)->setIcon(makeDeleteIcon(palette().color(QPalette::Highlight), palette().color(QPalette::WindowText)));
 
@@ -219,11 +221,11 @@ void MainWindow::createLayersDock() {
 
 	static_cast<QToolButton *>(moveToLayerButton_)->setAutoRaise(true);
 
-	static_cast<QToolButton *>(moveToLayerButton_)->setIconSize(QSize(32, 32));
+	static_cast<QToolButton *>(moveToLayerButton_)->setIconSize(QSize(20, 20));
 
 	static_cast<QToolButton *>(moveToLayerButton_)->setIcon(makeArrowRightIcon(palette().color(QPalette::Highlight), palette().color(QPalette::WindowText)));
 
-	moveToLayerButton_->setToolTip("Move selection to active layer");
+	moveToLayerButton_->setToolTip("Move selection to active layer — select shapes first, then click a layer row, then press this");
 
 	actionsLayout->addWidget(moveToLayerButton_);
 
@@ -234,6 +236,8 @@ void MainWindow::createLayersDock() {
 	static_cast<QToolButton *>(moveToNextLayerButton_)->setToolButtonStyle(Qt::ToolButtonIconOnly);
 
 	static_cast<QToolButton *>(moveToNextLayerButton_)->setAutoRaise(true);
+
+	static_cast<QToolButton *>(moveToNextLayerButton_)->setIconSize(QSize(20, 20));
 
 	static_cast<QToolButton *>(moveToNextLayerButton_)->setIcon(makeArrowDownIcon(palette().color(QPalette::Highlight), palette().color(QPalette::WindowText)));
 
@@ -249,6 +253,8 @@ void MainWindow::createLayersDock() {
 
 	static_cast<QToolButton *>(smooshLayersButton_)->setAutoRaise(true);
 
+	static_cast<QToolButton *>(smooshLayersButton_)->setIconSize(QSize(20, 20));
+
 	static_cast<QToolButton *>(smooshLayersButton_)->setIcon(makeSmooshLayersIcon(palette().color(QPalette::Highlight), palette().color(QPalette::WindowText)));
 
 	smooshLayersButton_->setToolTip("Collapse to 1 layer per type (cut / engrave / score)");
@@ -263,25 +269,26 @@ void MainWindow::createLayersDock() {
 
 
 
-	// Floating child — NOT in the grid layout (prevents crect corruption).
-	layersDock_->raise();
+	// Insert the table section at the top of the unified overlay layout
+	// (swatch bar was added first in createLayerPaletteBar, so insertWidget(0) puts
+	// the table above the swatches). Hidden by default — swatch click reveals it.
+	if (auto *ol = qobject_cast<QVBoxLayout *>(layerPaletteOverlay_->layout()))
+		ol->insertWidget(0, layersDock_);
+	layersDock_->hide();
 
 	if (toggleLayersDockAction_) {
 
 		QSignalBlocker b(toggleLayersDockAction_);
 
-		toggleLayersDockAction_->setChecked(layersDock_->isVisible());
+		toggleLayersDockAction_->setChecked(false);  // hidden by default
 
 		connect(toggleLayersDockAction_, &QAction::toggled, this, [this](bool visible) {
 
 			if (layersDock_) {
 
 				layersDock_->setVisible(visible);
-
-				if (visible) {
-					repositionCanvasOverlays();
-					layersDock_->raise();
-				}
+				// Resize the container overlay so the table grows/shrinks the panel.
+				if (layerPaletteOverlay_) layerPaletteOverlay_->adjustSize();
 
 			}
 
@@ -307,12 +314,19 @@ void MainWindow::createLayersDock() {
 		}
 
 		const int row = layersTable_->row(item);
+		const int col = item->column();
 
 		if (row >= 0) {
 
 			activeLayerIndex_ = row;
 
-			selectAllShapesInLayer(activeLayerIndex_);
+			// Only a click on the name column (col 0) selects all shapes in that layer.
+			// Clicking other columns (type, speed, power, etc.) just sets the active layer
+			// WITHOUT changing the canvas selection — so the user can first select shapes,
+			// then click the target layer row, then press Move.
+			if (col == 0) {
+				selectAllShapesInLayer(activeLayerIndex_);
+			}
 
 		}
 
@@ -324,31 +338,7 @@ void MainWindow::createLayersDock() {
 
 	});
 
-	connect(moveToLayerButton_, &QAbstractButton::clicked, this, [this] {
-
-		moveSelectionToLayer(activeLayerIndex_);
-
-	});
-
-	if (moveToNextLayerButton_) {
-
-		connect(moveToNextLayerButton_, &QAbstractButton::clicked, this, [this] {
-
-			moveSelectionToNextLayer();
-
-		});
-
-	}
-
-	if (smooshLayersButton_) {
-
-		connect(smooshLayersButton_, &QAbstractButton::clicked, this, [this] {
-
-			smooshLayersIntoActiveLayer();
-
-		});
-
-	}
+	// moveToLayerButton_ and other buttons are connected in initLayerPaletteBar()
 
 	connect(deleteLayerButton_, &QAbstractButton::clicked, this, [this] {
 
@@ -358,8 +348,37 @@ void MainWindow::createLayersDock() {
 
 
 
-	setLayersUiEnabled(false);
+		setLayersUiEnabled(false);
 
+		// Right-click on a table row: Advanced settings
+		layersTable_->setContextMenuPolicy(Qt::CustomContextMenu);
+		connect(layersTable_, &QWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
+			const int row = layersTable_->rowAt(pos.y());
+			if (row < 0) return;
+			activeLayerIndex_ = row;
+			QMenu menu(layersTable_);
+			auto *advAct = menu.addAction("Advanced settings\u2026");
+			if (!advancedLayerPropertiesCompartment_) advAct->setEnabled(false);
+			connect(advAct, &QAction::triggered, this, [this]() {
+				if (!advancedLayerPropertiesCompartment_ || !structuredDoc_.has_value() ||
+				    structuredDoc_->layers.isEmpty()) return;
+				const int idx = qBound(0, activeLayerIndex_, structuredDoc_->layers.size() - 1);
+				const auto &layer = structuredDoc_->layers[idx];
+				advancedLayerPropertiesCompartment_->wobbleCheck()->setChecked(layer.wobbleEnabled);
+				const int cwi = advancedLayerPropertiesCompartment_->wobblePatternCombo()->findData(layer.wobblePattern);
+				advancedLayerPropertiesCompartment_->wobblePatternCombo()->setCurrentIndex(cwi >= 0 ? cwi : 0);
+				advancedLayerPropertiesCompartment_->wobblePatternCombo()->setEnabled(layer.wobbleEnabled);
+				const int cfi = advancedLayerPropertiesCompartment_->fillStrategyCombo()->findData(layer.fillStrategy);
+				advancedLayerPropertiesCompartment_->fillStrategyCombo()->setCurrentIndex(cfi >= 0 ? cfi : 0);
+				const int cpi = advancedLayerPropertiesCompartment_->penboxCombo()->findData(layer.penboxName);
+				advancedLayerPropertiesCompartment_->penboxCombo()->setCurrentIndex(cpi >= 0 ? cpi : 0);
+				advancedLayerPropertiesCompartment_->visibleCheck()->setChecked(layer.visible);
+				advancedLayerPropertiesCompartment_->lockedCheck()->setChecked(layer.locked);
+				advancedLayerPropertiesCompartment_->setVisible(true);
+				advancedLayerPropertiesCompartment_->raise();
+			});
+			menu.exec(layersTable_->viewport()->mapToGlobal(pos));
+		});
 }
 
 
@@ -1903,37 +1922,28 @@ void MainWindow::syncLayerPaletteUiFromDoc() {
 
 		auto activateLayer = [this, i] {
 
-			if (syncingLayerPaletteUi_) {
-
-				return;
-
-			}
-
-#ifdef Q_OS_ANDROID
-			qWarning() << "[LayerTap] i=" << i << "activeIdx=" << activeLayerIndex_ << "flagVisible=" << layerPropsCompartmentVisible_ << "widgetVisible=" << (layerToolbarCompartment_ ? layerToolbarCompartment_->isVisible() : false);
-#endif
-
-			// Tapping the same swatch twice toggles the panel off
-			if (layerPropsCompartmentVisible_ && layerPropsCompartmentLayerIndex_ == i) {
-				setLayerPropertiesVisible(false);
-				layerPropsCompartmentLayerIndex_ = -1;
-				return;
-			}
+			if (syncingLayerPaletteUi_) return;
 
 			activeLayerIndex_ = i;
 
-			layerPropsCompartmentLayerIndex_ = i;
+			// Show the layers table if it is hidden
+			if (layersDock_ && !layersDock_->isVisible()) {
+				layersDock_->setVisible(true);
+				if (toggleLayersDockAction_) {
+					QSignalBlocker b(toggleLayersDockAction_);
+					toggleLayersDockAction_->setChecked(true);
+				}
+				if (layerPaletteOverlay_) layerPaletteOverlay_->adjustSize();
+			}
 
-			keepLayerPropsOnSelectionChange_ = true;
-
-			setLayerPropertiesVisible(true);
+			if (layersTable_) {
+				const QSignalBlocker tb(layersTable_);
+				layersTable_->setCurrentCell(i, 0);
+			}
 
 			if (operationsTable_) {
-
 				const QSignalBlocker tb(operationsTable_);
-
 				operationsTable_->setCurrentCell(i, 0);
-
 			}
 			selectAllShapesInLayer(i);
 
@@ -1945,18 +1955,11 @@ void MainWindow::syncLayerPaletteUiFromDoc() {
 
 	}
 
-	// Resize overlay to fit all toolbar content
+	// Resize the overlay to fit its current visible contents (swatch bar ± table above it).
+	// Do NOT use setFixedSize — that would lock the height and prevent the table from expanding it.
 	if (layerPaletteOverlay_ && layerPaletteBar_) {
-		// Force toolbar to re-layout
 		layerPaletteBar_->adjustSize();
-		// Get the toolbar's preferred size
-		const QSize toolbarHint = layerPaletteBar_->sizeHint();
-		// Add layout margins (from overlayLayout) - (2,2,2,2)
-		const int marginH = 2 + 2; // top + bottom
-		const int marginW = 2 + 2; // left + right
-		const int totalWidth = std::max(50, toolbarHint.width() + marginW);
-		const int totalHeight = std::max(48, toolbarHint.height() + marginH);
-		layerPaletteOverlay_->setFixedSize(totalWidth, totalHeight);
+		layerPaletteOverlay_->adjustSize();
 	}
 
 	syncingLayerPaletteUi_ = false;
@@ -2449,8 +2452,6 @@ void MainWindow::rebuildLayerPaletteBarBase() {
 
 		layerPaletteBar_->addWidget(gearBtn);
 
-
-
 		// Layer shortcuts
 
 		auto *addShortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+L")), this);
@@ -2743,119 +2744,6 @@ void MainWindow::duplicateActiveLayerWithOffsets() {
 
 
 
-void MainWindow::syncLayerToolbarFromDoc() {
-
-		if (!layerPropsToolbarName_ || !layerPropsToolbarType_ || !layerPropsToolbarMode_ || 
-
-			!layerPropsToolbarSpeed_ || !layerPropsToolbarPower_ || !layerPropsToolbarPasses_) {
-
-			return;
-
-		}
-
-		syncingLayerBasicUi_ = true;
-
-		if (!structuredDoc_.has_value() || structuredDoc_->layers.isEmpty() || 
-
-			activeLayerIndex_ < 0 || activeLayerIndex_ >= structuredDoc_->layers.size()) {
-
-			layerPropsToolbarName_->setText(QString());
-
-			layerPropsToolbarType_->setCurrentIndex(0);
-
-			layerPropsToolbarMode_->setCurrentIndex(0);
-
-			layerPropsToolbarMode_->setEnabled(false);
-
-			layerPropsToolbarSpeed_->setValue(0.0);
-
-			layerPropsToolbarPower_->setValue(0.0);
-
-			layerPropsToolbarPasses_->setValue(1);
-
-			if (layerPropsToolbarVisible_) layerPropsToolbarVisible_->setChecked(true);
-
-			if (layerPropsToolbarLocked_) layerPropsToolbarLocked_->setChecked(false);
-
-			syncingLayerBasicUi_ = false;
-
-			return;
-
-		}
-
-		const auto &layer = structuredDoc_->layers[activeLayerIndex_];
-
-		layerPropsToolbarName_->setText(layer.name);
-
-		layerPropsToolbarType_->setCurrentIndex(opTypeToIndex(layer.opType, layer.engraveMode));
-
-		layerPropsToolbarMode_->setCurrentIndex(engraveModeToIndex(layer.engraveMode));
-
-		const bool modeEnabled = (layer.opType == laserapp::LayerOperationType::Engrave) && !isScoreLayer(layer);
-
-		layerPropsToolbarMode_->setEnabled(modeEnabled);
-
-		if (!modeEnabled) {
-
-			layerPropsToolbarMode_->setCurrentIndex(engraveModeToIndex(laserapp::EngraveMode::Line));
-
-		}
-
-		layerPropsToolbarSpeed_->setValue(std::max(0.0, layer.feedRateMmPerMin) / 60.0);
-
-		layerPropsToolbarPower_->setValue(std::clamp(double(layer.powerS) / 10.0, 0.0, 100.0));
-
-		layerPropsToolbarPasses_->setValue(layer.passes);
-
-		if (layerPropsToolbarVisible_) layerPropsToolbarVisible_->setChecked(layer.visible);
-
-		if (layerPropsToolbarLocked_) layerPropsToolbarLocked_->setChecked(layer.locked);
-
-		// Sync new feature controls
-		if (layerPropsToolbarWobble_) {
-			layerPropsToolbarWobble_->setChecked(layer.wobbleEnabled);
-		}
-		if (layerPropsToolbarWobblePattern_) {
-			const int wi = layerPropsToolbarWobblePattern_->findData(layer.wobblePattern);
-			layerPropsToolbarWobblePattern_->setCurrentIndex(wi >= 0 ? wi : 0);
-			layerPropsToolbarWobblePattern_->setEnabled(layer.wobbleEnabled);
-		}
-		if (layerPropsToolbarFillStrategy_) {
-			const int fi = layerPropsToolbarFillStrategy_->findData(layer.fillStrategy);
-			layerPropsToolbarFillStrategy_->setCurrentIndex(fi >= 0 ? fi : 0);
-		}
-		if (layerPropsToolbarPenbox_) {
-			const int pi = layerPropsToolbarPenbox_->findData(layer.penboxName);
-			layerPropsToolbarPenbox_->setCurrentIndex(pi >= 0 ? pi : 0);
-		}
-
-		// Also sync the layer toolbar compartment controls
-		if (layerToolbarCompartment_) {
-			layerToolbarCompartment_->nameEdit()->setText(layer.name);
-			layerToolbarCompartment_->typeCombo()->setCurrentIndex(opTypeToIndex(layer.opType, layer.engraveMode));
-			layerToolbarCompartment_->modeCombo()->setCurrentIndex(engraveModeToIndex(layer.engraveMode));
-			layerToolbarCompartment_->modeCombo()->setEnabled(modeEnabled);
-			layerToolbarCompartment_->speedSpin()->setValue(std::max(0.0, layer.feedRateMmPerMin) / 60.0);
-			layerToolbarCompartment_->powerSpin()->setValue(std::clamp(double(layer.powerS) / 10.0, 0.0, 100.0));
-			layerToolbarCompartment_->passesSpin()->setValue(layer.passes);
-		}
-		
-		if (advancedLayerPropertiesCompartment_) {
-			advancedLayerPropertiesCompartment_->wobbleCheck()->setChecked(layer.wobbleEnabled);
-			const int cwi = advancedLayerPropertiesCompartment_->wobblePatternCombo()->findData(layer.wobblePattern);
-			advancedLayerPropertiesCompartment_->wobblePatternCombo()->setCurrentIndex(cwi >= 0 ? cwi : 0);
-			advancedLayerPropertiesCompartment_->wobblePatternCombo()->setEnabled(layer.wobbleEnabled);
-			const int cfi = advancedLayerPropertiesCompartment_->fillStrategyCombo()->findData(layer.fillStrategy);
-			advancedLayerPropertiesCompartment_->fillStrategyCombo()->setCurrentIndex(cfi >= 0 ? cfi : 0);
-			const int cpi = advancedLayerPropertiesCompartment_->penboxCombo()->findData(layer.penboxName);
-			advancedLayerPropertiesCompartment_->penboxCombo()->setCurrentIndex(cpi >= 0 ? cpi : 0);
-			advancedLayerPropertiesCompartment_->visibleCheck()->setChecked(layer.visible);
-			advancedLayerPropertiesCompartment_->lockedCheck()->setChecked(layer.locked);
-		}
-
-		syncingLayerBasicUi_ = false;
-
-	}
 void MainWindow::syncLayersUiFromDoc() {
 
 		if (!structuredDoc_.has_value() || structuredDoc_->layers.isEmpty()) {
@@ -2868,6 +2756,11 @@ void MainWindow::syncLayersUiFromDoc() {
 				layersTable_->setRowCount(0);
 			}
 
+			if (layersDock_ && layersDock_->isVisible()) {
+				layersDock_->setVisible(false);
+				if (layerPaletteOverlay_) layerPaletteOverlay_->adjustSize();
+			}
+
 			if (!syncingOperationsUi_) {
 				syncOperationsUiFromDoc();
 			}
@@ -2878,9 +2771,10 @@ void MainWindow::syncLayersUiFromDoc() {
 
 		}
 
-		// Populate the overlay layers table
+		// Populate the overlay layers table — all properties visible simultaneously (XCS style)
 		if (layersTable_) {
 			const QSignalBlocker blk(layersTable_);
+			syncingOperationsUi_ = true; // block cell-widget lambdas during construction
 			layersTable_->clearContents();
 			layersTable_->setRowCount(structuredDoc_->layers.size());
 
@@ -2908,47 +2802,101 @@ void MainWindow::syncLayersUiFromDoc() {
 				nameItem->setFlags(nameItem->flags() | Qt::ItemIsEditable | Qt::ItemIsDragEnabled | Qt::ItemIsDropEnabled);
 				layersTable_->setItem(i, 0, nameItem);
 
-				// Type column
-				const QString typeName = isScoreLayer(layer) ? QStringLiteral("Score") : opTypeToDisplayName(layer.opType);
-				auto *typeItem = new QTableWidgetItem(typeName);
-				typeItem->setFlags((typeItem->flags() & ~Qt::ItemIsEditable) | Qt::ItemIsDragEnabled | Qt::ItemIsDropEnabled);
-				layersTable_->setItem(i, 1, typeItem);
+				// Type column — inline combo, editable without selecting the row
+				auto *typeCombo = new QComboBox(layersTable_);
+				typeCombo->addItem(opTypeToDisplayName(laserapp::LayerOperationType::Cut));
+				typeCombo->addItem(opTypeToDisplayName(laserapp::LayerOperationType::Engrave));
+				typeCombo->addItem(QStringLiteral("Score"));
+				typeCombo->addItem(opTypeToDisplayName(laserapp::LayerOperationType::Tool));
+				typeCombo->addItem(opTypeToDisplayName(laserapp::LayerOperationType::Label));
+				typeCombo->setCurrentIndex(opTypeToIndex(layer.opType, layer.engraveMode));
+				layersTable_->setCellWidget(i, 1, typeCombo);
+				connect(typeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this, i](int idx) {
+					if (syncingOperationsUi_) return;
+					if (!structuredDoc_.has_value() || i >= structuredDoc_->layers.size()) return;
+					structuredDoc_->layers[i].opType = opTypeFromIndex(idx);
+					if (structuredDoc_->layers[i].opType == laserapp::LayerOperationType::Engrave)
+						structuredDoc_->layers[i].engraveMode = isScoreTypeIndex(idx) ? laserapp::EngraveMode::Line : laserapp::EngraveMode::Fill;
+					syncingOperationsUi_ = true;
+					applyDocument(*structuredDoc_, true);
+					QTimer::singleShot(0, this, [this]() { syncingOperationsUi_ = false; });
+				});
 
-				// Mode column
-				const QString modeStr = (layer.opType == laserapp::LayerOperationType::Engrave)
-					? engraveModeToDisplayName(layer.engraveMode)
-					: engraveModeToDisplayName(laserapp::EngraveMode::Line);
-				auto *modeItem = new QTableWidgetItem(modeStr);
-				modeItem->setFlags((modeItem->flags() & ~Qt::ItemIsEditable) | Qt::ItemIsDragEnabled | Qt::ItemIsDropEnabled);
-				layersTable_->setItem(i, 2, modeItem);
+				// Speed column — inline spinbox (mm/s)
+				auto *speedSpin = new QDoubleSpinBox(layersTable_);
+				speedSpin->setDecimals(1);
+				speedSpin->setRange(0.01, 2000.0);
+				speedSpin->setSingleStep(10.0);
+				speedSpin->setKeyboardTracking(false);
+				speedSpin->setValue(std::max(0.0, layer.feedRateMmPerMin) / 60.0);
+				layersTable_->setCellWidget(i, 2, speedSpin);
+				connect(speedSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this, i](double v) {
+					if (syncingOperationsUi_) return;
+					if (!structuredDoc_.has_value() || i >= structuredDoc_->layers.size()) return;
+					structuredDoc_->layers[i].feedRateMmPerMin = std::max(0.01, v) * 60.0;
+					syncingOperationsUi_ = true;
+					applyDocument(*structuredDoc_, true);
+					QTimer::singleShot(0, this, [this]() { syncingOperationsUi_ = false; });
+				});
 
-				// Interval column
-				auto *intervalItem = new QTableWidgetItem(
-					layer.engraveFillIntervalMm > 0.0 ? QString::number(layer.engraveFillIntervalMm, 'f', 3) : "");
-				intervalItem->setFlags((intervalItem->flags() & ~Qt::ItemIsEditable) | Qt::ItemIsDragEnabled | Qt::ItemIsDropEnabled);
-				layersTable_->setItem(i, 3, intervalItem);
+				// Power column — inline spinbox (%)
+				auto *powerSpin = new QDoubleSpinBox(layersTable_);
+				powerSpin->setDecimals(1);
+				powerSpin->setRange(0.0, 100.0);
+				powerSpin->setSingleStep(1.0);
+				powerSpin->setSuffix(QStringLiteral("%"));
+				powerSpin->setKeyboardTracking(false);
+				powerSpin->setValue(std::clamp(double(layer.powerS) / 10.0, 0.0, 100.0));
+				layersTable_->setCellWidget(i, 3, powerSpin);
+				connect(powerSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this, i](double v) {
+					if (syncingOperationsUi_) return;
+					if (!structuredDoc_.has_value() || i >= structuredDoc_->layers.size()) return;
+					const int s = int(std::lround(std::clamp(v, 0.0, 100.0) * 10.0));
+					structuredDoc_->layers[i].powerS = std::clamp(s, 0, 1000);
+					syncingOperationsUi_ = true;
+					applyDocument(*structuredDoc_, true);
+					QTimer::singleShot(0, this, [this]() { syncingOperationsUi_ = false; });
+				});
 
-				// Speed column (convert mm/min to mm/s for display)
-				auto *speedItem = new QTableWidgetItem(QString::number(layer.feedRateMmPerMin / 60.0, 'f', 1));
-				speedItem->setFlags((speedItem->flags() & ~Qt::ItemIsEditable) | Qt::ItemIsDragEnabled | Qt::ItemIsDropEnabled);
-				layersTable_->setItem(i, 4, speedItem);
-
-				// Power column (S value as percentage: S/10)
-				auto *powerItem = new QTableWidgetItem(QString::number(layer.powerS / 10.0, 'f', 1));
-				powerItem->setFlags((powerItem->flags() & ~Qt::ItemIsEditable) | Qt::ItemIsDragEnabled | Qt::ItemIsDropEnabled);
-				layersTable_->setItem(i, 5, powerItem);
+				// Passes column — inline spinbox
+				auto *passesSpin = new QSpinBox(layersTable_);
+				passesSpin->setRange(1, 100);
+				passesSpin->setSingleStep(1);
+				passesSpin->setKeyboardTracking(false);
+				passesSpin->setValue(layer.passes);
+				layersTable_->setCellWidget(i, 4, passesSpin);
+				connect(passesSpin, QOverload<int>::of(&QSpinBox::valueChanged), this, [this, i](int v) {
+					if (syncingOperationsUi_) return;
+					if (!structuredDoc_.has_value() || i >= structuredDoc_->layers.size()) return;
+					structuredDoc_->layers[i].passes = v;
+					syncingOperationsUi_ = true;
+					applyDocument(*structuredDoc_, true);
+					QTimer::singleShot(0, this, [this]() { syncingOperationsUi_ = false; });
+				});
 
 				// Flags column (visibility + lock icons rendered by delegate)
 				auto *flagsItem = new QTableWidgetItem();
 				flagsItem->setData(Qt::UserRole + 2, layer.visible);
 				flagsItem->setData(Qt::UserRole + 3, layer.locked);
 				flagsItem->setFlags((flagsItem->flags() & ~Qt::ItemIsEditable) | Qt::ItemIsDragEnabled | Qt::ItemIsDropEnabled);
-				layersTable_->setItem(i, 6, flagsItem);
+				layersTable_->setItem(i, 5, flagsItem);
 
-				layersTable_->setRowHeight(i, 32);
+				layersTable_->setRowHeight(i, 30);
 			}
 
+			syncingOperationsUi_ = false;
 			layersTable_->setCurrentCell(activeLayerIndex_, 0);
+
+			// Auto-fit table height to all rows — no scrollbar needed
+			{
+				int totalH = layersTable_->horizontalHeader()->height();
+				for (int r = 0; r < layersTable_->rowCount(); ++r)
+					totalH += layersTable_->rowHeight(r);
+				layersTable_->setFixedHeight(totalH);
+			}
+			if (layersDock_ && layersDock_->isVisible()) {
+				// compartmentManager_ re-anchors the overlay via QEvent::Resize automatically.
+			}
 		}
 
 		if (!syncingOperationsUi_) {

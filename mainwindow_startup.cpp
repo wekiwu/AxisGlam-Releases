@@ -37,6 +37,7 @@
 #include <QDoubleSpinBox>
 #include <QLineEdit>
 #include <QGroupBox>
+#include <QScrollArea>
 #include <QSettings>
 #include <QFileDialog>
 #include <QMessageBox>
@@ -92,18 +93,38 @@ void MainWindow::showStartupWorkflow(bool forceShow) {
 	dlg.setModal(true);
 
 #if defined(__ANDROID__)
-	// On Android, fit dialog to screen size
-	QScreen *screen = QGuiApplication::primaryScreen();
-	if (screen) {
-		QSize sz = screen->availableSize();
-		dlg.setMinimumSize(qMin(760, sz.width()), qMin(580, sz.height()));
-		dlg.resize(sz);
-	} else {
-		dlg.setMinimumSize(320, 480);
+	// On Android, fill the entire screen
+	{
+		QScreen *screen = QGuiApplication::primaryScreen();
+		if (screen) {
+			const QSize sz = screen->availableSize();
+			dlg.setMinimumSize(sz.width(), sz.height());
+			dlg.resize(sz);
+		} else {
+			dlg.setMinimumSize(320, 480);
+		}
+	}
+#elif defined(Q_OS_IOS)
+	// On iOS, fill the entire screen
+	{
+		QScreen *screen = QGuiApplication::primaryScreen();
+		if (screen) {
+			const QSize sz = screen->availableSize();
+			dlg.setMinimumSize(sz.width(), sz.height());
+			dlg.resize(sz);
+		} else {
+			dlg.setMinimumSize(320, 568);
+		}
 	}
 #else
 	dlg.setMinimumSize(760, 580);
 #endif
+
+	// Narrow layout mode: portrait phones and small tablets (<600 logical px wide)
+	const bool isNarrow = [&]() -> bool {
+		const QScreen *ps = QGuiApplication::primaryScreen();
+		return ps && ps->availableSize().width() < 600;
+	}();
 
 	auto *outerLayout = new QVBoxLayout(&dlg);
 
@@ -129,48 +150,171 @@ void MainWindow::showStartupWorkflow(bool forceShow) {
 
 	auto *mainPage = new QWidget();
 
-	auto *mainLayout = new QVBoxLayout(mainPage);
+	// ── Two-panel layout: left sidebar + right action cards ─────────────────
+	auto *outerPageLayout = new QHBoxLayout(mainPage);
+	outerPageLayout->setContentsMargins(0, 0, 0, 0);
+	outerPageLayout->setSpacing(0);
 
-	mainLayout->setSpacing(20);
+	// ── Left sidebar: branding, machine info, recent files ──────────────────
+	auto *leftSidebar = new QWidget(mainPage);
+	leftSidebar->setObjectName(QStringLiteral("startLeftSidebar"));
+	leftSidebar->setFixedWidth(240);
+	leftSidebar->setStyleSheet(QStringLiteral(
+		"QWidget#startLeftSidebar { background: #060c14; border-right: 1px solid #1a2535; }"
+		"QLabel { background: transparent; }"));
+	auto *leftL = new QVBoxLayout(leftSidebar);
+	leftL->setContentsMargins(22, 26, 18, 20);
+	leftL->setSpacing(0);
 
-	mainLayout->setContentsMargins(32, 24, 32, 24);
+	// Logo
+	auto *logoLabel = new QLabel(leftSidebar);
+	logoLabel->setTextFormat(Qt::RichText);
+	logoLabel->setText(QStringLiteral(
+		"<span style='font-size:22px;font-weight:700;color:#e0e6f0;'>Axis</span>"
+		"<span style='font-size:22px;font-weight:700;color:#7b6ef6;'>Glam</span>"));
+	leftL->addWidget(logoLabel);
+	leftL->addSpacing(5);
 
+	auto *tagLabel = new QLabel(QStringLiteral("Laser cutter design & control"), leftSidebar);
+	tagLabel->setStyleSheet(QStringLiteral("color: #475569; font-size: 11px;"));
+	leftL->addWidget(tagLabel);
+	leftL->addSpacing(22);
 
+	// Machine info (compact)
+	auto *machineInfo = new QWidget(leftSidebar);
+	auto *machineInfoLayout = new QHBoxLayout(machineInfo);
+	machineInfoLayout->setContentsMargins(0, 0, 0, 0);
+	machineInfoLayout->setSpacing(5);
+	QString machineText = activeMachine.isEmpty() ? "No machine selected" : activeMachine;
+	auto *machineLabel = new QLabel(machineText, leftSidebar);
+	machineLabel->setStyleSheet(activeMachine.isEmpty()
+		? QStringLiteral("color: #f87171; font-size: 11px;")
+		: QStringLiteral("color: #7b6ef6; font-size: 11px;"));
+	machineLabel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+	machineInfoLayout->addWidget(machineLabel, 1);
+	auto *changeMachineBtn = new QPushButton(
+		activeMachine.isEmpty() ? "Select" : "Change", leftSidebar);
+	changeMachineBtn->setStyleSheet(QStringLiteral(
+		"QPushButton { color: #94a3b8; font-size: 10px; padding: 2px 8px;"
+		"  background: #1e293b; border: 1px solid #334155; border-radius: 4px; }"
+		"QPushButton:hover { color: #e0e6f0; border-color: #475569; }"));
+	machineInfoLayout->addWidget(changeMachineBtn);
+	auto *openExamplesBtn = new QPushButton(QStringLiteral("Examples"), leftSidebar);
+	openExamplesBtn->setStyleSheet(QStringLiteral(
+		"QPushButton { color: #475569; font-size: 10px; padding: 2px 8px;"
+		"  background: transparent; border: 1px solid #1a2535; border-radius: 4px; }"
+		"QPushButton:hover { color: #7b6ef6; border-color: #334155; }"));
+	openExamplesBtn->setToolTip(QStringLiteral("Open free-use showcase artwork folder"));
+	machineInfoLayout->addWidget(openExamplesBtn);
+	leftL->addWidget(machineInfo);
+	leftL->addSpacing(20);
 
-	// Welcoming Header
-
-	auto *welcomeLabel = new QLabel(isFirstTime ? "Welcome to AxisGlam!" : "What would you like to do?");
-
-	QFont wf = welcomeLabel->font();
-
-	wf.setBold(true);
-
-	wf.setPointSizeF(wf.pointSizeF() * 1.8);
-
-	welcomeLabel->setFont(wf);
-
-	welcomeLabel->setAlignment(Qt::AlignCenter);
-
-	mainLayout->addWidget(welcomeLabel);
-
-
-
-	if (isFirstTime) {
-
-		auto *subLabel = new QLabel("Let's get you set up and making something awesome.");
-
-		subLabel->setAlignment(Qt::AlignCenter);
-
-		subLabel->setStyleSheet("color: #888; margin-bottom: 8px;");
-
-		mainLayout->addWidget(subLabel);
-
+	// Recent files
+	{
+		auto *recentHdr = new QLabel(QStringLiteral("RECENT FILES"), leftSidebar);
+		recentHdr->setStyleSheet(QStringLiteral(
+			"color: #27364d; font-size: 10px; font-weight: 700; letter-spacing: 1.5px;"));
+		leftL->addWidget(recentHdr);
+		leftL->addSpacing(8);
+		const QStringList recentFilesForSidebar = loadRecentFiles();
+		if (recentFilesForSidebar.isEmpty()) {
+			auto *noRecent = new QLabel(QStringLiteral("No recent files"), leftSidebar);
+			noRecent->setStyleSheet(QStringLiteral(
+				"color: #27364d; font-size: 11px; font-style: italic;"));
+			leftL->addWidget(noRecent);
+		} else {
+			const int maxRecent = qMin(recentFilesForSidebar.size(), 7);
+			for (int ri = 0; ri < maxRecent; ++ri) {
+				const QString &rpath = recentFilesForSidebar.at(ri);
+				const QFileInfo rfi(rpath);
+				auto *rbtn = new QPushButton(rfi.fileName(), leftSidebar);
+				rbtn->setToolTip(rpath);
+				rbtn->setCursor(Qt::PointingHandCursor);
+				rbtn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+				rbtn->setStyleSheet(QStringLiteral(
+					"QPushButton { text-align: left; background: transparent; border: none;"
+					"  color: #475569; font-size: 11px; padding: 4px 0; }"
+					"QPushButton:hover { color: #7b6ef6; }"));
+				connect(rbtn, &QPushButton::clicked, &dlg, [this, rpath, &dlg]() {
+					dlg.accept();
+					openFileInNewTab(rpath);
+				});
+				leftL->addWidget(rbtn);
+			}
+		}
 	}
 
+	leftL->addStretch(1);
 
+	auto *cbDefaultNew = new QCheckBox(QStringLiteral("New document on startup"), leftSidebar);
+	cbDefaultNew->setChecked(defaultNew);
+	cbDefaultNew->setStyleSheet(QStringLiteral(
+		"QCheckBox { color: #334155; font-size: 11px; spacing: 6px; }"
+		"QCheckBox::indicator { width: 13px; height: 13px; border-radius: 3px;"
+		"  border: 1px solid #1e293b; background: #0d1117; }"
+		"QCheckBox::indicator:checked { background: #7b6ef6; border-color: #7b6ef6; }"));
+	leftL->addWidget(cbDefaultNew);
+	if (!isNarrow) {
+		outerPageLayout->addWidget(leftSidebar);
+	}
+
+	// Mobile machine status label (only shown in the narrow-mode masthead)
+	QLabel *mobileMachLbl = nullptr;
+
+	// ── Right panel: action cards ────────────────────────────────────────────
+	auto *rightPanel = new QWidget(mainPage);
+	rightPanel->setObjectName(QStringLiteral("startRightPanel"));
+	rightPanel->setStyleSheet(QStringLiteral("QWidget#startRightPanel { background: #090e18; }"));
+	auto *mainLayout = new QVBoxLayout(rightPanel);
+	mainLayout->setSpacing(isNarrow ? 12 : 16);
+	// Top margin set to 0 on narrow so the masthead bar can butt against the dialog edge
+	mainLayout->setContentsMargins(isNarrow ? 16 : 28, 0, isNarrow ? 16 : 28, isNarrow ? 12 : 20);
+
+	// Compact top bar for narrow (mobile) screens: branding + machine status
+	if (isNarrow) {
+		auto *mobileBar = new QWidget(rightPanel);
+		mobileBar->setObjectName(QStringLiteral("mobileMasthead"));
+		mobileBar->setStyleSheet(QStringLiteral(
+			"QWidget#mobileMasthead { background: #060c14; border-bottom: 1px solid #1a2535; }"
+			"QLabel { background: transparent; }"));
+		auto *mobileBarL = new QHBoxLayout(mobileBar);
+		mobileBarL->setContentsMargins(16, 10, 16, 10);
+		mobileBarL->setSpacing(8);
+		auto *mLogo = new QLabel(mobileBar);
+		mLogo->setTextFormat(Qt::RichText);
+		mLogo->setText(QStringLiteral(
+			"<span style='font-size:16px;font-weight:700;color:#e0e6f0;'>Axis</span>"
+			"<span style='font-size:16px;font-weight:700;color:#7b6ef6;'>Glam</span>"));
+		mobileBarL->addWidget(mLogo);
+		mobileBarL->addStretch();
+		mobileMachLbl = new QLabel(
+			activeMachine.isEmpty() ? QStringLiteral("No machine") : activeMachine,
+			mobileBar);
+		mobileMachLbl->setStyleSheet(activeMachine.isEmpty()
+			? QStringLiteral("color: #f87171; font-size: 10px;")
+			: QStringLiteral("color: #7b6ef6; font-size: 10px;"));
+		mobileBarL->addWidget(mobileMachLbl);
+		mainLayout->addWidget(mobileBar);
+	} else {
+		// Restore normal top margin on wide screens
+		mainLayout->setContentsMargins(28, 24, 28, 20);
+	}
+
+	// Welcoming header
+	auto *welcomeLabel = new QLabel(isFirstTime ? "Welcome to AxisGlam!" : "What would you like to do?");
+	QFont wf = welcomeLabel->font();
+	wf.setBold(true);
+	wf.setPointSizeF(wf.pointSizeF() * 1.8);
+	welcomeLabel->setFont(wf);
+	mainLayout->addWidget(welcomeLabel);
+
+	if (isFirstTime) {
+		auto *subLabel = new QLabel("Let's get you set up and making something awesome.");
+		subLabel->setStyleSheet("color: #888; margin-bottom: 8px;");
+		mainLayout->addWidget(subLabel);
+	}
 
 	// First-time setup prompt
-
 	QPushButton *setupMachineBtn = nullptr;
 
 	if (isFirstTime) {
@@ -279,132 +423,32 @@ void MainWindow::showStartupWorkflow(bool forceShow) {
 
 
 
-	cardsGrid->addWidget(cardEngravePhoto, 0, 0);
-
-	cardsGrid->addWidget(cardCutDesign, 0, 1);
-
-	cardsGrid->addWidget(cardCreateNew, 0, 2);
-
-
-
-	// Row 2: Secondary options
-
+	// Row 2 cards
 	auto *cardOpenProject = makeGoalCard("open", "Open Project",
-
 		"Resume a saved .axisglam project", "#2d2d3d");
-
 	auto *cardBlankCanvas = makeGoalCard("blank", "Blank Canvas",
-
 		"Start from scratch and draw or import", "#2d3d2d");
-
 	auto *cardTestCard = makeGoalCard("test", "Test My Settings",
-
 		"Run a calibration test on your material", "#3d2d2d");
 
-
-
-	cardsGrid->addWidget(cardOpenProject, 1, 0);
-
-	cardsGrid->addWidget(cardBlankCanvas, 1, 1);
-
-	cardsGrid->addWidget(cardTestCard, 1, 2);
-
-	// Recent Projects section
-	{
-		const QStringList recent = loadRecentFiles();
-		if (!recent.isEmpty()) {
-			auto *recentGroup = new QGroupBox(QStringLiteral("Recent Projects"));
-			recentGroup->setStyleSheet(
-				QStringLiteral("QGroupBox { font-weight: bold; border: 1px solid #444; border-radius: 8px; "
-				"margin-top: 8px; padding: 6px 8px; } "
-				"QGroupBox::title { subcontrol-origin: margin; left: 12px; padding: 0 4px; }")
-			);
-			auto *recentLayout = new QHBoxLayout(recentGroup);
-			recentLayout->setSpacing(8);
-			const int maxShown = qMin(recent.size(), 5);
-			for (int i = 0; i < maxShown; ++i) {
-				const QString &path = recent[i];
-				const QFileInfo fi(path);
-				auto *btn = new QPushButton(fi.fileName());
-				btn->setToolTip(path);
-				btn->setCursor(Qt::PointingHandCursor);
-				btn->setStyleSheet(
-					QStringLiteral("QPushButton { background: #333; color: #ccc; border: 1px solid #555; "
-					"border-radius: 6px; padding: 8px 14px; text-align: left; } "
-					"QPushButton:hover { background: #444; color: white; border-color: #777; }")
-				);
-				connect(btn, &QPushButton::clicked, &dlg, [this, path, &dlg]() {
-					dlg.accept();
-					openFileInNewTab(path);
-				});
-				recentLayout->addWidget(btn);
-			}
-			recentLayout->addStretch();
-			mainLayout->addWidget(recentGroup);
-		}
+	// Place goal cards: 2-column on narrow (mobile), 3-column on wide screens
+	if (isNarrow) {
+		cardsGrid->addWidget(cardEngravePhoto, 0, 0);
+		cardsGrid->addWidget(cardCutDesign,    0, 1);
+		cardsGrid->addWidget(cardCreateNew,    1, 0);
+		cardsGrid->addWidget(cardOpenProject,  1, 1);
+		cardsGrid->addWidget(cardBlankCanvas,  2, 0);
+		cardsGrid->addWidget(cardTestCard,     2, 1);
+	} else {
+		cardsGrid->addWidget(cardEngravePhoto, 0, 0);
+		cardsGrid->addWidget(cardCutDesign,    0, 1);
+		cardsGrid->addWidget(cardCreateNew,    0, 2);
+		cardsGrid->addWidget(cardOpenProject,  1, 0);
+		cardsGrid->addWidget(cardBlankCanvas,  1, 1);
+		cardsGrid->addWidget(cardTestCard,     1, 2);
 	}
 
-	// Bottom Row: Machine info + preferences
-
-	auto *bottomRow = new QHBoxLayout();
-
-	bottomRow->setSpacing(16);
-
-	mainLayout->addLayout(bottomRow);
-
-
-
-	auto *machineInfo = new QWidget();
-
-	auto *machineInfoLayout = new QHBoxLayout(machineInfo);
-
-	machineInfoLayout->setContentsMargins(0, 0, 0, 0);
-
-	machineInfoLayout->setSpacing(8);
-
-	auto *machineIcon = new QLabel("Machine:");
-
-	machineInfoLayout->addWidget(machineIcon);
-
-	QString machineText = activeMachine.isEmpty() ? "No machine selected" : activeMachine;
-
-	auto *machineLabel = new QLabel(machineText);
-
-	machineLabel->setStyleSheet(activeMachine.isEmpty() ? "color: #f88;" : "color: #888;");
-
-	machineInfoLayout->addWidget(machineLabel);
-
-	auto *changeMachineBtn = new QPushButton(activeMachine.isEmpty() ? "Select" : "Change");
-
-	changeMachineBtn->setStyleSheet("QPushButton { padding: 4px 12px; }");
-
-	machineInfoLayout->addWidget(changeMachineBtn);
-
-	auto *openExamplesBtn = new QPushButton("Examples");
-
-	openExamplesBtn->setStyleSheet("QPushButton { padding: 4px 12px; }");
-
-	openExamplesBtn->setToolTip("Open free-use showcase artwork folder");
-
-	machineInfoLayout->addWidget(openExamplesBtn);
-
-	bottomRow->addWidget(machineInfo);
-
-
-
-	bottomRow->addStretch();
-
-
-
-	auto *cbDefaultNew = new QCheckBox("Start with a new blank document");
-
-	cbDefaultNew->setChecked(defaultNew);
-
-	cbDefaultNew->setStyleSheet("color: #666;");
-
-	bottomRow->addWidget(cbDefaultNew);
-
-
+	outerPageLayout->addWidget(rightPanel, 1);
 
 	stack->addWidget(mainPage);
 
@@ -476,89 +520,48 @@ void MainWindow::showStartupWorkflow(bool forceShow) {
 
 
 
-	// Generator cards grid - larger preview-style buttons
+	// Generator grid: 4-col on wide, 2-col + scrollable on narrow (mobile)
+	auto *genGridWidget = new QWidget();
+	auto *genGrid = new QGridLayout(genGridWidget);
+	genGrid->setSpacing(isNarrow ? 10 : 14);
 
-	auto *genGrid = new QGridLayout();
+	auto *genQrCode      = makeGenCard("qr",       "QR Code",         "Scannable codes",         "#2a3a4a");
+	auto *genBarcode     = makeGenCard("barcode",   "Barcode",         "Product labels",          "#3a2a4a");
+	auto *genPuzzle      = makeGenCard("puzzle",    "Jigsaw Puzzle",   "Custom puzzles",          "#4a3a2a");
+	auto *genBox         = makeGenCard("box",       "Box / Enclosure", "Finger-joint boxes",      "#2a4a3a");
+	auto *genOrnament    = makeGenCard("ornament",  "Ornament",        "Keychains & tags",        "#3a4a2a");
+	auto *genGear        = makeGenCard("gear",      "Gear",            "Mechanical gears",        "#4a2a3a");
+	auto *gen3dSlice     = makeGenCard("3d",        "3D Slices",       "Stacked layers",          "#2a3a3a");
+	auto *genKerf        = makeGenCard("kerf",      "Kerf Test",       "Calibration grid",        "#3a3a2a");
+	auto *genDataMatrix  = makeGenCard("qr",        "Data Matrix",     "Industrial 2D code",      "#2a4a4a");
+	auto *genAztec       = makeGenCard("qr",        "Aztec",           "Tickets & transport",     "#2a4a2a");
+	auto *genMicroQr     = makeGenCard("qr",        "Micro QR",        "Compact QR-style code",   "#4a2a2a");
+	auto *genPetProjects = makeGenCard("ornament",  "Pet Projects",    "Ornament, sign & stencil","#4a3a4a");
 
-	genGrid->setSpacing(14);
-
-	createLayout->addLayout(genGrid, 1);
-
-
-
-	// Use helper from start_screen_helpers
-
-	(void)0; // marker - implementation moved to start_screen_helpers
-
-
-
-	// Row 1
-
-	auto *genQrCode = makeGenCard("qr", "QR Code", "Scannable codes", "#2a3a4a");
-
-	auto *genBarcode = makeGenCard("barcode", "Barcode", "Product labels", "#3a2a4a");
-
-	auto *genPuzzle = makeGenCard("puzzle", "Jigsaw Puzzle", "Custom puzzles", "#4a3a2a");
-
-	auto *genBox = makeGenCard("box", "Box / Enclosure", "Finger-joint boxes", "#2a4a3a");
-
-
-
-	genGrid->addWidget(genQrCode, 0, 0);
-
-	genGrid->addWidget(genBarcode, 0, 1);
-
-	genGrid->addWidget(genPuzzle, 0, 2);
-
-	genGrid->addWidget(genBox, 0, 3);
-
-
-
-	// Row 2
-
-	auto *genOrnament = makeGenCard("ornament", "Ornament", "Keychains & tags", "#3a4a2a");
-
-	auto *genGear = makeGenCard("gear", "Gear", "Mechanical gears", "#4a2a3a");
-
-	auto *gen3dSlice = makeGenCard("3d", "3D Slices", "Stacked layers", "#2a3a3a");
-
-	auto *genKerf = makeGenCard("kerf", "Kerf Test", "Calibration grid", "#3a3a2a");
-
-
-
-	genGrid->addWidget(genOrnament, 1, 0);
-
-	genGrid->addWidget(genGear, 1, 1);
-
-	genGrid->addWidget(gen3dSlice, 1, 2);
-
-	genGrid->addWidget(genKerf, 1, 3);
-
-
-
-	// Row 3 (2D codes)
-
-	auto *genDataMatrix = makeGenCard("qr", "Data Matrix", "Industrial 2D code", "#2a4a4a");
-
-	auto *genAztec = makeGenCard("qr", "Aztec", "Tickets & transport", "#2a4a2a");
-
-	auto *genMicroQr = makeGenCard("qr", "Micro QR", "Compact QR-style code", "#4a2a2a");
-
-	auto *genPetProjects = makeGenCard("ornament", "Pet Projects", "Ornament, sign & stencil", "#4a3a4a");
-
-
-
-	genGrid->addWidget(genDataMatrix, 2, 0);
-
-	genGrid->addWidget(genAztec, 2, 1);
-
-	genGrid->addWidget(genMicroQr, 2, 2);
-
-	genGrid->addWidget(genPetProjects, 2, 3);
-
-
-
-	createLayout->addStretch();
+	if (isNarrow) {
+		// 2-column, 6 rows — scrollable
+		genGrid->addWidget(genQrCode,      0, 0); genGrid->addWidget(genBarcode,     0, 1);
+		genGrid->addWidget(genPuzzle,      1, 0); genGrid->addWidget(genBox,         1, 1);
+		genGrid->addWidget(genOrnament,    2, 0); genGrid->addWidget(genGear,        2, 1);
+		genGrid->addWidget(gen3dSlice,     3, 0); genGrid->addWidget(genKerf,        3, 1);
+		genGrid->addWidget(genDataMatrix,  4, 0); genGrid->addWidget(genAztec,       4, 1);
+		genGrid->addWidget(genMicroQr,     5, 0); genGrid->addWidget(genPetProjects, 5, 1);
+		auto *genScroll = new QScrollArea();
+		genScroll->setWidgetResizable(true);
+		genScroll->setFrameShape(QFrame::NoFrame);
+		genScroll->setWidget(genGridWidget);
+		createLayout->addWidget(genScroll, 1);
+	} else {
+		// 4-column, 3 rows
+		genGrid->addWidget(genQrCode,      0, 0); genGrid->addWidget(genBarcode,     0, 1);
+		genGrid->addWidget(genPuzzle,      0, 2); genGrid->addWidget(genBox,         0, 3);
+		genGrid->addWidget(genOrnament,    1, 0); genGrid->addWidget(genGear,        1, 1);
+		genGrid->addWidget(gen3dSlice,     1, 2); genGrid->addWidget(genKerf,        1, 3);
+		genGrid->addWidget(genDataMatrix,  2, 0); genGrid->addWidget(genAztec,       2, 1);
+		genGrid->addWidget(genMicroQr,     2, 2); genGrid->addWidget(genPetProjects, 2, 3);
+		createLayout->addWidget(genGridWidget, 1);
+		createLayout->addStretch();
+	}
 
 	stack->addWidget(createPage);
 
@@ -589,37 +592,37 @@ void MainWindow::showStartupWorkflow(bool forceShow) {
 
 
 	if (setupMachineBtn) {
-
 		QObject::connect(setupMachineBtn, &QPushButton::clicked, &dlg, [&]() {
-
 			selectMachineType(false);
-
 			const QString newMachine = ProfilesManager::instance().activeMachineName();
-
 			machineLabel->setText(newMachine.isEmpty() ? "No machine selected" : newMachine);
-
-			machineLabel->setStyleSheet(newMachine.isEmpty() ? "color: #f88;" : "color: #888;");
-
+			machineLabel->setStyleSheet(newMachine.isEmpty()
+				? "color: #f87171; font-size: 11px;"
+				: "color: #7b6ef6; font-size: 11px;");
 			changeMachineBtn->setText(newMachine.isEmpty() ? "Select" : "Change");
-
+			if (mobileMachLbl) {
+				mobileMachLbl->setText(newMachine.isEmpty() ? "No machine" : newMachine);
+				mobileMachLbl->setStyleSheet(newMachine.isEmpty()
+					? "color: #f87171; font-size: 10px;"
+					: "color: #7b6ef6; font-size: 10px;");
+			}
 		});
-
 	}
 
-
-
 	QObject::connect(changeMachineBtn, &QPushButton::clicked, &dlg, [&]() {
-
 		selectMachineType(false);
-
 		const QString newMachine = ProfilesManager::instance().activeMachineName();
-
 		machineLabel->setText(newMachine.isEmpty() ? "No machine selected" : newMachine);
-
-		machineLabel->setStyleSheet(newMachine.isEmpty() ? "color: #f88;" : "color: #888;");
-
+		machineLabel->setStyleSheet(newMachine.isEmpty()
+			? "color: #f87171; font-size: 11px;"
+			: "color: #7b6ef6; font-size: 11px;");
 		changeMachineBtn->setText(newMachine.isEmpty() ? "Select" : "Change");
-
+		if (mobileMachLbl) {
+			mobileMachLbl->setText(newMachine.isEmpty() ? "No machine" : newMachine);
+			mobileMachLbl->setStyleSheet(newMachine.isEmpty()
+				? "color: #f87171; font-size: 10px;"
+				: "color: #7b6ef6; font-size: 10px;");
+		}
 	});
 
 	QObject::connect(openExamplesBtn, &QPushButton::clicked, &dlg, [&]() {

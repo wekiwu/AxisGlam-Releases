@@ -26,11 +26,11 @@ void LayerItemDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opt
 	// Check which column we're in
 	int column = index.column();
 
-	// Column 0: Layer name with color swatch or image icon (custom rendering)
+	// Column 0: compact swatch + layer name
 	if (column == 0) {
 		painter->save();
-		
-		// Draw background
+
+		// Background
 		if (option.state & QStyle::State_Selected) {
 			painter->fillRect(option.rect, option.palette.highlight());
 		} else if (option.state & QStyle::State_MouseOver) {
@@ -39,78 +39,61 @@ void LayerItemDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opt
 			painter->fillRect(option.rect, option.palette.base());
 		}
 
-		const int padding = 4;
-		const int swatchWidth = 40;
-		const int swatchHeight = 24;
-		const int spacing = 4;
+		const int padding = 5;
+		const int swatchSize = 14;  // compact square swatch
+		const int spacing = 6;
 
-		int x = option.rect.left() + padding;
-		int y = option.rect.top() + (option.rect.height() - swatchHeight) / 2;
-		if (!showLayerNames_) {
-			x = option.rect.left() + (option.rect.width() - swatchWidth) / 2;
-		}
+		// Vertically center the swatch
+		const int swatchX = option.rect.left() + padding;
+		const int swatchY = option.rect.top() + (option.rect.height() - swatchSize) / 2;
 
-		// Draw color swatch or image icon
-		QRect swatchRect(x, y, swatchWidth, swatchHeight);
-		QColor layerColor = Qt::white;
-		bool hasImages = false;
-		
-		// Try to get color from item data
+		// Read cell data
 		QVariant colorData = index.data(Qt::UserRole + 1);
-		if (colorData.canConvert<QColor>()) {
-			layerColor = colorData.value<QColor>();
-		}
-		
-		// Check if layer contains images
+		QColor layerColor = colorData.canConvert<QColor>() ? colorData.value<QColor>() : QColor(Qt::white);
 		QVariant imageData = index.data(Qt::UserRole + 5);
-		if (imageData.canConvert<bool>()) {
-			hasImages = imageData.toBool();
-		}
+		bool hasImages = imageData.canConvert<bool>() && imageData.toBool();
 
-		// Subtle tinted background for image layers
 		if (hasImages) {
 			painter->fillRect(option.rect, QColor(40, 80, 120, 40));
 		}
 
-		auto highContrastFgForBg = [](const QColor &bg, const QColor &fallback) -> QColor {
-			if (!bg.isValid()) {
-				return fallback;
-			}
-			// lightnessF() is 0..1 in HSL space; good enough for contrast decisions here.
-			return (bg.lightnessF() > 0.60) ? QColor(Qt::black) : QColor(Qt::white);
+		// Draw swatch
+		QRect swatchRect(swatchX, swatchY, swatchSize, swatchSize);
+		auto highContrastFgForBg = [](const QColor &bg) -> QColor {
+			return (bg.lightnessF() > 0.55) ? QColor(Qt::black) : QColor(Qt::white);
 		};
-		const QColor iconFg = highContrastFgForBg(layerColor, option.palette.color(QPalette::Text));
-		
+		const QColor iconFg = highContrastFgForBg(layerColor);
 		if (hasImages) {
-			// Draw image icon instead of color swatch
 			drawImageIcon(painter, swatchRect, layerColor, iconFg);
 		} else {
-			// Draw regular color swatch
 			painter->fillRect(swatchRect, layerColor);
-			painter->setPen(iconFg);
+			painter->setPen(QPen(QColor(255,255,255,60), 1));
 			painter->drawRect(swatchRect);
 		}
-		
+
 		if (showLayerNames_) {
-			// Draw layer name text
-			x += swatchWidth + spacing;
-			QString layerName = index.data(Qt::DisplayRole).toString();
-			if (layerName.isEmpty()) {
-				layerName = QString("Layer %1").arg(index.row() + 1);
-			}
-			
-			painter->setPen(option.palette.color(QPalette::Text));
-			painter->setFont(option.font);
-			
-			int nameWidth = option.rect.right() - x - padding;
-			if (nameWidth > 30) {
-				QRect nameRect(x, option.rect.top(), nameWidth, option.rect.height());
-				painter->drawText(nameRect, Qt::AlignVCenter | Qt::AlignLeft, layerName);
+			const int textX = swatchX + swatchSize + spacing;
+			const int textW = option.rect.right() - textX - padding;
+			if (textW > 20) {
+				QString layerName = index.data(Qt::DisplayRole).toString();
+				if (layerName.isEmpty())
+					layerName = QString("Layer %1").arg(index.row() + 1);
+
+				// Use a color that is readable on both dark overlay and highlight backgrounds
+				const bool selected = (option.state & QStyle::State_Selected);
+				const QColor textColor = selected
+					? option.palette.color(QPalette::HighlightedText)
+					: QColor(220, 225, 235);  // light neutral, visible on dark overlay
+				painter->setPen(textColor);
+				painter->setFont(option.font);
+				QRect nameRect(textX, option.rect.top(), textW, option.rect.height());
+				painter->drawText(nameRect, Qt::AlignVCenter | Qt::AlignLeft,
+					option.fontMetrics.elidedText(layerName, Qt::ElideRight, textW));
 			}
 		}
-		
+
 		painter->restore();
-	} else if (column == 6) {
+	} else if (column == 5) {
 		// Column 6: visibility / lock icons area
 		painter->save();
 		// draw background
@@ -180,7 +163,7 @@ bool LayerItemDelegate::editorEvent(QEvent *event, QAbstractItemModel *model, co
 	QPointF clickPos = mouseEvent->position();
 
 	// Only respond to clicks in the icon column
-	if (index.column() == 6) {
+	if (index.column() == 5) {
 		// If cached rects are empty, compute fallback rects from option.rect
 		if (!cachedEyeButtonRect_.isValid() || !cachedLockButtonRect_.isValid()) {
 			const int padding = 6;

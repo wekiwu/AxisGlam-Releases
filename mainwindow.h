@@ -579,7 +579,6 @@ private:
 	void createLeftToolBar();
 	void createTransformDock();
 	void createRasterSettingsDock();
-	void createLayerToolbarCompartment();
 	void createAdvancedLayerPropertiesCompartment();
 	void createMaterialsLibraryCompartment();
 	void createMachineManagerCompartment();
@@ -844,7 +843,6 @@ private:
 	void createLayersDock();
 	void createOperationsDock();
 	void syncLayersUiFromDoc();
-	void syncLayerToolbarFromDoc();
 	void setToolActionsEnabled(bool enabled);
 	void hideToolStatusLabels(bool showNodes = false, bool showMeasure = false);
 	void showEstimateLayerDetails();
@@ -1580,7 +1578,6 @@ private:
 
 	// Canvas compartment management
 	CanvasCompartmentManager *compartmentManager_ = nullptr;
-	LayerToolbarCompartment *layerToolbarCompartment_ = nullptr;
 	AdvancedLayerPropertiesCompartment *advancedLayerPropertiesCompartment_ = nullptr;
 	MachineManagerCompartment *machineManagerCompartment_ = nullptr;
 	MachineLIbraryCompartment *machineLibraryCompartment_ = nullptr;
@@ -1625,21 +1622,6 @@ private:
 	QToolButton *imageToolsButton_ = nullptr;
 	bool syncingSelectionSizeUi_ = false;
 	double selectionAspectRatio_ = 0.0;
-
-	// Layer properties toolbar
-	QToolBar *layerPropsToolbar_ = nullptr;
-	QLineEdit *layerPropsToolbarName_ = nullptr;
-	QComboBox *layerPropsToolbarType_ = nullptr;
-	QComboBox *layerPropsToolbarMode_ = nullptr;
-	QDoubleSpinBox *layerPropsToolbarSpeed_ = nullptr;
-	QDoubleSpinBox *layerPropsToolbarPower_ = nullptr;
-	QSpinBox *layerPropsToolbarPasses_ = nullptr;
-	QCheckBox *layerPropsToolbarWobble_ = nullptr;
-	QComboBox *layerPropsToolbarWobblePattern_ = nullptr;
-	QComboBox *layerPropsToolbarFillStrategy_ = nullptr;
-	QComboBox *layerPropsToolbarPenbox_ = nullptr;
-	QCheckBox *layerPropsToolbarVisible_ = nullptr;
-	QCheckBox *layerPropsToolbarLocked_ = nullptr;
 
 	// Image properties toolbar
 	QToolBar *imagePropsToolbar_ = nullptr;
@@ -1874,6 +1856,7 @@ private:
 
 	// Layers dock
 	QWidget *layersDock_ = nullptr;
+
 	QListWidget *layersList_ = nullptr;
 	ReorderableOperationsTable *layersTable_ = nullptr;
 	QAbstractButton *addLayerButton_ = nullptr;
