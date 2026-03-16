@@ -666,6 +666,46 @@ void PhotoScanDialog::buildUi()
         }());
     }
 
+    // ── Rig calibration row ───────────────────────────────────────────────────
+    {
+        const QString btnStyle = QStringLiteral(
+            "QPushButton { background:rgba(18,38,68,0.88); border:1px solid rgba(40,80,140,0.55);"
+            "  border-radius:4px; color:#70a0d0; font-size:10px; padding:2px 8px; }"
+            "QPushButton:hover { border-color:#4a90d9; }");
+
+        auto *rigLbl = new QLabel(tr("Rig Cal:"), advPanel_);
+        rigLbl->setStyleSheet(QStringLiteral("color:#90b0d0; font-size:10px;"));
+
+        rigCalibLoadBtn_ = new QPushButton(tr("Load .axisrig\u2026"), advPanel_);
+        rigCalibLoadBtn_->setFixedHeight(24);
+        rigCalibLoadBtn_->setStyleSheet(btnStyle);
+        connect(rigCalibLoadBtn_, &QPushButton::clicked,
+                this, &PhotoScanDialog::onLoadRigCalibration);
+
+        rigCalibRunBtn_ = new QPushButton(tr("Calibrate Rig\u2026"), advPanel_);
+        rigCalibRunBtn_->setFixedHeight(24);
+        rigCalibRunBtn_->setStyleSheet(btnStyle);
+        connect(rigCalibRunBtn_, &QPushButton::clicked,
+                this, &PhotoScanDialog::onRunRigCalibration);
+
+        rigCalibStatusLbl_ = new QLabel(tr("(none loaded)"), advPanel_);
+        rigCalibStatusLbl_->setStyleSheet(QStringLiteral("color:#6080a0; font-size:9px;"));
+
+        auto *rigBtnRow = new QHBoxLayout;
+        rigBtnRow->setSpacing(4);
+        rigBtnRow->addWidget(rigCalibLoadBtn_);
+        rigBtnRow->addWidget(rigCalibRunBtn_);
+        rigBtnRow->addStretch();
+        auto *rigBtnWidget = new QWidget(advPanel_);
+        rigBtnWidget->setLayout(rigBtnRow);
+
+        auto *flay = qobject_cast<QFormLayout*>(advPanel_->layout());
+        if (flay) {
+            flay->addRow(rigLbl, rigBtnWidget);
+            flay->addRow(new QWidget(advPanel_), rigCalibStatusLbl_);
+        }
+    }
+
     // Capture flash overlay — covers entire dialog briefly on each capture burst.
     captureFlashOverlay_ = new QWidget(this);
     captureFlashOverlay_->setAttribute(Qt::WA_TransparentForMouseEvents);

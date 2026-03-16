@@ -326,6 +326,18 @@ static SfMResult runSfMPipeline(
     };
     cv::Mat K = makeK();
 
+    // ── Rig calibration: seed intrinsics from cam0 if provided ──────────────────
+    // hasRigCal is visible from here through Phase 7 via the enclosing lambda scope.
+    const bool hasRigCal = params.rigCalibration
+                        && params.rigCalibration->valid
+                        && params.imageCamera.size() == N;
+    if (hasRigCal && params.rigCalibration->cameras[0].isValid()) {
+        // Override the FOV-derived focal guess with the calibrated value.
+        // Ceres will still refine fShared slightly, but from a known-good starting point.
+        fShared = params.rigCalibration->cameras[0].fx;
+        K = makeK();
+    }
+
     // ── Phase 3: SIFT features ────────────────────────────────────────────────
     auto sift = cv::SIFT::create(params.maxFeatures);
     QVector<std::vector<cv::KeyPoint>> allKps(N);
@@ -716,10 +728,37 @@ static SfMResult runSfMPipeline(
             // k1,k2 per-camera (mixed rigs) or shared (typical single-sensor usage).
             const bool perCamDist = params.enablePerCameraDistortion;
             std::vector<double> camDist(perCamDist ? N*2 : 2, 0.0);
+            // Seed distortion coefficients from rig calibration if available.
+            if (hasRigCal) {
+                const int nc_r = params.rigCalibration->numCameras();
+                if (perCamDist) {
+                    for (int i = 0; i < N; ++i) {
+                        const int ci = params.imageCamera[i];
+                        if (ci < nc_r) {
+                            camDist[i*2]   = params.rigCalibration->cameras[ci].k1;
+                            camDist[i*2+1] = params.rigCalibration->cameras[ci].k2;
+                        }
+                    }
+                } else {
+                    camDist[0] = params.rigCalibration->cameras[0].k1;
+                    camDist[1] = params.rigCalibration->cameras[0].k2;
+                }
+            }
+            // Per-camera principal point (from rig calibration when available).
+            const int nc_rig = hasRigCal ? params.rigCalibration->numCameras() : 0;
+            auto rigCamIdx = [&](int imgIdx) -> int {
+                return (hasRigCal && imgIdx < params.imageCamera.size())
+                       ? params.imageCamera[imgIdx] : 0;
+            };
             ceres::Problem problem;
             for (int k = 0; k < int(obsCam.size()); ++k) {
+                const int    ci = rigCamIdx(obsCam[k]);
+                const double px = (hasRigCal && ci < nc_rig)
+                                  ? params.rigCalibration->cameras[ci].cx : ccx;
+                const double py = (hasRigCal && ci < nc_rig)
+                                  ? params.rigCalibration->cameras[ci].cy : ccy;
                 problem.AddResidualBlock(
-                    ReprojectionCost::Create(ccx, ccy, obsX[k], obsY[k]),
+                    ReprojectionCost::Create(px, py, obsX[k], obsY[k]),
                     new ceres::HuberLoss(2.0),
                     cameras.data() + obsCam[k] * 6,                  // pose — 6 DOF
                     &fShared,                                         // focal length — 1 DOF
@@ -761,6 +800,33 @@ static SfMResult runSfMPipeline(
                 cv::Rodrigues(rv, poses[i].R);
                 poses[i].t = (cv::Mat_<double>(3, 1)
                               << cameras[i*6+3], cameras[i*6+4], cameras[i*6+5]);
+            }
+            // ── Rig scale injection ──────────────────────────────────────────────────
+            // SfM produces a unit-norm initial translation. When rig calibration is
+            // available the known physical baseline (e.g. 350 mm) gives us the scale
+            // factor needed to make all translations real-world units (mm).
+            // This enables 1:N-scale 3-D prints from a single corrected reconstruction.
+            if (hasRigCal && params.rigCalibration->numCameras() >= 2) {
+                const int nc_r = params.rigCalibration->numCameras();
+                double scaleFactor = -1.0;
+                for (int burst = 0; burst < N / nc_r && scaleFactor < 0.0; ++burst) {
+                    const int i0 = burst * nc_r;      // cam0 image in this burst
+                    const int i1 = burst * nc_r + 1;  // cam1 image
+                    if (i1 >= N) break;
+                    if (!poses[i0].valid || !poses[i1].valid) continue;
+                    // Confirm image-to-camera mapping is as expected.
+                    if (params.imageCamera[i0] != 0 || params.imageCamera[i1] != 1) continue;
+                    // Camera centre in world = -Rᵀ · t
+                    const cv::Mat c0 = -poses[i0].R.t() * poses[i0].t;
+                    const cv::Mat c1 = -poses[i1].R.t() * poses[i1].t;
+                    const double d   = cv::norm(c1 - c0);
+                    const double bMm = params.rigCalibration->extrinsics[1].baselineMm();
+                    if (d > 1e-9 && bMm > 1.0) scaleFactor = bMm / d;
+                }
+                if (scaleFactor > 0.0 && scaleFactor < 1e9) {
+                    for (int i = 0; i < N; ++i)
+                        if (poses[i].valid) poses[i].t *= scaleFactor;
+                }
             }
             // Rebuild K with the Ceres-refined focal length.
             K = makeK();

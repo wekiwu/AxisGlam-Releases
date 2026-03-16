@@ -1021,6 +1021,8 @@ target_sources(LaserApp PRIVATE
     photogrammetry_pipeline.cpp
     patchmatch_mvs.h
     patchmatch_mvs.cpp
+    rig_calibration.h
+    rig_calibration.cpp
     photo_scan_dialog.h
     photo_scan_dialog.cpp
     photo_scan_dialog_rig.cpp

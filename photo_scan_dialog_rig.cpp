@@ -6,6 +6,9 @@
 #include "scan_orchestrator.h"
 #include "network_camera_source.h"
 #include "photo_scan_camera_panel.h"
+#include "rig_calibration.h"
+#include <QFileDialog>
+#include <QMessageBox>
 
 namespace {
 constexpr int kPhotoPathRole = Qt::UserRole;
@@ -192,4 +195,56 @@ void PhotoScanDialog::onAddNetworkCamera()
     cam->start();
     updateCameraRigBar();
     repositionOverlays();
+}
+
+// ─── Rig calibration slots ────────────────────────────────────────────────────
+
+void PhotoScanDialog::onLoadRigCalibration()
+{
+    const QString path = QFileDialog::getOpenFileName(
+        this, tr("Load Rig Calibration"), QString(),
+        tr("AxisGlam Rig Calibration (*.axisrig);;All files (*)"));
+    if (path.isEmpty()) return;
+
+    QString err;
+    laserapp::RigCalibration cal = laserapp::RigCalibration::load(path, &err);
+    if (!cal.valid) {
+        QMessageBox::warning(this, tr("Load Failed"),
+            err.isEmpty() ? tr("Invalid or empty calibration file.") : err);
+        return;
+    }
+    rigCalib_ = QSharedPointer<laserapp::RigCalibration>::create(std::move(cal));
+    updateRigCalibStatus();
+}
+
+void PhotoScanDialog::onRunRigCalibration()
+{
+    QMessageBox::information(this, tr("Rig Calibration - How To"),
+        tr("To calibrate your multi-phone rig:\n\n"
+           "1. Print a 10x7 checkerboard on A1 paper (9x6 inner corners, ~25 mm squares).\n"
+           "   Laser-engrave on MDF for better flatness, or glue a printed sheet to foam board.\n"
+           "2. Lay the board on a flat surface under even light (avoid shadows on squares).\n"
+           "3. Hold your rig steady at 8-12 different positions and tilt angles.\n"
+           "4. For each position, shoot one image from every camera simultaneously.\n"
+           "5. Name them: pos01_cam0.jpg, pos01_cam1.jpg, pos02_cam0.jpg ...\n\n"
+           "Then call RigCalibration::calibrate() in your post-processing tool "
+           "and save the result as a .axisrig file.\n\n"
+           "Load it here with \"Load .axisrig...\" to enable absolute-scale reconstruction.\n\n"
+           "(Interactive in-app calibration wizard is planned for a future release.)"));
+}
+
+void PhotoScanDialog::updateRigCalibStatus()
+{
+    if (!rigCalibStatusLbl_) return;
+    if (!rigCalib_ || !rigCalib_->valid) {
+        rigCalibStatusLbl_->setText(tr("(none loaded)"));
+        return;
+    }
+    const double bl = rigCalib_->numCameras() >= 2
+                    ? rigCalib_->extrinsics[1].baselineMm() : 0.0;
+    rigCalibStatusLbl_->setText(
+        tr("\u2713 %1-camera rig  \u2022  baseline %2 mm  \u2022  %3")
+        .arg(rigCalib_->numCameras())
+        .arg(bl, 0, 'f', 1)
+        .arg(rigCalib_->createdAt.left(10)));
 }

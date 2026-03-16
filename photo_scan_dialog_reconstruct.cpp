@@ -56,6 +56,17 @@ void PhotoScanDialog::onReconstruct()
     if (isoSplatCheck_)
         params.enableIsoSplatFusion = isoSplatCheck_->isChecked();
 
+    // Inject rig calibration into params if one has been loaded.
+    // imageCamera[] assigns each image to its rig camera by assuming the user
+    // loaded photos in interleaved burst order: cam0, cam1, ..., camN-1 per position.
+    if (rigCalib_ && rigCalib_->valid) {
+        params.rigCalibration = rigCalib_;
+        const int nc = rigCalib_->numCameras();
+        params.imageCamera.resize(paths.size());
+        for (int i = 0; i < paths.size(); ++i)
+            params.imageCamera[i] = i % nc;
+    }
+
     QPointer<PhotoScanDialog> self = this;
     auto progressFn = [self](const laserapp::PhotogrammetryProgress &p) {
         if (!self) return;

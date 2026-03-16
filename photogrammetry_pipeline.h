@@ -5,10 +5,12 @@
 #include <QVector>
 #include <QImage>
 #include <QString>
+#include <QSharedPointer>
 #include <functional>
 #include "mesh_import.h"
 #include "tsdf_volume.h"
 #include "iso_splat_fusion.h"
+#include "rig_calibration.h"
 
 namespace laserapp {
 
@@ -53,7 +55,16 @@ struct PhotogrammetryParams {
     // ── Sensor prior integration ───────────────────────────────────────────
     bool  enableImuPriors      = true;  ///< Fuse IMU orientation as soft pair-score prior
     float imuPairScoreWeight   = 0.55f; ///< Additional weight for IMU angular diversity
-
+    // ── Rig calibration (absolute scale + per-camera intrinsics) ──────────────
+    /// Pre-measured multi-camera rig calibration.  When set, the Ceres BA uses
+    /// per-camera intrinsics (fx/fy/cx/cy/k1/k2) and injects a known physical
+    /// baseline as a scale anchor so the reconstruction is in real-world units.
+    /// null = uncalibrated single-camera mode (scale-free / SfM default).
+    QSharedPointer<RigCalibration> rigCalibration;
+    /// Maps image index i → rig camera index (0..numCameras-1).
+    /// Interleaved burst layout: {0,1,2, 0,1,2, …}  (cam0/cam1/cam2 per position)
+    /// Empty = all images treated as single-camera (camera index 0).
+    QVector<int> imageCamera;
     /// Conservative preset for on-device mobile reconstruction.
     /// Half the feature count, smaller downscale ceiling, sparse-only output.
     /// Dense MVS is disabled — it's too slow and memory-hungry on a phone.

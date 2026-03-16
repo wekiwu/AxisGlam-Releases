@@ -12,6 +12,7 @@
 #include "scan_illuminator.h"
 #include "photo_scan_camera_panel.h"
 #include "photogrammetry_pipeline.h"
+#include "rig_calibration.h"
 
 class QCheckBox;
 class QDoubleSpinBox;
@@ -56,7 +57,10 @@ private slots:
     void onCapturedFromCamera(const QImage &frame, float pitchDeg, float yawDeg, bool hasImu);
     void onCaptureAll();
     void onBurstCaptured(const QVector<laserapp::CapturedShot> &shots);
-    void onAddNetworkCamera();  ///< "+ Camera" button in left panel
+    void onAddNetworkCamera();  ///< "+ Camera" button in left panel
+    void onLoadRigCalibration(); ///< Load .axisrig calibration file
+    void onRunRigCalibration();  ///< Guide user through rig calibration capture
+    void updateRigCalibStatus(); ///< Refresh the rig cal status label
 
 private:
     void buildUi();
@@ -113,7 +117,11 @@ private:
     QComboBox     *illuminPortCombo_ = nullptr;  ///< serial port picker for scan illuminator
     QPushButton   *illuminConnectBtn_= nullptr;  ///< connect/disconnect illuminator
     bool           advVisible_       = false;
-
+    // ── Rig calibration ───────────────────────────────────────────────────────────
+    QPushButton *rigCalibLoadBtn_    = nullptr;  ///< "Load .axisrig…" file picker
+    QPushButton *rigCalibRunBtn_     = nullptr;  ///< "Calibrate Rig…" wizard launcher
+    QLabel      *rigCalibStatusLbl_  = nullptr;  ///< e.g. "✓ 3-camera rig  •  350.0 mm"
+    QSharedPointer<laserapp::RigCalibration> rigCalib_;  ///< loaded calibration (null=none)
     QTemporaryDir  capturedFramesDir_;
 
 #ifdef Q_OS_ANDROID
