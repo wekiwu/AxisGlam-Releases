@@ -10,10 +10,13 @@ import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraManager;
 import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.SizeF;
 
 import org.qtproject.qt.android.bindings.QtActivity;
 
@@ -104,6 +107,43 @@ public class LaserAppActivity extends QtActivity implements SensorEventListener 
             }
             return new float[] {activity.pitchDeg, activity.rollDeg, activity.yawDeg};
         }
+    }
+
+    /**
+     * Returns the horizontal FOV (degrees) of the back or front camera using
+     * the Android Camera2 API. Reads LENS_INFO_AVAILABLE_FOCAL_LENGTHS and
+     * SENSOR_INFO_PHYSICAL_SIZE from CameraCharacteristics.
+     * Does NOT require CAMERA permission — getCameraCharacteristics() is open
+     * since API 21.
+     *
+     * @param useFrontCamera true = front-facing, false = back-facing
+     * @return HFOV in degrees, or 0.0 if the device does not expose the data.
+     */
+    public static float getCameraHFOV(boolean useFrontCamera) {
+        LaserAppActivity activity = instance;
+        if (activity == null) return 0.0f;
+        try {
+            CameraManager manager = (CameraManager) activity.getSystemService(Context.CAMERA_SERVICE);
+            if (manager == null) return 0.0f;
+            int wantFacing = useFrontCamera ? CameraCharacteristics.LENS_FACING_FRONT
+                                           : CameraCharacteristics.LENS_FACING_BACK;
+            for (String id : manager.getCameraIdList()) {
+                CameraCharacteristics chars = manager.getCameraCharacteristics(id);
+                Integer facing = chars.get(CameraCharacteristics.LENS_FACING);
+                if (facing == null || facing != wantFacing) continue;
+                float[] focalLengths = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
+                SizeF sensorSize = chars.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE);
+                if (focalLengths == null || focalLengths.length == 0 || sensorSize == null) continue;
+                // Use shortest focal length = widest FOV setting
+                float minF = focalLengths[0];
+                for (float f : focalLengths) if (f < minF) minF = f;
+                float hfov = (float)(2.0 * Math.toDegrees(Math.atan(sensorSize.getWidth() / (2.0 * minF))));
+                return hfov;
+            }
+        } catch (Exception e) {
+            // Silently ignore: security exception or camera2 not available
+        }
+        return 0.0f;
     }
 
     @Override

@@ -47,7 +47,9 @@ struct PhotogrammetryParams {
     // ── Iso-Splat Fusion (sparse TSDF + Gaussian splats) ─────────────────
     bool           enableIsoSplatFusion = false; ///< Use ISF pipeline instead of dense TSDF
     IsoSplatParams isoSplatParams;               ///< ISF-specific configuration
-
+    // ── Advanced reconstruction quality options ───────────────────────────────
+    bool  enablePerCameraDistortion = false; ///< Per-source k1,k2 radial distortion (mixed-camera rigs)
+    bool  enablePatchMatchMVS       = false; ///< PatchMatch depth over SGBM for denser TSDF frames
     // ── Sensor prior integration ───────────────────────────────────────────
     bool  enableImuPriors      = true;  ///< Fuse IMU orientation as soft pair-score prior
     float imuPairScoreWeight   = 0.55f; ///< Additional weight for IMU angular diversity

@@ -337,6 +337,10 @@ MainWindow::MainWindow() {
 	// --- Ruler integration ---
 
 	canvasContainer_ = new QWidget(this);
+	// Ignored size policy: canvasContainer_ fills whatever space the stack gives
+	// it and never imposes a minimum on the window geometry.
+	canvasContainer_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+	canvasContainer_->setMinimumSize(1, 1);
 
 	canvasContainer_->setAcceptDrops(true);  // Enable drag-drop for images
 
@@ -581,6 +585,12 @@ MainWindow::MainWindow() {
 
 
 	centralStack_ = new QStackedWidget(this);
+	// Ignore size-hint changes from the active page so that switching between
+	// 2D and 3D canvases never re-negotiates the QMainWindow geometry. Without
+	// this, QOpenGLWidget's minimum size hint can cause the window to grow
+	// beyond the screen bottom, hiding the status bar behind the taskbar.
+	centralStack_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+	centralStack_->setMinimumSize(1, 1);
 
 	centralStack_->addWidget(canvasContainer_);
 
@@ -966,6 +976,10 @@ MainWindow::MainWindow() {
 	centralWorkspaceSplitter_ = new QSplitter(Qt::Horizontal, this);
 	centralWorkspaceSplitter_->setObjectName(QStringLiteral("CentralWorkspaceSplitter"));
 	centralWorkspaceSplitter_->setChildrenCollapsible(false);
+	// Same rationale as centralStack_: the splitter is the QMainWindow central
+	// widget and must never propagate size-hint changes to the window manager.
+	centralWorkspaceSplitter_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+	centralWorkspaceSplitter_->setMinimumSize(1, 1);
 	centralWorkspaceSplitter_->addWidget(centralStack_);
 
 	centralWorkspaceCompanionPane_ = new QWidget(centralWorkspaceSplitter_);

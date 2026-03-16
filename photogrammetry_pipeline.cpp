@@ -12,6 +12,7 @@
 #  include <opencv2/imgproc.hpp>
 #  include <opencv2/features2d.hpp>
 #  include <opencv2/calib3d.hpp>
+#  include "patchmatch_mvs.h"
 #endif
 
 #ifdef LASERAPP_USE_ONNXRUNTIME
@@ -194,31 +195,36 @@ static QVector<QVector3D> removeOutliers(const QVector<QVector3D> &pts, double s
 }
 
 #ifdef LASERAPP_USE_CERES_BA
-// Pinhole reprojection residual — Schönberger & Frahm CVPR 2016 formulation.
-// Three parameter blocks:
-//   cam[6] = [angle_axis x3, tx, ty, tz]  (camera pose, 6 DOF)
-//   f[1]   = focal length (shared across all cameras, 1 DOF)
-//   pt[3]  = world-space 3-D point
-// Separating f as a free variable lets Ceres jointly refine intrinsics and
-// extrinsics — essential because the default 60° FOV assumption is wrong for
-// most phone cameras and corrupts every downstream triangulation step.
+// Pinhole + Brown-Conrady reprojection residual (Schönberger & Frahm CVPR 2016).
+// Parameter blocks:
+//   cam[6]  = [angle_axis×3, t×3]  camera pose (6 DOF)
+//   f[1]    = focal length, shared across cameras (1 DOF)
+//   dist[2] = [k1, k2], shared — radial distortion (2 DOF)
+//   pt[3]   = world-space 3-D point (3 DOF)
+// Brown-Conrady model: xd = xn*(1 + k1*r² + k2*r⁴).
+// Joint refinement of (f, k1, k2) corrects the dominant barrel distortion in
+// phone cameras that otherwise biases triangulation and BA convergence.
 struct ReprojectionCost {
     double cx, cy, ox, oy;
     ReprojectionCost(double cx, double cy, double ox, double oy)
         : cx(cx), cy(cy), ox(ox), oy(oy) {}
     template <typename T>
     bool operator()(const T *const cam, const T *const f,
-                    const T *const pt, T *res) const {
+                    const T *const dist, const T *const pt, T *res) const {
         T q[3];
         ceres::AngleAxisRotatePoint(cam, pt, q);
         q[0] += cam[3]; q[1] += cam[4]; q[2] += cam[5];
         if (q[2] < T(1e-6)) return false;
-        res[0] = f[0] * q[0] / q[2] + T(cx) - T(ox);
-        res[1] = f[0] * q[1] / q[2] + T(cy) - T(oy);
+        const T xn = q[0] / q[2];
+        const T yn = q[1] / q[2];
+        const T r2 = xn * xn + yn * yn;
+        const T rd = T(1) + dist[0] * r2 + dist[1] * r2 * r2;
+        res[0] = f[0] * xn * rd + T(cx) - T(ox);
+        res[1] = f[0] * yn * rd + T(cy) - T(oy);
         return true;
     }
     static ceres::CostFunction *Create(double cx, double cy, double ox, double oy) {
-        return new ceres::AutoDiffCostFunction<ReprojectionCost, 2, 6, 1, 3>(
+        return new ceres::AutoDiffCostFunction<ReprojectionCost, 2, 6, 1, 2, 3>(
             new ReprojectionCost(cx, cy, ox, oy));
     }
 };
@@ -599,14 +605,57 @@ static SfMResult runSfMPipeline(
         }
     }
 
-    // Build initial sparse cloud from all tracked 3-D points.
+    // ── Union-Find multi-view track merging ─────────────────────────────────────
+    // Keypoint kp_A[i] may appear in pairs A↔B and A↔C with independently
+    // triangulated 3-D positions.  Path-halving Union-Find identifies all
+    // observations of the same 3-D point and replaces them with their centroid,
+    // reducing duplicate cloud entries and tightening BA 2D↔3D constraints.
     QVector<QVector3D> cloud;
-    for (int i = 0; i < N; ++i) {
-        if (!poses[i].valid) continue;
-        for (auto it = point3dForKp[i].constBegin(); it != point3dForKp[i].constEnd(); ++it)
-            cloud.append(QVector3D(float(it->x), float(it->y), float(it->z)));
+    {
+        const int uf_s = params.maxFeatures + 1;  // stride: safe upper bound on kp index
+        std::vector<int> uf_p(N * uf_s);
+        for (int i = 0; i < N * uf_s; ++i) uf_p[i] = i;
+        auto uf_find = [&](int x) {   // path-halving: non-recursive, O(α) amortised
+            while (uf_p[x] != x) { uf_p[x] = uf_p[uf_p[x]]; x = uf_p[x]; }
+            return x;
+        };
+        for (const auto &mr : matchRecords) {
+            if (!poses[mr.imgA].valid || !poses[mr.imgB].valid) continue;
+            for (int j = 0; j < int(mr.kpA.size()); ++j)
+                uf_p[uf_find(mr.imgA*uf_s + mr.kpA[j])] = uf_find(mr.imgB*uf_s + mr.kpB[j]);
+        }
+        // Accumulate: sum 3-D coords per root node.
+        QHash<int, std::pair<cv::Point3d,int>> acc;
+        for (int i = 0; i < N; ++i)
+            for (auto it = point3dForKp[i].constBegin(); it != point3dForKp[i].constEnd(); ++it) {
+                auto &e = acc[uf_find(i*uf_s + it.key())];
+                e.first.x += it->x; e.first.y += it->y; e.first.z += it->z; ++e.second;
+            }
+        // Build canonical merged positions.
+        QHash<int,cv::Point3d> merged;
+        merged.reserve(acc.size());
+        for (auto it = acc.constBegin(); it != acc.constEnd(); ++it) {
+            const int n = it.value().second;
+            merged[it.key()] = { it.value().first.x/n, it.value().first.y/n, it.value().first.z/n };
+        }
+        // Write merged positions back and rebuild cloud.
+        for (int i = 0; i < N; ++i) {
+            if (!poses[i].valid) continue;
+            for (auto it = point3dForKp[i].begin(); it != point3dForKp[i].end(); ++it) {
+                const auto m = merged.constFind(uf_find(i*uf_s + it.key()));
+                if (m != merged.constEnd()) *it = m.value();
+            }
+        }
+        for (int i = 0; i < N; ++i) {
+            if (!poses[i].valid) continue;
+            for (auto it = point3dForKp[i].constBegin(); it != point3dForKp[i].constEnd(); ++it)
+                cloud.append(QVector3D(float(it->x), float(it->y), float(it->z)));
+        }
     }
     cloud = removeOutliers(cloud, 3.0);
+
+    // Radial distortion (k1,k2) — zero initially, updated by Ceres BA, used in MVS.
+    cv::Mat distCoeffs = cv::Mat::zeros(4, 1, CV_64F);
 
     // ── Phase 7: Bundle adjustment ─────────────────────────────────────────────
     // Ceres path: joint Levenberg-Marquardt over poses + 3-D points + focal length.
@@ -664,14 +713,18 @@ static SfMResult runSfMPipeline(
         }
 
         if (pts3d.size() >= 60) {   // ≥20 valid 3-D points required
+            // k1,k2 per-camera (mixed rigs) or shared (typical single-sensor usage).
+            const bool perCamDist = params.enablePerCameraDistortion;
+            std::vector<double> camDist(perCamDist ? N*2 : 2, 0.0);
             ceres::Problem problem;
             for (int k = 0; k < int(obsCam.size()); ++k) {
                 problem.AddResidualBlock(
                     ReprojectionCost::Create(ccx, ccy, obsX[k], obsY[k]),
                     new ceres::HuberLoss(2.0),
-                    cameras.data() + obsCam[k] * 6,  // pose — 6 DOF
-                    &fShared,                         // focal length — 1 DOF (shared)
-                    pts3d.data()   + obsPt[k]  * 3   // 3-D point — 3 DOF
+                    cameras.data() + obsCam[k] * 6,                  // pose — 6 DOF
+                    &fShared,                                         // focal length — 1 DOF
+                    camDist.data() + (perCamDist ? obsCam[k]*2 : 0), // k1,k2 — 2 DOF
+                    pts3d.data()   + obsPt[k]  * 3                   // 3-D point — 3 DOF
                 );
             }
             // Fix the init camera to define the world coordinate frame.
@@ -688,6 +741,17 @@ static SfMResult runSfMPipeline(
 
             // Clamp refined f to ±50% of initial guess (prevents degenerate collapse).
             fShared = std::clamp(fShared, f0 * 0.5, f0 * 2.0);
+            // Clamp distortion; per-camera mode builds a mean k1,k2 for MVS stereoRectify.
+            {
+                const int nc = perCamDist ? N : 1;
+                double k1 = 0, k2 = 0;
+                for (int i = 0; i < nc; ++i) {
+                    camDist[i*2]   = std::clamp(camDist[i*2],   -0.5,  0.5);
+                    camDist[i*2+1] = std::clamp(camDist[i*2+1], -0.25, 0.25);
+                    k1 += camDist[i*2]; k2 += camDist[i*2+1];
+                }
+                distCoeffs = (cv::Mat_<double>(4,1) << k1/nc, k2/nc, 0.0, 0.0);
+            }
 
             // Extract refined poses.
             for (int i = 0; i < N; ++i) {
@@ -805,7 +869,6 @@ static SfMResult runSfMPipeline(
                 1, 0, 10, 100, 32,
                 cv::StereoSGBM::MODE_SGBM_3WAY
             );
-            const cv::Mat  distZero = cv::Mat::zeros(5, 1, CV_64F);
             const cv::Size imgSz    = grays[0].size();
 
             for (const auto &mr : matchRecords) {
@@ -817,12 +880,12 @@ static SfMResult runSfMPipeline(
 
                 cv::Mat R1, R2, P1D, P2D, Q;
                 cv::Rect roi1, roi2;
-                cv::stereoRectify(K, distZero, K, distZero, imgSz,
+                cv::stereoRectify(K, distCoeffs, K, distCoeffs, imgSz,
                                   R_rel, t_rel, R1, R2, P1D, P2D, Q,
                                   cv::CALIB_ZERO_DISPARITY, -1, imgSz, &roi1, &roi2);
                 cv::Mat m1x, m1y, m2x, m2y;
-                cv::initUndistortRectifyMap(K, distZero, R1, P1D, imgSz, CV_32FC1, m1x, m1y);
-                cv::initUndistortRectifyMap(K, distZero, R2, P2D, imgSz, CV_32FC1, m2x, m2y);
+                cv::initUndistortRectifyMap(K, distCoeffs, R1, P1D, imgSz, CV_32FC1, m1x, m1y);
+                cv::initUndistortRectifyMap(K, distCoeffs, R2, P2D, imgSz, CV_32FC1, m2x, m2y);
 
                 cv::Mat rect1, rect2;
                 cv::remap(grays[mr.imgA], rect1, m1x, m1y, cv::INTER_LINEAR);
@@ -906,6 +969,14 @@ static SfMResult runSfMPipeline(
             }
         }
         cloud = removeOutliers(cloud, 2.5);
+
+        // PatchMatch MVS: replace SGBM depth frames with denser ones for TSDF.
+        // The SGBM sparse cloud is preserved for meshing; only depthFrames changes.
+        if (params.enablePatchMatchMVS) {
+            QVector<cv::Mat> pmRs(N), pmTs(N); QVector<bool> pmV(N);
+            for (int i = 0; i < N; ++i) { pmRs[i]=poses[i].R; pmTs[i]=poses[i].t; pmV[i]=poses[i].valid; }
+            depthFrames = runPatchMatchMVS(grays, pmRs, pmTs, pmV, K, distCoeffs, params);
+        }
     }
 
     if (cloud.size() < 20) {

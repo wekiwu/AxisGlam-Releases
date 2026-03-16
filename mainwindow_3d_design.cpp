@@ -1051,6 +1051,10 @@ void MainWindow::setup3dCanvasContainer() {
     if (designCanvas3dContainer_) return; // Already set up
 
     designCanvas3dContainer_ = new QWidget(this);
+    // Ignored size policy: must never impose minimum-size constraints on the
+    // QStackedWidget / QMainWindow when this page is active or first shown.
+    designCanvas3dContainer_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+    designCanvas3dContainer_->setMinimumSize(1, 1);
     auto *layout = new QVBoxLayout(designCanvas3dContainer_);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
@@ -1682,15 +1686,6 @@ void MainWindow::switchCanvasForTabType(TabType type) {
         overlay->raise();
     };
 
-    // Helper: remove a widget from any layout it belongs to (does NOT delete).
-    auto removeFromLayout = [](QWidget *w) {
-        if (!w) return;
-        QWidget *parent = w->parentWidget();
-        if (parent && parent->layout()) {
-            parent->layout()->removeWidget(w);
-        }
-    };
-
     if (type == TabType::Design3D) {
         setup3dCanvasContainer();
 
@@ -1708,9 +1703,11 @@ void MainWindow::switchCanvasForTabType(TabType type) {
 
         // 2) Left tool strip: hide it in 3D mode because Canvas3dWidget has
         //    its own Tool3dCompartment ("CREATE" panel) on the left.
-        //    We keep it parented to canvasContainer_ but just hide it.
+        //    Keep it in canvasContainer_'s grid — hide only. Removing from the
+        //    grid layout while visible propagates LayoutRequest → 
+        //    QMainWindowLayout::activate() → corrupted crect → status bar hides
+        //    under the Windows taskbar.
         if (leftToolCompartmentContainer_) {
-            removeFromLayout(leftToolCompartmentContainer_);
             leftToolCompartmentContainer_->hide();
         }
 
@@ -1784,16 +1781,11 @@ void MainWindow::switchCanvasForTabType(TabType type) {
         migrateOverlay(projectTabsOverlay_, canvasContainer_);
         migrateOverlay(layerPaletteOverlay_, canvasContainer_);
 
-        // Restore the 2D left tool strip (hidden during 3D mode) back into
-        // canvasContainer_'s grid layout.
-        if (leftToolCompartmentContainer_ && canvasContainer_) {
-            if (leftToolCompartmentContainer_->parentWidget() != canvasContainer_) {
-                leftToolCompartmentContainer_->setParent(canvasContainer_);
-            }
-            if (auto *grid = qobject_cast<QGridLayout*>(canvasContainer_->layout())) {
-                grid->addWidget(leftToolCompartmentContainer_, 1, 1,
-                                Qt::AlignLeft | Qt::AlignTop);
-            }
+        // Restore the 2D left tool strip (hidden during 3D mode).
+        // Do NOT call removeWidget/addWidget — that triggers LayoutRequest →
+        // QMainWindowLayout::activate() → SetWindowPos with corrupted crect.
+        // The widget is always in the grid; just show it.
+        if (leftToolCompartmentContainer_) {
             leftToolCompartmentContainer_->show();
             leftToolCompartmentContainer_->raise();
         }

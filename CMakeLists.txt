@@ -1019,8 +1019,25 @@ target_sources(LaserApp PRIVATE
     marching_cubes_surface.cpp
     photogrammetry_pipeline.h
     photogrammetry_pipeline.cpp
+    patchmatch_mvs.h
+    patchmatch_mvs.cpp
     photo_scan_dialog.h
     photo_scan_dialog.cpp
+    photo_scan_dialog_rig.cpp
+    photo_scan_dialog_reconstruct.cpp
+    photo_scan_dialog_sensors.cpp
+    capture_source.h
+    network_camera_source.h
+    network_camera_source.cpp
+    scan_illuminator.h
+    scan_illuminator.cpp
+    scan_orchestrator.h
+    scan_orchestrator.cpp
+    multi_camera_session.h
+    multi_camera_session.cpp
+    camera_utils.h
+    photo_scan_camera_panel.h
+    photo_scan_camera_panel.cpp
     mainwindow_photogrammetry.cpp
     svg_view.cpp
     svg_view_mouse.cpp
@@ -1094,6 +1111,8 @@ if(_ANDROID_BUILD)
     target_sources(LaserApp PRIVATE
         android_orientation_bridge.cpp
         android_orientation_bridge.h
+        android_camera_fov_bridge.cpp
+        android_camera_fov_bridge.h
         android_usb_bridge.cpp
         android_usb_bridge.h
         android_serial_port.cpp
