@@ -1386,6 +1386,10 @@ private:
 	QAction *generateGeodesicOrnamentAction_ = nullptr;
 	QAction *generatePcbPrototypeAction_ = nullptr;
 	QAction *createBlueprintAction_ = nullptr;
+#ifdef LASERAPP_USE_QT_QML
+	QAction *jsGeneratorAction_ = nullptr;
+	void onJsGenerator();
+#endif
 	QAction *toggleRuidaEmulatorAction_ = nullptr;
 
 	// Actions - Tools

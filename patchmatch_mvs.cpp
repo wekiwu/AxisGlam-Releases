@@ -196,6 +196,41 @@ QVector<DepthFrame> runPatchMatchMVS(
             }
         }
 
+        // ── Joint bilateral depth filter (guided by source grayscale) ─────────
+        // Smooths depth in textureless regions while preserving discontinuities
+        // at edges.  Uses a 9×9 kernel: sigma_s=5 px (spatial), sigma_r=12 grey
+        // levels (intensity range).  Only valid depth samples contribute to the
+        // weighted average, preventing diffusion across depth discontinuities.
+        {
+            const cv::Mat &guide  = grays[r];
+            cv::Mat       filt    = depthMap.clone();
+            constexpr float kSigS = 5.0f,  kSigR = 12.0f;
+            constexpr float kInvSS = 1.0f / (2.0f * kSigS * kSigS);
+            constexpr float kInvSR = 1.0f / (2.0f * kSigR * kSigR);
+            constexpr int   kRad   = 4;    // 9×9 support
+            for (int v = kRad; v < H - kRad; ++v) {
+                for (int u = kRad; u < W - kRad; ++u) {
+                    if (scoreMap.at<float>(v, u) <= 0.15f) continue;
+                    const float gC   = float(guide.at<uchar>(v, u));
+                    float sumD = 0.0f, sumW = 0.0f;
+                    for (int dv = -kRad; dv <= kRad; ++dv) {
+                        for (int du = -kRad; du <= kRad; ++du) {
+                            const float nd = depthMap.at<float>(v + dv, u + du);
+                            if (nd <= 0.0f) continue;
+                            if (scoreMap.at<float>(v + dv, u + du) <= 0.15f) continue;
+                            const float gN    = float(guide.at<uchar>(v + dv, u + du));
+                            const float dDiff = gC - gN;
+                            const float w = std::exp(-float(dv*dv + du*du) * kInvSS
+                                                     - dDiff * dDiff        * kInvSR);
+                            sumD += w * nd; sumW += w;
+                        }
+                    }
+                    if (sumW > 1e-6f) filt.at<float>(v, u) = sumD / sumW;
+                }
+            }
+            depthMap = filt;
+        }
+
         // ── Pack into DepthFrame (camera Z_cam depths) ────────────────────────
         DepthFrame df;
         df.width  = W;

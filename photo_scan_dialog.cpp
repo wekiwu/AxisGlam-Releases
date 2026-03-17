@@ -33,6 +33,9 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QVariantMap>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QMimeData>
 #include <QtConcurrent/QtConcurrentRun>
 #ifdef Q_OS_ANDROID
 #  include "android_orientation_bridge.h"
@@ -80,7 +83,7 @@ PhotoScanDialog::PhotoScanDialog(QWidget *parent)
 {
     setWindowTitle(tr("Photo Scan to 3D Mesh"));
     setWindowFlags(Qt::Dialog | Qt::FramelessWindowHint);
-
+    setAcceptDrops(true);  // Allow dragging image files directly onto the dialog
     buildUi();
 
     // Resize to fill the parent window once the event loop starts
@@ -521,190 +524,33 @@ void PhotoScanDialog::buildUi()
             "QPushButton:hover { color:#aabace; border-color:#9999bb; }"));
         connect(discardBtn, &QPushButton::clicked, this, [this]() {
             mesh_ = {};
+            texturedMesh_ = {};
             reconstructBtn_->setVisible(true);
             auto *useMesh = findChild<QPushButton*>(QStringLiteral("UseMeshBtn"));
             auto *discard = findChild<QPushButton*>(QStringLiteral("DiscardBtn"));
             if (useMesh) useMesh->setVisible(false);
             if (discard) discard->setVisible(false);
+            if (exportMeshBtn_) exportMeshBtn_->setVisible(false);
             statusLabel_->clear();
             progressBar_->setValue(0);
         });
         row->addWidget(discardBtn);
+
+        // Export button — shown alongside Use Mesh after reconstruction
+        exportMeshBtn_ = new QPushButton(tr("Export..."), bottomBar_);
+        exportMeshBtn_->setVisible(false);
+        exportMeshBtn_->setFixedHeight(38);
+        exportMeshBtn_->setStyleSheet(QStringLiteral(
+            "QPushButton { color:#a0b8d0; background:rgba(18,28,48,0.85);"
+            "  border:1px solid rgba(55,75,115,0.6); border-radius:6px;"
+            "  padding:5px 12px; font-weight:600; }"
+            "QPushButton:hover { color:#c8dff0; border-color:#6080c0; }"));
+        connect(exportMeshBtn_, &QPushButton::clicked, this, &PhotoScanDialog::onExportMesh);
+        row->addWidget(exportMeshBtn_);
     }
 
     // ── ADVANCED PANEL (collapsible, floats above the bottom bar) ────────────
-    {
-        advPanel_ = new QWidget(this);
-        advPanel_->setObjectName(QStringLiteral("AdvPanel"));
-        advPanel_->setAttribute(Qt::WA_StyledBackground, true);
-        advPanel_->setStyleSheet(QStringLiteral("QWidget#AdvPanel { %1 }").arg(kPanelSS));
-        advPanel_->setVisible(false);
-        addShadow(advPanel_);
-
-        auto *fl = new QFormLayout(advPanel_);
-        fl->setContentsMargins(14, 10, 14, 10);
-        fl->setSpacing(7);
-        fl->setRowWrapPolicy(QFormLayout::WrapLongRows);
-
-        auto *fovLbl = new QLabel(tr("Camera FOV:"), advPanel_);
-        fovLbl->setStyleSheet(QStringLiteral(
-            "color:#8898b0; font-size:11px; background:transparent; border:none;"));
-        fovSpin_ = new QDoubleSpinBox(advPanel_);
-        fovSpin_->setRange(30.0, 150.0);
-        fovSpin_->setSingleStep(1.0);
-        fovSpin_->setValue(75.0);
-        fovSpin_->setSuffix(tr("°"));
-        fovSpin_->setFixedHeight(24);
-        fovSpin_->setToolTip(tr(
-            "Camera horizontal field-of-view. 75° suits most phone cameras. "
-            "Bundle adjustment refines this automatically."));
-        fl->addRow(fovLbl, fovSpin_);
-
-#ifdef Q_OS_ANDROID
-        // Camera2 API gives us exact, hardware-derived FOV from physical lens
-        // and sensor dimensions. No permission needed to read characteristics.
-        {
-            const float hfov = laserapp::AndroidCameraFovBridge::hfovForBackCamera();
-            if (hfov > 0.0f) {
-                fovSpin_->setValue(double(hfov));
-                fovSpin_->setToolTip(tr(
-                    "Camera FOV auto-read from Android Camera2 sensor data: %1°.\n"
-                    "This is the exact hardware value. Adjust only if scanning\n"
-                    "with the front-facing camera instead.").arg(hfov, 0, 'f', 1));
-            }
-        }
-#endif
-
-        denseMvsCheck_ = new QCheckBox(
-            tr("Dense depth pass (5–30× more surface points)"), advPanel_);
-#ifdef Q_OS_ANDROID
-        denseMvsCheck_->setChecked(false);
-#else
-        denseMvsCheck_->setChecked(true);
-#endif
-        denseMvsCheck_->setToolTip(tr(
-            "Run stereo disparity on all matched image pairs after SfM. "
-            "Produces a much denser point cloud. Disable to speed up reconstruction."));
-        fl->addRow(denseMvsCheck_);
-
-        isoSplatCheck_ = new QCheckBox(
-            tr("Iso-Splat Fusion — Gaussian splats (experimental)"), advPanel_);
-        isoSplatCheck_->setChecked(false);
-        isoSplatCheck_->setToolTip(tr(
-            "Use Iso-Splat Fusion instead of dense TSDF. Produces per-vertex colour. "
-            "Experimental."));
-        fl->addRow(isoSplatCheck_);
-
-        const bool sfmAvail = laserapp::isPhotogrammetryAvailable();
-#ifdef Q_OS_ANDROID
-        const QString noticeStr = sfmAvail
-            ? tr("✓ On-device SfM enabled — runs fully offline.")
-            : tr("⚠ OpenCV not compiled in — on-device SfM unavailable.");
-#else
-        const QString noticeStr = sfmAvail
-            ? tr("✓ Full SfM + bundle adjustment enabled.")
-            : tr("⚠ OpenCV not found — single-image AI depth will be used.");
-#endif
-        noticeLabel_ = new QLabel(noticeStr, advPanel_);
-        noticeLabel_->setWordWrap(true);
-        noticeLabel_->setStyleSheet(sfmAvail
-            ? QStringLiteral("color:#70c078; font-size:10px; background:transparent; border:none;")
-            : QStringLiteral("color:#d8982a; font-size:10px; background:transparent; border:none;"));
-        fl->addRow(noticeLabel_);
-
-        // ── Scan Illuminator (Arduino/ESP32 flash+laser control) ──────────────────────────
-        auto *illumLbl = new QLabel(tr("💡 Illuminator:"), advPanel_);
-        illumLbl->setStyleSheet(QStringLiteral(
-            "color:#8898b0; font-size:11px; background:transparent; border:none;"));
-        illumLbl->setToolTip(tr(
-            "Arduino or ESP32 connected via USB serial.\n"
-            "Firmware commands: FLASH <ms>  LASER ON/OFF  IR ON/OFF  STROBE <hz>\n"
-            "Flash fires before every capture — all cameras see the same light."));
-        auto *illumRow = new QHBoxLayout;
-        illumRow->setSpacing(5);
-#ifdef LASERAPP_USE_QT_SERIALPORT
-        illuminPortCombo_ = new QComboBox(advPanel_);
-        illuminPortCombo_->setFixedHeight(24);
-        illuminPortCombo_->setToolTip(tr("Serial port for Arduino/ESP32 illuminator"));
-        // Populate with available serial ports.
-        for (const QString &p : laserapp::ScanIlluminator::availableSerialPorts())
-            illuminPortCombo_->addItem(p);
-        if (illuminPortCombo_->count() == 0)
-            illuminPortCombo_->addItem(tr("(no ports)"));
-        illumRow->addWidget(illuminPortCombo_, 1);
-#else
-        auto *noSer = new QLabel(tr("(serial N/A on this platform)"), advPanel_);
-        noSer->setStyleSheet(QStringLiteral("color:#5a6878; font-size:10px; border:none;"));
-        illumRow->addWidget(noSer, 1);
-#endif
-        illuminConnectBtn_ = new QPushButton(tr("Connect"), advPanel_);
-        illuminConnectBtn_->setFixedHeight(24);
-        illuminConnectBtn_->setCheckable(true);
-        illuminConnectBtn_->setStyleSheet(QStringLiteral(
-            "QPushButton { background:rgba(18,38,68,0.88); border:1px solid rgba(40,80,140,0.55);"
-            "  border-radius:4px; color:#70a0d0; font-size:10px; padding:2px 8px; }"
-            "QPushButton:checked { background:rgba(18,60,28,0.88); border-color:rgba(40,140,60,0.6); color:#70d090; }"
-            "QPushButton:hover { border-color:#4a90d9; }"));
-        connect(illuminConnectBtn_, &QPushButton::clicked, this, [this](bool checked) {
-#ifdef LASERAPP_USE_QT_SERIALPORT
-            if (checked && illuminPortCombo_) {
-                illuminator_->connectSerial(illuminPortCombo_->currentText());
-                illuminConnectBtn_->setText(tr("Disconnect"));
-            } else {
-                illuminator_->disconnectAll();
-                illuminConnectBtn_->setText(tr("Connect"));
-                illuminConnectBtn_->setChecked(false);
-            }
-#endif
-        });
-        illumRow->addWidget(illuminConnectBtn_);
-        fl->addRow(illumLbl, new QWidget(advPanel_));  // label only row
-        fl->addRow(new QWidget(advPanel_), [illumRow]() -> QWidget* {
-            auto *w = new QWidget;
-            w->setLayout(illumRow);
-            return w;
-        }());
-    }
-
-    // ── Rig calibration row ───────────────────────────────────────────────────
-    {
-        const QString btnStyle = QStringLiteral(
-            "QPushButton { background:rgba(18,38,68,0.88); border:1px solid rgba(40,80,140,0.55);"
-            "  border-radius:4px; color:#70a0d0; font-size:10px; padding:2px 8px; }"
-            "QPushButton:hover { border-color:#4a90d9; }");
-
-        auto *rigLbl = new QLabel(tr("Rig Cal:"), advPanel_);
-        rigLbl->setStyleSheet(QStringLiteral("color:#90b0d0; font-size:10px;"));
-
-        rigCalibLoadBtn_ = new QPushButton(tr("Load .axisrig\u2026"), advPanel_);
-        rigCalibLoadBtn_->setFixedHeight(24);
-        rigCalibLoadBtn_->setStyleSheet(btnStyle);
-        connect(rigCalibLoadBtn_, &QPushButton::clicked,
-                this, &PhotoScanDialog::onLoadRigCalibration);
-
-        rigCalibRunBtn_ = new QPushButton(tr("Calibrate Rig\u2026"), advPanel_);
-        rigCalibRunBtn_->setFixedHeight(24);
-        rigCalibRunBtn_->setStyleSheet(btnStyle);
-        connect(rigCalibRunBtn_, &QPushButton::clicked,
-                this, &PhotoScanDialog::onRunRigCalibration);
-
-        rigCalibStatusLbl_ = new QLabel(tr("(none loaded)"), advPanel_);
-        rigCalibStatusLbl_->setStyleSheet(QStringLiteral("color:#6080a0; font-size:9px;"));
-
-        auto *rigBtnRow = new QHBoxLayout;
-        rigBtnRow->setSpacing(4);
-        rigBtnRow->addWidget(rigCalibLoadBtn_);
-        rigBtnRow->addWidget(rigCalibRunBtn_);
-        rigBtnRow->addStretch();
-        auto *rigBtnWidget = new QWidget(advPanel_);
-        rigBtnWidget->setLayout(rigBtnRow);
-
-        auto *flay = qobject_cast<QFormLayout*>(advPanel_->layout());
-        if (flay) {
-            flay->addRow(rigLbl, rigBtnWidget);
-            flay->addRow(new QWidget(advPanel_), rigCalibStatusLbl_);
-        }
-    }
+    buildAdvancedPanel();
 
     // Capture flash overlay — covers entire dialog briefly on each capture burst.
     captureFlashOverlay_ = new QWidget(this);
@@ -728,6 +574,16 @@ void PhotoScanDialog::buildUi()
 #ifdef Q_OS_ANDROID
     refreshSensorGuidance();
 #endif
+
+    // Mesh preview overlay — hidden until reconstruction succeeds
+    meshPreviewLabel_ = new QLabel(this);
+    meshPreviewLabel_->setFixedSize(176, 186);
+    meshPreviewLabel_->setAlignment(Qt::AlignTop | Qt::AlignHCenter);
+    meshPreviewLabel_->setStyleSheet(QStringLiteral(
+        "QLabel { background:rgba(8,12,22,0.92); color:#607080;"
+        "  border:1px solid rgba(40,60,100,0.5); border-radius:6px;"
+        "  padding:4px; font-size:9px; }"));
+    meshPreviewLabel_->hide();
 }
 
 // ─── Layout / Resize ─────────────────────────────────────────────────────────
@@ -780,6 +636,11 @@ void PhotoScanDialog::repositionOverlays()
                          H - kBottomBarH - advPanel_->height() - kMargin);
         advPanel_->raise();
     }
+    if (meshPreviewLabel_ && meshPreviewLabel_->isVisible()) {
+        meshPreviewLabel_->move(kMargin + kLeftPanelW + kMargin,
+                                H - kBottomBarH - meshPreviewLabel_->height() - kMargin);
+        meshPreviewLabel_->raise();
+    }
 }
 
 void PhotoScanDialog::setAdvancedVisible(bool visible)
@@ -806,7 +667,22 @@ void PhotoScanDialog::updatePhotoCountBadge()
 {
     if (!photoCountBadge_) return;
     const int n = photoList_ ? photoList_->count() : 0;
-    photoCountBadge_->setText(tr("%n photo(s)", nullptr, n));
+    // Show a "need 5+" hint when the count is below the reliable reconstruction threshold.
+    const QString text = (n < 5)
+        ? tr("%n photo(s) \u2014 need 5+", nullptr, n)
+        : tr("%n photo(s)", nullptr, n);
+    photoCountBadge_->setText(text);
+    // Colour: red = insufficient, orange = marginal, blue = good.
+    const QString textCol = (n < 5)  ? QStringLiteral("#ff8888")
+                          : (n < 10) ? QStringLiteral("#eebb44")
+                                     : QStringLiteral("#70b0ff");
+    const QString bgRgba  = (n < 5)  ? QStringLiteral("50,15,15,0.55")
+                          : (n < 10) ? QStringLiteral("50,40,12,0.55")
+                                     : QStringLiteral("25,55,100,0.55");
+    photoCountBadge_->setStyleSheet(QStringLiteral(
+        "color:%1; font-size:11px; font-weight:600; border:none;"
+        "background:rgba(%2); border-radius:10px; padding:2px 10px;")
+        .arg(textCol, bgRgba));
 }
 
 // ─── Shared shot-history sync ─────────────────────────────────────────────────
@@ -898,6 +774,52 @@ void PhotoScanDialog::onAddPhotos()
     syncShotHistoryToPoseGuides();
 }
 
+void PhotoScanDialog::dragEnterEvent(QDragEnterEvent *event)
+{
+    if (!event->mimeData()->hasUrls()) { event->ignore(); return; }
+    const QStringList exts{ QStringLiteral("jpg"), QStringLiteral("jpeg"),
+                             QStringLiteral("png"), QStringLiteral("webp"),
+                             QStringLiteral("bmp"), QStringLiteral("tif"),
+                             QStringLiteral("tiff") };
+    for (const QUrl &url : event->mimeData()->urls())
+        if (url.isLocalFile() &&
+            exts.contains(QFileInfo(url.toLocalFile()).suffix().toLower()))
+            { event->acceptProposedAction(); return; }
+    event->ignore();
+}
+
+void PhotoScanDialog::dropEvent(QDropEvent *event)
+{
+    if (!event->mimeData()->hasUrls()) return;
+    const QStringList exts{ QStringLiteral("jpg"), QStringLiteral("jpeg"),
+                             QStringLiteral("png"), QStringLiteral("webp"),
+                             QStringLiteral("bmp"), QStringLiteral("tif"),
+                             QStringLiteral("tiff") };
+    int added = 0;
+    for (const QUrl &url : event->mimeData()->urls()) {
+        if (!url.isLocalFile()) continue;
+        const QString f = url.toLocalFile();
+        if (!exts.contains(QFileInfo(f).suffix().toLower())) continue;
+        bool dup = false;
+        for (int i = 0; i < photoList_->count(); ++i)
+            if (photoList_->item(i)->data(kPhotoPathRole).toString() == f)
+                { dup = true; break; }
+        if (dup) continue;
+        auto *item = new QListWidgetItem(QFileInfo(f).fileName(), photoList_);
+        item->setToolTip(f);
+        item->setData(kPhotoPathRole, f);
+        const QPixmap thumb = loadThumbnail(f);
+        if (!thumb.isNull()) item->setIcon(QIcon(thumb));
+        ++added;
+    }
+    if (added > 0) {
+        event->acceptProposedAction();
+        reconstructBtn_->setEnabled(true);
+        updatePhotoCountBadge();
+        syncShotHistoryToPoseGuides();
+    }
+}
+
 void PhotoScanDialog::onRemoveSelected()
 {
     const QList<QListWidgetItem *> sel = photoList_->selectedItems();
@@ -963,6 +885,13 @@ void PhotoScanDialog::onCapturedFromCamera(const QImage &frame,
 
 void PhotoScanDialog::setRunning(bool running)
 {
+    if (running) {
+        // Persist advanced settings so they survive dialog close/reopen
+        QSettings ps(QStringLiteral("AxisGlam"), QStringLiteral("PhotoScan"));
+        if (fovSpin_)       ps.setValue(QStringLiteral("fov"),      fovSpin_->value());
+        if (denseMvsCheck_) ps.setValue(QStringLiteral("denseMvs"), denseMvsCheck_->isChecked());
+    }
+
     addPhotosBtn_   ->setEnabled(!running);
     removeBtn_      ->setEnabled(!running && !photoList_->selectedItems().isEmpty());
     clearBtn_       ->setEnabled(!running);
@@ -975,7 +904,23 @@ void PhotoScanDialog::setRunning(bool running)
         captureShotBtn_->setEnabled(!running && cameraPanel_ && cameraPanel_->isCameraRunning());
     if (running) {
         progressBar_->setValue(0);
-        statusLabel_->setText(tr("Reconstructing…"));
+        lastProgressMsg_ = tr("Reconstructing\u2026");
+        statusLabel_->setText(lastProgressMsg_);
+        reconStartMs_ = QDateTime::currentMSecsSinceEpoch();
+        if (!reconTimer_) {
+            reconTimer_ = new QTimer(this);
+            reconTimer_->setInterval(1000);
+            connect(reconTimer_, &QTimer::timeout, this, [this]() {
+                const qint64 sec = (QDateTime::currentMSecsSinceEpoch() - reconStartMs_) / 1000;
+                statusLabel_->setText(
+                    QStringLiteral("%1:%2  \u00b7  ")
+                        .arg(sec / 60).arg(sec % 60, 2, 10, QLatin1Char('0'))
+                    + lastProgressMsg_);
+            });
+        }
+        reconTimer_->start();
+    } else {
+        if (reconTimer_) reconTimer_->stop();
     }
 }
 

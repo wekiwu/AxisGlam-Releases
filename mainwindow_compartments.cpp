@@ -1076,6 +1076,10 @@ void MainWindow::createRightRailCompartment() {
 		generatorPanel_->addGenerator(QStringLiteral("Special"), QStringLiteral("Slice Mesh (STL/OBJ)"), generate3dSlicesAction_);
 		generatorPanel_->addGenerator(QStringLiteral("Special"), QStringLiteral("UV Subsurface Engraving"), ssleLaserAction_);
 
+#ifdef LASERAPP_USE_QT_QML
+		generatorPanel_->addGenerator(QStringLiteral("Scripting"), QStringLiteral("Script Generator"), jsGeneratorAction_);
+#endif
+
 		// Blueprints — user-defined parametric generators
 		generatorPanel_->addGenerator(QStringLiteral("Blueprints"), QStringLiteral("Create Blueprint"), createBlueprintAction_);
 

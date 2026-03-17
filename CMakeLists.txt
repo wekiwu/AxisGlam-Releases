@@ -1023,8 +1023,15 @@ target_sources(LaserApp PRIVATE
     patchmatch_mvs.cpp
     rig_calibration.h
     rig_calibration.cpp
+    mesh_texture.h
+    mesh_texture.cpp
+    js_generator_canvas.h
+    js_generator_canvas.cpp
+    js_generator_dialog.h
+    js_generator_dialog.cpp
     photo_scan_dialog.h
     photo_scan_dialog.cpp
+    photo_scan_dialog_advanced.cpp
     photo_scan_dialog_rig.cpp
     photo_scan_dialog_reconstruct.cpp
     photo_scan_dialog_sensors.cpp

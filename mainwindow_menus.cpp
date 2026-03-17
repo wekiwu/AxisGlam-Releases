@@ -1945,6 +1945,12 @@ void MainWindow::createActions() {
 			showGeneratorOverlay(QStringLiteral("blueprint"));
 		});
 
+#ifdef LASERAPP_USE_QT_QML
+		jsGeneratorAction_ = new QAction(tr("Script Generator…"), this);
+		connect(jsGeneratorAction_, &QAction::triggered,
+		        this, &MainWindow::onJsGenerator);
+#endif
+
 		toggleRuidaEmulatorAction_ = new QAction("Ruida &Emulator Server", this);
 		toggleRuidaEmulatorAction_->setCheckable(true);
 		toggleRuidaEmulatorAction_->setChecked(false);

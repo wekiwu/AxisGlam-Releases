@@ -8,6 +8,7 @@
 #include <QSharedPointer>
 #include <functional>
 #include "mesh_import.h"
+#include "mesh_texture.h"
 #include "tsdf_volume.h"
 #include "iso_splat_fusion.h"
 #include "rig_calibration.h"
@@ -112,5 +113,22 @@ TriangleMesh singleImageToMesh(const QImage              &image,
 
 /// Returns true when OpenCV SfM is compiled in.
 bool isPhotogrammetryAvailable();
+
+/// Extended result from runPhotogrammetryFull().
+struct PhotogrammetryResult {
+    TriangleMesh  mesh;           ///< Reconstructed geometry (always attempted)
+    TexturedMesh  texturedMesh;   ///< Photo-textured mesh (valid when SfM succeeded)
+    QString       error;          ///< Non-empty on failure or partial failure
+    bool ok() const { return mesh.isValid(); }
+};
+
+/// Like runPhotogrammetry() but also performs texture projection using the
+/// BA-refined camera poses.  The texturedMesh field is valid only when
+/// OpenCV SfM completed successfully.
+PhotogrammetryResult runPhotogrammetryFull(
+    const QVector<QString>                    &imagePaths,
+    const PhotogrammetryParams                &params       = {},
+    const QVector<PhotogrammetryShotMetadata> *shotMetadata = nullptr,
+    PhotogrammetryProgressFn                   progress     = nullptr);
 
 } // namespace laserapp

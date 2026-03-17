@@ -14,6 +14,8 @@
 #  include <opencv2/calib3d.hpp>
 #  include "patchmatch_mvs.h"
 #endif
+#include "mesh_texture.h"
+#include <set>
 
 #ifdef LASERAPP_USE_ONNXRUNTIME
 #  include "ai/ai_model_runner.h"
@@ -261,6 +263,14 @@ static double imuPairDiversityScore(const PhotogrammetryShotMetadata &a,
 struct SfMResult {
     QVector<QVector3D> sparseCloud;
     QVector<DepthFrame> depthFrames;  ///< Populated when dense MVS + TSDF enabled
+    // ── Fields for texture projection ──────────────────────────────────────────
+    QVector<CameraPose> finalPoses;   ///< BA-refined world-to-camera poses (one per input image)
+    double              fFinal = 0.0; ///< Final refined focal length (pixels)
+    double              ccx    = 0.0; ///< Principal point cx
+    double              ccy    = 0.0; ///< Principal point cy
+    int                 imageW = 0;   ///< Downscaled image width feed to SfM
+    int                 imageH = 0;
+    QVector<double>     imgScales;    ///< Downscale factors (original/downscaled)
     bool ok() const { return !sparseCloud.isEmpty(); }
 };
 
@@ -419,11 +429,41 @@ static SfMResult runSfMPipeline(
             for (int b = a + 1; b < N; ++b)
                 tryMatchPair(a, b);
     } else {
-        // Sequential + skip-1 + two loop-closure pairs
-        for (int a = 0; a < N - 1; ++a)  tryMatchPair(a, a + 1);
-        for (int a = 0; a < N - 2; ++a)  tryMatchPair(a, a + 2);
-        tryMatchPair(N - 1, 0);
-        tryMatchPair(N - 2, 0);
+        // BoW-lite: build a 128-D mean-descriptor signature per image, rank all
+        // pairs by L2 signature distance (cheap proxy for visual similarity),
+        // then run full geometric verification on the top-K neighbours only.
+        // Covers cross-ring pairs (e.g. image 0 ↔ image 35 around a car) that
+        // sequential+skip-1 misses, without O(N²) full SIFT matching cost.
+        const int kTop = std::min(N - 1, 12);
+        QVector<cv::Mat> sigs(N);
+        for (int i = 0; i < N; ++i) {
+            const int rows = std::min(200, allDesc[i].rows);
+            if (rows > 0)
+                cv::reduce(allDesc[i].rowRange(0, rows), sigs[i], 0, cv::REDUCE_AVG, CV_32F);
+            else
+                sigs[i] = cv::Mat::zeros(1, 128, CV_32F);
+        }
+        std::set<std::pair<int,int>> attempted;
+        auto tryUnique = [&](int a, int b) {
+            if (a > b) std::swap(a, b);
+            if (!attempted.insert({a, b}).second) return;
+            tryMatchPair(a, b);
+        };
+        for (int a = 0; a < N; ++a) {
+            std::vector<std::pair<float, int>> dists;
+            dists.reserve(N - 1);
+            for (int b = 0; b < N; ++b) {
+                if (b == a) continue;
+                dists.emplace_back(float(cv::norm(sigs[a] - sigs[b])), b);
+            }
+            const int take = std::min(kTop, (int)dists.size());
+            std::partial_sort(dists.begin(), dists.begin() + take, dists.end());
+            for (int k = 0; k < take; ++k)
+                tryUnique(a, dists[k].second);
+        }
+        // Always guarantee loop-closure pairs regardless of signature similarity.
+        tryUnique(N - 1, 0);
+        if (N >= 3) tryUnique(N - 2, 0);
     }
 
     if (allPairs.isEmpty()) {
@@ -666,6 +706,87 @@ static SfMResult runSfMPipeline(
     }
     cloud = removeOutliers(cloud, 3.0);
 
+    // ── Phase 6.5: Loop closure ────────────────────────────────────────────────
+    // After all cameras are registered, scan for unmatched pairs of registered
+    // cameras.  BoW-lite signature distance pre-filters candidates cheaply; full
+    // geometric verification runs only on the top-3 candidates per camera.
+    // Handles closure on looped trajectories (e.g. 360° around an object) where
+    // the first and last registered images share content but were not adjacent in
+    // the Phase 4 match graph.
+    if (N > 4) {
+        // Build set of already-matched pairs for O(1) lookup
+        QSet<quint64> matched;
+        matched.reserve(allPairs.size());
+        for (const auto &pm : allPairs) {
+            const int lo = std::min(pm.i, pm.j), hi = std::max(pm.i, pm.j);
+            matched.insert(quint64(lo) * quint64(N) + quint64(hi));
+        }
+        // BoW-lite signatures (mean over ≤200 descriptors per image)
+        QVector<cv::Mat> lcSigs(N);
+        for (int i = 0; i < N; ++i) {
+            const int rows = std::min(200, allDesc[i].rows);
+            if (rows > 0)
+                cv::reduce(allDesc[i].rowRange(0, rows), lcSigs[i], 0, cv::REDUCE_AVG, CV_32F);
+            else
+                lcSigs[i] = cv::Mat::zeros(1, 128, CV_32F);
+        }
+        std::set<std::pair<int,int>> lcAttempted;
+        int lcAdded = 0;
+        for (int i = 0; i < N; ++i) {
+            if (!poses[i].valid) continue;
+            std::vector<std::pair<float,int>> dists;
+            dists.reserve(N);
+            for (int j = i + 1; j < N; ++j) {
+                if (!poses[j].valid) continue;
+                if (matched.contains(quint64(i) * quint64(N) + quint64(j))) continue;
+                dists.emplace_back(float(cv::norm(lcSigs[i] - lcSigs[j])), j);
+            }
+            if (dists.empty()) continue;
+            const int take = std::min(3, int(dists.size()));
+            std::partial_sort(dists.begin(), dists.begin() + take, dists.end());
+            for (int k = 0; k < take; ++k) {
+                if (dists[k].first > 2.0f) break;   // BoW L2 threshold: reject very dissimilar views
+                const int j = dists[k].second;
+                if (!lcAttempted.insert({i, j}).second) continue;
+                const int prevCount = allPairs.size();
+                tryMatchPair(i, j);
+                if (allPairs.size() == prevCount) continue;   // geometric verification failed
+                const int newIdx = allPairs.size() - 1;
+                PairMatch &pm = allPairs[newIdx];
+                // Note: tryMatchPair already guarantees eInliers >= params.minInliers before appending.
+                // Triangulate new loop-closure correspondence set
+                const cv::Mat PA = buildP(K, poses[pm.i]);
+                const cv::Mat PB = buildP(K, poses[pm.j]);
+                cv::Mat pts4D;
+                cv::triangulatePoints(PA, PB, pm.ptsI, pm.ptsJ, pts4D);
+                const CameraPose &ref = poses[pm.i];
+                for (int jj = 0; jj < pts4D.cols; ++jj) {
+                    const double w = pts4D.at<double>(3, jj);
+                    if (std::abs(w) < 1e-10) continue;
+                    const double X = pts4D.at<double>(0, jj) / w;
+                    const double Y = pts4D.at<double>(1, jj) / w;
+                    const double Z = pts4D.at<double>(2, jj) / w;
+                    const double d = ref.R.at<double>(2,0)*X + ref.R.at<double>(2,1)*Y
+                                   + ref.R.at<double>(2,2)*Z + ref.t.at<double>(2);
+                    if (d <= 0.0 || d > 1e5) continue;
+                    point3dForKp[pm.i][pm.kpI[jj]] = cv::Point3d(X, Y, Z);
+                    point3dForKp[pm.j][pm.kpJ[jj]] = cv::Point3d(X, Y, Z);
+                }
+                matchRecords.append({pm.i, pm.j,
+                                     pm.ptsI, pm.ptsJ,
+                                     QVector<int>(pm.kpI.begin(), pm.kpI.end()),
+                                     QVector<int>(pm.kpJ.begin(), pm.kpJ.end())});
+                pm.triangulated = true;
+                matched.insert(quint64(i) * quint64(N) + quint64(j));
+                adjacent[pm.i].append(newIdx);
+                adjacent[pm.j].append(newIdx);
+                ++lcAdded;
+            }
+        }
+        if (lcAdded > 0)
+            report(QStringLiteral("Loop closure: %1 new constraint(s) added").arg(lcAdded));
+    }
+
     // Radial distortion (k1,k2) — zero initially, updated by Ceres BA, used in MVS.
     cv::Mat distCoeffs = cv::Mat::zeros(4, 1, CV_64F);
 
@@ -900,6 +1021,83 @@ static SfMResult runSfMPipeline(
 #endif  // LASERAPP_USE_CERES_BA
     }
 
+    // ── Phase 7.5: Second-pass loop closure (refined poses) ───────────────────
+    // After BA has refined K and all camera poses, re-run the same BoW-lite loop
+    // closure logic to catch pairs that failed geometric verification on the
+    // noisy initial poses but now verify cleanly on BA-refined poses.
+    // This is particularly effective on looped trajectories where images 0 and N-1
+    // share content but phase-6.5 missed them due to poor pose estimates at the
+    // time of first registration.
+    if (N > 4) {
+        QSet<quint64> matched2;
+        matched2.reserve(allPairs.size());
+        for (const auto &pm : allPairs) {
+            const int lo = std::min(pm.i, pm.j), hi = std::max(pm.i, pm.j);
+            matched2.insert(quint64(lo) * quint64(N) + quint64(hi));
+        }
+        QVector<cv::Mat> lcSigs2(N);
+        for (int i = 0; i < N; ++i) {
+            const int rows = std::min(200, allDesc[i].rows);
+            if (rows > 0)
+                cv::reduce(allDesc[i].rowRange(0, rows), lcSigs2[i], 0, cv::REDUCE_AVG, CV_32F);
+            else
+                lcSigs2[i] = cv::Mat::zeros(1, 128, CV_32F);
+        }
+        std::set<std::pair<int,int>> lcAttempted2;
+        int lcAdded2 = 0;
+        for (int i = 0; i < N; ++i) {
+            if (!poses[i].valid) continue;
+            std::vector<std::pair<float,int>> dists;
+            dists.reserve(N);
+            for (int j = i + 1; j < N; ++j) {
+                if (!poses[j].valid) continue;
+                if (matched2.contains(quint64(i) * quint64(N) + quint64(j))) continue;
+                dists.emplace_back(float(cv::norm(lcSigs2[i] - lcSigs2[j])), j);
+            }
+            if (dists.empty()) continue;
+            const int take = std::min(3, int(dists.size()));
+            std::partial_sort(dists.begin(), dists.begin() + take, dists.end());
+            for (int k = 0; k < take; ++k) {
+                if (dists[k].first > 2.0f) break;
+                const int j = dists[k].second;
+                if (!lcAttempted2.insert({i, j}).second) continue;
+                const int prevCount = allPairs.size();
+                tryMatchPair(i, j);
+                if (allPairs.size() == prevCount) continue;
+                const int newIdx = allPairs.size() - 1;
+                PairMatch &pm = allPairs[newIdx];
+                const cv::Mat PA = buildP(K, poses[pm.i]);
+                const cv::Mat PB = buildP(K, poses[pm.j]);
+                cv::Mat pts4D;
+                cv::triangulatePoints(PA, PB, pm.ptsI, pm.ptsJ, pts4D);
+                const CameraPose &ref = poses[pm.i];
+                for (int jj = 0; jj < pts4D.cols; ++jj) {
+                    const double w = pts4D.at<double>(3, jj);
+                    if (std::abs(w) < 1e-10) continue;
+                    const double X = pts4D.at<double>(0, jj) / w;
+                    const double Y = pts4D.at<double>(1, jj) / w;
+                    const double Z = pts4D.at<double>(2, jj) / w;
+                    const double d = ref.R.at<double>(2,0)*X + ref.R.at<double>(2,1)*Y
+                                   + ref.R.at<double>(2,2)*Z + ref.t.at<double>(2);
+                    if (d <= 0.0 || d > 1e5) continue;
+                    point3dForKp[pm.i][pm.kpI[jj]] = cv::Point3d(X, Y, Z);
+                    point3dForKp[pm.j][pm.kpJ[jj]] = cv::Point3d(X, Y, Z);
+                }
+                matchRecords.append({pm.i, pm.j,
+                                     pm.ptsI, pm.ptsJ,
+                                     QVector<int>(pm.kpI.begin(), pm.kpI.end()),
+                                     QVector<int>(pm.kpJ.begin(), pm.kpJ.end())});
+                pm.triangulated = true;
+                matched2.insert(quint64(i) * quint64(N) + quint64(j));
+                adjacent[pm.i].append(newIdx);
+                adjacent[pm.j].append(newIdx);
+                ++lcAdded2;
+            }
+        }
+        if (lcAdded2 > 0)
+            report(QStringLiteral("Loop closure (2nd pass, refined poses): %1 new constraint(s)").arg(lcAdded2));
+    }
+
     // ── Phase 8: Dense MVS ─────────────────────────────────────────────────────
     // SGBM stereo on verified matchRecord pairs using BA-refined poses.
     // Baseline filter: only pairs with baseline in [0.15×, 4×] median baseline —
@@ -1048,10 +1246,22 @@ static SfMResult runSfMPipeline(
     if (cloud.size() < 20) {
         if (errorOut)
             *errorOut = QStringLiteral("SfM produced too few 3-D points (%1). "
-                "Try more photos with ≥50% overlap between consecutive shots.").arg(cloud.size());
+                "Try more photos with \u226550% overlap between consecutive shots.").arg(cloud.size());
         return {};
     }
-    return SfMResult{std::move(cloud), std::move(depthFrames)};
+
+    // Populate pose data for downstream texture projection.
+    SfMResult sfmOut;
+    sfmOut.sparseCloud = std::move(cloud);
+    sfmOut.depthFrames = std::move(depthFrames);
+    sfmOut.finalPoses  = std::move(poses);
+    sfmOut.fFinal      = fShared;
+    sfmOut.ccx         = ccx;
+    sfmOut.ccy         = ccy;
+    sfmOut.imageW      = imgSize.width;
+    sfmOut.imageH      = imgSize.height;
+    sfmOut.imgScales   = scales;
+    return sfmOut;
 }
 #endif // LASERAPP_USE_PHOTOGRAMMETRY
 
@@ -1119,6 +1329,97 @@ TriangleMesh runPhotogrammetry(const QVector<QString>       &imagePaths,
     if (!fallbackErr.isEmpty() && errorOut)
         *errorOut += (errorOut->isEmpty() ? QString() : QStringLiteral("\n")) + fallbackErr;
     return fallbackMesh;
+}
+
+// ─── runPhotogrammetryFull ────────────────────────────────────────────────────
+// Like runPhotogrammetry() but also attempts photo texture projection onto the
+// mesh using the BA-refined camera poses.  The TexturedMesh in the result is
+// valid only when OpenCV SfM ran (not in single-image fallback mode).
+
+PhotogrammetryResult runPhotogrammetryFull(
+    const QVector<QString>                    &imagePaths,
+    const PhotogrammetryParams                &params,
+    const QVector<PhotogrammetryShotMetadata> *shotMetadata,
+    PhotogrammetryProgressFn                   progress)
+{
+    PhotogrammetryResult out;
+    if (imagePaths.isEmpty()) { out.error = QStringLiteral("No images provided"); return out; }
+
+#ifdef LASERAPP_USE_PHOTOGRAMMETRY
+    if (!params.singleImageMode && imagePaths.size() >= 2) {
+        if (progress) progress({0, 1, QStringLiteral("Starting SfM reconstruction...")});
+        QString sfmError;
+        SfMResult result = runSfMPipeline(imagePaths, params, shotMetadata, progress, &sfmError);
+        if (result.ok()) {
+            // Mesh extraction (same logic as runPhotogrammetry)
+            if (params.enableIsoSplatFusion && !result.depthFrames.isEmpty()) {
+                auto isfResult = runIsoSplatFusion(
+                    result.depthFrames, result.sparseCloud, params.isoSplatParams,
+                    progress ? [&](const IsoSplatProgress &p) {
+                        progress({p.step, p.totalSteps, p.message});
+                    } : IsoSplatProgressFn{});
+                out.error = isfResult.error;
+                out.mesh  = isfResult.mesh;
+            } else if (params.enableTsdfFusion && !result.depthFrames.isEmpty()) {
+                out.mesh = tsdfFusionToMesh(result.depthFrames, result.sparseCloud,
+                                             params.tsdfResolution);
+            } else {
+                const int res = (params.enableDenseMVS && result.sparseCloud.size() > 10000)
+                                ? params.denseMeshResolution : params.meshResolution;
+                out.mesh = pointCloudToMesh(result.sparseCloud, res);
+            }
+
+            // Texture projection using BA-refined poses
+            if (out.mesh.isValid()) {
+                if (progress) progress({0, 1, QStringLiteral("Projecting textures...")});
+                const int N = imagePaths.size();
+                QVector<CameraTextureRecord> camRecs;
+                camRecs.reserve(N);
+                for (int i = 0; i < N; ++i) {
+                    const CameraPose &p = result.finalPoses[i];
+                    if (!p.valid) continue;
+                    CameraTextureRecord rec;
+                    for (int r = 0; r < 3; ++r)
+                        for (int c = 0; c < 3; ++c)
+                            rec.R[r * 3 + c] = float(p.R.at<double>(r, c));
+                    for (int r = 0; r < 3; ++r)
+                        rec.t[r] = float(p.t.at<double>(r));
+                    // Intrinsics: undo downscale to map to original image coordinates
+                    const double s = (i < result.imgScales.size()) ? result.imgScales[i] : 1.0;
+                    rec.fx = float(result.fFinal / s);
+                    rec.fy = float(result.fFinal / s);
+                    rec.cx = float(result.ccx    / s);
+                    rec.cy = float(result.ccy    / s);
+                    // Actual original image dimensions (read quickly via header only)
+                    QImageReader rdr(imagePaths[i]);
+                    rdr.setAutoTransform(true);
+                    const QSize sz = rdr.size();
+                    rec.imageW = sz.isValid() ? sz.width()  : int(result.imageW / s);
+                    rec.imageH = sz.isValid() ? sz.height() : int(result.imageH / s);
+                    camRecs.append(rec);
+                }
+                QVector<QString> validPaths;
+                validPaths.reserve(N);
+                for (int i = 0; i < N; ++i)
+                    if (result.finalPoses[i].valid) validPaths.append(imagePaths[i]);
+                out.texturedMesh = projectTextures(out.mesh, validPaths, camRecs, 2048);
+            }
+            return out;
+        }
+        out.error = sfmError + QStringLiteral("\nFalling back to single-image depth.");
+    }
+#endif
+
+    // Single-image fallback — no texture
+    QImageReader rdr0(imagePaths[0]);
+    rdr0.setAutoTransform(true);
+    const QImage img = rdr0.read();
+    if (img.isNull()) { out.error = QStringLiteral("Cannot load: ") + imagePaths[0]; return out; }
+    QString fallbackErr;
+    out.mesh = singleImageToMesh(img, params, &fallbackErr);
+    if (!fallbackErr.isEmpty())
+        out.error += (out.error.isEmpty() ? QString() : QStringLiteral("\n")) + fallbackErr;
+    return out;
 }
 
 } // namespace laserapp

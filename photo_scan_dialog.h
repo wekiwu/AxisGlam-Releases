@@ -8,12 +8,15 @@
 #include <QTemporaryDir>
 #include <atomic>
 #include "mesh_import.h"
+#include "mesh_texture.h"
 #include "scan_orchestrator.h"
 #include "scan_illuminator.h"
 #include "photo_scan_camera_panel.h"
 #include "photogrammetry_pipeline.h"
 #include "rig_calibration.h"
 
+class QDragEnterEvent;
+class QDropEvent;
 class QCheckBox;
 class QDoubleSpinBox;
 class QFrame;
@@ -46,6 +49,8 @@ public:
 protected:
     void resizeEvent(QResizeEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
+    void dragEnterEvent(QDragEnterEvent *event) override;  ///< Accept image file drops
+    void dropEvent(QDropEvent *event) override;            ///< Load dropped image files
 
 private slots:
     void onAddPhotos();
@@ -61,9 +66,11 @@ private slots:
     void onLoadRigCalibration(); ///< Load .axisrig calibration file
     void onRunRigCalibration();  ///< Guide user through rig calibration capture
     void updateRigCalibStatus(); ///< Refresh the rig cal status label
+    void onExportMesh();         ///< Export reconstructed mesh as OBJ (textured) or PLY
 
 private:
     void buildUi();
+    void buildAdvancedPanel();   ///< extracted to photo_scan_dialog_advanced.cpp
     void repositionOverlays();
     void setRunning(bool running);
     void setAdvancedVisible(bool visible);
@@ -107,6 +114,7 @@ private:
     QProgressBar *progressBar_       = nullptr;
     QLabel      *statusLabel_        = nullptr;
     QLabel      *noticeLabel_        = nullptr;
+    QPushButton *exportMeshBtn_      = nullptr;  ///< "Export OBJ / PLY…" (shown after reconstruction)
 
     // ── Advanced panel overlay (collapsible, above bottom bar) ────────────────
     QWidget       *advPanel_         = nullptr;
@@ -132,9 +140,17 @@ private:
 #endif
 
     static QPixmap loadThumbnail(const QString &path);
+    static QPixmap renderMeshPreview(const laserapp::TriangleMesh &mesh, QSize size);
 
-    struct ReconResult { laserapp::TriangleMesh mesh; QString error; };
+    // ── Reconstruction elapsed timer & mesh preview ───────────────────────────
+    QTimer  *reconTimer_      = nullptr;  ///< 1-Hz tick during reconstruction
+    qint64   reconStartMs_    = 0;        ///< QDateTime epoch ms when recon started
+    QString  lastProgressMsg_;            ///< last phase message for elapsed display
+    QLabel  *meshPreviewLabel_ = nullptr; ///< software-rendered mesh preview overlay
+
+    struct ReconResult { laserapp::TriangleMesh mesh; laserapp::TexturedMesh texturedMesh; QString error; };
     QFutureWatcher<ReconResult> watcher_;
     laserapp::TriangleMesh      mesh_;
+    laserapp::TexturedMesh      texturedMesh_;
     QSharedPointer<std::atomic<bool>> cancelRequested_;
 };

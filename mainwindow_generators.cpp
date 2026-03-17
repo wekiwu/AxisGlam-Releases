@@ -8,6 +8,9 @@
 #include "blueprint_types.h"
 #include "generator_panel_widget.h"
 #include "third_party/qrcodegen/qrcodegen.hpp"
+#ifdef LASERAPP_USE_QT_QML
+#  include "js_generator_dialog.h"
+#endif
 
 #include <QApplication>
 #include <QDir>
@@ -19,6 +22,31 @@
 #include <cmath>
 #include <algorithm>
 #include <random>
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  JS Script Generator
+// ─────────────────────────────────────────────────────────────────────────────
+#ifdef LASERAPP_USE_QT_QML
+void MainWindow::onJsGenerator()
+{
+    auto *dlg = new laserapp::JsGeneratorDialog(this);
+    connect(dlg, &laserapp::JsGeneratorDialog::shapesGenerated,
+            this, [this](const QVector<laserapp::SvgShape> &shapes) {
+        if (shapes.isEmpty()) return;
+        ensureStructuredForGenerator();
+        laserapp::SvgDocument before = *structuredDoc_;
+        laserapp::SvgDocument newDoc = before;
+        const int layerIdx = qBound(0, activeLayerIndex_, int(newDoc.layers.size()) - 1);
+        for (auto s : shapes) {
+            s.layerIndex = layerIdx;
+            newDoc.shapes.push_back(s);
+        }
+        undoStack_.push(new ReplaceDocumentCommand(this, tr("Script Generator"), before, newDoc));
+    });
+    dlg->setAttribute(Qt::WA_DeleteOnClose);
+    dlg->show();
+}
+#endif
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Blueprint marketplace — installed generator discovery
