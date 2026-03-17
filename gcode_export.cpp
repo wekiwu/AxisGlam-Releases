@@ -968,29 +968,58 @@ GcodeResult generateGrblLaserGcode(const SvgDocument &doc, const GcodeSettings &
 							absolute,
 							curMm);
 					} else {
-						const int cornerPowerParam = (layer.cornerPowerS >= 0) ? layer.cornerPowerS : layer.minPowerS;
-						emitPathAsPolylinesLaserWithSettings(
-							lines,
-							scenePath,
-							vb,
-							s,
-							s.rapidRateMmPerMin,
-							shapeFeed,
-							shapePowerS,
-							useM4,
-							emitPower,
-							s.simplifyEpsilon,
-							effectiveKerfOffset,
-							layer.leadInMm,
-							layer.leadOutMm,
-							layer.dashOnMm,
-							layer.dashOffMm,
-							layer.cornerRampMm,
-							cornerPowerParam,
-							layer.cornerFeedScale,
-							reverse,
-							absolute,
-							curMm);
+						// G2/G3 arc fast path: emit a full circle as a single G2 command
+						// for Circle shapes with no non-uniform transform, no wobble, and no
+						// lead-in/out or dashes that would conflict with arc continuity.
+						bool usedArcFastPath = false;
+						if (shapePtr->type == SvgShapeType::Circle
+								&& shapePtr->transform.isIdentity()
+								&& !layer.wobbleEnabled
+								&& !s.rotaryEnabled
+								&& layer.dashOnMm <= 0.0
+								&& layer.leadInMm <= 0.0
+								&& layer.leadOutMm <= 0.0) {
+							// Center in scene space: translate is already included in p1 via
+							// shapeToScenePath, but for the fast path we derive it directly.
+							const QPointF centerSvg(shapePtr->p1.x() + shapePtr->translate.x(),
+													shapePtr->p1.y() + shapePtr->translate.y());
+							const double rSvg  = shapePtr->rect.width();
+							const QPointF centerMm = svgToMachine(centerSvg, vb, s);
+							const double rMm = rSvg * s.mmPerSvgUnit;
+							const double arcRadius = rMm + effectiveKerfOffset;
+							if (arcRadius > 1e-9) {
+								emitCircleAsArcLaser(lines, centerMm, arcRadius,
+													 s.rapidRateMmPerMin, shapeFeed,
+													 shapePowerS, useM4, emitPower,
+													 absolute, curMm);
+								usedArcFastPath = true;
+							}
+						}
+						if (!usedArcFastPath) {
+							const int cornerPowerParam = (layer.cornerPowerS >= 0) ? layer.cornerPowerS : layer.minPowerS;
+							emitPathAsPolylinesLaserWithSettings(
+								lines,
+								scenePath,
+								vb,
+								s,
+								s.rapidRateMmPerMin,
+								shapeFeed,
+								shapePowerS,
+								useM4,
+								emitPower,
+								s.simplifyEpsilon,
+								effectiveKerfOffset,
+								layer.leadInMm,
+								layer.leadOutMm,
+								layer.dashOnMm,
+								layer.dashOffMm,
+								layer.cornerRampMm,
+								cornerPowerParam,
+								layer.cornerFeedScale,
+								reverse,
+								absolute,
+								curMm);
+						}
 					}
 				} else {
 					emitPathAsPolylinesSpindleWithSettings(

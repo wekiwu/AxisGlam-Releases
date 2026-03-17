@@ -99,6 +99,12 @@ public:
 	std::function<void()> onJobPaused;
 	std::function<void()> onJobResumed;
 	std::function<void(bool success)> onJobCompleted;
+	// Called when a [PRB:x,y,z:c] probe result is received. contact=true means probe made contact.
+	std::function<void(double x, double y, double z, bool contact)> onProbeTriggered;
+	// Called when a GRBL welcome banner ("Grbl …") is received while a job is active,
+	// indicating an unexpected controller reset mid-job.  approximateLine is the last
+	// acknowledged line index so the job can be resumed from that point.
+	std::function<void(int approximateLine)> onControllerReset;
 
 	// Auto-reconnect settings
 	void setAutoReconnect(bool enabled);

@@ -462,11 +462,21 @@ void MainWindow::autoArrangeSelection() {
 
 	auto *orderCombo = new QComboBox(&dlg);
 
-	orderCombo->addItem(QStringLiteral("Largest first"), 0);
+	orderCombo->addItem(QStringLiteral("Largest first (NFDH)"), 0);
 
 	orderCombo->addItem(QStringLiteral("Smallest first"), 1);
 
 	form->addRow(QStringLiteral("Order"), orderCombo);
+
+
+
+	auto *rotateCb = new QCheckBox(QStringLiteral("Allow 90° rotation"), &dlg);
+
+	rotateCb->setToolTip(QStringLiteral("Rotate shapes 90° if it helps them fit better on each shelf row."));
+
+	rotateCb->setChecked(false);
+
+	form->addRow(QString(), rotateCb);
 
 
 
@@ -483,6 +493,8 @@ void MainWindow::autoArrangeSelection() {
 
 
 	const double spacing = spacingSpin->value();
+
+	const bool allowRotate = rotateCb->isChecked();
 
 	const QRectF wa = preview_->workAreaRect();
 
@@ -530,14 +542,15 @@ void MainWindow::autoArrangeSelection() {
 
 
 
+	// NFDH (Next-Fit Decreasing Height) bin-pack:
+	// Sort by the larger dimension descending so tall/wide items anchor each shelf row.
+	// This consistently outperforms an area-sort for heterogeneous piece collections.
+	const bool largestFirst = (orderCombo->currentData().toInt() == 0);
+
 	std::sort(items.begin(), items.end(), [&](const Item &a, const Item &b) {
-
-		const double areaA = a.bounds.width() * a.bounds.height();
-
-		const double areaB = b.bounds.width() * b.bounds.height();
-
-		return (orderCombo->currentData().toInt() == 0) ? (areaA > areaB) : (areaA < areaB);
-
+		const double dimA = std::max(a.bounds.width(), a.bounds.height());
+		const double dimB = std::max(b.bounds.width(), b.bounds.height());
+		return largestFirst ? (dimA > dimB) : (dimA < dimB);
 	});
 
 
@@ -546,45 +559,157 @@ void MainWindow::autoArrangeSelection() {
 
 	auto after = *structuredDoc_;
 
-	double cursorX = wa.left();
-
-	double cursorY = wa.top();
-
-	double rowH = 0.0;
-
+	// Shelf-packing state
+	double shelfY   = wa.top();   // top-left Y of the current shelf
+	double shelfH   = 0.0;        // maximum item height seen on this shelf
+	double cursorX  = wa.left();  // current X cursor within the shelf
 	int placed = 0;
 
 	for (const auto &it : items) {
 
-		QRectF b = it.bounds;
+		const double origW = it.bounds.width();
 
-		if (cursorX + b.width() > wa.right()) {
+		const double origH = it.bounds.height();
+
+		// Determine best orientation for this item on the current shelf.
+		// Prefer the orientation that fits width-wise and minimises shelf height growth.
+		double itemW = origW;
+
+		double itemH = origH;
+
+		bool rotate = false;
+
+		// Try fitting without rotation first; if it doesn't fit, try rotated.
+		if (allowRotate) {
+
+			const bool fitsNormal  = (cursorX + origW <= wa.right() + 1e-6);
+
+			const bool fitsRotated = (cursorX + origH <= wa.right() + 1e-6);
+
+			if (!fitsNormal && fitsRotated) {
+
+				rotate = true;
+
+				itemW = origH;
+
+				itemH = origW;
+
+			} else if (fitsNormal && fitsRotated) {
+
+				// Both fit: choose the orientation with smaller height to save shelf space.
+				if (origH > origW) {
+
+					// Rotating turns the tall item on its side → shorter shelf impact.
+					rotate = true;
+
+					itemW = origH;
+
+					itemH = origW;
+
+				}
+
+			}
+
+		}
+
+		// If the item still doesn't fit horizontally, start a new shelf.
+		if (cursorX + itemW > wa.right() + 1e-6) {
+
+			shelfY += shelfH + spacing;
+
+			shelfH  = 0.0;
 
 			cursorX = wa.left();
 
-			cursorY += rowH + spacing;
+			// Re-evaluate rotation for the new (empty) shelf start.
+			if (allowRotate) {
 
-			rowH = 0.0;
+				const bool fits0 = (cursorX + origW <= wa.right() + 1e-6);
+
+				const bool fits90 = (cursorX + origH <= wa.right() + 1e-6);
+
+				rotate = false;
+
+				itemW  = origW;
+
+				itemH  = origH;
+
+				if (!fits0 && fits90) {
+
+					rotate = true;
+
+					itemW = origH;
+
+					itemH = origW;
+
+				} else if (fits0 && fits90 && origH > origW) {
+
+					rotate = true;
+
+					itemW = origH;
+
+					itemH = origW;
+
+				}
+
+			} else {
+
+				itemW = origW;
+
+				itemH = origH;
+
+				rotate = false;
+
+			}
 
 		}
 
-		if (cursorY + b.height() > wa.bottom()) {
+		// If the item is still too wide for the work area entirely, skip it.
+		if (cursorX + itemW > wa.right() + 1e-6) continue;
 
-			break;
+		// If vertical overflow, stop packing.
+		if (shelfY + itemH > wa.bottom() + 1e-6) break;
+
+		// Build the transform: translate (and optionally rotate 90° CW) to (cursorX, shelfY).
+		if (rotate) {
+
+			// 90° CW rotation about the original bounding-box centre, then translate
+			// the new top-left (origH × origW) to (cursorX, shelfY).
+			const QPointF origCenter = it.bounds.center();
+
+			// After 90° CW rotation about origCenter:
+			//   new half-extents: (origH/2, origW/2)
+			//   new top-left:     (origCenter.x - origH/2, origCenter.y - origW/2)
+			const QPointF newTopLeft(origCenter.x() - origH / 2.0,
+									 origCenter.y() - origW / 2.0);
+
+			QTransform rot;
+
+			rot.translate(origCenter.x(), origCenter.y());
+
+			rot.rotate(90.0);          // CW in Qt (Y-down) scene space
+
+			rot.translate(-origCenter.x(), -origCenter.y());
+
+			const QPointF trans(cursorX - newTopLeft.x(), shelfY - newTopLeft.y());
+
+			const QTransform combined = rot * QTransform::fromTranslate(trans.x(), trans.y());
+
+			applyTransformToShape(after.shapes[it.idx], combined);
+
+		} else {
+
+			const QPointF delta(cursorX - it.bounds.left(), shelfY - it.bounds.top());
+
+			applyTransformToShape(after.shapes[it.idx], QTransform::fromTranslate(delta.x(), delta.y()));
 
 		}
 
-		const QPointF target(cursorX, cursorY);
+		cursorX += itemW + spacing;
 
-		const QPointF delta = target - b.topLeft();
+		shelfH  = std::max(shelfH, itemH);
 
-		applyTransformToShape(after.shapes[it.idx], QTransform::fromTranslate(delta.x(), delta.y()));
-
-		cursorX += b.width() + spacing;
-
-		rowH = std::max(rowH, b.height());
-
-		placed++;
+		++placed;
 
 	}
 

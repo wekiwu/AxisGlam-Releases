@@ -434,13 +434,19 @@ void MainWindow::filletSelectedPaths()
     bool ok = false;
     double radius = QInputDialog::getDouble(
         this, tr("Fillet"), tr("Fillet radius (mm):"),
-        2.0, 0.1, 1000.0, 2, &ok);
+        filletRadiusSpin_ ? filletRadiusSpin_->value() : 2.0,
+        0.1, 1000.0, 2, &ok);
     if (!ok) return;
 
-    auto doc = structuredDoc_.value();
+    auto before = structuredDoc_.value();
+    auto after  = structuredDoc_.value();
+
+    int processedCount = 0;
+    int totalSkipped   = 0;
+
     for (int idx : sel) {
-        if (idx < 0 || idx >= doc.shapes.size()) continue;
-        auto &shape = doc.shapes[idx];
+        if (idx < 0 || idx >= after.shapes.size()) continue;
+        auto &shape = after.shapes[idx];
         if (shape.type != laserapp::SvgShapeType::Path
             && shape.type != laserapp::SvgShapeType::Polygon) continue;
 
@@ -453,13 +459,39 @@ void MainWindow::filletSelectedPaths()
                 pp.lineTo(shape.points[pi]);
             pp.closeSubpath();
         }
-        // Apply fillet via canvas_2d_ops
-        // auto filleted = laserapp::canvas_2d_ops::filletPath(pp, radius);
-        // Convert back to d attribute
+        if (pp.isEmpty()) continue;
+
+        int skipped = 0;
+        QPainterPath filleted = laserapp::canvas_2d_ops::filletPath(pp, radius, {}, &skipped);
+        if (filleted.isEmpty()) continue;
+
+        shape.type  = laserapp::SvgShapeType::Path;
+        shape.path  = filleted;
+        shape.points.clear();
+        totalSkipped += skipped;
+        ++processedCount;
     }
 
-    statusBar()->showMessage(tr("Fillet applied (radius %1 mm)")
-                              .arg(radius), 3000);
+    if (processedCount == 0) {
+        statusBar()->showMessage(
+            tr("No paths to fillet — select Path or Polygon shapes"), 4000);
+        return;
+    }
+
+    undoStack_.push(new ReplaceDocumentCommand(
+        this, QStringLiteral("Fillet"), before, after));
+
+    if (totalSkipped > 0) {
+        statusBar()->showMessage(
+            tr("Fillet applied — %1 corner(s) skipped: radius %2 mm too large for adjacent edge")
+                .arg(totalSkipped).arg(radius, 0, 'f', 2),
+            8000);
+    } else {
+        statusBar()->showMessage(
+            tr("Fillet applied to %1 shape(s) at radius %2 mm")
+                .arg(processedCount).arg(radius, 0, 'f', 2),
+            4000);
+    }
 }
 
 void MainWindow::chamferSelectedPaths()

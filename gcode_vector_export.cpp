@@ -1004,4 +1004,39 @@ void emitPathAsPolylinesSpindleWithSettings(QStringList &lines,
 	}
 }
 
+void emitCircleAsArcLaser(QStringList &lines,
+						  const QPointF &centerMm,
+						  double radiusMm,
+						  double rapid,
+						  double feed,
+						  int powerS,
+						  bool useM4,
+						  bool emitPower,
+						  bool absolute,
+						  QPointF &curMm)
+{
+	if (radiusMm < 1e-9) return;
+
+	// Start at the rightmost point of the circle (cx + r, cy).
+	// For a full-circle G2: end == start, center offset I = -r, J = 0.
+	const QPointF start(centerMm.x() + radiusMm, centerMm.y());
+	appendMove(lines, curMm, start, rapid, absolute);
+
+	if (emitPower)
+		lines.push_back(QString(useM4 ? QStringLiteral("M4 S%1") : QStringLiteral("M3 S%1")).arg(powerS));
+
+	if (absolute) {
+		lines.push_back(QString("G2 X%1 Y%2 I%3 J0 F%4")
+			.arg(fmt(start.x()), fmt(start.y()), fmt(-radiusMm), fmt(feed)));
+	} else {
+		// In relative mode: end == start means X0 Y0; I is offset to centre from current position.
+		lines.push_back(QString("G2 X0 Y0 I%1 J0 F%2")
+			.arg(fmt(-radiusMm), fmt(feed)));
+	}
+	curMm = start;
+
+	if (emitPower)
+		lines.push_back(QStringLiteral("M5"));
+}
+
 } // namespace laserapp

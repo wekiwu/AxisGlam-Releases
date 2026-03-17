@@ -119,4 +119,18 @@ void emitPathAsPolylinesSpindleWithSettings(QStringList &lines,
 											bool absolute,
 											QPointF &curMm);
 
+/// Emit a full-circle G2 arc for a laser cut.
+/// centerMm and radiusMm are already in machine mm with any kerf offset applied.
+/// Expects the call-site to have already selected the correct coordinate mode (G90/G91).
+void emitCircleAsArcLaser(QStringList &lines,
+						  const QPointF &centerMm,
+						  double radiusMm,
+						  double rapid,
+						  double feed,
+						  int powerS,
+						  bool useM4,
+						  bool emitPower,
+						  bool absolute,
+						  QPointF &curMm);
+
 } // namespace laserapp

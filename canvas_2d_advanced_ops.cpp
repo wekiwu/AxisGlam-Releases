@@ -117,8 +117,10 @@ bool filletCorner(const QPointF &p0, const QPointF &corner,
 }
 
 QPainterPath filletPath(const QPainterPath &path, double radius,
-                        const QVector<int> &indices)
+                        const QVector<int> &indices,
+                        int *outSkippedCorners)
 {
+    if (outSkippedCorners) *outSkippedCorners = 0;
     if (radius <= 0.0) return path;
 
     auto pts = extractVertices(path);
@@ -132,6 +134,7 @@ QPainterPath filletPath(const QPainterPath &path, double radius,
 
     int n = pts.size();
     QPainterPath result;
+    int skippedCount = 0;
 
     auto shouldFillet = [&](int idx) {
         if (indices.isEmpty()) return true;
@@ -172,7 +175,9 @@ QPainterPath filletPath(const QPainterPath &path, double radius,
                            radius * 2.0, radius * 2.0);
             result.arcTo(arcRect, startA, sweepA);
         } else {
-            // Can't fillet — just draw to vertex
+            // Radius too large for this corner's adjacent edges — skip fillet,
+            // draw to the sharp vertex and record the miss.
+            ++skippedCount;
             if (result.elementCount() == 0)
                 result.moveTo(pts[i]);
             else
@@ -183,6 +188,7 @@ QPainterPath filletPath(const QPainterPath &path, double radius,
     if (closed)
         result.closeSubpath();
 
+    if (outSkippedCorners) *outSkippedCorners = skippedCount;
     return result;
 }
 

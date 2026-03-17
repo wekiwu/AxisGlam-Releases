@@ -2494,6 +2494,7 @@ void MainWindow::createCncCompartments() {
 	probeCompartment_ = new ProbeCompartment(canvasContainer_);
 	if (auto *ctrl = getActiveController())
 		probeCompartment_->setController(ctrl);
+	probeCompartment_->setSvgView(preview_);   // canvas probe marker overlay
 	probeCompartment_->setVisible(false);
 
 	if (compartmentManager_) {
@@ -2507,6 +2508,35 @@ void MainWindow::createCncCompartments() {
 		this, [this](const QStringList &lines) {
 			const QString gcode = lines.join(QStringLiteral("\n"));
 			enqueueGrblGcodeJob(QStringLiteral("Probe Cycle"), gcode, true);
+		});
+
+	// Set Document Origin: translate all shapes so the probed position = (0,0)
+	connect(probeCompartment_, &ProbeCompartment::setOriginFromProbeRequested,
+		this, [this](double x_mm, double y_mm) {
+			if (!structuredDoc_.has_value()) return;
+			laserapp::SvgDocument before = *structuredDoc_;
+			laserapp::SvgDocument after  = before;
+			const QPointF shift(-x_mm, -y_mm);
+			for (auto &shape : after.shapes)
+				shape.translate += shift;
+			undoStack_.push(new ReplaceDocumentCommand(this,
+				QStringLiteral("Set Origin from Probe (%1, %2)")
+					.arg(x_mm, 0, 'f', 4).arg(y_mm, 0, 'f', 4),
+				std::move(before), std::move(after)));
+		});
+
+	// Grid/3-pt probe completed: push results into the active height map
+	connect(probeCompartment_, &ProbeCompartment::gridProbeCompleted,
+		this, [this](const laserapp::HeightMap &map) {
+			if (!activeHeightMap_) return;
+			*activeHeightMap_ = map;
+			if (heightMapCompartment_) heightMapCompartment_->updateStats();
+			if (statusBar())
+				statusBar()->showMessage(
+					QStringLiteral("Probe grid complete: %1/%2 points valid.")
+						.arg(map.validCount())
+						.arg(map.cols() * map.rows()),
+					5000);
 		});
 
 	toggleProbeAction_ = new QAction(QStringLiteral("Probing"), this);

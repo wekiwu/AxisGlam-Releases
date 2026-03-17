@@ -863,6 +863,75 @@ void GrblController::requestStatusReport() {
 	}
 }
 
+// ---------------------------------------------------------------------------
+// Human-readable descriptions for GRBL error and alarm codes.
+// Source: https://github.com/gnea/grbl/blob/master/doc/csv/error_codes_en_US.csv
+//         and https://github.com/gnea/grbl/blob/master/doc/csv/alarm_codes_en_US.csv
+// ---------------------------------------------------------------------------
+static const char *grblAlarmDesc(int code) noexcept
+{
+	switch (code) {
+		case  1: return "Hard limit triggered — machine position likely lost";
+		case  2: return "G-code motion target exceeds machine travel — reset or re-home";
+		case  3: return "Reset while in motion — re-home to re-establish position";
+		case  4: return "Probe fail — probe not in expected initial state";
+		case  5: return "Probe fail — probe did not contact workpiece within travel";
+		case  6: return "Homing fail — reset during active homing cycle";
+		case  7: return "Homing fail — safety door opened during homing";
+		case  8: return "Homing fail — pull-off travel failed to clear limit switch";
+		case  9: return "Homing fail — limit switch not found in search travel";
+		case 10: return "Homing fail — second phase limit switch not found";
+		case 11: return "Probe hit workpiece during tool change";
+		case 12: return "Homing fail — limit switch ignored — check wiring";
+		case 13: return "Homing fail — limit switch still engaged after pull-off";
+		case 14: return "Spindle control init failed";
+		case 15: return "Control pin issue on startup";
+		case 16: return "Homing fail — A-axis limit not found";
+		default: return nullptr;
+	}
+}
+
+static const char *grblErrorDesc(int code) noexcept
+{
+	switch (code) {
+		case  1: return "G-code letter not found";
+		case  2: return "Bad number format";
+		case  3: return "Unknown $ command";
+		case  4: return "$ command not allowed in current state";
+		case  5: return "Homing not enabled in settings ($22=1)";
+		case  6: return "Step pulse time must be > 3 µs";
+		case  7: return "EEPROM read fail — defaults used";
+		case  8: return "$I only allowed in IDLE or ALARM";
+		case  9: return "G-code locked out in alarm/jog state";
+		case 10: return "Soft limits require homing enabled";
+		case 11: return "Line too long — not processed";
+		case 12: return "Setting exceeds max step rate";
+		case 13: return "Safety door open";
+		case 14: return "Startup/build info line too long";
+		case 15: return "Jog target exceeds machine travel";
+		case 16: return "Invalid jog command";
+		case 17: return "Laser mode requires PWM output";
+		case 20: return "Unsupported G-code command";
+		case 21: return "Duplicate G-code modal group in block";
+		case 22: return "Feed rate not set";
+		case 23: return "G-code command requires integer value";
+		case 24: return "Two axis-word commands in same block";
+		case 25: return "Arc offset invalid";
+		case 26: return "Arc has no radius value";
+		case 27: return "G2/G3 arc requires at least one axis word";
+		case 28: return "G2/G3 arc endpoint deviation too large";
+		case 29: return "G43.1 no active tool offset assigned";
+		case 30: return "Tool number exceeds max supported";
+		case 33: return "Wrist/rotary axis not supported";
+		case 34: return "Negative arc radius";
+		case 35: return "G2/G3 requires XY plane (G17)";
+		case 36: return "Unused value word in block";
+		case 37: return "G43.1 requires axis word";
+		case 38: return "Tool change blocked or disabled";
+		default: return nullptr;
+	}
+}
+
 void GrblController::handleReadyReadFrom(QIODevice *d) {
 	if (!d) {
 		return;
@@ -924,13 +993,57 @@ void GrblController::handleReadyReadFrom(QIODevice *d) {
 			}
 		};
 		const QString su = normalizedUpper(s);
+		// Detect GRBL welcome banner mid-job: the controller has reset unexpectedly.
+		// The banner ("Grbl x.y…" or "GrblHAL x.y…") only appears on startup/reset,
+		// so seeing it while streaming a job is unambiguous evidence of a hardware reset.
+		if (totalLines_ > 0
+				&& (s.startsWith(QStringLiteral("Grbl "))
+					|| s.startsWith(QStringLiteral("GrblHAL ")))) {
+			const int lineAtReset = startLineIndex_ + ackedLines_;
+			log(QStringLiteral("[reset] Controller reset detected mid-job at line %1/%2")
+				.arg(lineAtReset).arg(totalLines_));
+			// Send M5/M9/S0 to ensure laser is off (controller is fresh and ready).
+			sendStopOutputsSequence(QStringLiteral("hardware reset mid-job; stopping outputs"), false);
+			clearSendState();
+			if (onJobCompleted) onJobCompleted(false);
+			if (onControllerReset) onControllerReset(lineAtReset);
+			continue;
+		}
 		if (su.startsWith("ALARM:")) {
 			bool ok = false;
 			const int code = su.mid(QStringLiteral("ALARM:").size()).trimmed().toInt(&ok);
 			if (ok) {
 				lastAlarmCode_ = code;
+				const char *desc = grblAlarmDesc(code);
+				if (desc) {
+					log(QStringLiteral("[alarm] ALARM:%1 — %2").arg(code).arg(QString::fromLatin1(desc)));
+				}
 			}
 			lastStatusState_ = QStringLiteral("ALARM");
+		}
+		// [PRB:x,y,z:contact] — probe cycle result (G38.x response)
+		if (su.startsWith(QStringLiteral("[PRB:"))) {
+			// Format: [PRB:x.xxx,y.yyy,z.zzz:c] where c=1 means contact made
+			const int bracketEnd = su.indexOf(']');
+			const int lastColon = su.lastIndexOf(':', bracketEnd);
+			if (lastColon > 5 && bracketEnd > lastColon) {
+				const QString coords = su.mid(5, lastColon - 5);
+				const QString contactStr = su.mid(lastColon + 1, bracketEnd - lastColon - 1);
+				const QStringList parts = coords.split(',');
+				if (parts.size() >= 3) {
+					bool okX = false, okY = false, okZ = false;
+					const double px = parts[0].toDouble(&okX);
+					const double py = parts[1].toDouble(&okY);
+					const double pz = parts[2].toDouble(&okZ);
+					const bool contact = (contactStr.trimmed() == QStringLiteral("1"));
+					log(QString("[probe] PRB: X=%1 Y=%2 Z=%3 contact=%4")
+						.arg(px, 0, 'f', 4).arg(py, 0, 'f', 4)
+						.arg(pz, 0, 'f', 4).arg(contact ? 1 : 0));
+					if (okX && okY && okZ && onProbeTriggered) {
+						onProbeTriggered(px, py, pz, contact);
+					}
+				}
+			}
 		}
 		// Detect GRBL status report and check mode state.
 		// Status reports look like: <Idle|MPos:0.000,0.000,0.000|...> or <Check|MPos:...>
@@ -1025,6 +1138,20 @@ void GrblController::handleReadyReadFrom(QIODevice *d) {
 			awaitingOk_ = false;
 			if (awaitingOkTimer_ && awaitingOkTimer_->isActive()) {
 				awaitingOkTimer_->stop();
+			}
+			// Decode numeric error code (e.g. "error:5") and log a human-readable description.
+			{
+				const int colonIdx = s.indexOf(':');
+				if (colonIdx >= 0) {
+					bool ok = false;
+					const int code = s.mid(colonIdx + 1).trimmed().toInt(&ok);
+					if (ok) {
+						const char *desc = grblErrorDesc(code);
+						if (desc) {
+							log(QStringLiteral("[error] ERROR:%1 — %2").arg(code).arg(QString::fromLatin1(desc)));
+						}
+					}
+				}
 			}
 			// Do not advance ackedLines_ on an error: GRBL rejected the last line.
 			if (onSendProgress) {

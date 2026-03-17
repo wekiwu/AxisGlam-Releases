@@ -82,6 +82,15 @@ void GrblControllerAdapter::installCallbacks()
 			: QStringLiteral("Job failed"));
 		cachedStatus_.job = JobState::Idle;
 	};
+
+	grbl_->onProbeTriggered = [this](double x, double y, double z, bool contact) {
+		if (contact)
+			emit probeTriggered(x, y, z);
+	};
+
+	grbl_->onControllerReset = [this](int approximateLine) {
+		emit logMessage(QStringLiteral("[reset] Controller reset at line %1 — job position saved").arg(approximateLine));
+	};
 }
 
 // ---------------------------------------------------------------------------

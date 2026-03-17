@@ -19,12 +19,16 @@ namespace canvas_2d_ops {
 // ═══════════════════════════════════════════════════════════════
 
 /// Insert circular arcs at each corner of a polygon/polyline.
-/// @param path      Source path (must be composed of line segments).
-/// @param radius    Fillet radius in scene units.
-/// @param indices   Corners to fillet (empty = all corners).
+/// @param path             Source path (must be composed of line segments).
+/// @param radius           Fillet radius in scene units.
+/// @param indices          Corners to fillet (empty = all corners).
+/// @param outSkippedCorners If non-null, receives the count of corners that
+///                         could not be filleted because the radius exceeded
+///                         the shortest adjacent edge (clearance warning).
 /// @return          New path with arcs replacing sharp corners.
 QPainterPath filletPath(const QPainterPath &path, double radius,
-                        const QVector<int> &indices = {});
+                        const QVector<int> &indices = {},
+                        int *outSkippedCorners = nullptr);
 
 /// Fillet a single corner formed by two line segments (p0→corner→p1).
 /// Returns false if the corner is too tight for the given radius.

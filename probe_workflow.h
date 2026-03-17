@@ -57,6 +57,10 @@ struct ProbeConfig {
 	// Edge/corner finder
 	double edgeApproachDist = 10.0;    // mm, distance to move toward edge
 	double edgeSafeHeight = 5.0;       // mm, Z clearance for moving between probes
+	// Edge direction sign: +1.0 = positive axis, -1.0 = negative axis
+	// For XEdgeFinder: sign on X; for YEdgeFinder: sign on Y; for CornerFinder: applies to both
+	double edgeDirectionX = -1.0;      // default: probe toward -X
+	double edgeDirectionY = -1.0;      // default: probe toward -Y
 
 	// Grid level
 	int gridRows = 3;
@@ -102,6 +106,13 @@ public:
 	// Start a probe workflow (sends commands via controller)
 	bool start(const ProbeConfig &config);
 	void cancel();
+	// Called by the host (ProbeCompartment) when all expected PRB contacts have
+	// been received — clears running_ and emits completed() with the result.
+	void markCompleted(double x, double y, double z);
+
+	// Number of [PRB:] responses expected for the given config.
+	// Each probe point generates 2 signals (fast approach + slow precision).
+	static int expectedPrbCount(const ProbeConfig &config);
 
 signals:
 	void started();
@@ -122,6 +133,7 @@ private:
 	QStringList generateCornerFinder() const;
 	QStringList generateCenterFinder() const;
 	QStringList generateGridLevel() const;
+	QStringList generateThreePointLevel() const;
 };
 
 } // namespace laserapp

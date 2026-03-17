@@ -2024,6 +2024,59 @@ void MainWindow::createGrblDock() {
 				}
 			};
 
+			// Controller reset mid-job: save resume point and offer to restart the job.
+			grbl_.onControllerReset = [this](int approximateLine) {
+				// Persist the current line as the resume point immediately.
+				if (grblActiveJobIndex_ >= 0 && grblActiveJobIndex_ < grblQueue_.size()) {
+					grblQueue_[grblActiveJobIndex_].resumeLine = approximateLine;
+				}
+				flushGrblQueueCheckpoint();
+
+				statusBar()->showMessage(
+					QStringLiteral("⚠ Controller reset at line %1 — job position saved for resume")
+						.arg(approximateLine), 15000);
+				QApplication::alert(this, 3000);
+
+				auto *dlg = new QDialog(this);
+				dlg->setWindowTitle(QStringLiteral("Controller Reset Detected"));
+				dlg->setAttribute(Qt::WA_DeleteOnClose);
+				dlg->setModal(false);
+				auto *la = new QVBoxLayout(dlg);
+				la->setSpacing(10);
+				la->setContentsMargins(16, 16, 16, 16);
+				auto *lbl = new QLabel(
+					QStringLiteral(
+						"The GRBL controller reset mid-job at approximately line %1.\n\n"
+						"The job position has been saved. After the machine reconnects, "
+						"click Resume to continue from where it stopped.")
+					.arg(approximateLine), dlg);
+				lbl->setWordWrap(true);
+				la->addWidget(lbl);
+				auto *bb = new QDialogButtonBox(
+					QDialogButtonBox::Yes | QDialogButtonBox::No, dlg);
+				bb->button(QDialogButtonBox::Yes)->setText(QStringLiteral("Resume when reconnected"));
+				bb->button(QDialogButtonBox::No)->setText(QStringLiteral("Cancel (restart from beginning)"));
+				la->addWidget(bb);
+				connect(bb, &QDialogButtonBox::accepted, dlg, &QDialog::accept);
+				connect(bb, &QDialogButtonBox::rejected, dlg, &QDialog::reject);
+				connect(dlg, &QDialog::accepted, this, [this]() {
+					// Job is still in the queue with resumeLine set; re-arm the queue runner.
+					// The job will start from .resumeLine once the machine reconnects.
+					if (!grblIsQueueRunning_) {
+						grblIsQueueRunning_ = true;
+						updateGrblQueueUi();
+					}
+				});
+				connect(dlg, &QDialog::rejected, this, [this]() {
+					// User chose to restart — clear the resume point.
+					if (grblActiveJobIndex_ >= 0 && grblActiveJobIndex_ < grblQueue_.size()) {
+						grblQueue_[grblActiveJobIndex_].resumeLine = 0;
+					}
+					flushGrblQueueCheckpoint();
+				});
+				dlg->show();
+			};
+
 			// Wire position updates to MachineControlCompartment and remote monitor
 			grbl_.onPositionUpdate = [this](double x, double y, double z) {
 				laserapp::ControllerStatus st;
