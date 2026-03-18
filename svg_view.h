@@ -100,6 +100,10 @@ public:
 	std::function<void(int, QPointF, bool, QPointF, double, QString)> onTextBendCommitted;
 	// Called when user edits shape geometry (e.g. Edit Nodes). Shape is in document local units.
 	std::function<void(int, const laserapp::SvgShape &, QString)> onShapeEdited;
+	// Called when the selected node handle changes in Edit Nodes mode.
+	// handleIdx=-1: no handle selected. isAnchor: anchor vs bezier control handle.
+	// isSmooth: only meaningful when isAnchor=true.
+	std::function<void(int handleIdx, bool isAnchor, bool isSmooth)> onNodeHandleSelected;
 
 	std::function<void(const laserapp::SvgShape &)> onShapeCreated;
 

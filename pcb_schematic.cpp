@@ -332,8 +332,11 @@ void SchematicModel::moveComponent(const QString &instanceId, const QPointF &pos
 
 void SchematicModel::rotateComponent(const QString &instanceId, double angleDeg)
 {
-    if (auto *inst = findInstance(instanceId))
-        inst->rotation = std::fmod(inst->rotation + angleDeg, 360.0);
+    if (auto *inst = findInstance(instanceId)) {
+        // std::fmod can produce negative values; add 360 to normalise
+        double r = std::fmod(inst->rotation + angleDeg, 360.0);
+        inst->rotation = (r < 0.0) ? r + 360.0 : r;
+    }
 }
 
 SchematicInstance *SchematicModel::findInstance(const QString &id)
@@ -425,12 +428,16 @@ void SchematicModel::assignNet(const QString &instanceId,
 QPointF SchematicModel::pinWorldPos(const SchematicInstance &inst,
                                      const SchematicPin &pin) const
 {
-    double rad = inst.rotation * M_PI / 180.0;
+    // Standard EDA transform: mirror first (in local space), then rotate.
+    // This matches KiCad/Eagle convention and ensures rotation + mirror
+    // gives the same result regardless of order applied.
+    double lx = inst.mirrored ? -pin.relativePos.x() : pin.relativePos.x();
+    double ly = pin.relativePos.y();
+    double rad  = inst.rotation * M_PI / 180.0;
     double cosA = std::cos(rad);
     double sinA = std::sin(rad);
-    double rx = pin.relativePos.x() * cosA - pin.relativePos.y() * sinA;
-    double ry = pin.relativePos.x() * sinA + pin.relativePos.y() * cosA;
-    if (inst.mirrored) rx = -rx;
+    double rx = lx * cosA - ly * sinA;
+    double ry = lx * sinA + ly * cosA;
     return inst.position + QPointF(rx, ry);
 }
 
@@ -450,18 +457,44 @@ QVector<SchematicModel::PinLocation> SchematicModel::allPinLocations() const
 void SchematicModel::autoAssignNets()
 {
     constexpr double snapDist = 1.5; ///< mm proximity threshold
+    constexpr double snapDist2 = snapDist * snapDist;
 
     auto pinLocs = allPinLocations();
-    auto &sheet = activeSheet();
+    auto &sheet  = activeSheet();
 
-    // For each wire endpoint, find any pin within snap distance
+    // Helper: squared distance from point P to segment AB
+    auto ptSegDist2 = [](const QPointF &p, const QPointF &a, const QPointF &b) -> double {
+        const double dx = b.x() - a.x(), dy = b.y() - a.y();
+        const double len2 = dx * dx + dy * dy;
+        if (len2 < 1e-12) {
+            // Degenerate segment — treat as point
+            const double ex = p.x() - a.x(), ey = p.y() - a.y();
+            return ex * ex + ey * ey;
+        }
+        const double t = std::max(0.0, std::min(1.0,
+            ((p.x() - a.x()) * dx + (p.y() - a.y()) * dy) / len2));
+        const double qx = a.x() + t * dx - p.x();
+        const double qy = a.y() + t * dy - p.y();
+        return qx * qx + qy * qy;
+    };
+
+    // For each wire segment, find any pin within snap distance of the segment
     for (auto &wire : sheet.wires) {
-        for (const QPointF &wpt : wire.points) {
+        for (int i = 0; i + 1 < wire.points.size(); ++i) {
+            const QPointF &a = wire.points[i];
+            const QPointF &b = wire.points[i + 1];
             for (const auto &ploc : pinLocs) {
-                QPointF diff = ploc.worldPos - wpt;
-                if (std::sqrt(diff.x() * diff.x() + diff.y() * diff.y()) < snapDist) {
+                if (ptSegDist2(ploc.worldPos, a, b) < snapDist2)
                     assignNet(ploc.instanceId, ploc.pinName, wire.netName);
-                }
+            }
+        }
+        // Also check the last endpoint (handles single-point wires)
+        if (!wire.points.isEmpty()) {
+            const QPointF &last = wire.points.last();
+            for (const auto &ploc : pinLocs) {
+                QPointF diff = ploc.worldPos - last;
+                if (diff.x() * diff.x() + diff.y() * diff.y() < snapDist2)
+                    assignNet(ploc.instanceId, ploc.pinName, wire.netName);
             }
         }
     }
@@ -469,11 +502,9 @@ void SchematicModel::autoAssignNets()
     // Net labels override wire names at their location
     for (const auto &label : sheet.labels) {
         for (auto &wire : sheet.wires) {
-            for (const QPointF &wpt : wire.points) {
-                QPointF diff = label.position - wpt;
-                if (std::sqrt(diff.x() * diff.x() + diff.y() * diff.y()) < snapDist) {
+            for (int i = 0; i + 1 < wire.points.size(); ++i) {
+                if (ptSegDist2(label.position, wire.points[i], wire.points[i + 1]) < snapDist2)
                     wire.netName = label.netName;
-                }
             }
         }
     }
@@ -482,9 +513,8 @@ void SchematicModel::autoAssignNets()
     for (const auto &pwr : sheet.powerSymbols) {
         for (const auto &ploc : pinLocs) {
             QPointF diff = ploc.worldPos - pwr.position;
-            if (std::sqrt(diff.x() * diff.x() + diff.y() * diff.y()) < snapDist) {
+            if (diff.x() * diff.x() + diff.y() * diff.y() < snapDist2)
                 assignNet(ploc.instanceId, ploc.pinName, pwr.netName);
-            }
         }
     }
 }
@@ -685,8 +715,8 @@ QJsonObject SchematicModel::toJson() const
             iObj[QStringLiteral("symbol")] = inst.symbolName;
             iObj[QStringLiteral("ref")] = inst.reference;
             iObj[QStringLiteral("value")] = inst.value;
-            iObj[QStringLiteral("x")] = inst.position.x();
-            iObj[QStringLiteral("y")] = inst.position.y();
+            iObj[QStringLiteral("x")] = QString::number(inst.position.x(), 'f', 6);
+            iObj[QStringLiteral("y")] = QString::number(inst.position.y(), 'f', 6);
             iObj[QStringLiteral("rot")] = inst.rotation;
             iObj[QStringLiteral("mirror")] = inst.mirrored;
 
@@ -708,8 +738,8 @@ QJsonObject SchematicModel::toJson() const
             QJsonArray pts;
             for (const QPointF &p : wire.points) {
                 pts.append(QJsonObject{
-                    {QStringLiteral("x"), p.x()},
-                    {QStringLiteral("y"), p.y()}
+                    {QStringLiteral("x"), QString::number(p.x(), 'f', 6)},
+                    {QStringLiteral("y"), QString::number(p.y(), 'f', 6)}
                 });
             }
             wObj[QStringLiteral("points")] = pts;
@@ -723,8 +753,8 @@ QJsonObject SchematicModel::toJson() const
             labelsArr.append(QJsonObject{
                 {QStringLiteral("id"), label.id},
                 {QStringLiteral("net"), label.netName},
-                {QStringLiteral("x"), label.position.x()},
-                {QStringLiteral("y"), label.position.y()},
+                {QStringLiteral("x"), QString::number(label.position.x(), 'f', 6)},
+                {QStringLiteral("y"), QString::number(label.position.y(), 'f', 6)},
                 {QStringLiteral("rot"), label.rotation}
             });
         }
@@ -736,8 +766,8 @@ QJsonObject SchematicModel::toJson() const
             pwrArr.append(QJsonObject{
                 {QStringLiteral("id"), pwr.id},
                 {QStringLiteral("net"), pwr.netName},
-                {QStringLiteral("x"), pwr.position.x()},
-                {QStringLiteral("y"), pwr.position.y()},
+                {QStringLiteral("x"), QString::number(pwr.position.x(), 'f', 6)},
+                {QStringLiteral("y"), QString::number(pwr.position.y(), 'f', 6)},
                 {QStringLiteral("gnd"), pwr.isGround}
             });
         }
@@ -748,6 +778,7 @@ QJsonObject SchematicModel::toJson() const
 
     root[QStringLiteral("sheets")] = sheetsArr;
     root[QStringLiteral("activeSheet")] = activeSheetIdx_;
+    root[QStringLiteral("version")] = 1;
     return root;
 }
 
@@ -756,6 +787,12 @@ SchematicModel SchematicModel::fromJson(const QJsonObject &obj)
     SchematicModel model;
     model.loadBuiltinSymbols();
     model.sheets_.clear();
+
+    // Read a coordinate that may be stored as a double (format v0) or
+    // a decimal string (format v1+) to avoid IEEE-754 precision loss.
+    auto jd = [](const QJsonValue &v) -> double {
+        return v.isString() ? v.toString().toDouble() : v.toDouble();
+    };
 
     const QJsonArray sheetsArr = obj[QStringLiteral("sheets")].toArray();
     for (const auto &sheetVal : sheetsArr) {
@@ -771,8 +808,8 @@ SchematicModel SchematicModel::fromJson(const QJsonObject &obj)
             inst.symbolName = iObj[QStringLiteral("symbol")].toString();
             inst.reference = iObj[QStringLiteral("ref")].toString();
             inst.value = iObj[QStringLiteral("value")].toString();
-            inst.position = QPointF(iObj[QStringLiteral("x")].toDouble(),
-                                    iObj[QStringLiteral("y")].toDouble());
+            inst.position = QPointF(jd(iObj[QStringLiteral("x")]),
+                                    jd(iObj[QStringLiteral("y")]));
             inst.rotation = iObj[QStringLiteral("rot")].toDouble();
             inst.mirrored = iObj[QStringLiteral("mirror")].toBool();
 
@@ -792,8 +829,8 @@ SchematicModel SchematicModel::fromJson(const QJsonObject &obj)
             const QJsonArray pts = wObj[QStringLiteral("points")].toArray();
             for (const auto &ptVal : pts) {
                 QJsonObject pObj = ptVal.toObject();
-                wire.points.append(QPointF(pObj[QStringLiteral("x")].toDouble(),
-                                           pObj[QStringLiteral("y")].toDouble()));
+                wire.points.append(QPointF(jd(pObj[QStringLiteral("x")]),
+                                           jd(pObj[QStringLiteral("y")])));
             }
             sheet.wires.append(wire);
         }
@@ -804,8 +841,8 @@ SchematicModel SchematicModel::fromJson(const QJsonObject &obj)
             SchematicLabel label;
             label.id = lObj[QStringLiteral("id")].toString();
             label.netName = lObj[QStringLiteral("net")].toString();
-            label.position = QPointF(lObj[QStringLiteral("x")].toDouble(),
-                                     lObj[QStringLiteral("y")].toDouble());
+            label.position = QPointF(jd(lObj[QStringLiteral("x")]),
+                                     jd(lObj[QStringLiteral("y")]));
             label.rotation = lObj[QStringLiteral("rot")].toDouble();
             sheet.labels.append(label);
         }
@@ -816,8 +853,8 @@ SchematicModel SchematicModel::fromJson(const QJsonObject &obj)
             SchematicPowerSymbol pwr;
             pwr.id = pObj[QStringLiteral("id")].toString();
             pwr.netName = pObj[QStringLiteral("net")].toString();
-            pwr.position = QPointF(pObj[QStringLiteral("x")].toDouble(),
-                                   pObj[QStringLiteral("y")].toDouble());
+            pwr.position = QPointF(jd(pObj[QStringLiteral("x")]),
+                                   jd(pObj[QStringLiteral("y")]));
             pwr.isGround = pObj[QStringLiteral("gnd")].toBool();
             sheet.powerSymbols.append(pwr);
         }

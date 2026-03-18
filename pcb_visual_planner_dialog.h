@@ -7,9 +7,11 @@
 #include <QHash>
 #include <QImage>
 #include <QPointF>
+#include <QFutureWatcher>
 #include <QSet>
 
 #include "pcb_design_types.h"
+#include "pcb_prompt_planner.h"
 
 class QGraphicsScene;
 class QGraphicsView;
@@ -27,6 +29,10 @@ class PcbVisualPlannerDialog : public QDialog {
 
 public:
 	explicit PcbVisualPlannerDialog(QWidget *parent, const QString &initialPrompt);
+
+signals:
+	void plannerBoardExported(const laserapp::PcbDesignSpec &spec,
+	                          const QHash<QString, QPointF> &componentPositions);
 
 private:
 	void rebuildFromPrompt();
@@ -87,6 +93,7 @@ private:
 	CircuitTestReport report_;
 	RapidPrototypePlan prototypePlan_;
 	FullWorkingCircuit circuit_;
+	QFutureWatcher<PcbPlanningResult> *planWatcher_ = nullptr;
 
 	QHash<QString, QPointF> componentPositions_;
 	QHash<QString, class QGraphicsRectItem *> componentItems_;
@@ -113,6 +120,19 @@ private:
 		Warnings
 	};
 	ErcFilterMode ercFilterMode_ = ErcFilterMode::All;
+
+	struct ImageAnalysisResult {
+		QVector<PcbComponent> allComponents;
+		QVector<PcbNet> allNets;
+		QHash<QString, QPointF> allPositions;
+		QStringList icLabels;
+		QString ocrError;
+		QVector<PcbTraceSegment> traceSegments;
+		int addedCount = 0;
+	};
+	static ImageAnalysisResult analyseBoard(QImage src, PcbDesignSpec spec,
+	                                         QHash<QString, QPointF> positions);
+	QFutureWatcher<ImageAnalysisResult> *imageWatcher_ = nullptr;
 
 	QVector<PcbTraceSegment> traceSegments_;
 };

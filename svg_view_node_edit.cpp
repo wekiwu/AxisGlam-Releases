@@ -854,10 +854,18 @@ void SvgView::updateNodeHandles() {
 		if (shapeConvertibleToPathForNodeEdit(shape)) {
 			// Try to convert to path - if it fails, just exit cleanly
 			if (!convertShapeToPathForNodeEdit(shape)) {
-				qWarning() << "updateNodeHandles: convertShapeToPathForNodeEdit failed for shape type" << (int)shape.type;
-				clearNodeHandles();
-				clearExternalPreview();
-				return;
+				   qWarning() << "updateNodeHandles: convertShapeToPathForNodeEdit failed for shape type" << (int)shape.type;
+				   clearNodeHandles();
+				   clearExternalPreview();
+				   // Explicit status bar error feedback
+				   if (parentWidget()) {
+					   QWidget *pw = parentWidget();
+					   QMainWindow *mw = qobject_cast<QMainWindow *>(pw);
+					   if (mw && mw->statusBar()) {
+						   mw->statusBar()->showMessage(QStringLiteral("Cannot convert shape to editable path. Node editing unavailable for this object."), 5000);
+					   }
+				   }
+				   return;
 			}
 			// Update cache immediately so handles can appear right away.
 			structuredDocCache_.shapes[idx] = shape;
@@ -1123,6 +1131,33 @@ void SvgView::updateNodeHandles() {
 		if (nodeSelectedHandle_ > maxIdx) nodeSelectedHandle_ = maxIdx;
 	} else {
 		nodeSelectedHandle_ = -1;
+	}
+
+	// Notify about the current selected handle type for status bar feedback.
+	if (onNodeHandleSelected) {
+		if (nodeSelectedHandle_ < 0) {
+			onNodeHandleSelected(-1, false, false);
+		} else {
+			bool isAnchor = true;
+			bool isSmooth = false;
+			if (!nodePathElements_.isEmpty() && nodeSelectedHandle_ < nodePathElements_.size()) {
+				const auto &e = nodePathElements_[nodeSelectedHandle_];
+				if (e.type == QPainterPath::CurveToElement) {
+					isAnchor = false; // First bezier control point.
+				} else if (e.type == QPainterPath::CurveToDataElement) {
+					// End anchor of cubic triplet iff [idx-2] is CurveToElement.
+					if (nodeSelectedHandle_ >= 2
+						&& nodePathElements_[nodeSelectedHandle_ - 2].type == QPainterPath::CurveToElement) {
+						isAnchor = true; // End anchor.
+					} else {
+						isAnchor = false; // Second control point.
+					}
+				}
+				if (isAnchor)
+					isSmooth = nodeSmoothAnchorElements_.contains(nodeSelectedHandle_);
+			}
+			onNodeHandleSelected(nodeSelectedHandle_, isAnchor, isSmooth);
+		}
 	}
 }
 

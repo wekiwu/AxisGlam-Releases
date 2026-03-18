@@ -1045,7 +1045,7 @@ MainWindow::MainWindow() {
 
 	editNodesStatusLabel_->setVisible(false);
 
-	editNodesStatusLabel_->setText("Edit Nodes: drag node \xe2\x80\xa2 double-click segment to add \xe2\x80\xa2 Del to delete \xe2\x80\xa2 B curve \xe2\x80\xa2 L line \xe2\x80\xa2 C smooth/cusp \xe2\x80\xa2 F fillet (Shift+F drag, Ctrl+F all) \xe2\x80\xa2 Esc cancel");
+	editNodesStatusLabel_->setText("Edit Nodes: drag anchor \xe2\x80\xa2 double-click segment to add \xe2\x80\xa2 Del=delete \xe2\x80\xa2 B=curve \xe2\x80\xa2 L=line \xe2\x80\xa2 C=smooth/cusp \xe2\x80\xa2 F=fillet (Shift+F drag, Ctrl+F all) \xe2\x80\xa2 Esc=cancel");
 
 	statusBar()->addPermanentWidget(editNodesStatusLabel_);
 
@@ -2644,6 +2644,31 @@ MainWindow::MainWindow() {
 
 	};
 
+	// Node handle selection → dynamic status bar hint in Edit Nodes mode.
+	preview_->onNodeHandleSelected = [this](int handleIdx, bool isAnchor, bool isSmooth) {
+		if (!editNodesStatusLabel_) return;
+		if (handleIdx < 0) {
+			editNodesStatusLabel_->setText(
+				"Edit Nodes: drag anchor \xe2\x80\xa2 double-click segment to add "
+				"\xe2\x80\xa2 Del=delete \xe2\x80\xa2 B=curve \xe2\x80\xa2 L=line "
+				"\xe2\x80\xa2 C=smooth/cusp \xe2\x80\xa2 F=fillet (Shift+F drag, Ctrl+F all) "
+				"\xe2\x80\xa2 Esc=cancel");
+		} else if (isAnchor) {
+			if (isSmooth) {
+				editNodesStatusLabel_->setText(
+					"Smooth anchor \xe2\x80\x94 C: toggle corner "
+					"\xe2\x80\xa2 F: fillet \xe2\x80\xa2 Del: delete node");
+			} else {
+				editNodesStatusLabel_->setText(
+					"Corner anchor \xe2\x80\x94 C: toggle smooth "
+					"\xe2\x80\xa2 F: fillet \xe2\x80\xa2 Del: delete node");
+			}
+		} else {
+			editNodesStatusLabel_->setText(
+				"Bezier handle \xe2\x80\x94 drag to adjust curve tangent "
+				"\xe2\x80\xa2 Del: straighten segment");
+		}
+	};
 
 	// Process button overlay callback
 	preview_->onProcessButtonClicked = [this]() {

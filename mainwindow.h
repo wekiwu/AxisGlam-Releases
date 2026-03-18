@@ -61,6 +61,7 @@ class CollaborationEngine;
 class AssemblyDocument;
 class ParametricFeatureEngine;
 class PcbAutoRouter;
+struct PcbBoard;
 class SchematicModel;
 class GlobalParameterTable;
 class DesignConfigurationManager;
@@ -68,6 +69,8 @@ class DesignTemplateLibrary;
 class SnapEngine;
 class OfflineSyncManager;
 class MotionStudy;
+class SchematicCanvas;
+class PcbLayoutCanvas;
 } // namespace laserapp
 
 // Qt Widgets includes
@@ -1442,6 +1445,7 @@ private:
 	QAction *toggleCameraDockAction_ = nullptr;
 	QAction *toggle3dControlsDockAction_ = nullptr;
 	QAction *toggleMaterialPreviewDockAction_ = nullptr;
+	QAction *toggleSchematicDockAction_ = nullptr;
 	QAction *toggleShapeLibraryDockAction_ = nullptr;
 	QAction *toggleAssetLibraryDockAction_ = nullptr;
 	QAction *toggleAuxiliaryDockAction_ = nullptr;
@@ -1998,6 +2002,9 @@ private:
 	laserapp::AssemblyDocument *activeAssemblyDoc_ = nullptr;
 	laserapp::ParametricFeatureEngine *parametricEngine_ = nullptr;
 	laserapp::SchematicModel *schematicModel_ = nullptr;
+	laserapp::SchematicCanvas *schematicCanvas_ = nullptr;
+	laserapp::PcbLayoutCanvas *pcbLayoutCanvas_ = nullptr;
+	laserapp::PcbBoard *livePcbBoard_ = nullptr;
 	laserapp::GlobalParameterTable *globalParams_ = nullptr;
 	laserapp::DesignConfigurationManager *configManager_ = nullptr;
 	laserapp::DesignTemplateLibrary *templateLibrary_ = nullptr;

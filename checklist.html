@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>AxisGlam Functional Test & Showcase Checklist</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 2em; }
+    h2 { color: #2a4d7a; }
+    ul { margin-bottom: 2em; }
+    .showcase { background: #f7faff; border-left: 4px solid #2a4d7a; padding: 1em; }
+    .test { background: #fffbe7; border-left: 4px solid #e6b800; padding: 1em; }
+    li { margin-bottom: 0.5em; }
+    .details { font-size: 0.95em; color: #555; margin-bottom: 1em; }
+  </style>
+</head>
+<body>
+  <h1>AxisGlam Functional Test & Showcase Checklist</h1>
+
+  <div class="test">
+    <h2>Functional Testing (QA)</h2>
+    <ul>
+      <li>App launch, window layout, theme switching
+        <div class="details">Verify startup, maximize/minimize, theme toggle, window geometry restore, edge-case handling (multi-monitor, DPI).</div>
+      </li>
+      <li>SVG/DXF import, multi-format file open/save
+        <div class="details">Test import/export for SVG, DXF, PNG, JPG, PDF. Check layer mapping, shape fidelity, error handling for corrupt files.</div>
+      </li>
+      <li>Shape creation: rectangle, circle, polygon, text, image
+        <div class="details">Create each shape, edit properties, test text font/size, image placement, drag/drop, clipboard copy/paste.</div>
+      </li>
+      <li>Shape transform: move, scale, rotate, shear
+        <div class="details">Select shapes, apply transforms, undo/redo, multi-select, bounding box, snapping, keyboard shortcuts.</div>
+      </li>
+      <li>Boolean ops: union, difference, intersection, XOR
+        <div class="details">Apply boolean operations to overlapping shapes, verify result accuracy, undo/redo, edge cases (complex paths).</div>
+      </li>
+      <li>Path ops: offset, simplify, reverse, break apart
+        <div class="details">Offset paths, simplify curves, reverse direction, break apart compound shapes, check for geometry errors.</div>
+      </li>
+      <li>Image import, tracing, raster processing (filters, adjustments)
+        <div class="details">Import images, apply trace, test raster filters (brightness, contrast, blur, sharpen), undo/redo, preview changes.</div>
+      </li>
+      <li>QR code/barcode generator, puzzle/gear/box generators
+        <div class="details">Generate QR/barcode, test error correction, export, create puzzle/gear/box, adjust parameters, preview output.</div>
+      </li>
+      <li>Layer management: add, rename, reorder, color, operation type
+        <div class="details">Add/remove layers, rename, reorder, change color, set operation (cut/engrave/tool/label), verify layer visibility.</div>
+      </li>
+      <li>Material library: add/edit/delete, import EasySet, community browse
+        <div class="details">Add/edit/delete materials, import EasySet profiles, browse community materials, apply to layers, verify settings.</div>
+      </li>
+      <li>G-code export: vector/raster, arc optimization, preview
+        <div class="details">Export G-code, test vector/raster modes, enable arc optimization, preview toolpath, check for errors in output.</div>
+      </li>
+      <li>Machine connect: GRBL, Ruida, Smoothie, Galvo, K40, Moshi, Newly
+        <div class="details">Connect to each machine type, send job, monitor status, handle disconnect/reconnect, test error reporting.</div>
+      </li>
+      <li>Live job feedback: progress, error handling, origin drift warning
+        <div class="details">Start job, monitor progress bar, simulate errors, verify origin drift warning, check recovery workflow.</div>
+      </li>
+      <li>Auxiliary controller: conveyor, air assist, exhaust, sensors
+        <div class="details">Test auxiliary controls, start/stop conveyor, toggle air assist/exhaust, simulate sensor triggers, verify automation.</div>
+      </li>
+      <li>Undo/redo, clipboard, multi-document tabs
+        <div class="details">Test undo/redo stack, clipboard copy/paste, open multiple documents, switch tabs, close/reopen files.</div>
+      </li>
+      <li>Camera dock: live overlay, capture, calibration
+        <div class="details">Enable camera dock, overlay preview, capture image, calibrate alignment, test camera disconnect/reconnect.</div>
+      </li>
+      <li>3D preview: material rendering, multi-layer visualization
+        <div class="details">Open 3D preview, render materials, visualize multi-layer jobs, rotate/zoom, export preview image.</div>
+      </li>
+      <li>Settings: units, language, hotkeys, startup state
+        <div class="details">Change units (mm/inch), switch language, customize hotkeys, verify startup state restore, edge-case handling.</div>
+      </li>
+      <li>Edge cases: large files, invalid input, device disconnect/reconnect
+        <div class="details">Open large files, test invalid/corrupt input, simulate device disconnect/reconnect, verify error handling.</div>
+      </li>
+    </ul>
+  </div>
+
+  <div class="showcase">
+    <h2>Website Showcase (Video/GIF/Screenshot)</h2>
+    <ul>
+      <li>App launch & modern UI overview (screenshot/video)
+        <div class="details">Show startup animation, main window layout, theme switching, dock panels, burger menu.</div>
+      </li>
+      <li>Importing SVG/DXF and editing shapes (video/GIF)
+        <div class="details">Demonstrate drag-and-drop import, shape editing, layer assignment, undo/redo.</div>
+      </li>
+      <li>Boolean & path operations in action (GIF/video)
+        <div class="details">Show union/difference/intersection, path offset/simplify, before/after comparison.</div>
+      </li>
+      <li>Image tracing and raster filter effects (video/GIF)
+        <div class="details">Show image import, trace, apply raster filters, preview and export results.</div>
+      </li>
+      <li>QR code/barcode/puzzle/gear generator demo (GIF/video)
+        <div class="details">Show generator dialogs, parameter adjustment, preview, export, integration into design.</div>
+      </li>
+      <li>Material library: EasySet import & community browse (video/screenshot)
+        <div class="details">Show importing EasySet profiles, browsing community materials, applying to layers.</div>
+      </li>
+      <li>G-code export with arc optimization (video/GIF)
+        <div class="details">Show export dialog, enable arc optimization, preview toolpath, export and inspect output.</div>
+      </li>
+      <li>Live machine connection & job progress (video)
+        <div class="details">Show connecting to machine, sending job, live progress, error handling, job completion.</div>
+      </li>
+      <li>Origin drift warning and error handling (GIF/video)
+        <div class="details">Show warning dialog, recovery workflow, error messages, reconnect and resume job.</div>
+      </li>
+      <li>Auxiliary controller dock: conveyor/air assist/exhaust (video/GIF)
+        <div class="details">Show auxiliary dock, start/stop conveyor, toggle air assist/exhaust, automation triggers.</div>
+      </li>
+      <li>Undo/redo and clipboard workflow (GIF/video)
+        <div class="details">Show undo/redo stack, clipboard copy/paste, multi-document workflow.</div>
+      </li>
+      <li>Camera dock overlay & calibration (video/GIF)
+        <div class="details">Show live camera overlay, capture, calibration dialog, alignment workflow.</div>
+      </li>
+      <li>3D preview of multi-layer jobs (screenshot/video)
+        <div class="details">Show 3D preview, material rendering, layer visualization, export preview image.</div>
+      </li>
+      <li>Settings customization & theme switching (GIF/video)
+        <div class="details">Show settings dialog, units/language/hotkey customization, theme switching.</div>
+      </li>
+      <li>Edge case handling: device disconnect/reconnect (video)
+        <div class="details">Show device disconnect, error handling, reconnect, job recovery.</div>
+      </li>
+    </ul>
+  </div>
+</body>
+</html>

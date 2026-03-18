@@ -162,6 +162,115 @@ static void appendCutLineWithMaxOnTime(QStringList &lines,
 	}
 }
 
+// ---------------------------------------------------------------------------
+// Arc fitting helpers (G1 → G2/G3 optimization)
+// ---------------------------------------------------------------------------
+
+// Fit the unique circle through three non-collinear points.
+// Returns false when the points are (near-)collinear (D ≈ 0).
+static bool circleThreePoints(const QPointF &p1, const QPointF &p2, const QPointF &p3,
+                               QPointF &center, double &radius) {
+	const double ax = p2.x() - p1.x(), ay = p2.y() - p1.y();
+	const double bx = p3.x() - p1.x(), by = p3.y() - p1.y();
+	const double D  = 2.0 * (ax * by - ay * bx);
+	if (std::abs(D) < 1e-12) return false;
+	const double aa = ax * ax + ay * ay;
+	const double bb = bx * bx + by * by;
+	const double ux = (by * aa - ay * bb) / D;
+	const double uy = (ax * bb - bx * aa) / D;
+	center = p1 + QPointF(ux, uy);
+	radius = std::hypot(ux, uy);
+	return true;
+}
+
+// Path element: either a G1 line-to or a G2/G3 arc-to.
+struct ArcPathElement {
+	bool isArc   = false;
+	QPointF end;         // endpoint (absolute mm)
+	QPointF center;      // arc centre (absolute mm)  — only valid when isArc
+	bool    cw   = false; // true = G2 (CW), false = G3 (CCW) — only valid when isArc
+};
+
+// Convert a polyline into a sequence of ArcPathElements using greedy arc fitting.
+// Uses the first three anchor points to establish each candidate circle, then
+// greedily extends the run as long as additional points lie within <tol>.
+// Arcs with radius outside [minR .. maxR] are rejected (emitted as lines instead).
+// yIsDown: true when machine Y increases downward (invertY=false, common for laser).
+// In Y-down space, GRBL G2 (CW) corresponds to cross-product > 0; in Y-up it is < 0.
+static QVector<ArcPathElement> fitPolylineArcs(const QPolygonF &poly, double tol, bool yIsDown) {
+	QVector<ArcPathElement> result;
+	const int n = poly.size();
+	if (n < 2) return result;
+
+	constexpr double kMinRadius = 0.05;    // mm — ignore < 50 µm circles
+	constexpr double kMaxRadius = 100000.0; // mm — ignore implausibly large circles
+
+	int i = 0;
+	while (i < n - 1) {
+		bool fitted = false;
+		if (i + 2 < n) {
+			QPointF c;
+			double  r;
+			if (circleThreePoints(poly[i], poly[i + 1], poly[i + 2], c, r)
+			    && r >= kMinRadius && r <= kMaxRadius) {
+				// Extend arc as far as all remaining points lie within tolerance.
+				int arcEnd = i + 2;
+				while (arcEnd + 1 < n) {
+					const double d = std::abs(std::hypot(poly[arcEnd + 1].x() - c.x(),
+					                                     poly[arcEnd + 1].y() - c.y()) - r);
+					if (d > tol) break;
+					++arcEnd;
+				}
+				// Determine rotation direction via cross product of the first two tangents.
+				// G2 (GRBL CW) corresponds to cross > 0 in Y-down space, < 0 in Y-up space.
+				const QPointF d1 = poly[i + 1] - poly[i];
+				const QPointF d2 = poly[i + 2] - poly[i + 1];
+				const double cross = d1.x() * d2.y() - d1.y() * d2.x();
+				const bool cwArc = yIsDown ? (cross > 0.0) : (cross < 0.0);
+				ArcPathElement e;
+				e.isArc  = true;
+				e.end    = poly[arcEnd];
+				e.center = c;
+				e.cw     = cwArc;
+				result.push_back(e);
+				i = arcEnd;
+				fitted = true;
+			}
+		}
+		if (!fitted) {
+			ArcPathElement e;
+			e.end = poly[i + 1];
+			result.push_back(e);
+			++i;
+		}
+	}
+	return result;
+}
+
+// Emit a single G2/G3 arc command. I/J are always relative to the arc start point
+// (GRBL convention for both G90 and G91 modes).
+static void appendArcCommand(QStringList &lines, QPointF &cur,
+                              const QPointF &end, const QPointF &center,
+                              bool cw, double feed, bool absolute) {
+	const double iOff = center.x() - cur.x();
+	const double jOff = center.y() - cur.y();
+	const char *cmd = cw ? "G2" : "G3";
+	if (absolute) {
+		lines.push_back(QString("%1 X%2 Y%3 I%4 J%5 F%6")
+		    .arg(cmd)
+		    .arg(fmt(end.x())).arg(fmt(end.y()))
+		    .arg(fmt(iOff)).arg(fmt(jOff))
+		    .arg(fmt(feed)));
+	} else {
+		lines.push_back(QString("%1 X%2 Y%3 I%4 J%5 F%6")
+		    .arg(cmd)
+		    .arg(fmt(end.x() - cur.x())).arg(fmt(end.y() - cur.y()))
+		    .arg(fmt(iOff)).arg(fmt(jOff))
+		    .arg(fmt(feed)));
+	}
+	cur = end;
+}
+
 } // namespace
 
 void emitPolylineLaser(QStringList &lines,
@@ -305,6 +414,105 @@ void emitPolylineLaser(QStringList &lines,
 			emitSegment(b, feed, powerS);
 		}
 	}
+	if (emitPower) {
+		lines.push_back("M5");
+	}
+}
+
+// Like emitPolylineLaser but converts runs of collinear-arc G1 segments to G2/G3.
+// Dash mode is not compatible with arc output and falls back to plain G1 when active.
+// invertY must match GcodeSettings::invertY so the CW/CCW direction is computed correctly.
+void emitPolylineLaserWithArcs(QStringList &lines,
+                                const QPolygonF &poly,
+                                double rapid,
+                                double feed,
+                                int powerS,
+                                bool emitPower,
+                                bool useM4,
+                                bool absolute,
+                                QPointF &curMm,
+                                double arcTol,
+                                bool invertY,
+                                double leadInMm,
+                                double leadOutMm,
+                                double dashOnMm,
+                                double dashOffMm,
+                                double cornerRampMm,
+                                int cornerPowerS,
+                                double cornerFeedScale) {
+	if (poly.size() < 2) return;
+
+	// Dash mode is incompatible with G2/G3 output; fall back to plain polyline.
+	if (emitPower && (dashOnMm > 1e-6 && dashOffMm > 1e-6)) {
+		emitPolylineLaser(lines, poly, rapid, feed, powerS, emitPower, useM4, absolute, curMm,
+		                  leadInMm, leadOutMm, dashOnMm, dashOffMm, cornerRampMm, cornerPowerS, cornerFeedScale);
+		return;
+	}
+
+	QPolygonF work = poly;
+	const bool closed = (poly.size() >= 4 && poly.first() == poly.last());
+	if (!closed && (leadInMm > 1e-6 || leadOutMm > 1e-6) && poly.size() >= 2) {
+		if (leadInMm > 1e-6) {
+			QPointF d = poly[1] - poly[0];
+			const double len = std::hypot(d.x(), d.y());
+			if (len > 1e-9) { d /= len; work.prepend(poly[0] - d * leadInMm); }
+		}
+		if (leadOutMm > 1e-6) {
+			const int nn = poly.size();
+			QPointF d = poly[nn - 1] - poly[nn - 2];
+			const double len = std::hypot(d.x(), d.y());
+			if (len > 1e-9) { d /= len; work.append(poly[nn - 1] + d * leadOutMm); }
+		}
+	}
+
+	appendMove(lines, curMm, work[0], rapid, absolute);
+	if (emitPower) {
+		lines.push_back(useM4 ? QString("M4 S%1").arg(powerS) : QString("M3 S%1").arg(powerS));
+	}
+
+	const double rampLen  = std::max(0.0, cornerRampMm);
+	const double rampFeed = std::clamp(cornerFeedScale, 0.05, 1.0) * feed;
+	const int    rampPower = (cornerPowerS >= 0) ? cornerPowerS : powerS;
+
+	auto emitLineSegment = [&](const QPointF from, const QPointF &to) {
+		const double segLen = QLineF(from, to).length();
+		if (rampLen > 1e-6 && segLen > rampLen + 1e-9) {
+			const QPointF dir = (to - from) / segLen;
+			const QPointF mid = from + dir * rampLen;
+			// ramp portion
+			if (emitPower) {
+				const double rl = QLineF(from, mid).length();
+				int steps = std::clamp(static_cast<int>(std::ceil(rl / 0.5)), 1, 6);
+				if (steps < 2) steps = 2;
+				const QPointF rdir = (mid - from) / rl;
+				for (int s = 1; s <= steps; ++s) {
+					const double t = double(s) / double(steps);
+					const QPointF pt = from + rdir * (rl * t);
+					const int sp = static_cast<int>(std::lround(double(rampPower) + double(powerS - rampPower) * t));
+					appendCutLineWithS(lines, curMm, pt, rampFeed, sp, absolute);
+				}
+			} else {
+				appendCutLine(lines, curMm, mid, rampFeed, absolute);
+			}
+			// main portion
+			if (emitPower) appendCutLineWithS(lines, curMm, to, feed, powerS, absolute);
+			else           appendCutLine(lines, curMm, to, feed, absolute);
+		} else {
+			if (emitPower) appendCutLineWithS(lines, curMm, to, feed, powerS, absolute);
+			else           appendCutLine(lines, curMm, to, feed, absolute);
+		}
+	};
+
+	const QVector<ArcPathElement> elements = fitPolylineArcs(work, arcTol, !invertY);
+	for (const ArcPathElement &el : elements) {
+		if (el.isArc) {
+			// Arc moves use feed-rate only; S value is inherited from the preceding M3/M4.
+			appendArcCommand(lines, curMm, el.end, el.center, el.cw, feed, absolute);
+		} else {
+			emitLineSegment(curMm, el.end);
+		}
+	}
+
 	if (emitPower) {
 		lines.push_back("M5");
 	}
@@ -674,6 +882,8 @@ void emitPathAsPolylinesLaserWithSettings(QStringList &lines,
 		const QPolygonF simplified = simplifyPolyline(mmPoly, simplifyEps);
 		if (s.maxContinuousLaserOnSec > 0.0) {
 			emitPolylineLaserWithMaxOnTime(lines, simplified, rapid, feed, powerS, emitPower, useM4, s.maxContinuousLaserOnSec, absolute, curMm, leadInMm, leadOutMm, dashOnMm, dashOffMm, cornerRampMm, cornerPowerS, cornerFeedScale);
+		} else if (s.enableArcOptimize) {
+			emitPolylineLaserWithArcs(lines, simplified, rapid, feed, powerS, emitPower, useM4, absolute, curMm, s.arcOptimizeTolerance, s.invertY, leadInMm, leadOutMm, dashOnMm, dashOffMm, cornerRampMm, cornerPowerS, cornerFeedScale);
 		} else {
 			emitPolylineLaser(lines, simplified, rapid, feed, powerS, emitPower, useM4, absolute, curMm, leadInMm, leadOutMm, dashOnMm, dashOffMm, cornerRampMm, cornerPowerS, cornerFeedScale);
 		}

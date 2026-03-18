@@ -17,6 +17,8 @@
 #include "ruida_emulator.h"
 #include "pcb_prompt_planner.h"
 #include "pcb_design_types.h"
+#include "pcb_autorouter.h"
+#include "pcb_layout_canvas.h"
 #include "pcb_visual_planner_dialog.h"
 
 // Qt includes for actions and menus
@@ -1936,8 +1938,84 @@ void MainWindow::createActions() {
 			if (!ok || prompt.trimmed().isEmpty())
 				return;
 
+			// Ensure the canvas is ready before the modal dialog fires its signal
+			createSchematicDock();
+
 			laserapp::PcbVisualPlannerDialog planner(this, prompt);
+			connect(&planner, &laserapp::PcbVisualPlannerDialog::plannerBoardExported,
+			        this, [this](const laserapp::PcbDesignSpec &spec,
+			                     const QHash<QString, QPointF> &positions) {
+				if (!livePcbBoard_ || !pcbLayoutCanvas_)
+					return;
+				livePcbBoard_->components.clear();
+				livePcbBoard_->nets.clear();
+				livePcbBoard_->traces.clear();
+				livePcbBoard_->vias.clear();
+				livePcbBoard_->allPads.clear();
+				livePcbBoard_->width = spec.boardWidthMm;
+				livePcbBoard_->height = spec.boardHeightMm;
+				livePcbBoard_->layerCount = spec.layerCount;
+				livePcbBoard_->rules = spec.rules;
+
+				// Build node → netName look-up (key = "REF.pin")
+				QHash<QString, QString> nodeToNet;
+				for (const auto &net : spec.nets)
+					for (const auto &node : net.nodes)
+						nodeToNet.insert(node.trimmed(), net.name);
+
+				// Convert each spec component to a routable PcbPlacedComponent
+				constexpr double kScale = 3.0; // scene units per board mm
+				for (const auto &comp : spec.components) {
+					laserapp::PcbPlacedComponent pcbComp;
+					pcbComp.reference = comp.reference;
+					pcbComp.value = comp.value;
+					pcbComp.footprint = comp.footprint;
+					const QPointF scenePos = positions.value(
+						comp.reference,
+						QPointF(10.0 + livePcbBoard_->components.size() * 15.0, 10.0) * kScale);
+					pcbComp.position = scenePos / kScale;
+
+					// Assign pads from node-to-net map
+					for (auto it = nodeToNet.cbegin(); it != nodeToNet.cend(); ++it) {
+						const int dot = it.key().indexOf(QLatin1Char('.'));
+						if (dot <= 0 || it.key().left(dot) != comp.reference)
+							continue;
+						laserapp::PcbPad pad;
+						pad.id = livePcbBoard_->allPads.size();
+						pad.componentRef = comp.reference;
+						pad.pinName = it.key().mid(dot + 1);
+						pad.netName = it.value();
+						pad.position = pcbComp.position
+						    + QPointF(pcbComp.pads.size() * 2.54, 0.0);
+						pcbComp.pads.append(pad);
+						livePcbBoard_->allPads.append(pad);
+					}
+					livePcbBoard_->components.append(std::move(pcbComp));
+				}
+
+				// Transfer net metadata
+				for (const auto &net : spec.nets) {
+					laserapp::PcbNet pcbNet;
+					pcbNet.name = net.name;
+					pcbNet.nodes = net.nodes;
+					livePcbBoard_->nets.append(std::move(pcbNet));
+				}
+
+				pcbLayoutCanvas_->setBoard(livePcbBoard_);
+				pcbLayoutCanvas_->refreshAll();
+				statusBar()->showMessage(
+					tr("PCB board loaded from Visual Planner: %1 component(s), %2 net(s)")
+					    .arg(spec.components.size()).arg(spec.nets.size()), 4000);
+			});
 			planner.exec();
+
+			// Bring the engineering dock into view after planning
+			if (schematicDock_) {
+				schematicDock_->show();
+				schematicDock_->raise();
+				if (toggleSchematicDockAction_)
+					toggleSchematicDockAction_->setChecked(true);
+			}
 		});
 
 		createBlueprintAction_ = new QAction("&Create Blueprint…", this);
@@ -2897,6 +2975,18 @@ void MainWindow::createActions() {
 		toggleShapeLibraryDockAction_->setCheckable(true);
 
 		toggleShapeLibraryDockAction_->setChecked(false);
+
+		toggleSchematicDockAction_ = new QAction(tr("Show &Circuit Designer"), this);
+		toggleSchematicDockAction_->setCheckable(true);
+		toggleSchematicDockAction_->setChecked(false);
+		toggleSchematicDockAction_->setToolTip(tr("Open the Schematic Capture & PCB Layout designer"));
+		connect(toggleSchematicDockAction_, &QAction::toggled, this, [this](bool visible) {
+			createSchematicDock();
+			if (schematicDock_) {
+				schematicDock_->setVisible(visible);
+				if (visible) schematicDock_->raise();
+			}
+		});
 
 		toggleAssetLibraryDockAction_ = new QAction("Show Asset Library", this);
 

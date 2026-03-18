@@ -3292,6 +3292,28 @@ bool MainWindow::promptGcodeSettings(laserapp::GcodeSettings &settings) {
 	simp->setValue(settings.simplifyEpsilon);
 	form->addRow("Simplify (mm)", simp);
 
+	auto *arcOpt = new QCheckBox("Convert G1 arc runs to G2/G3", content);
+	arcOpt->setChecked(settings.enableArcOptimize);
+	arcOpt->setToolTip("Merges collinear-arc polyline segments into native G2/G3 arc commands.\n"
+	                   "Reduces file size and improves motion quality on arc-heavy designs.");
+	form->addRow("Arc optimize", arcOpt);
+
+	auto *arcTol = new QDoubleSpinBox(content);
+	arcTol->setDecimals(4);
+	arcTol->setRange(0.001, 1.0);
+	arcTol->setSingleStep(0.005);
+	arcTol->setSuffix(" mm");
+	arcTol->setValue(settings.arcOptimizeTolerance);
+	arcTol->setToolTip("Maximum allowed deviation from the best-fit circle (mm). 0.02 mm is a safe default.");
+	auto *arcTolLabel = new QLabel("Arc fit tolerance", content);
+	arcTol->setEnabled(settings.enableArcOptimize);
+	arcTolLabel->setEnabled(settings.enableArcOptimize);
+	form->addRow(arcTolLabel, arcTol);
+	QObject::connect(arcOpt, &QCheckBox::toggled, &dlg, [arcTol, arcTolLabel](bool checked) {
+		arcTol->setEnabled(checked);
+		arcTolLabel->setEnabled(checked);
+	});
+
 	auto *pathOpt = new QComboBox(content);
 	pathOpt->addItem("Off", int(laserapp::PathOptimizeMode::Off));
 	pathOpt->addItem("Greedy (fast)", int(laserapp::PathOptimizeMode::Greedy));
@@ -3453,6 +3475,8 @@ bool MainWindow::promptGcodeSettings(laserapp::GcodeSettings &settings) {
 	settings.invertY = invertY->isChecked();
 	settings.circleSegments = circleSeg->value();
 	settings.simplifyEpsilon = simp->value();
+	settings.enableArcOptimize = arcOpt->isChecked();
+	settings.arcOptimizeTolerance = arcTol->value();
 	settings.pathOptimizeMode = laserapp::PathOptimizeMode(pathOpt->currentData().toInt());
 	settings.pathOptimizeMultiStarts = multiStarts->value();
 	settings.pathOptimizeExactMaxShapes = exactMax->value();

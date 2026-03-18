@@ -38,7 +38,11 @@
 #include <QTableWidget>
 #include <QTableWidgetItem>
 #include <QTextStream>
+#include <QFutureWatcher>
+#include <QProgressDialog>
 #include <QQueue>
+#include <QtConcurrent>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include <limits>
@@ -46,6 +50,12 @@
 namespace laserapp {
 
 namespace {
+
+static constexpr double kBoardSceneScale = 3.0;  // scene units per board mm
+static constexpr double kComponentW      = 84.0; // component box width (scene units)
+static constexpr double kComponentH      = 36.0; // component box height (scene units)
+static constexpr double kMaxBlobAspect   = 7.5;  // blobs elongated beyond this are wires, skip
+static constexpr double kTraceMinAspect  = 2.3;  // blobs below this aspect are not traces
 
 class PcbComponentItem : public QGraphicsRectItem {
 public:
@@ -334,8 +344,8 @@ QString buildPlacementCsv(const PcbDesignSpec &spec, const QHash<QString, QPoint
 	s << "Ref,Footprint,X_mm,Y_mm,Rotation_deg,Side\n";
 	for (const auto &c : spec.components) {
 		const QPointF p = componentPositions.value(c.reference, QPointF());
-		s << c.reference << ',' << c.footprint << ',' << QString::number(p.x() / 3.0, 'f', 3)
-		  << ',' << QString::number(p.y() / 3.0, 'f', 3) << ",0,Top\n";
+		s << c.reference << ',' << c.footprint << ',' << QString::number(p.x() / kBoardSceneScale, 'f', 3)
+		  << ',' << QString::number(p.y() / kBoardSceneScale, 'f', 3) << ",0,Top\n";
 	}
 	return out;
 }
@@ -350,7 +360,7 @@ QString buildDrillCsv(const PcbDesignSpec &spec, const QHash<QString, QPointF> &
 		if (family != QStringLiteral("DIP"))
 			continue;
 		const int n = pinCountFromFootprint(c.footprint, 8);
-		const QPointF origin = componentPositions.value(c.reference, QPointF()) / 3.0;
+		const QPointF origin = componentPositions.value(c.reference, QPointF()) / kBoardSceneScale;
 		const QRectF bodyMm(origin.x(), origin.y(), 12.0, 6.5);
 		for (int i = 0; i < n; ++i) {
 			const QPointF pp = packagePinPoint(bodyMm, family, i, n);
@@ -503,9 +513,18 @@ PcbVisualPlannerDialog::PcbVisualPlannerDialog(QWidget *parent, const QString &i
 	auto *copyReportBtn = buttons->addButton(QStringLiteral("Copy Visual Plan Report"), QDialogButtonBox::ActionRole);
 	auto *copyNetlistBtn = buttons->addButton(QStringLiteral("Copy Netlist JSON"), QDialogButtonBox::ActionRole);
 	auto *exportRapidBtn = buttons->addButton(QStringLiteral("Export Rapid Outputs"), QDialogButtonBox::ActionRole);
+	auto *sendToLayoutBtn = buttons->addButton(QStringLiteral("Open in PCB Layout \u2192"), QDialogButtonBox::ActionRole);
+	sendToLayoutBtn->setToolTip(QStringLiteral("Send the current board spec and component positions to the PCB Layout canvas for routing"));
 	root->addWidget(buttons);
 
 	connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+	connect(sendToLayoutBtn, &QPushButton::clicked, this, [this]() {
+		syncSpecFromTable();
+		emit plannerBoardExported(spec_, componentPositions_);
+		QMessageBox::information(this, QStringLiteral("PCB Layout"),
+			QStringLiteral("Design sent to the PCB Layout canvas.\n\n"
+			               "Close this dialog or switch to the PCB dock to continue routing."));
+	});
 	connect(regenBtn, &QPushButton::clicked, this, [this]() { rebuildFromPrompt(); });
 	connect(importIcBtn, &QPushButton::clicked, this, [this]() { importIcSerialCodes(); });
 	connect(reverseBtn, &QPushButton::clicked, this, [this]() { reverseEngineerFromImage(); });
@@ -604,32 +623,58 @@ void PcbVisualPlannerDialog::rebuildFromPrompt()
 		return;
 	}
 
-	PcbPromptPlanner planner;
-	const auto result = planner.planFromPrompt(prompt);
-	spec_ = result.spec;
-	report_ = result.testReport;
-	prototypePlan_ = result.prototypePlan;
-	circuit_ = result.circuit;
+	if (planWatcher_ && planWatcher_->isRunning())
+		return;
 
-	boardWidthEdit_->setText(QString::number(spec_.boardWidthMm, 'f', 1));
-	boardHeightEdit_->setText(QString::number(spec_.boardHeightMm, 'f', 1));
-	layersEdit_->setText(QString::number(spec_.layerCount));
+	auto *progressDlg = new QProgressDialog(
+		tr("Generating circuit plan\u2026"), QString(), 0, 0, this);
+	progressDlg->setWindowModality(Qt::WindowModal);
+	progressDlg->setMinimumDuration(0);
+	progressDlg->show();
 
-	componentPositions_.clear();
-	traceSegments_.clear();
-	for (int i = 0; i < spec_.components.size(); ++i) {
-		const int col = i % 4;
-		const int row = i / 4;
-		componentPositions_.insert(spec_.components[i].reference, QPointF(50.0 + col * 130.0, 50.0 + row * 90.0));
-	}
+	auto *watcher = new QFutureWatcher<PcbPlanningResult>(this);
+	planWatcher_ = watcher;
 
-	rebuildScene();
-	rebuildComponentTable();
-	rebuildNetRows();
-	rebuildPinMapRows();
-	rebuildNetClassRows();
-	rebuildTraceRows();
-	refreshErcBadgeStrip();
+	connect(watcher, &QFutureWatcher<PcbPlanningResult>::finished, this,
+		[this, watcher, progressDlg]() {
+			progressDlg->hide();
+			progressDlg->deleteLater();
+			planWatcher_ = nullptr;
+
+			const PcbPlanningResult result = watcher->result();
+			watcher->deleteLater();
+
+			spec_ = result.spec;
+			report_ = result.testReport;
+			prototypePlan_ = result.prototypePlan;
+			circuit_ = result.circuit;
+
+			boardWidthEdit_->setText(QString::number(spec_.boardWidthMm, 'f', 1));
+			boardHeightEdit_->setText(QString::number(spec_.boardHeightMm, 'f', 1));
+			layersEdit_->setText(QString::number(spec_.layerCount));
+
+			componentPositions_.clear();
+			traceSegments_.clear();
+			for (int i = 0; i < spec_.components.size(); ++i) {
+				const int col = i % 4;
+				const int row = i / 4;
+				componentPositions_.insert(spec_.components[i].reference,
+					QPointF(50.0 + col * 130.0, 50.0 + row * 90.0));
+			}
+
+			rebuildScene();
+			rebuildComponentTable();
+			rebuildNetRows();
+			rebuildPinMapRows();
+			rebuildNetClassRows();
+			rebuildTraceRows();
+			refreshErcBadgeStrip();
+		});
+
+	watcher->setFuture(QtConcurrent::run([prompt]() {
+		PcbPromptPlanner planner;
+		return planner.planFromPrompt(prompt);
+	}));
 }
 
 void PcbVisualPlannerDialog::rebuildScene()
@@ -649,7 +694,7 @@ void PcbVisualPlannerDialog::rebuildScene()
 	boardScene_->clear();
 	componentItems_.clear();
 
-	const double scale = 3.0;
+	const double scale = kBoardSceneScale;
 	const QRectF boardRect(0, 0, spec_.boardWidthMm * scale, spec_.boardHeightMm * scale);
 	boardScene_->setSceneRect(boardRect.adjusted(-30, -30, 60, 60));
 	if (!sourceBoardImage_.isNull()) {
@@ -667,7 +712,7 @@ void PcbVisualPlannerDialog::rebuildScene()
 		auto moveCb = [this](const QString &ref, const QPointF &newPos) {
 			onComponentMoved(ref, newPos);
 		};
-		const QRectF bodyRect(0, 0, 84, 36);
+		const QRectF bodyRect(0, 0, kComponentW, kComponentH);
 		auto *item = new PcbComponentItem(component.reference, bodyRect, moveCb);
 		item->setPos(pos);
 		item->setToolTip(QStringLiteral("%1\n%2\n%3")
@@ -853,7 +898,9 @@ void PcbVisualPlannerDialog::onComponentMoved(const QString &reference, const QP
 			break;
 		}
 	}
-	rebuildScene();
+	// Defer scene rebuild: QGraphicsScene::clear() inside itemChange() is UB
+	// because it deletes the item currently dispatching the change event.
+	QTimer::singleShot(0, this, [this]() { rebuildScene(); });
 }
 
 void PcbVisualPlannerDialog::addManualComponent(const QString &type, const QString &value, const QString &footprint)
@@ -928,6 +975,9 @@ void PcbVisualPlannerDialog::importIcSerialCodes()
 
 void PcbVisualPlannerDialog::reverseEngineerFromImage()
 {
+	if (imageWatcher_ && imageWatcher_->isRunning())
+		return;
+
 	const QString path = QFileDialog::getOpenFileName(
 		this,
 		QStringLiteral("Select Circuit/PCB Image"),
@@ -946,142 +996,269 @@ void PcbVisualPlannerDialog::reverseEngineerFromImage()
 	sourceBoardImagePath_ = path;
 	sourceBoardImage_ = src;
 
-	if (spec_.projectName.trimmed().isEmpty()) {
+	if (spec_.projectName.trimmed().isEmpty())
 		spec_.projectName = QFileInfo(path).completeBaseName();
-	}
+
+	// Downscale very large images so BFS and AI OCR remain fast on the worker thread
+	const QImage work = (src.width() > 2048 || src.height() > 2048)
+		? src.scaled(2048, 2048, Qt::KeepAspectRatio, Qt::SmoothTransformation)
+		: src;
+
+	auto *progressDlg = new QProgressDialog(
+		tr("Analysing board image\u2026"), QString(), 0, 0, this);
+	progressDlg->setWindowModality(Qt::WindowModal);
+	progressDlg->setMinimumDuration(0);
+	progressDlg->show();
+
+	auto *watcher = new QFutureWatcher<ImageAnalysisResult>(this);
+	imageWatcher_ = watcher;
+
+	// Capture spec and positions by value — analyseBoard is a pure static function
+	const PcbDesignSpec specCopy = spec_;
+	const QHash<QString, QPointF> posCopy = componentPositions_;
+
+	connect(watcher, &QFutureWatcher<ImageAnalysisResult>::finished, this,
+		[this, watcher, progressDlg]() {
+			progressDlg->hide();
+			progressDlg->deleteLater();
+			imageWatcher_ = nullptr;
+
+			const ImageAnalysisResult result = watcher->result();
+			watcher->deleteLater();
+
+			spec_.components = result.allComponents;
+			spec_.nets = result.allNets;
+			componentPositions_ = result.allPositions;
+			traceSegments_ = result.traceSegments;
+			extractedIcLabels_ = result.icLabels;
+
+			rebuildScene();
+			rebuildComponentTable();
+			rebuildNetRows();
+			rebuildPinMapRows();
+			rebuildTraceRows();
+
+			QString msg = QStringLiteral("Imported board image and suggested %1 component(s).")
+				.arg(result.addedCount);
+			if (!result.icLabels.isEmpty()) {
+				msg += QStringLiteral(" Detected IC labels: %1")
+					.arg(result.icLabels.join(QStringLiteral(", ")));
+			} else if (!result.ocrError.isEmpty()) {
+				msg += QStringLiteral(" OCR note: %1").arg(result.ocrError);
+			}
+			QMessageBox::information(this, QStringLiteral("Reverse Engineer From Image"), msg);
+		});
+
+	watcher->setFuture(QtConcurrent::run([work, specCopy, posCopy]() {
+		return analyseBoard(work, specCopy, posCopy);
+	}));
+}
+
+
+
+PcbVisualPlannerDialog::ImageAnalysisResult
+PcbVisualPlannerDialog::analyseBoard(QImage src, PcbDesignSpec spec,
+                                      QHash<QString, QPointF> positions)
+{
+	ImageAnalysisResult result;
 
 	const QImage gray = src.convertToFormat(QImage::Format_Grayscale8);
 	const int w = gray.width();
 	const int h = gray.height();
 	if (w < 16 || h < 16) {
-		rebuildScene();
-		return;
+		result.allComponents = spec.components;
+		result.allNets = spec.nets;
+		result.allPositions = positions;
+		return result;
 	}
 
-	const int minArea = std::max(160, (w * h) / 22000);
-	const int maxArea = std::max(minArea + 1, (w * h) / 18);
-	QImage visited(w, h, QImage::Format_Grayscale8);
-	visited.fill(0);
-
-	auto isDark = [&gray](int x, int y) {
-		return gray.constScanLine(y)[x] < 90;
-	};
-
-	int added = 0;
-	for (int y = 0; y < h; ++y) {
-		for (int x = 0; x < w; ++x) {
-			if (visited.scanLine(y)[x] || !isDark(x, y))
-				continue;
-
-			QVector<QPoint> stack;
-			stack.push_back(QPoint(x, y));
-			visited.scanLine(y)[x] = 255;
-
-			int minX = x, maxX = x;
-			int minY = y, maxY = y;
-			int area = 0;
-
-			while (!stack.isEmpty()) {
-				const QPoint p = stack.back();
-				stack.pop_back();
-				++area;
-				minX = std::min(minX, p.x());
-				maxX = std::max(maxX, p.x());
-				minY = std::min(minY, p.y());
-				maxY = std::max(maxY, p.y());
-
-				for (int oy = -1; oy <= 1; ++oy) {
-					for (int ox = -1; ox <= 1; ++ox) {
-						if (ox == 0 && oy == 0)
-							continue;
-						const int nx = p.x() + ox;
-						const int ny = p.y() + oy;
-						if (nx < 0 || ny < 0 || nx >= w || ny >= h)
-							continue;
-						if (visited.scanLine(ny)[nx] || !isDark(nx, ny))
-							continue;
-						visited.scanLine(ny)[nx] = 255;
-						stack.push_back(QPoint(nx, ny));
+	// ---- Pass 1: BFS component detection ----
+	{
+		const int minArea = std::max(160, (w * h) / 22000);
+		const int maxArea = std::max(minArea + 1, (w * h) / 18);
+		QImage visited(w, h, QImage::Format_Grayscale8);
+		visited.fill(0);
+		auto isDark = [&gray](int x, int y) {
+			return gray.constScanLine(y)[x] < 90;
+		};
+		for (int y = 0; y < h; ++y) {
+			for (int x = 0; x < w; ++x) {
+				if (visited.scanLine(y)[x] || !isDark(x, y))
+					continue;
+				QQueue<QPoint> queue;
+				queue.enqueue(QPoint(x, y));
+				visited.scanLine(y)[x] = 255;
+				int minX = x, maxX = x, minY = y, maxY = y, area = 0;
+				while (!queue.isEmpty()) {
+					if (area > maxArea * 10) break;
+					const QPoint p = queue.dequeue();
+					++area;
+					minX = std::min(minX, p.x()); maxX = std::max(maxX, p.x());
+					minY = std::min(minY, p.y()); maxY = std::max(maxY, p.y());
+					for (int oy = -1; oy <= 1; ++oy) {
+						for (int ox = -1; ox <= 1; ++ox) {
+							if (ox == 0 && oy == 0) continue;
+							const int nx = p.x() + ox, ny = p.y() + oy;
+							if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+							if (visited.scanLine(ny)[nx] || !isDark(nx, ny)) continue;
+							visited.scanLine(ny)[nx] = 255;
+							queue.enqueue(QPoint(nx, ny));
+						}
 					}
 				}
-			}
-
-			if (area < minArea || area > maxArea)
-				continue;
-
-			const int bw = std::max(1, maxX - minX + 1);
-			const int bh = std::max(1, maxY - minY + 1);
-			const double aspect = double(std::max(bw, bh)) / double(std::max(1, std::min(bw, bh)));
-			if (aspect > 7.5)
-				continue;
-
-			PcbComponent c;
-			if (aspect > 2.2) {
-				c.type = QStringLiteral("Resistor");
-				c.value = QStringLiteral("[detected]");
-				c.footprint = QStringLiteral("0603");
-			} else {
-				c.type = QStringLiteral("IC");
-				c.value = QStringLiteral("[detected]");
-				c.footprint = QStringLiteral("QFN");
-			}
-
-			int index = 1;
-			while (true) {
-				const QString ref = QStringLiteral("U%1").arg(index);
-				bool exists = false;
-				for (const auto &ex : spec_.components) {
-					if (ex.reference == ref) {
-						exists = true;
-						break;
-					}
+				if (area < minArea || area > maxArea) continue;
+				const int bw = std::max(1, maxX - minX + 1);
+				const int bh = std::max(1, maxY - minY + 1);
+				const double aspect = double(std::max(bw, bh)) / double(std::max(1, std::min(bw, bh)));
+				if (aspect > kMaxBlobAspect) continue;
+				PcbComponent c;
+				if (aspect > 2.2) {
+					c.type = QStringLiteral("Resistor");
+					c.value = QStringLiteral("[detected]");
+					c.footprint = QStringLiteral("0603");
+				} else {
+					c.type = QStringLiteral("IC");
+					c.value = QStringLiteral("[detected]");
+					c.footprint = QStringLiteral("QFN");
 				}
-				if (!exists) {
-					c.reference = ref;
-					break;
+				int index = 1;
+				while (true) {
+					const QString ref = QStringLiteral("U%1").arg(index);
+					bool exists = false;
+					for (const auto &ex : spec.components)
+						if (ex.reference == ref) { exists = true; break; }
+					if (!exists) { c.reference = ref; break; }
+					++index;
 				}
-				++index;
+				spec.components.push_back(c);
+				const double sx = (double(minX + maxX) * 0.5 / double(w)) * spec.boardWidthMm * kBoardSceneScale;
+				const double sy = (double(minY + maxY) * 0.5 / double(h)) * spec.boardHeightMm * kBoardSceneScale;
+				positions.insert(c.reference, QPointF(sx, sy));
+				++result.addedCount;
 			}
-
-			spec_.components.push_back(c);
-			const double sx = (double(minX + maxX) * 0.5 / double(w)) * spec_.boardWidthMm * 3.0;
-			const double sy = (double(minY + maxY) * 0.5 / double(h)) * spec_.boardHeightMm * 3.0;
-			componentPositions_.insert(c.reference, QPointF(sx, sy));
-			++added;
 		}
 	}
 
-	extractedIcLabels_.clear();
-	QString ocrError;
-	ai::OcrParams params;
-	params.detectBoxesOnly = false;
-	params.confidenceThreshold = 0.35;
-	const QVector<ai::OcrResult> ocr = ai::AiModelRunner::instance().detectText(src, params, &ocrError);
-	const QRegularExpression serialRx(QStringLiteral("[A-Z]{2,}[A-Z0-9-]{2,}"));
-	for (const auto &r : ocr) {
-		const QString t = r.text.trimmed().toUpper();
-		if (t.isEmpty() || t == QStringLiteral("[TEXT REGION]"))
-			continue;
-		if (serialRx.match(t).hasMatch() && !extractedIcLabels_.contains(t)) {
-			extractedIcLabels_.push_back(t);
+	// ---- Pass 2: AI OCR (runs entirely on worker thread) ----
+	{
+		ai::OcrParams params;
+		params.detectBoxesOnly = false;
+		params.confidenceThreshold = 0.35;
+		const QVector<ai::OcrResult> ocr =
+			ai::AiModelRunner::instance().detectText(src, params, &result.ocrError);
+		const QRegularExpression serialRx(QStringLiteral("[A-Z]{2,}[A-Z0-9-]{2,}"));
+		for (const auto &r : ocr) {
+			const QString t = r.text.trimmed().toUpper();
+			if (t.isEmpty() || t == QStringLiteral("[TEXT REGION]")) continue;
+			if (serialRx.match(t).hasMatch() && !result.icLabels.contains(t))
+				result.icLabels.push_back(t);
 		}
 	}
 
-	autoExtractTraceNetsFromImage(src);
-
-	rebuildScene();
-	rebuildComponentTable();
-	rebuildNetRows();
-	rebuildPinMapRows();
-	rebuildTraceRows();
-
-	QString msg = QStringLiteral("Imported board image and suggested %1 component(s).").arg(added);
-	if (!extractedIcLabels_.isEmpty()) {
-		msg += QStringLiteral(" Detected IC labels: %1").arg(extractedIcLabels_.join(QStringLiteral(", ")));
-	} else if (!ocrError.isEmpty()) {
-		msg += QStringLiteral(" OCR note: %1").arg(ocrError);
+	// ---- Pass 3: BFS trace extraction ----
+	if (!spec.components.isEmpty()) {
+		const int minArea = std::max(20, (w * h) / 90000);
+		const int maxArea = std::max(300, (w * h) / 16);
+		QImage visited(w, h, QImage::Format_Grayscale8);
+		visited.fill(0);
+		auto isTraceDark = [&gray](int x, int y) {
+			return gray.constScanLine(y)[x] < 105;
+		};
+		QVector<PcbTraceSegment> extracted;
+		for (int y = 0; y < h; ++y) {
+			for (int x = 0; x < w; ++x) {
+				if (visited.scanLine(y)[x] || !isTraceDark(x, y)) continue;
+				QQueue<QPoint> queue;
+				queue.enqueue(QPoint(x, y));
+				visited.scanLine(y)[x] = 255;
+				int minX = x, maxX = x, minY = y, maxY = y, area = 0;
+				while (!queue.isEmpty()) {
+					if (area > maxArea * 10) break;
+					const QPoint p = queue.dequeue();
+					++area;
+					minX = std::min(minX, p.x()); maxX = std::max(maxX, p.x());
+					minY = std::min(minY, p.y()); maxY = std::max(maxY, p.y());
+					for (int oy = -1; oy <= 1; ++oy) {
+						for (int ox = -1; ox <= 1; ++ox) {
+							if (ox == 0 && oy == 0) continue;
+							const int nx = p.x() + ox, ny = p.y() + oy;
+							if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+							if (visited.scanLine(ny)[nx] || !isTraceDark(nx, ny)) continue;
+							visited.scanLine(ny)[nx] = 255;
+							queue.enqueue(QPoint(nx, ny));
+						}
+					}
+				}
+				if (area < minArea || area > maxArea) continue;
+				const int bw = std::max(1, maxX - minX + 1);
+				const int bh = std::max(1, maxY - minY + 1);
+				const double aspect = double(std::max(bw, bh)) / double(std::max(1, std::min(bw, bh)));
+				if (aspect < kTraceMinAspect) continue;
+				const double mmToScene = kBoardSceneScale;
+				const double sx0 = (double(minX) / double(w)) * spec.boardWidthMm * mmToScene;
+				const double sx1 = (double(maxX) / double(w)) * spec.boardWidthMm * mmToScene;
+				const double sy0 = (double(minY) / double(h)) * spec.boardHeightMm * mmToScene;
+				const double sy1 = (double(maxY) / double(h)) * spec.boardHeightMm * mmToScene;
+				PcbTraceSegment trace;
+				trace.netName = QStringLiteral("AUTO_NET_%1").arg(extracted.size() + 1);
+				if (bw >= bh) {
+					const double cy = 0.5 * (sy0 + sy1);
+					trace.from = QPointF(sx0, cy);
+					trace.to = QPointF(sx1, cy);
+				} else {
+					const double cx = 0.5 * (sx0 + sx1);
+					trace.from = QPointF(cx, sy0);
+					trace.to = QPointF(cx, sy1);
+				}
+				extracted.push_back(trace);
+			}
+		}
+		// Nearest-component net assignment
+		auto nearestRef = [&spec, &positions](const QPointF &p) {
+			QString bestRef;
+			double bestDist = std::numeric_limits<double>::max();
+			for (const auto &component : spec.components) {
+				const QPointF c = positions.value(component.reference, QPointF()) + QPointF(42.0, 18.0);
+				const double d = QLineF(p, c).length();
+				if (d < bestDist) { bestDist = d; bestRef = component.reference; }
+			}
+			return qMakePair(bestRef, bestDist);
+		};
+		// Strip existing AUTO_ nets from the working copy
+		{
+			QVector<PcbNet> filtered;
+			filtered.reserve(spec.nets.size());
+			for (const auto &n : spec.nets)
+				if (!n.name.startsWith(QStringLiteral("AUTO_")))
+					filtered.push_back(n);
+			spec.nets = filtered;
+		}
+		QMap<QString, QSet<QString>> synthesizedNodes;
+		for (auto &t : extracted) {
+			const auto a = nearestRef(t.from);
+			const auto b = nearestRef(t.to);
+			if (a.first.isEmpty() || b.first.isEmpty() || a.first == b.first) continue;
+			if (a.second > 220.0 || b.second > 220.0) continue;
+			const QString left  = a.first < b.first ? a.first : b.first;
+			const QString right = a.first < b.first ? b.first : a.first;
+			t.netName = QStringLiteral("AUTO_%1_%2").arg(left, right);
+			synthesizedNodes[t.netName].insert(a.first + QStringLiteral(".1"));
+			synthesizedNodes[t.netName].insert(b.first + QStringLiteral(".1"));
+		}
+		for (auto it = synthesizedNodes.cbegin(); it != synthesizedNodes.cend(); ++it) {
+			PcbNet net;
+			net.name = it.key();
+			for (auto ni = it.value().cbegin(); ni != it.value().cend(); ++ni)
+				net.nodes.push_back(*ni);
+			spec.nets.push_back(net);
+		}
+		result.traceSegments = extracted;
 	}
-	QMessageBox::information(this, QStringLiteral("Reverse Engineer From Image"), msg);
+
+	result.allComponents = spec.components;
+	result.allNets = spec.nets;
+	result.allPositions = positions;
+	return result;
 }
 
 void PcbVisualPlannerDialog::autoExtractTraceNetsFromImage(const QImage &src)
@@ -1107,18 +1284,21 @@ void PcbVisualPlannerDialog::autoExtractTraceNetsFromImage(const QImage &src)
 
 	QVector<PcbTraceSegment> extracted;
 	for (int y = 0; y < h; ++y) {
+		if (y % 64 == 0 && y > 0)
+			QApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
 		for (int x = 0; x < w; ++x) {
 			if (visited.scanLine(y)[x] || !isTraceDark(x, y))
 				continue;
 
-			QVector<QPoint> stack;
-			stack.push_back(QPoint(x, y));
+			QQueue<QPoint> queue;
+			queue.enqueue(QPoint(x, y));
 			visited.scanLine(y)[x] = 255;
 			int minX = x, maxX = x, minY = y, maxY = y, area = 0;
 
-			while (!stack.isEmpty()) {
-				const QPoint p = stack.back();
-				stack.pop_back();
+			while (!queue.isEmpty()) {
+				if (area > maxArea * 10)
+					break; // runaway blob — bail out
+				const QPoint p = queue.dequeue();
 				++area;
 				minX = std::min(minX, p.x());
 				maxX = std::max(maxX, p.x());
@@ -1135,7 +1315,7 @@ void PcbVisualPlannerDialog::autoExtractTraceNetsFromImage(const QImage &src)
 						if (visited.scanLine(ny)[nx] || !isTraceDark(nx, ny))
 							continue;
 						visited.scanLine(ny)[nx] = 255;
-						stack.push_back(QPoint(nx, ny));
+						queue.enqueue(QPoint(nx, ny));
 					}
 				}
 			}
@@ -1146,10 +1326,10 @@ void PcbVisualPlannerDialog::autoExtractTraceNetsFromImage(const QImage &src)
 			const int bw = std::max(1, maxX - minX + 1);
 			const int bh = std::max(1, maxY - minY + 1);
 			const double aspect = double(std::max(bw, bh)) / double(std::max(1, std::min(bw, bh)));
-			if (aspect < 2.3)
+			if (aspect < kTraceMinAspect)
 				continue;
 
-			const double mmToScene = 3.0;
+			const double mmToScene = kBoardSceneScale;
 			const double sx0 = (double(minX) / double(w)) * spec_.boardWidthMm * mmToScene;
 			const double sx1 = (double(maxX) / double(w)) * spec_.boardWidthMm * mmToScene;
 			const double sy0 = (double(minY) / double(h)) * spec_.boardHeightMm * mmToScene;

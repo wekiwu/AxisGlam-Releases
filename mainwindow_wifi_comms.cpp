@@ -137,6 +137,10 @@ void MainWindow::probeXtoolWifiConnection() {
 				xtoolWifiConnected_ = false;
 				clearXtoolWifiResponseEvidence();
 				qWarning() << "[xTool WiFi] probe: all endpoints failed, NOT CONNECTED";
+				statusBar()->showMessage(
+					QStringLiteral("xTool Wi\xe2\x80\x91" "Fi: device not reachable at %1:%2")
+						.arg(xtoolWifiHost_.trimmed())
+						.arg(xtoolWifiPort_), 8000);
 				updateMachineManagerConnectionStatus();
 				updateMachineStatus();
 			}
@@ -1133,7 +1137,10 @@ void MainWindow::sendGcodeToXtoolWifi(const QString &gcode, const QString &warni
 	{
 		QString err;
 		QString reply;
-		(void)sendCmdWithReply(QStringLiteral("M5"), 3000, &err, &reply);
+		if (!sendCmdWithReply(QStringLiteral("M5"), 3000, &err, &reply)) {
+			qWarning() << "[xTool WiFi] M5 (laser off) pre-upload command failed:" << err;
+			// Non-fatal: log and continue — upload does not start motion.
+		}
 	}
 
 	QApplication::setOverrideCursor(Qt::WaitCursor);

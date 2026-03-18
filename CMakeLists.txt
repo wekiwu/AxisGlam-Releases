@@ -756,6 +756,12 @@ set(LASERAPP_SOURCES
     mesh_boolean_ops.cpp
     pcb_schematic.h
     pcb_schematic.cpp
+    schematic_canvas.h
+    schematic_canvas.cpp
+    pcb_layout_canvas.h
+    pcb_layout_canvas.cpp
+    gerber_exporter.h
+    gerber_exporter.cpp
     engineering_helpers.h
     engineering_helpers.cpp
     design_configurations.h

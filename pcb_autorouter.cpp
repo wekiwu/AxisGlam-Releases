@@ -255,6 +255,7 @@ QVector<PcbTrace> PcbAutoRouter::routeNet(
     if (pads.size() < 2) return result;
 
     double gridRes = s_routerConfig.gridResolution;
+    if (gridRes <= 0.0) gridRes = 0.5; // safety: prevent divide-by-zero on misconfigured grid
     int gridW = static_cast<int>(board.width / gridRes) + 1;
     int gridH = static_cast<int>(board.height / gridRes) + 1;
     int layers = std::max(2, board.layerCount);
@@ -300,16 +301,43 @@ QVector<PcbTrace> PcbAutoRouter::routeNet(
                                gridW, gridH, layers);
 
         if (path.isEmpty()) {
-            // Fallback: Manhattan L-route
+            // Fallback: Manhattan L-route (A* failed — mark as obstacle so
+            // subsequent nets do not overlap this trace)
+            const QPointF &p0 = pads[bestFrom].position;
+            const QPointF &p2 = pads[bestTo].position;
+            const QPointF  p1(p2.x(), p0.y()); // bend point
+
             PcbTrace trace;
             trace.netName = netName;
-            trace.width = board.rules.traceWidthMm;
-            trace.layer = static_cast<PcbLayer>(fromLayer);
-            trace.points.append(pads[bestFrom].position);
-            trace.points.append(QPointF(pads[bestTo].position.x(),
-                                         pads[bestFrom].position.y()));
-            trace.points.append(pads[bestTo].position);
+            trace.width   = board.rules.traceWidthMm;
+            trace.layer   = static_cast<PcbLayer>(fromLayer);
+            trace.points.append(p0);
+            trace.points.append(p1);
+            trace.points.append(p2);
             result.append(trace);
+
+            // Rasterise the two L-segments into the obstacle grid
+            double hw = board.rules.traceWidthMm / 2.0 + board.rules.clearanceMm;
+            int    r  = static_cast<int>(hw / gridRes) + 1;
+            auto markSeg = [&](const QPointF &a, const QPointF &b) {
+                int steps = static_cast<int>(
+                    std::max(std::abs(b.x() - a.x()),
+                             std::abs(b.y() - a.y())) / gridRes) + 2;
+                for (int s = 0; s <= steps; ++s) {
+                    double t = (steps == 0) ? 0.0 : double(s) / steps;
+                    GridCell c = PcbAutoRouter::worldToGrid(
+                        a + (b - a) * t, fromLayer, gridRes);
+                    for (int dy = -r; dy <= r; ++dy) {
+                        for (int dx = -r; dx <= r; ++dx) {
+                            int gx = c.x + dx, gy = c.y + dy;
+                            if (gx >= 0 && gx < gridW && gy >= 0 && gy < gridH)
+                                grid[fromLayer][gy][gx] = true;
+                        }
+                    }
+                }
+            };
+            markSeg(p0, p1);
+            markSeg(p1, p2);
         } else {
             // Convert grid path to world coordinates
             PcbTrace trace;
@@ -661,9 +689,8 @@ GerberExporter::GerberFileSet GerberExporter::exportAll(const PcbBoard &board)
 QByteArray GerberExporter::exportLayer(const PcbBoard &board, PcbLayer layer)
 {
     QByteArray gerber;
-    gerber.append("%FSLAX36Y36*%\n");                    // Format spec
-    gerber.append("%MOIN*%\n");                          // Units: mm (metric)
-    gerber.append("%MOMM*%\n");
+    gerber.append("%FSLAX36Y36*%\n");                    // Format spec: 3+6 digits, absolute
+    gerber.append("%MOMM*%\n");                          // Units: mm
     gerber.append(QStringLiteral("G04 Layer: %1*\n")
                       .arg(static_cast<int>(layer)).toUtf8());
 
@@ -708,15 +735,15 @@ QByteArray GerberExporter::exportLayer(const PcbBoard &board, PcbLayer layer)
 
         // Move to first point
         gerber.append(QStringLiteral("X%1Y%2D02*\n")
-                          .arg(static_cast<int>(tr.points[0].x() * 1000000))
-                          .arg(static_cast<int>(tr.points[0].y() * 1000000))
+                          .arg(static_cast<qint64>(tr.points[0].x() * 1000000))
+                          .arg(static_cast<qint64>(tr.points[0].y() * 1000000))
                           .toUtf8());
 
         // Draw to subsequent points
         for (int i = 1; i < tr.points.size(); ++i) {
             gerber.append(QStringLiteral("X%1Y%2D01*\n")
-                              .arg(static_cast<int>(tr.points[i].x() * 1000000))
-                              .arg(static_cast<int>(tr.points[i].y() * 1000000))
+                              .arg(static_cast<qint64>(tr.points[i].x() * 1000000))
+                              .arg(static_cast<qint64>(tr.points[i].y() * 1000000))
                               .toUtf8());
         }
     }
@@ -734,8 +761,8 @@ QByteArray GerberExporter::exportLayer(const PcbBoard &board, PcbLayer layer)
             QPointF pos = pad.position + comp.position;
             gerber.append(QStringLiteral("D%1*\n").arg(apt).toUtf8());
             gerber.append(QStringLiteral("X%1Y%2D03*\n")
-                              .arg(static_cast<int>(pos.x() * 1000000))
-                              .arg(static_cast<int>(pos.y() * 1000000))
+                              .arg(static_cast<qint64>(pos.x() * 1000000))
+                              .arg(static_cast<qint64>(pos.y() * 1000000))
                               .toUtf8());
         }
     }
@@ -822,9 +849,9 @@ QByteArray GerberExporter::exportBoardOutline(const PcbBoard &board)
     gerber.append("D10*\n");
 
     // Draw rectangle outline
-    int x0 = 0, y0 = 0;
-    int x1 = static_cast<int>(board.width * 1000000);
-    int y1 = static_cast<int>(board.height * 1000000);
+    qint64 x0 = 0, y0 = 0;
+    qint64 x1 = static_cast<qint64>(board.width * 1000000);
+    qint64 y1 = static_cast<qint64>(board.height * 1000000);
 
     gerber.append(QStringLiteral("X%1Y%2D02*\n").arg(x0).arg(y0).toUtf8());
     gerber.append(QStringLiteral("X%1Y%2D01*\n").arg(x1).arg(y0).toUtf8());

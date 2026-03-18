@@ -408,12 +408,17 @@ void MainWindow::startNextGrblJobIfAny() {
 			if (grbl_.onLogLine) {
 				grbl_.onLogLine(QStringLiteral("[error] Cannot disable Check mode after 3 attempts. Job aborted."));
 			}
+			statusBar()->showMessage(
+				QStringLiteral("\u26a0 Job aborted: GRBL Check Mode could not be disabled ($C failed 3\xc3\x97)"), 10000);
 			grblIsQueueRunning_ = false;
 			grblActiveJobIndex_ = -1;
 			grblCheckModeRetries_ = 0;
 			return;
 		}
 
+		statusBar()->showMessage(
+			QStringLiteral("GRBL Check Mode active \xe2\x80\x94 disabling before job (attempt %1/3)\xe2\x80\xa6")
+				.arg(grblCheckModeRetries_), 5000);
 		if (grbl_.onLogLine) {
 
 			grbl_.onLogLine(QStringLiteral("[auto] Check mode detected - sending $C to disable before job (attempt %1/3)").arg(grblCheckModeRetries_));
@@ -1023,9 +1028,8 @@ void MainWindow::saveGrblQueueCheckpointNow() {
 	QSaveFile f(grblQueueCheckpointPath(sessionId));
 
 	if (!f.open(QIODevice::WriteOnly)) {
-
+		qWarning() << "flushGrblQueueCheckpoint: cannot open checkpoint file for writing:" << f.fileName();
 		return;
-
 	}
 
 	const QByteArray bytes = QJsonDocument(root).toJson(QJsonDocument::Compact);

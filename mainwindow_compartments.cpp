@@ -2739,6 +2739,7 @@ void MainWindow::createMenuCompartment() {
 					  toggle3dControlsDockAction_,
 					  toggleShapeLibraryDockAction_, toggleAssetLibraryDockAction_,
 					  toggleAuxiliaryDockAction_,
+					  toggleSchematicDockAction_,
 					  toggleMachineControlPanelAction_, toggleCamOperationsAction_,
 					  toggleMonitoringDashboardAction_, toggleRemoteMonitorAction_,
 					  toggleFleetDashboardAction_, toggleProductionAction_,

@@ -162,6 +162,9 @@ struct GcodeSettings {
 	// Geometry.
 	int circleSegments = 72;
 	double simplifyEpsilon = 0.0; // 0 disables; mm in machine space
+	// G1 → G2/G3 arc optimization: merge collinear-arc polyline runs into native arc commands.
+	bool enableArcOptimize = false;
+	double arcOptimizeTolerance = 0.02; // max point-to-circle deviation (mm)
 
 	// Export optimization.
 	PathOptimizeMode pathOptimizeMode = PathOptimizeMode::GreedyTwoOpt;

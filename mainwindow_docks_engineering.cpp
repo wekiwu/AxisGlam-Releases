@@ -8,13 +8,17 @@
 #include "parametric_feature_engine.h"
 #include "pcb_autorouter.h"
 #include "pcb_schematic.h"
-#include "mesh_boolean_ops.h"
-#include "mesh_import.h"
+#include "schematic_canvas.h"
+#include "pcb_layout_canvas.h"
+#include "gerber_exporter.h"
 #include "engineering_helpers.h"
 #include "canvas_2d_advanced_ops.h"
+#include "mesh_boolean_ops.h"
+#include "mesh_import.h"
 #include "svg_structured.h"
 
 #include <QDockWidget>
+#include <QFileDialog>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -25,6 +29,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSplitter>
+#include <QStandardPaths>
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QTreeWidget>
@@ -358,17 +363,21 @@ void MainWindow::createPcbAdvancedDock()
     routerLayout->addStretch();
 
     connect(routeAllBtn, &QPushButton::clicked, this,
-            [this, routeResultLabel]() {
-        laserapp::PcbBoard board;
-        laserapp::PcbAutoRouter router;
-        auto result = router.routeAll(board);
-        const bool ok = (result.failedNets == 0);
-        routeResultLabel->setText(
-            ok ? tr("All nets routed successfully")
-               : tr("%1 nets failed to route").arg(result.failedNets));
-        statusBar()->showMessage(
-            tr("Autorouter complete: %1/%2 nets routed")
-                .arg(result.routedNets).arg(result.totalNets), 5000);
+            [this, routeResultLabel, routeAllBtn]() {
+        if (!pcbLayoutCanvas_ || !livePcbBoard_) {
+            routeResultLabel->setText(tr("No board loaded. Use 'Sync to PCB Layout' in the schematic dock first."));
+            return;
+        }
+        routeAllBtn->setEnabled(false);
+        routeResultLabel->setText(tr("Routing… (please wait)"));
+        connect(pcbLayoutCanvas_, &laserapp::PcbLayoutCanvas::routeCompleted,
+                this, [routeResultLabel, routeAllBtn](int failed) {
+            routeAllBtn->setEnabled(true);
+            routeResultLabel->setText(
+                failed == 0 ? tr("All nets routed successfully.")
+                            : tr("%1 net(s) failed. Check ratsnest on the canvas.").arg(failed));
+        }, Qt::SingleShotConnection);
+        pcbLayoutCanvas_->autoRoute();
     });
 
     tabs->addTab(routerTab, tr("Autorouter"));
@@ -381,15 +390,29 @@ void MainWindow::createPcbAdvancedDock()
     drcLayout->addWidget(runDrcBtn);
     drcLayout->addWidget(drcList);
 
-    connect(runDrcBtn, &QPushButton::clicked, this, [this, drcList]() {
-        laserapp::PcbBoard board;
-        laserapp::PcbDrc drc;
-        auto violations = drc.checkAll(board);
+    connect(runDrcBtn, &QPushButton::clicked, this, [this, drcList, runDrcBtn]() {
+        if (!pcbLayoutCanvas_ || !livePcbBoard_) {
+            drcList->clear();
+            drcList->addItem(tr("No board loaded. Use 'Sync to PCB Layout' first."));
+            return;
+        }
+        runDrcBtn->setEnabled(false);
         drcList->clear();
-        for (const auto &v : violations)
-            drcList->addItem(v.description);
-        statusBar()->showMessage(
-            tr("DRC complete: %1 violations").arg(violations.size()), 5000);
+        drcList->addItem(tr("Running DRC…"));
+        connect(pcbLayoutCanvas_, &laserapp::PcbLayoutCanvas::drcCompleted,
+                this, [this, drcList, runDrcBtn](int count) {
+            runDrcBtn->setEnabled(true);
+            drcList->clear();
+            for (const auto &v : pcbLayoutCanvas_->lastViolations()) {
+                auto *item = new QListWidgetItem(v.description, drcList);
+                const bool isError = (v.severity == laserapp::PcbIssueSeverity::Error);
+                item->setForeground(isError ? QColor(200, 40, 40) : QColor(160, 100, 0));
+            }
+            if (count == 0)
+                drcList->addItem(tr("✓ No violations found."));
+            statusBar()->showMessage(tr("DRC complete: %1 violation(s)").arg(count), 5000);
+        }, Qt::SingleShotConnection);
+        pcbLayoutCanvas_->runDrc();
     });
 
     tabs->addTab(drcTab, tr("DRC"));
@@ -397,18 +420,33 @@ void MainWindow::createPcbAdvancedDock()
     // ── Tab 3: Gerber Export ──
     auto *gerberTab = new QWidget;
     auto *gerberLayout = new QVBoxLayout(gerberTab);
-    auto *exportGerberBtn = new QPushButton(tr("Export Gerber Files"));
+    auto *exportGerberBtn = new QPushButton(tr("Export Gerber Files…"));
+    auto *gerberStatusLabel = new QLabel(
+        tr("Exports: copper layers, silkscreen, solder mask, board outline, drill file."), gerberTab);
+    gerberStatusLabel->setWordWrap(true);
     gerberLayout->addWidget(exportGerberBtn);
+    gerberLayout->addWidget(gerberStatusLabel);
     gerberLayout->addStretch();
 
-    connect(exportGerberBtn, &QPushButton::clicked, this, [this]() {
-        laserapp::PcbBoard board;
-        auto fileSet = laserapp::GerberExporter::exportAll(board);
-        const bool ok = !fileSet.layerFiles.isEmpty();
-        statusBar()->showMessage(
-            ok ? tr("Gerber files exported (%1 layers)").arg(fileSet.layerFiles.size())
-               : tr("Gerber export failed"),
-            5000);
+    connect(exportGerberBtn, &QPushButton::clicked, this, [this, gerberStatusLabel]() {
+        if (!pcbLayoutCanvas_ || !livePcbBoard_) {
+            gerberStatusLabel->setText(tr("No board loaded. Use 'Sync to PCB Layout' in the schematic dock first."));
+            return;
+        }
+        const QString dir = QFileDialog::getExistingDirectory(
+            this, tr("Select Gerber Output Directory"));
+        if (dir.isEmpty()) return;
+        const bool ok = pcbLayoutCanvas_->exportGerber(dir, QStringLiteral("board"));
+        gerberStatusLabel->setText(
+            ok ? tr("✓ Exported to: %1").arg(dir)
+               : tr("✗ Export failed — check directory permissions."));
+        if (ok)
+            QMessageBox::information(this, tr("Gerber Export"),
+                tr("Gerber files exported successfully to:\n%1").arg(dir));
+        else
+            QMessageBox::warning(this, tr("Gerber Export Failed"),
+                tr("Could not write Gerber files to:\n%1\nCheck directory permissions.").arg(dir));
+        statusBar()->showMessage(ok ? tr("Gerber export complete.") : tr("Gerber export failed."), 5000);
     });
 
     tabs->addTab(gerberTab, tr("Gerber"));
@@ -425,6 +463,7 @@ void MainWindow::createPcbAdvancedDock()
 void MainWindow::filletSelectedPaths()
 {
     if (!structuredDoc_.has_value()) return;
+    if (!preview_) return;
     auto sel = preview_->selectedShapeIndices();
     if (sel.isEmpty()) {
         statusBar()->showMessage(tr("No shapes selected"), 3000);
@@ -497,6 +536,7 @@ void MainWindow::filletSelectedPaths()
 void MainWindow::chamferSelectedPaths()
 {
     if (!structuredDoc_.has_value()) return;
+    if (!preview_) return;
     auto sel = preview_->selectedShapeIndices();
     if (sel.isEmpty()) {
         statusBar()->showMessage(tr("No shapes selected"), 3000);
@@ -509,13 +549,48 @@ void MainWindow::chamferSelectedPaths()
         2.0, 0.1, 1000.0, 2, &ok);
     if (!ok) return;
 
-    statusBar()->showMessage(tr("Chamfer applied (distance %1 mm)")
-                              .arg(distance), 3000);
+    auto before = structuredDoc_.value();
+    auto after  = structuredDoc_.value();
+
+    auto toPath = [](const laserapp::SvgShape &s) {
+        QPainterPath pp;
+        if (s.type == laserapp::SvgShapeType::Path) return s.path;
+        if (s.type == laserapp::SvgShapeType::Polygon && !s.points.isEmpty()) {
+            pp.moveTo(s.points.first());
+            for (int i = 1; i < s.points.size(); ++i) pp.lineTo(s.points[i]);
+            pp.closeSubpath();
+        }
+        return pp;
+    };
+
+    int processedCount = 0;
+    for (int idx : sel) {
+        if (idx < 0 || idx >= after.shapes.size()) continue;
+        QPainterPath pp = toPath(after.shapes[idx]);
+        if (pp.isEmpty()) continue;
+        QPainterPath chamfered = laserapp::canvas_2d_ops::chamferPath(pp, distance);
+        if (chamfered.isEmpty()) continue;
+        after.shapes[idx].type = laserapp::SvgShapeType::Path;
+        after.shapes[idx].path = chamfered;
+        after.shapes[idx].points.clear();
+        ++processedCount;
+    }
+
+    if (processedCount == 0) {
+        statusBar()->showMessage(tr("No paths to chamfer — select Path or Polygon shapes"), 4000);
+        return;
+    }
+    undoStack_.push(new ReplaceDocumentCommand(
+        this, QStringLiteral("Chamfer"), before, after));
+    statusBar()->showMessage(
+        tr("Chamfer applied to %1 shape(s) at distance %2 mm")
+            .arg(processedCount).arg(distance, 0, 'f', 2), 4000);
 }
 
 void MainWindow::offsetSelectedPaths()
 {
     if (!structuredDoc_.has_value()) return;
+    if (!preview_) return;
     auto sel = preview_->selectedShapeIndices();
     if (sel.isEmpty()) {
         statusBar()->showMessage(tr("No shapes selected"), 3000);
@@ -528,32 +603,147 @@ void MainWindow::offsetSelectedPaths()
         1.0, -100.0, 100.0, 2, &ok);
     if (!ok) return;
 
-    statusBar()->showMessage(tr("Offset applied (%1 mm)")
-                              .arg(distance), 3000);
+    auto before = structuredDoc_.value();
+    auto after  = structuredDoc_.value();
+
+    auto toPath = [](const laserapp::SvgShape &s) {
+        QPainterPath pp;
+        if (s.type == laserapp::SvgShapeType::Path) return s.path;
+        if (s.type == laserapp::SvgShapeType::Polygon && !s.points.isEmpty()) {
+            pp.moveTo(s.points.first());
+            for (int i = 1; i < s.points.size(); ++i) pp.lineTo(s.points[i]);
+            pp.closeSubpath();
+        }
+        return pp;
+    };
+
+    int processedCount = 0;
+    for (int idx : sel) {
+        if (idx < 0 || idx >= after.shapes.size()) continue;
+        QPainterPath pp = toPath(after.shapes[idx]);
+        if (pp.isEmpty()) continue;
+        auto results = laserapp::canvas_2d_ops::offsetPath(pp, distance);
+        if (results.isEmpty()) continue;
+        after.shapes[idx].type = laserapp::SvgShapeType::Path;
+        after.shapes[idx].path = results.first();
+        after.shapes[idx].points.clear();
+        ++processedCount;
+    }
+
+    if (processedCount == 0) {
+        statusBar()->showMessage(tr("No paths to offset — select Path or Polygon shapes"), 4000);
+        return;
+    }
+    undoStack_.push(new ReplaceDocumentCommand(
+        this, QStringLiteral("Offset"), before, after));
+    statusBar()->showMessage(
+        tr("Offset applied to %1 shape(s) by %2 mm")
+            .arg(processedCount).arg(distance, 0, 'f', 2), 4000);
 }
 
 void MainWindow::trimSelectedPath()
 {
     if (!structuredDoc_.has_value()) return;
+    if (!preview_) return;
     auto sel = preview_->selectedShapeIndices();
     if (sel.size() != 2) {
         statusBar()->showMessage(
             tr("Select exactly 2 paths (path to trim + boundary)"), 3000);
         return;
     }
-    statusBar()->showMessage(tr("Path trimmed at intersections"), 3000);
+
+    auto before = structuredDoc_.value();
+    auto after  = structuredDoc_.value();
+
+    const int trimIdx  = sel[0];
+    const int boundIdx = sel[1];
+    if (trimIdx < 0 || trimIdx >= after.shapes.size()) return;
+    if (boundIdx < 0 || boundIdx >= after.shapes.size()) return;
+
+    auto toPath = [](const laserapp::SvgShape &s) {
+        QPainterPath pp;
+        if (s.type == laserapp::SvgShapeType::Path) return s.path;
+        if (s.type == laserapp::SvgShapeType::Polygon && !s.points.isEmpty()) {
+            pp.moveTo(s.points.first());
+            for (int i = 1; i < s.points.size(); ++i) pp.lineTo(s.points[i]);
+            pp.closeSubpath();
+        }
+        return pp;
+    };
+
+    QPainterPath pathToTrim = toPath(after.shapes[trimIdx]);
+    QPainterPath boundary   = toPath(after.shapes[boundIdx]);
+    if (pathToTrim.isEmpty() || boundary.isEmpty()) {
+        statusBar()->showMessage(tr("Trim requires Path or Polygon shapes"), 4000);
+        return;
+    }
+
+    auto segments = laserapp::canvas_2d_ops::trimPath(pathToTrim, boundary);
+    if (segments.isEmpty()) {
+        statusBar()->showMessage(tr("No intersections found — paths do not cross"), 4000);
+        return;
+    }
+
+    after.shapes[trimIdx].type = laserapp::SvgShapeType::Path;
+    after.shapes[trimIdx].path = segments.first();
+    after.shapes[trimIdx].points.clear();
+    undoStack_.push(new ReplaceDocumentCommand(
+        this, QStringLiteral("Trim Path"), before, after));
+    statusBar()->showMessage(
+        tr("Path trimmed — %1 segment(s) at intersections").arg(segments.size()), 4000);
 }
 
 void MainWindow::extendSelectedPath()
 {
     if (!structuredDoc_.has_value()) return;
+    if (!preview_) return;
     auto sel = preview_->selectedShapeIndices();
     if (sel.size() != 2) {
         statusBar()->showMessage(
             tr("Select exactly 2 paths (path to extend + boundary)"), 3000);
         return;
     }
-    statusBar()->showMessage(tr("Path extended to boundary"), 3000);
+
+    auto before = structuredDoc_.value();
+    auto after  = structuredDoc_.value();
+
+    const int extIdx   = sel[0];
+    const int boundIdx = sel[1];
+    if (extIdx < 0 || extIdx >= after.shapes.size()) return;
+    if (boundIdx < 0 || boundIdx >= after.shapes.size()) return;
+
+    auto toPath = [](const laserapp::SvgShape &s) {
+        QPainterPath pp;
+        if (s.type == laserapp::SvgShapeType::Path) return s.path;
+        if (s.type == laserapp::SvgShapeType::Polygon && !s.points.isEmpty()) {
+            pp.moveTo(s.points.first());
+            for (int i = 1; i < s.points.size(); ++i) pp.lineTo(s.points[i]);
+            pp.closeSubpath();
+        }
+        return pp;
+    };
+
+    QPainterPath origPath = toPath(after.shapes[extIdx]);
+    QPainterPath boundary = toPath(after.shapes[boundIdx]);
+    if (origPath.isEmpty() || boundary.isEmpty()) {
+        statusBar()->showMessage(tr("Extend requires Path or Polygon shapes"), 4000);
+        return;
+    }
+
+    QPainterPath extended = laserapp::canvas_2d_ops::extendPath(origPath, boundary,
+                                                                 false, true);
+    if (extended.isEmpty() || extended == origPath) {
+        statusBar()->showMessage(
+            tr("Path endpoint does not reach boundary when extended"), 4000);
+        return;
+    }
+
+    after.shapes[extIdx].type = laserapp::SvgShapeType::Path;
+    after.shapes[extIdx].path = extended;
+    after.shapes[extIdx].points.clear();
+    undoStack_.push(new ReplaceDocumentCommand(
+        this, QStringLiteral("Extend Path"), before, after));
+    statusBar()->showMessage(tr("Path extended to boundary"), 4000);
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -585,26 +775,43 @@ void MainWindow::createSchematicDock()
     for (const auto &name : schematicModel_->symbolNames())
         symList->addItem(name);
 
-    auto *placeBtn = new QPushButton(tr("Place Component"));
+    auto *placeBtn = new QPushButton(tr("Place onto Canvas"));
+    placeBtn->setToolTip(tr("Select a symbol then click to place it on the schematic canvas"));
     connect(placeBtn, &QPushButton::clicked, this, [this, symList]() {
         auto *item = symList->currentItem();
         if (!item) return;
-        QString symName = item->text();
-        bool ok = false;
-        QString value = QInputDialog::getText(
-            this, tr("Component Value"),
-            tr("Value (e.g. 10k, 100nF):"),
-            QLineEdit::Normal, {}, &ok);
-        if (!ok) return;
-        QString id = schematicModel_->placeComponent(
-            symName, QPointF(50, 50), value);
-        if (!id.isEmpty())
-            statusBar()->showMessage(
-                tr("Placed %1").arg(symName), 3000);
+        if (!schematicCanvas_) return;
+        schematicCanvas_->beginPlacement(item->text());
+        schematicCanvas_->setFocus();
+        statusBar()->showMessage(
+            tr("Click on canvas to place %1 — Esc to cancel").arg(item->text()), 4000);
     });
 
+    // Wire tool button
+    auto *wireBtn = new QPushButton(tr("Draw Wire (W)"));
+    wireBtn->setToolTip(tr("Switch to wire drawing mode — click to start, click to end (press W)"));
+    connect(wireBtn, &QPushButton::clicked, this, [this]() {
+        if (schematicCanvas_) {
+            schematicCanvas_->setTool(laserapp::SchematicCanvas::Tool::Wire);
+            schematicCanvas_->setFocus();
+        }
+    });
+
+    // Select tool button
+    auto *selectBtn = new QPushButton(tr("Select (Esc)"));
+    selectBtn->setToolTip(tr("Switch to select/move mode (press Esc)"));
+    connect(selectBtn, &QPushButton::clicked, this, [this]() {
+        if (schematicCanvas_)
+            schematicCanvas_->setTool(laserapp::SchematicCanvas::Tool::Select);
+    });
+
+    auto *toolRow = new QHBoxLayout;
+    toolRow->addWidget(placeBtn);
+    toolRow->addWidget(wireBtn);
+    toolRow->addWidget(selectBtn);
+
     symLayout->addWidget(symList);
-    symLayout->addWidget(placeBtn);
+    symLayout->addLayout(toolRow);
     tabs->addTab(symTab, tr("Symbols"));
 
     // ── Components tab ──
@@ -617,6 +824,7 @@ void MainWindow::createSchematicDock()
     compLayout->addWidget(compTable);
 
     auto *refreshBtn = new QPushButton(tr("Refresh"));
+    refreshBtn->setToolTip(tr("Refresh the component list from the current schematic"));
     connect(refreshBtn, &QPushButton::clicked, this, [this, compTable]() {
         if (!schematicModel_) return;
         const auto &sheet = schematicModel_->activeSheet();
@@ -642,6 +850,7 @@ void MainWindow::createSchematicDock()
     netTable->horizontalHeader()->setStretchLastSection(true);
 
     auto *extractBtn = new QPushButton(tr("Extract Netlist"));
+    extractBtn->setToolTip(tr("Assign nets to wires and extract a netlist from the schematic"));
     connect(extractBtn, &QPushButton::clicked, this, [this, netTable]() {
         if (!schematicModel_) return;
         schematicModel_->autoAssignNets();
@@ -663,6 +872,64 @@ void MainWindow::createSchematicDock()
 
     netLayout->addWidget(netTable);
     netLayout->addWidget(extractBtn);
+
+    // Sync schematic → PCB Layout
+    auto *syncBtn = new QPushButton(tr("Sync to PCB Layout \u2192"));
+    syncBtn->setToolTip(tr("Populate the PCB Layout tab with components and nets from the schematic"));
+    connect(syncBtn, &QPushButton::clicked, this, [this]() {
+        if (!schematicModel_ || !livePcbBoard_ || !pcbLayoutCanvas_) return;
+        schematicModel_->autoAssignNets();
+        const auto nl = schematicModel_->extractNetlist();
+        if (nl.components.isEmpty()) {
+            statusBar()->showMessage(tr("No components to sync to PCB Layout"), 3000);
+            return;
+        }
+        // Rebuild components; preserve any existing traces/vias from prior routing
+        livePcbBoard_->components.clear();
+        livePcbBoard_->nets.clear();
+        // Arrange components in a 5-column grid with 15 mm pitch
+        const double stepX = 15.0, stepY = 15.0;
+        const int maxCols = 5;
+        int col = 0, row = 0;
+        for (const auto &inst : nl.components) {
+            laserapp::PcbPlacedComponent comp;
+            comp.reference = inst.reference;
+            comp.value     = inst.value;
+            comp.footprint = inst.symbolName; // symbol name as placeholder footprint
+            comp.position  = QPointF(5.0 + col * stepX, 5.0 + row * stepY);
+            // Create one through-hole pad per schematic pin, laid out in a row
+            int padIdx = 0;
+            for (const auto &pin : inst.pins) {
+                laserapp::PcbPad pad;
+                pad.componentRef  = inst.reference;
+                pad.pinName       = pin.name;
+                pad.netName       = pin.netName;
+                pad.position      = QPointF(padIdx * 2.54, 0.0); // 2.54 mm pitch
+                pad.width         = 1.6;
+                pad.height        = 1.6;
+                pad.drillDiameter = 0.8;
+                pad.isThrough     = true;
+                comp.pads.append(pad);
+                ++padIdx;
+            }
+            livePcbBoard_->components.append(std::move(comp));
+            if (++col >= maxCols) { col = 0; ++row; }
+        }
+        // Transfer nets from netlist
+        for (const auto &net : nl.nets) {
+            laserapp::PcbNet pcbNet;
+            pcbNet.name = net.netName;
+            for (const auto &conn : net.connections)
+                pcbNet.nodes.append(conn.componentRef + QLatin1Char('.') + conn.pinName);
+            livePcbBoard_->nets.append(std::move(pcbNet));
+        }
+        pcbLayoutCanvas_->setBoard(livePcbBoard_);
+        pcbLayoutCanvas_->refreshAll();
+        statusBar()->showMessage(
+            tr("Synced %1 component(s) and %2 net(s) to PCB Layout")
+                .arg(nl.components.size()).arg(nl.nets.size()), 4000);
+    });
+    netLayout->addWidget(syncBtn);
     tabs->addTab(netTab, tr("Netlist"));
 
     // ── ERC tab ──
@@ -692,6 +959,8 @@ void MainWindow::createSchematicDock()
                 prefix = QStringLiteral("[NO VALUE] "); break;
             case laserapp::SchematicModel::ErcViolation::FloatingNet:
                 prefix = QStringLiteral("[FLOATING] "); break;
+            default:
+                prefix = QStringLiteral("[ERC] "); break;
             }
             ercList->addItem(prefix + v.message);
         }
@@ -703,10 +972,114 @@ void MainWindow::createSchematicDock()
     ercLayout->addWidget(ercBtn);
     tabs->addTab(ercTab, tr("ERC"));
 
+    // ── Schematic Canvas tab ──
+    schematicCanvas_ = new laserapp::SchematicCanvas(schematicModel_);
+    connect(schematicCanvas_, &laserapp::SchematicCanvas::modelChanged,
+            this, [this, compTable, refreshBtn]() {
+                Q_UNUSED(refreshBtn)
+                if (!schematicModel_) return;
+                const auto &sheet = schematicModel_->activeSheet();
+                compTable->setRowCount(sheet.instances.size());
+                for (int r = 0; r < sheet.instances.size(); ++r) {
+                    const auto &inst = sheet.instances[r];
+                    compTable->setItem(r, 0, new QTableWidgetItem(inst.reference));
+                    compTable->setItem(r, 1, new QTableWidgetItem(inst.symbolName));
+                    compTable->setItem(r, 2, new QTableWidgetItem(inst.value));
+                    compTable->setItem(r, 3, new QTableWidgetItem(
+                        QString::number(inst.pins.size())));
+                }
+            });
+    tabs->insertTab(0, schematicCanvas_, tr("Canvas"));
+    tabs->setCurrentIndex(0);
+
+    // ── PCB Layout canvas tab ──
+    livePcbBoard_ = new laserapp::PcbBoard();
+    livePcbBoard_->width  = 80.0;  // default 80×60 mm board
+    livePcbBoard_->height = 60.0;
+    livePcbBoard_->layerCount = 2;
+
+    pcbLayoutCanvas_ = new laserapp::PcbLayoutCanvas(livePcbBoard_);
+    // livePcbBoard_ is a plain struct (not QObject) — delete it when the dock is destroyed
+    connect(schematicDock_, &QObject::destroyed, this, [this]() {
+        delete livePcbBoard_;
+        livePcbBoard_ = nullptr;
+    });
+
+    auto *pcbControls  = new QWidget;
+    auto *pcbCtrlLayout = new QVBoxLayout(pcbControls);
+    auto *pcbBtnRow    = new QHBoxLayout;
+    auto *autoRouteBtn = new QPushButton(tr("Autoroute"));
+    autoRouteBtn->setToolTip(tr("Run A* maze autorouter on all unrouted nets"));
+    auto *drcBtn       = new QPushButton(tr("Run DRC"));
+    drcBtn->setToolTip(tr("Check design rules: clearance, short circuits, and annular ring violations"));
+    auto *clearDrcBtn  = new QPushButton(tr("Clear DRC"));
+    clearDrcBtn->setToolTip(tr("Remove all DRC violation markers from the canvas"));
+    auto *exportGbrBtn = new QPushButton(tr("Export Gerber…"));
+    exportGbrBtn->setToolTip(tr("Export Gerber RS-274X files suitable for PCB fabrication"));
+    pcbBtnRow->addWidget(autoRouteBtn);
+    pcbBtnRow->addWidget(drcBtn);
+    pcbBtnRow->addWidget(clearDrcBtn);
+    pcbBtnRow->addWidget(exportGbrBtn);
+    pcbBtnRow->addStretch();
+    pcbCtrlLayout->setContentsMargins(0, 0, 0, 0);
+    pcbCtrlLayout->addWidget(pcbLayoutCanvas_);
+    pcbCtrlLayout->addLayout(pcbBtnRow);
+
+    connect(autoRouteBtn, &QPushButton::clicked, this, [this]() {
+        if (pcbLayoutCanvas_) pcbLayoutCanvas_->autoRoute();
+    });
+    connect(drcBtn, &QPushButton::clicked, this, [this]() {
+        if (pcbLayoutCanvas_) pcbLayoutCanvas_->runDrc();
+    });
+    connect(clearDrcBtn, &QPushButton::clicked, this, [this]() {
+        if (pcbLayoutCanvas_) pcbLayoutCanvas_->clearDrcOverlay();
+    });
+    connect(exportGbrBtn, &QPushButton::clicked, this, [this]() {
+        if (!pcbLayoutCanvas_) return;
+        const QString dir = QFileDialog::getExistingDirectory(
+            this, tr("Select Gerber Output Folder"),
+            QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation));
+        if (!dir.isEmpty()) {
+            const bool ok = pcbLayoutCanvas_->exportGerber(dir, QStringLiteral("AxisGlam_Board"));
+            if (ok)
+                QMessageBox::information(this, tr("Gerber Export"),
+                    tr("Gerber files exported successfully to:\n%1").arg(dir));
+            else
+                QMessageBox::warning(this, tr("Gerber Export Failed"),
+                    tr("Failed to write Gerber files.\nCheck that the folder is writable:\n%1").arg(dir));
+        }
+    });
+    connect(pcbLayoutCanvas_, &laserapp::PcbLayoutCanvas::statusMessage,
+            this, [this](const QString &msg) { statusBar()->showMessage(msg, 4000); });
+    connect(pcbLayoutCanvas_, &laserapp::PcbLayoutCanvas::routeCompleted,
+            this, [this](int unrouted) {
+                statusBar()->showMessage(
+                    unrouted == 0
+                        ? tr("Autoroute: all nets connected.")
+                        : tr("Autoroute: %1 net(s) remain unrouted.").arg(unrouted),
+                    4000);
+            });
+    connect(pcbLayoutCanvas_, &laserapp::PcbLayoutCanvas::drcCompleted,
+            this, [this](int violations) {
+                statusBar()->showMessage(
+                    violations == 0
+                        ? tr("DRC: no violations.")
+                        : tr("DRC: %1 violation(s) found.").arg(violations),
+                    4000);
+            });
+
+    tabs->addTab(pcbControls, tr("PCB Layout"));
+
     layout->addWidget(tabs);
     schematicDock_->setWidget(container);
     schematicDock_->hide();
     addDockWidget(Qt::RightDockWidgetArea, schematicDock_);
+
+    // Sync toggle action checked state when dock is shown/hidden externally
+    connect(schematicDock_, &QDockWidget::visibilityChanged, this, [this](bool visible) {
+        if (toggleSchematicDockAction_)
+            toggleSchematicDockAction_->setChecked(visible);
+    });
 }
 
 // ═══════════════════════════════════════════════════════════════

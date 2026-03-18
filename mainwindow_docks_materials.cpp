@@ -20,6 +20,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonParseError>
+#include <QDesktopServices>
 #include <QMessageBox>
 #if QT_CONFIG(process)
 #include <QProcess>
@@ -339,6 +340,13 @@ void MainWindow::createMaterialsDock() {
 	autoMapSettingsBtn->setToolTip("Auto-map settings");
 
 	advancedLayout->addWidget(autoMapSettingsBtn);
+
+	auto *communityBtn = new QToolButton(advancedRow);
+	communityBtn->setToolButtonStyle(Qt::ToolButtonIconOnly);
+	communityBtn->setAutoRaise(true);
+	communityBtn->setIcon(neonIcon(QStyle::SP_CommandLink));
+	communityBtn->setToolTip("Browse community material presets online");
+	advancedLayout->addWidget(communityBtn);
 
 	advancedLayout->addStretch(1);
 
@@ -794,7 +802,9 @@ void MainWindow::createMaterialsDock() {
 
 	});
 
-
+	connect(communityBtn, &QAbstractButton::clicked, this, [] {
+		QDesktopServices::openUrl(QUrl(QStringLiteral("https://axisglam.com/materials")));
+	});
 
 	auto exportMaterialsToFile = [this](const QString &path, const QVector<QString> &names) {
 

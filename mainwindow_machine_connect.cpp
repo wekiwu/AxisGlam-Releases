@@ -808,6 +808,18 @@ void MainWindow::loadMachineType() {
 		}
 
 		updateMachineUi();
+
+		// Remind the user if a non-zero User Origin is saved so they don't run jobs
+		// at a stale position after power cycle or machine movement.
+		if (lastGcodeSettings_.startFrom == laserapp::StartFrom::UserOrigin
+		    && (std::abs(lastGcodeSettings_.userOriginX) > 1e-3
+		        || std::abs(lastGcodeSettings_.userOriginY) > 1e-3)) {
+			statusBar()->showMessage(
+			    QString("\xe2\x9a\xa0 User Origin saved at X=%1 mm, Y=%2 mm \xe2\x80\x94 verify laser position before running.")
+			        .arg(lastGcodeSettings_.userOriginX, 0, 'f', 3)
+			        .arg(lastGcodeSettings_.userOriginY, 0, 'f', 3),
+			    10000);
+		}
 	}
 
 // ===== END OF FUNCTION =====
