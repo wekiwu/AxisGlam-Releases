@@ -452,6 +452,17 @@ void SvgView::finalizeBezierPath(bool closePath) {
 }
 
 void SvgView::clearStructured() {
+	// Cancel in-flight interactive operations that hold raw pointers to
+	// structuredItems_ entries.  If these aren't cancelled before we delete
+	// the items below, stale pointers cause use-after-free crashes.
+	cancelGroupMove();
+	if (marqueeSelecting_) {
+		marqueeSelecting_ = false;
+		if (marqueeRubberBand_) marqueeRubberBand_->hide();
+	}
+	marqueeInitialSelection_.clear();
+	if (transforming_) endTransform(false);
+
 	// Increment generation counter to invalidate any pending async callbacks
 	++structuredGeneration_;
 

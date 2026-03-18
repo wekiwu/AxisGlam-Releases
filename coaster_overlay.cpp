@@ -4,6 +4,7 @@
 #include "pch.h"
 #include "coaster_overlay.h"
 #include "mainwindow.h"
+#include "main_helpers.h"
 
 #include <QComboBox>
 #include <QCheckBox>
@@ -174,7 +175,7 @@ QVector<QPainterPath> CoasterOverlay::generatePreviewPaths() {
 			}
 			// Clip to inner shape
 			if (!inner.isEmpty())
-				patternPath = patternPath.intersected(inner);
+				patternPath = main_helpers::safeClipOpenPaths(patternPath, inner);
 			break;
 		}
 		case 3: { // Grid
@@ -189,7 +190,7 @@ QVector<QPainterPath> CoasterOverlay::generatePreviewPaths() {
 				gridLines.lineTo(x, innerRadius);
 			}
 			if (!inner.isEmpty())
-				patternPath = gridLines.intersected(inner);
+				patternPath = main_helpers::safeClipOpenPaths(gridLines, inner);
 			else
 				patternPath = gridLines;
 			break;
@@ -257,7 +258,7 @@ void CoasterOverlay::commitToCanvas() {
 				engravePath.lineTo(innerRadius * qCos(angle), innerRadius * qSin(angle));
 			}
 			if (!inner.isEmpty())
-				engravePath = engravePath.intersected(inner);
+				engravePath = main_helpers::safeClipOpenPaths(engravePath, inner);
 			break;
 		}
 		case 3: { // Grid
@@ -272,7 +273,7 @@ void CoasterOverlay::commitToCanvas() {
 				gridLines.lineTo(x, innerRadius);
 			}
 			if (!inner.isEmpty())
-				engravePath = gridLines.intersected(inner);
+				engravePath = main_helpers::safeClipOpenPaths(gridLines, inner);
 			else
 				engravePath = gridLines;
 			break;

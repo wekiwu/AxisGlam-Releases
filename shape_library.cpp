@@ -8,6 +8,7 @@
 #include <QFile>
 #include <QTextStream>
 #include <cmath>
+#include "clipper2/clipper.h"
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -67,12 +68,71 @@ static QPainterPath makeArrowUp() {
     return p;
 }
 
+static QPainterPath makeCurvedArrow();
+
+// ────────────────────────────────────────────────────────────
+// Clipper2 helpers — safe replacements for QPainterPath::simplified(),
+// subtracted(), etc. which crash on Windows Qt 6 with bezier curves.
+// ────────────────────────────────────────────────────────────
+static constexpr double kSlCl2Scale = 1000.0;
+
+static Clipper2Lib::Paths64 slPathToCl2(const QPainterPath &path)
+{
+    using namespace Clipper2Lib;
+    Paths64 result;
+    const QList<QPolygonF> polys = path.toSubpathPolygons();
+    result.reserve(polys.size());
+    for (const QPolygonF &poly : polys) {
+        int last = poly.size();
+        // Clipper2 paths must NOT repeat the first point at the end.
+        if (last >= 2 &&
+            std::abs(poly[0].x() - poly[last - 1].x()) < 1e-9 &&
+            std::abs(poly[0].y() - poly[last - 1].y()) < 1e-9)
+            --last;
+        if (last < 3) continue;
+        Path64 p;
+        p.reserve(last);
+        for (int i = 0; i < last; ++i)
+            p.push_back(Point64(static_cast<int64_t>(poly[i].x() * kSlCl2Scale),
+                                static_cast<int64_t>(poly[i].y() * kSlCl2Scale)));
+        result.push_back(std::move(p));
+    }
+    return result;
+}
+
+static QPainterPath slCl2ToPath(const Clipper2Lib::Paths64 &paths)
+{
+    QPainterPath result;
+    for (const Clipper2Lib::Path64 &p : paths) {
+        if (p.empty()) continue;
+        result.moveTo(p[0].x / kSlCl2Scale, p[0].y / kSlCl2Scale);
+        for (size_t i = 1; i < p.size(); ++i)
+            result.lineTo(p[i].x / kSlCl2Scale, p[i].y / kSlCl2Scale);
+        result.closeSubpath();
+    }
+    return result;
+}
+
+// Safe replacement for path.simplified() when path contains bezier subpaths.
+static QPainterPath slUnion(const QPainterPath &path)
+{
+    using namespace Clipper2Lib;
+    return slCl2ToPath(Union(slPathToCl2(path), FillRule::NonZero));
+}
+
+// Safe replacement for subject.subtracted(clip).
+static QPainterPath slDiff(const QPainterPath &subject, const QPainterPath &clip)
+{
+    using namespace Clipper2Lib;
+    return slCl2ToPath(Difference(slPathToCl2(subject), slPathToCl2(clip), FillRule::NonZero));
+}
+
 static QPainterPath makeCrescentMoon() {
     QPainterPath p;
     p.addEllipse(QPointF(50, 50), 40, 40);
     QPainterPath inner;
     inner.addEllipse(QPointF(65, 45), 32, 35);
-    return p.subtracted(inner);
+    return slDiff(p, inner);
 }
 
 static QPainterPath makeClover() {
@@ -82,7 +142,7 @@ static QPainterPath makeClover() {
     p.addEllipse(QPointF(70, 55), 18, 18);
     // stem
     p.addRect(QRectF(47, 60, 6, 30));
-    return p.simplified();
+    return slUnion(p);
 }
 
 static QPainterPath makeDiamond() {
@@ -143,7 +203,7 @@ static QPainterPath makeCross() {
     double w = 28, h = 84, cx = 50, cy = 50;
     p.addRect(cx - w/2, cy - h/2, w, h);
     p.addRect(cx - h/2, cy - w/2, h, w);
-    return p.simplified();
+    return slUnion(p);
 }
 
 static QPainterPath makeRoundedRect() {
@@ -181,7 +241,7 @@ static QPainterPath makeFlower() {
         p.addEllipse(QPointF(cx, cy), 16, 16);
     }
     p.addEllipse(QPointF(50, 50), 10, 10);
-    return p.simplified();
+    return slUnion(p);
 }
 
 static QPainterPath makeLightning() {
@@ -201,7 +261,7 @@ static QPainterPath makeMusic() {
     p.addEllipse(QPointF(65, 70), 12, 8);
     p.addRect(QRectF(76, 15, 3, 55));
     p.addRect(QRectF(36, 18, 43, 5));
-    return p.simplified();
+    return slUnion(p);
 }
 
 static QPainterPath makePaw() {
@@ -299,7 +359,7 @@ static QPainterPath makeYinYang() {
     upper.arcTo(QRectF(29, 8, 42, 42), 0, 180);        // upper-right small semi
     upper.arcTo(QRectF(29, 50, 42, 42), 0, -180);      // lower-left small semi
     upper.closeSubpath();
-    p = p.subtracted(upper);
+    p = slDiff(p, upper);
     p.addPath(upper);
     // small circles
     p.addEllipse(QPointF(50, 29), 6, 6);
@@ -313,7 +373,7 @@ static QPainterPath makePeace() {
     p.addEllipse(QPointF(cx, cy), R, R);
     QPainterPath inner;
     inner.addEllipse(QPointF(cx, cy), R - w, R - w);
-    p = p.subtracted(inner);
+    p = slDiff(p, inner);
     // vertical bar
     p.addRect(cx - w/2, cy - R, w, 2*R);
     // lower-left line
@@ -332,7 +392,7 @@ static QPainterPath makePeace() {
     p.lineTo(cx + R * std::cos(a2) - w * std::sin(a2),
              cy - R * std::sin(a2) - w * std::cos(a2));
     p.closeSubpath();
-    return p.simplified();
+    return slUnion(p);
 }
 
 static QPainterPath makeAnchor() {
@@ -341,7 +401,7 @@ static QPainterPath makeAnchor() {
     p.addEllipse(QPointF(50, 18), 10, 10);
     QPainterPath innerRing;
     innerRing.addEllipse(QPointF(50, 18), 6, 6);
-    p = p.subtracted(innerRing);
+    p = slDiff(p, innerRing);
     // vertical shank
     p.addRect(47, 28, 6, 52);
     // crossbar
@@ -354,7 +414,7 @@ static QPainterPath makeAnchor() {
     p.moveTo(85, 80); p.lineTo(80, 72); p.lineTo(70, 78);
     p.cubicTo(72, 82, 82, 84, 85, 80);
     p.closeSubpath();
-    return p.simplified();
+    return slUnion(p);
 }
 
 static QPainterPath makeCrown() {
@@ -373,7 +433,7 @@ static QPainterPath makeCrown() {
     p.addEllipse(QPointF(28, 55), 4, 4);
     p.addEllipse(QPointF(50, 55), 4, 4);
     p.addEllipse(QPointF(72, 55), 4, 4);
-    return p.simplified();
+    return slUnion(p);
 }
 
 static QPainterPath makeTree() {
@@ -384,7 +444,7 @@ static QPainterPath makeTree() {
     p.moveTo(50, 5); p.lineTo(75, 35); p.lineTo(25, 35); p.closeSubpath();
     p.moveTo(50, 22); p.lineTo(80, 50); p.lineTo(20, 50); p.closeSubpath();
     p.moveTo(50, 38); p.lineTo(85, 72); p.lineTo(15, 72); p.closeSubpath();
-    return p.simplified();
+    return slUnion(p);
 }
 
 static QPainterPath makeButterfly() {
@@ -429,7 +489,7 @@ static QPainterPath makeSun() {
         p.lineTo(x1 - px, y1 - py);
         p.closeSubpath();
     }
-    return p.simplified();
+    return slUnion(p);
 }
 
 static QPainterPath makeSnowflake() {

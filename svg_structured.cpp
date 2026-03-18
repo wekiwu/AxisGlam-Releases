@@ -2476,7 +2476,11 @@ ParseResult tryParseStructuredSvg(const QByteArray &svgUtf8, StructuredSvgMode m
 			}
 			if (clipDefDepth >= 0 && name == "clipPath" && depth == clipDefDepth) {
 				if (!clipDefId.isEmpty() && !clipDefPath.isEmpty()) {
-					clipPaths.insert(clipDefId, clipDefPath.simplified());
+					// Do NOT call clipDefPath.simplified() — simplified() uses Qt's internal
+					// boolean clipper which crashes on Windows Qt 6 with bezier curve inputs
+					// (circles, ellipses from <circle>/<ellipse> inside <clipPath>).
+					// Store the path as-is; QPainter::setClipPath handles overlapping subpaths.
+					clipPaths.insert(clipDefId, clipDefPath);
 				}
 				clipDefDepth = -1;
 				clipDefId.clear();

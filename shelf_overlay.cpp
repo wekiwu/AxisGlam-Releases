@@ -3,6 +3,7 @@
 
 #include "pch.h"
 #include "shelf_overlay.h"
+#include "main_helpers.h"
 #include "mainwindow.h"
 
 #include <QComboBox>
@@ -129,7 +130,7 @@ void ShelfOverlay::buildAllPieces(QVector<QPainterPath> &pieces) const
 		const double slotY = spacing * (i + 1.0) - t * 0.5;
 		QPainterPath slot;
 		slot.addRect(t - hk, slotY - hk, slotW + 2.0 * hk, t + 2.0 * hk);
-		sideTemplate = sideTemplate.subtracted(slot);
+		sideTemplate = main_helpers::safeDiff(sideTemplate, slot);
 	}
 
 	// Left side panel at origin

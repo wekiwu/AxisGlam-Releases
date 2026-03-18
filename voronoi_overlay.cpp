@@ -4,6 +4,7 @@
 #include "pch.h"
 #include "voronoi_overlay.h"
 #include "mainwindow.h"
+#include "main_helpers.h"
 
 #include <QComboBox>
 #include <QDoubleSpinBox>
@@ -198,7 +199,7 @@ QVector<QPolygonF> VoronoiOverlay::generateVoronoiCells() const {
 			QPainterPath cellPath;
 			cellPath.addPolygon(cell);
 			cellPath.closeSubpath();
-			QPainterPath clipped = cellPath.intersected(circle);
+			QPainterPath clipped = main_helpers::safeIntersect(cellPath, circle);
 			cell = clipped.toFillPolygon();
 		}
 	}

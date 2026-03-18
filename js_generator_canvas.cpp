@@ -75,15 +75,16 @@ function canvasHeight()                         { return _c.height(); }
 )JS";
 
 // ─── JS→JSON helper ────────────────────────────────────────────────────────────
-static QJsonObject jsToJson(const QJSValue &val)
+static QJsonObject jsToJson(const QJSValue &val, int depth = 0)
 {
+    if (depth > 8) return {};   // prevent infinite recursion on circular references
     QJsonObject result;
     QJSValueIterator it(const_cast<QJSValue &>(val));
     while (it.hasNext()) {
         it.next();
         const QJSValue v = it.value();
         if (v.isObject() && !v.isArray())
-            result[it.name()] = jsToJson(v);
+            result[it.name()] = jsToJson(v, depth + 1);
         else if (v.isString())
             result[it.name()] = v.toString();
         else if (v.isNumber())
@@ -92,7 +93,7 @@ static QJsonObject jsToJson(const QJSValue &val)
             result[it.name()] = v.toBool();
         else if (v.isArray()) {
             QJsonArray arr;
-            const quint32 len = v.property(QStringLiteral("length")).toUInt();
+            const quint32 len = std::min(v.property(QStringLiteral("length")).toUInt(), quint32(1000));
             for (quint32 i = 0; i < len; ++i) {
                 const QJSValue e = v.property(i);
                 if (e.isNumber())      arr.append(e.toNumber());
@@ -109,6 +110,8 @@ JsCanvasApi::JsCanvasApi(QObject *parent) : QObject(parent) {}
 
 QPointF JsCanvasApi::mapPt(double x, double y) const
 {
+    if (std::isnan(x) || std::isinf(x)) x = 0.0;
+    if (std::isnan(y) || std::isinf(y)) y = 0.0;
     return state_.xform.map(QPointF(x, y));
 }
 
@@ -119,36 +122,61 @@ void JsCanvasApi::resetFrame()
     stateStack_.clear();
     currentPath_ = {};
     pathClosed_  = false;
+    limitsExceeded_ = false;
 }
 
 void JsCanvasApi::clear()   { resetFrame(); }
-void JsCanvasApi::save()    { stateStack_.push_back(state_); }
+void JsCanvasApi::save()    {
+    if (stateStack_.size() < kMaxStateDepth) stateStack_.push_back(state_);
+}
 void JsCanvasApi::restore() {
     if (!stateStack_.isEmpty()) { state_ = stateStack_.back(); stateStack_.pop_back(); }
 }
 
-void JsCanvasApi::translate(double x, double y) { state_.xform.translate(x, y); }
-void JsCanvasApi::rotate(double r)               { state_.xform.rotateRadians(r); }
-void JsCanvasApi::scale(double sx, double sy)    { state_.xform.scale(sx, sy); }
+void JsCanvasApi::translate(double x, double y) {
+    if (std::isnan(x) || std::isinf(x) || std::isnan(y) || std::isinf(y)) return;
+    state_.xform.translate(x, y);
+}
+void JsCanvasApi::rotate(double r) {
+    if (std::isnan(r) || std::isinf(r)) return;
+    state_.xform.rotateRadians(r);
+}
+void JsCanvasApi::scale(double sx, double sy) {
+    if (std::isnan(sx) || std::isinf(sx) || std::isnan(sy) || std::isinf(sy)) return;
+    state_.xform.scale(sx, sy);
+}
 void JsCanvasApi::resetTransform()               { state_.xform = QTransform(); }
 void JsCanvasApi::setSize(double w, double h)    { canvasW_ = w; canvasH_ = h; }
 
 void JsCanvasApi::beginPath() { currentPath_ = QPainterPath(); pathClosed_ = false; }
 void JsCanvasApi::closePath() { currentPath_.closeSubpath(); pathClosed_ = true; }
-void JsCanvasApi::moveTo(double x, double y) { currentPath_.moveTo(mapPt(x, y)); }
-void JsCanvasApi::lineTo(double x, double y) { currentPath_.lineTo(mapPt(x, y)); }
+void JsCanvasApi::moveTo(double x, double y) {
+    if (currentPath_.elementCount() >= kMaxPathElements) { limitsExceeded_ = true; return; }
+    currentPath_.moveTo(mapPt(x, y));
+}
+void JsCanvasApi::lineTo(double x, double y) {
+    if (currentPath_.elementCount() >= kMaxPathElements) { limitsExceeded_ = true; return; }
+    currentPath_.lineTo(mapPt(x, y));
+}
 
 void JsCanvasApi::arc(double cx, double cy, double r,
                        double startAngle, double endAngle, bool ccw)
 {
-    if (!ccw) { while (endAngle < startAngle) endAngle += 2.0 * M_PI; }
-    else       { while (endAngle > startAngle) endAngle -= 2.0 * M_PI; }
+    if (std::isnan(r) || std::isinf(r) || r <= 0.0) return;
+    if (std::isnan(startAngle) || std::isinf(startAngle)) return;
+    if (std::isnan(endAngle)   || std::isinf(endAngle))   return;
 
-    const double totalRad = endAngle - startAngle;
-    // ~1 sample per degree
-    const int steps = std::max(4, static_cast<int>(std::abs(totalRad) * (180.0 / M_PI)));
+    // Normalize sweep to at most one full revolution.
+    double sweep = endAngle - startAngle;
+    if (!ccw) { if (sweep < 0.0) sweep += 2.0 * M_PI; }
+    else      { if (sweep > 0.0) sweep -= 2.0 * M_PI; }
+    // Clamp to [-2π, 2π] to prevent huge step counts.
+    sweep = std::max(-2.0 * M_PI, std::min(2.0 * M_PI, sweep));
+
+    const int steps = std::clamp(static_cast<int>(std::abs(sweep) * (180.0 / M_PI)), 4, kMaxArcSteps);
     for (int i = 0; i <= steps; ++i) {
-        const double   a  = startAngle + totalRad * double(i) / steps;
+        if (currentPath_.elementCount() >= kMaxPathElements) { limitsExceeded_ = true; return; }
+        const double   a  = startAngle + sweep * double(i) / steps;
         const QPointF mp  = mapPt(cx + r * std::cos(a), cy + r * std::sin(a));
         if (i == 0) {
             if (currentPath_.elementCount() == 0) currentPath_.moveTo(mp);
@@ -218,12 +246,19 @@ void JsCanvasApi::rect(double x, double y, double w, double h)
 void JsCanvasApi::ellipse(double cx, double cy, double rx, double ry,
                             double rotation, double startAngle, double endAngle)
 {
+    if (std::isnan(rx) || std::isinf(rx) || rx <= 0.0) return;
+    if (std::isnan(ry) || std::isinf(ry) || ry <= 0.0) return;
+
     double total = endAngle - startAngle;
-    while (total < 0) total += 2.0 * M_PI;
-    const int    steps = std::max(4, static_cast<int>(total * (180.0 / M_PI)));
+    // Clamp sweep to one full revolution.
+    total = std::max(-2.0 * M_PI, std::min(2.0 * M_PI, total));
+    if (total < 0) total += 2.0 * M_PI;
+
+    const int    steps = std::clamp(static_cast<int>(total * (180.0 / M_PI)), 4, kMaxArcSteps);
     const double cosR  = std::cos(rotation), sinR = std::sin(rotation);
     const bool   first = (currentPath_.elementCount() == 0);
     for (int i = 0; i <= steps; ++i) {
+        if (currentPath_.elementCount() >= kMaxPathElements) { limitsExceeded_ = true; return; }
         const double a  = startAngle + total * double(i) / steps;
         const double lx = rx * std::cos(a);
         const double ly = ry * std::sin(a);
@@ -244,6 +279,7 @@ void JsCanvasApi::circle(double cx, double cy, double r)
 void JsCanvasApi::emitStroke()
 {
     if (currentPath_.isEmpty()) return;
+    if (drawList_.size() >= kMaxDrawCmds) { limitsExceeded_ = true; return; }
     JsDrawCmd cmd;
     cmd.type       = JsDrawCmd::Type::Stroke;
     cmd.path       = currentPath_;
@@ -262,6 +298,7 @@ void JsCanvasApi::emitStroke()
 void JsCanvasApi::emitFill()
 {
     if (currentPath_.isEmpty()) return;
+    if (drawList_.size() >= kMaxDrawCmds) { limitsExceeded_ = true; return; }
     JsDrawCmd cmd;
     cmd.type  = JsDrawCmd::Type::Fill;
     cmd.path  = currentPath_;
@@ -286,13 +323,16 @@ void JsCanvasApi::fillCircle(double cx, double cy, double r)
 
 void JsCanvasApi::strokeStyle(const QString &c) { state_.strokeColor = QColor(c); }
 void JsCanvasApi::fillStyle(const QString &c)   { state_.fillColor   = QColor(c); }
-void JsCanvasApi::setLineWidth(double w)          { state_.lineWidth = std::max(0.01, w); }
+void JsCanvasApi::setLineWidth(double w)          {
+    if (std::isnan(w) || std::isinf(w)) return;
+    state_.lineWidth = std::max(0.01, w);
+}
 
 void JsCanvasApi::setLineDash(const QJSValue &segs)
 {
     state_.dash.clear();
     if (segs.isArray()) {
-        const quint32 len = segs.property(QStringLiteral("length")).toUInt();
+        const quint32 len = std::min(segs.property(QStringLiteral("length")).toUInt(), quint32(100));
         for (quint32 i = 0; i < len; ++i)
             state_.dash.push_back(segs.property(i).toNumber());
     }
@@ -371,6 +411,11 @@ JsCanvasWidget::JsCanvasWidget(QWidget *parent) : QWidget(parent)
     connect(&debounce_, &QTimer::timeout, this, &JsCanvasWidget::onDebounce);
 }
 
+JsCanvasWidget::~JsCanvasWidget()
+{
+    cancelWatchdog();   // ensure background thread is joined before members are destroyed
+}
+
 bool JsCanvasWidget::setupEngine()
 {
     engine_.reset();
@@ -400,11 +445,17 @@ bool JsCanvasWidget::setupEngine()
 bool JsCanvasWidget::execUserScript()
 {
     if (!engine_) return false;
+    startWatchdog();
     const QJSValue r = engine_->evaluate(script_, QStringLiteral("<script>"));
+    cancelWatchdog();
     if (r.isError()) {
-        emit errorOccurred(tr("Line %1: %2")
-            .arg(r.property(QStringLiteral("lineNumber")).toInt())
-            .arg(r.property(QStringLiteral("message")).toString()));
+        const QString msg = wdFired_
+            ? tr("Script timed out (exceeded 3 s)")
+            : tr("Line %1: %2")
+                  .arg(r.property(QStringLiteral("lineNumber")).toInt())
+                  .arg(r.property(QStringLiteral("message")).toString());
+        engine_->setInterrupted(false);
+        emit errorOccurred(msg);
         return false;
     }
     return true;
@@ -421,12 +472,23 @@ bool JsCanvasWidget::callDraw(double t)
         return false;
     }
 
+    startWatchdog();
     const QJSValue r = drawFn.call({ t });
+    cancelWatchdog();
+
     if (r.isError()) {
-        emit errorOccurred(tr("draw() error — Line %1: %2")
-            .arg(r.property(QStringLiteral("lineNumber")).toInt())
-            .arg(r.property(QStringLiteral("message")).toString()));
+        const QString msg = wdFired_
+            ? tr("draw() timed out (exceeded 3 s)")
+            : tr("draw() error — Line %1: %2")
+                  .arg(r.property(QStringLiteral("lineNumber")).toInt())
+                  .arg(r.property(QStringLiteral("message")).toString());
+        engine_->setInterrupted(false);
+        emit errorOccurred(msg);
         return false;
+    }
+
+    if (api_->limitsExceeded()) {
+        emit errorOccurred(tr("Warning: drawing limits reached — output truncated"));
     }
     return true;
 }
@@ -521,6 +583,40 @@ void JsCanvasWidget::onAnimTick()
     if (callDraw(elapsed_.elapsed() / 1000.0)) update();
 }
 
+void JsCanvasWidget::startWatchdog()
+{
+    // Join any prior watchdog thread (should already be done, but be safe).
+    if (wdThread_.joinable()) wdThread_.join();
+
+    // Spawn a background thread that sleeps for 3 s then interrupts the engine.
+    // QJSEngine::setInterrupted() is thread-safe and must be called from another
+    // thread because evaluate()/call() block the caller's event loop.
+    {
+        std::lock_guard lk(wdMtx_);
+        wdCancel_ = false;
+        wdFired_  = false;
+    }
+    auto *eng = engine_.get();
+    wdThread_ = std::thread([this, eng]() {
+        std::unique_lock lk(wdMtx_);
+        if (!wdCv_.wait_for(lk, std::chrono::seconds(3), [this]{ return wdCancel_; })) {
+            // Timed out — interrupt the script.
+            wdFired_ = true;
+            if (eng) eng->setInterrupted(true);
+        }
+    });
+}
+
+void JsCanvasWidget::cancelWatchdog()
+{
+    {
+        std::lock_guard lk(wdMtx_);
+        wdCancel_ = true;
+    }
+    wdCv_.notify_one();
+    if (wdThread_.joinable()) wdThread_.join();
+}
+
 const QVector<JsDrawCmd> &JsCanvasWidget::drawList() const
 {
     static const QVector<JsDrawCmd> kEmpty;
@@ -550,8 +646,8 @@ void JsCanvasWidget::paintEvent(QPaintEvent *)
     }
 
     const double cw = api_->canvasW(), ch = api_->canvasH();
-    const double s  = std::min((width()  - 32.0) / cw,
-                                (height() - 32.0) / ch);
+    const double s  = std::max(0.01, std::min((width()  - 32.0) / cw,
+                                               (height() - 32.0) / ch));
     const double ox = (width()  - cw * s) * 0.5;
     const double oy = (height() - ch * s) * 0.5;
 

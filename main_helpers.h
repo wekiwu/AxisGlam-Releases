@@ -33,6 +33,17 @@ void applyFuturisticTheme(QApplication &app);
 
 QPolygonF rdpSimplify(const QPolygonF &in, double epsilon);
 
+// Safe replacements for QPainterPath boolean ops that crash in Qt 6 on Windows
+// when paths contain bezier curves (addEllipse, addRoundedRect, arcTo, addText, etc.).
+// These tessellate via toSubpathPolygons() (safe) then delegate to Clipper2.
+QPainterPath safeSimplify(const QPainterPath &path);
+QPainterPath safeDiff(const QPainterPath &subject, const QPainterPath &clip);
+QPainterPath safeIntersect(const QPainterPath &subject, const QPainterPath &clip);
+QPainterPath safeUnite(const QPainterPath &a, const QPainterPath &b);
+// Clip open-path line segments (built with moveTo/lineTo) to a closed clip shape.
+// Safe replacement for openPaths.intersected(clipShape) when openPaths has no fill.
+QPainterPath safeClipOpenPaths(const QPainterPath &openPaths, const QPainterPath &clip);
+
 double signedArea(const QPolygonF &poly);
 QPointF polygonCentroid(const QPolygonF &polyClosed);
 bool pointInPolygon(const QPointF &pt, const QPolygonF &polyClosed);

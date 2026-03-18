@@ -3,6 +3,7 @@
 
 #include "pch.h"
 #include "easel_overlay.h"
+#include "main_helpers.h"
 #include "mainwindow.h"
 
 #include <QComboBox>
@@ -149,7 +150,7 @@ QPainterPath EaselOverlay::buildAllPieces() const {
 		// Cut the interlock slot near the top center
 		QPainterPath slot;
 		slot.addRect(slotLeft, slotY, slotW, slotH);
-		front = front.subtracted(slot);
+		front = main_helpers::safeDiff(front, slot);
 
 		all.addPath(front);
 	}
@@ -172,7 +173,7 @@ QPainterPath EaselOverlay::buildAllPieces() const {
 		const double legSlotY = 0; // slot from top edge downward
 		QPainterPath legSlot;
 		legSlot.addRect(legSlotX, legSlotY, slotW, slotH);
-		leg = leg.subtracted(legSlot);
+		leg = main_helpers::safeDiff(leg, legSlot);
 
 		all.addPath(leg);
 	}
@@ -195,11 +196,11 @@ QPainterPath EaselOverlay::buildAllPieces() const {
 
 		QPainterPath leftEnd;
 		leftEnd.addRect(braceOffsetX, endSlotY, endSlotW, endSlotH);
-		brace = brace.subtracted(leftEnd);
+		brace = main_helpers::safeDiff(brace, leftEnd);
 
 		QPainterPath rightEnd;
 		rightEnd.addRect(braceOffsetX + braceLen - endSlotW, endSlotY, endSlotW, endSlotH);
-		brace = brace.subtracted(rightEnd);
+		brace = main_helpers::safeDiff(brace, rightEnd);
 
 		all.addPath(brace);
 	}

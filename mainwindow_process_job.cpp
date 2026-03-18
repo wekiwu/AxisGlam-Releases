@@ -33,6 +33,7 @@
 #include "raster_toolchain.h"
 #include "data_uri_utils.h"
 #include "machine_profile_dialog.h"
+#include "main_helpers.h"
 #include <QDir>
 #include <QStandardPaths>
 #include <QMessageBox>
@@ -709,7 +710,7 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 				if (scenePath.isEmpty()) continue;
 
-				QPainterPath clipped = scenePath.intersected(tileClip);
+				QPainterPath clipped = main_helpers::safeIntersect(scenePath, tileClip);
 
 				if (clipped.isEmpty()) continue;
 

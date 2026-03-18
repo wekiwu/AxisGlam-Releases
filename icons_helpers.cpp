@@ -2,6 +2,7 @@
 // Proprietary and confidential. Unauthorized copying is prohibited.
 
 #include "icons_helpers.h"
+#include "main_helpers.h"
 #include <QPainter>
 #include <QPixmap>
 #include <QPainterPath>
@@ -798,7 +799,7 @@ QIcon makeBooleanIcon(int op, const QColor &accent, const QColor &stroke) {
         // Union: entire combined area filled
         p.setPen(outlinePen);
         p.setBrush(fill);
-        p.drawPath(circA.united(circB));
+        p.drawPath(main_helpers::safeUnite(circA, circB));
     } else if (op == 1) {
         // Subtract: left circle minus overlap; show dimmed right circle for context
         p.setPen(Qt::NoPen);
@@ -806,7 +807,7 @@ QIcon makeBooleanIcon(int op, const QColor &accent, const QColor &stroke) {
         p.drawPath(circB);
         p.setPen(outlinePen);
         p.setBrush(fill);
-        p.drawPath(circA.subtracted(circB));
+        p.drawPath(main_helpers::safeDiff(circA, circB));
     } else {
         // Intersect: only overlap filled; show dimmed outlines for context
         p.setPen(Qt::NoPen);
@@ -815,7 +816,7 @@ QIcon makeBooleanIcon(int op, const QColor &accent, const QColor &stroke) {
         p.drawPath(circB);
         p.setPen(outlinePen);
         p.setBrush(fill);
-        p.drawPath(circA.intersected(circB));
+        p.drawPath(main_helpers::safeIntersect(circA, circB));
     }
 
     p.end();

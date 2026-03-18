@@ -3,6 +3,7 @@
 
 #include "pch.h"
 #include "laptop_stand_overlay.h"
+#include "main_helpers.h"
 #include "mainwindow.h"
 
 #include <QCheckBox>
@@ -204,7 +205,7 @@ static QPainterPath makeSidePanel(double depth, double riserHeight,
 
 		QPainterPath slot;
 		slot.addRect(sx, 0.0, slotW, slotDepth);
-		panel = panel.subtracted(slot);
+		panel = main_helpers::safeDiff(panel, slot);
 	}
 
 	// ---------------------------------------------------------------
@@ -228,7 +229,7 @@ static QPainterPath makeSidePanel(double depth, double riserHeight,
 				const double vx = ventRegionStart + ventSpacing * (v + 0.5) - ventSlotWidth * 0.5;
 				QPainterPath ventSlot;
 				ventSlot.addRect(vx, ventY, ventSlotWidth, ventSlotHeight);
-				panel = panel.subtracted(ventSlot);
+				panel = main_helpers::safeDiff(panel, ventSlot);
 			}
 		}
 	}

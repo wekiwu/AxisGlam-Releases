@@ -440,6 +440,7 @@ public:
 	bool nodeDragging_ = false;
 	bool nodeDirty_ = false;
 	bool nodeEditPendingCommit_ = false;
+	bool updatingNodeHandles_ = false;
 	laserapp::SvgShape nodeShapeStart_;
 	laserapp::SvgShape nodeShapeEdited_;
 

@@ -3,6 +3,7 @@
 
 #include "mainwindow.h"
 #include "svg_structured.h"
+#include "main_helpers.h"
 #include "gear_animator_dialog.h"
 #include "gear_accessories.h"
 #include "blueprint_types.h"
@@ -1067,11 +1068,11 @@ void MainWindow::rotateShapes(QVector<laserapp::SvgShape> &shapes, double deg) {
 
 				disk.addEllipse(QPointF(0.0, 0.0), diskR, diskR);
 
-				QPainterPath u = p.united(disk);
+				QPainterPath u = main_helpers::safeUnite(p, disk);
 
 				if (!u.isEmpty()) {
 
-					p = u.simplified();
+					p = u;
 
 					p.setFillRule(Qt::WindingFill);
 

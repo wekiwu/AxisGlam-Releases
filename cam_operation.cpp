@@ -3,6 +3,7 @@
 
 #include "pch.h"
 #include "cam_operation.h"
+#include "main_helpers.h"
 
 #include <QTransform>
 
@@ -62,10 +63,10 @@ QVector<QPolygonF> CamOperation::offsetPolygon(const QPolygonF &poly, double off
 	// For inward offset, intersect with original.
 	QPainterPath result;
 	if (offset > 0) {
-		result = pp.united(stroked);
+		result = main_helpers::safeUnite(pp, stroked);
 	} else {
 		// Inward: subtract stroke from original
-		result = pp.subtracted(stroked);
+		result = main_helpers::safeDiff(pp, stroked);
 	}
 
 	QVector<QPolygonF> polys;

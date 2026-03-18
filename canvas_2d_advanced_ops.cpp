@@ -3,6 +3,7 @@
 
 #include "pch.h"
 #include "canvas_2d_advanced_ops.h"
+#include "main_helpers.h"
 
 #include <QtMath>
 #include <QLineF>
@@ -285,9 +286,9 @@ QVector<QPainterPath> offsetPath(const QPainterPath &path, double distance,
 
     QPainterPath result;
     if (distance > 0)
-        result = path.united(stroked);
+        result = main_helpers::safeUnite(path, stroked);
     else
-        result = path.subtracted(stroked);
+        result = main_helpers::safeDiff(path, stroked);
 
     // Decompose into separate sub-paths
     QVector<QPainterPath> paths;

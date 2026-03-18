@@ -4,6 +4,7 @@
 #include "pch.h"
 #include "honeycomb_overlay.h"
 #include "mainwindow.h"
+#include "main_helpers.h"
 
 #include <QDoubleSpinBox>
 #include <QComboBox>
@@ -121,7 +122,7 @@ QVector<QPainterPath> HoneycombOverlay::generatePreviewPaths() {
 		// Rectangle
 		QPainterPath rectPath;
 		rectPath.addRect(0.0, 0.0, width, height);
-		result = combinedPath.intersected(rectPath);
+		result = main_helpers::safeIntersect(combinedPath, rectPath);
 	} else if (borderShape == 1) {
 		// Circle
 		QPainterPath circlePath;
@@ -129,7 +130,7 @@ QVector<QPainterPath> HoneycombOverlay::generatePreviewPaths() {
 		circlePath.addEllipse(width / 2.0 - diameter / 2.0,
 							  height / 2.0 - diameter / 2.0,
 							  diameter, diameter);
-		result = combinedPath.intersected(circlePath);
+		result = main_helpers::safeIntersect(combinedPath, circlePath);
 	} else {
 		// None
 		result = combinedPath;
@@ -192,14 +193,14 @@ void HoneycombOverlay::commitToCanvas() {
 	if (borderShape == 0) {
 		QPainterPath rectPath;
 		rectPath.addRect(0.0, 0.0, width, height);
-		pp = combinedPath.intersected(rectPath);
+		pp = main_helpers::safeIntersect(combinedPath, rectPath);
 	} else if (borderShape == 1) {
 		QPainterPath circlePath;
 		const double diameter = qMin(width, height);
 		circlePath.addEllipse(width / 2.0 - diameter / 2.0,
 							  height / 2.0 - diameter / 2.0,
 							  diameter, diameter);
-		pp = combinedPath.intersected(circlePath);
+		pp = main_helpers::safeIntersect(combinedPath, circlePath);
 	} else {
 		pp = combinedPath;
 	}

@@ -28,6 +28,8 @@
 #endif
 
 #include "easyset_crypto.h"
+#include "clipper2/clipper.h"
+#include "clipper2/clipper.engine.h"
 
 namespace main_helpers {
 
@@ -283,6 +285,121 @@ int easySetTryImportMaterialParaIntoLibrary(QWidget *parent, int materialParaId)
 
 QString easySetPreferredDeviceModeCode() {
     return QStringLiteral("MDP2");
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// Safe QPainterPath boolean operations via Clipper2
+// ────────────────────────────────────────────────────────────────────────────
+
+static constexpr double kBoolOpScale = 10000.0;
+
+static Clipper2Lib::Paths64 pathToCl2Polys(const QPainterPath &path)
+{
+    using namespace Clipper2Lib;
+    Paths64 result;
+    const QList<QPolygonF> polys = path.toSubpathPolygons();
+    result.reserve(polys.size());
+    for (const QPolygonF &poly : polys) {
+        int last = poly.size();
+        // Clipper2 paths must NOT have the first point repeated at the end.
+        if (last >= 2 &&
+            std::abs(poly[0].x() - poly[last - 1].x()) < 1e-9 &&
+            std::abs(poly[0].y() - poly[last - 1].y()) < 1e-9)
+            --last;
+        if (last < 3) continue;
+        Path64 p;
+        p.reserve(last);
+        for (int i = 0; i < last; ++i)
+            p.push_back(Point64(static_cast<int64_t>(poly[i].x() * kBoolOpScale),
+                                static_cast<int64_t>(poly[i].y() * kBoolOpScale)));
+        result.push_back(std::move(p));
+    }
+    return result;
+}
+
+static QPainterPath cl2PolysToPainterPath(const Clipper2Lib::Paths64 &paths)
+{
+    QPainterPath result;
+    for (const Clipper2Lib::Path64 &p : paths) {
+        if (p.empty()) continue;
+        result.moveTo(p[0].x / kBoolOpScale, p[0].y / kBoolOpScale);
+        for (size_t i = 1; i < p.size(); ++i)
+            result.lineTo(p[i].x / kBoolOpScale, p[i].y / kBoolOpScale);
+        result.closeSubpath();
+    }
+    return result;
+}
+
+QPainterPath main_helpers::safeSimplify(const QPainterPath &path)
+{
+    using namespace Clipper2Lib;
+    return cl2PolysToPainterPath(Union(pathToCl2Polys(path), FillRule::NonZero));
+}
+
+QPainterPath main_helpers::safeDiff(const QPainterPath &subject, const QPainterPath &clip)
+{
+    using namespace Clipper2Lib;
+    return cl2PolysToPainterPath(
+        Difference(pathToCl2Polys(subject), pathToCl2Polys(clip), FillRule::EvenOdd));
+}
+
+QPainterPath main_helpers::safeIntersect(const QPainterPath &subject, const QPainterPath &clip)
+{
+    using namespace Clipper2Lib;
+    return cl2PolysToPainterPath(
+        Intersect(pathToCl2Polys(subject), pathToCl2Polys(clip), FillRule::EvenOdd));
+}
+
+QPainterPath main_helpers::safeUnite(const QPainterPath &a, const QPainterPath &b)
+{
+    using namespace Clipper2Lib;
+    Paths64 combined = pathToCl2Polys(a);
+    const Paths64 bPaths = pathToCl2Polys(b);
+    combined.insert(combined.end(), bPaths.begin(), bPaths.end());
+    return cl2PolysToPainterPath(Union(combined, FillRule::EvenOdd));
+}
+
+QPainterPath main_helpers::safeClipOpenPaths(const QPainterPath &openPaths, const QPainterPath &clip)
+{
+    using namespace Clipper2Lib;
+    // Tessellate the closed clip shape to polygons (handles bezier ellipses, etc.)
+    const Paths64 clipPolys = pathToCl2Polys(clip);
+    if (clipPolys.empty()) return openPaths;
+
+    // Build open-path segments from openPaths.
+    // toSubpathPolygons() gives each moveTo/lineTo run as a polygon — strip close point.
+    Paths64 openSegs;
+    const QList<QPolygonF> polys = openPaths.toSubpathPolygons();
+    openSegs.reserve(polys.size());
+    for (const QPolygonF &poly : polys) {
+        if (poly.size() < 2) continue;
+        Path64 p;
+        p.reserve(poly.size());
+        for (const QPointF &pt : poly)
+            p.push_back(Point64(static_cast<int64_t>(pt.x() * kBoolOpScale),
+                                static_cast<int64_t>(pt.y() * kBoolOpScale)));
+        openSegs.push_back(std::move(p));
+    }
+    if (openSegs.empty()) return {};
+
+    // Use Clipper64 with AddOpenSubject to clip line segments by the closed polygon.
+    Clipper64 clipper;
+    clipper.AddOpenSubject(openSegs);
+    clipper.AddClip(clipPolys);
+
+    Paths64 closedSolution;
+    Paths64 openSolution;
+    clipper.Execute(ClipType::Intersection, FillRule::EvenOdd, closedSolution, openSolution);
+
+    // Convert clipped open segments back to a QPainterPath (as open line subpaths).
+    QPainterPath result;
+    for (const Path64 &p : openSolution) {
+        if (p.size() < 2) continue;
+        result.moveTo(p[0].x / kBoolOpScale, p[0].y / kBoolOpScale);
+        for (size_t i = 1; i < p.size(); ++i)
+            result.lineTo(p[i].x / kBoolOpScale, p[i].y / kBoolOpScale);
+    }
+    return result;
 }
 
 } // namespace main_helpers

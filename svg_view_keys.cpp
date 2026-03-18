@@ -58,11 +58,16 @@ void SvgView::keyPressEvent(QKeyEvent *event) {
 				moves.push_back({item->shapeIndex(), before, after});
 			}
 			if (cb && !moves.isEmpty()) {
-				QTimer::singleShot(0, [cb, moves]() {
+				const uint64_t gen = structuredGeneration_;
+				QTimer::singleShot(0, this, [this, cb, moves, gen]() {
+					if (gen != structuredGeneration_) return;
 					for (const auto &m : moves) {
 						cb(std::get<0>(m), std::get<1>(m), std::get<2>(m));
 					}
 				});
+			}
+			if (tool_ == Tool::EditNodes) {
+				updateNodeHandles();
 			}
 			event->accept();
 			return;

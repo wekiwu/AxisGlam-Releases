@@ -4,6 +4,7 @@
 #include "pch.h"
 #include "geometric_star_overlay.h"
 #include "mainwindow.h"
+#include "main_helpers.h"
 
 #include <QComboBox>
 #include <QDoubleSpinBox>
@@ -200,7 +201,7 @@ void GeometricStarOverlay::buildPieces(QVector<QPainterPath> &pieces) const {
 		if (deco > 0) {
 			QPainterPath decoPath = buildCenterDecoration(centerSize);
 			if (!decoPath.isEmpty())
-				star = star.subtracted(decoPath);
+				star = main_helpers::safeDiff(star, decoPath);
 		}
 
 		// Hanging hole at top
@@ -208,7 +209,7 @@ void GeometricStarOverlay::buildPieces(QVector<QPainterPath> &pieces) const {
 			const double holeY = -(outerR - holeDia * 0.5 - 2.0);
 			QPainterPath hole;
 			hole.addEllipse(QPointF(0, holeY), holeDia * 0.5, holeDia * 0.5);
-			star = star.subtracted(hole);
+			star = main_helpers::safeDiff(star, hole);
 		}
 
 		// Slot for 3D interlocking
@@ -227,7 +228,7 @@ void GeometricStarOverlay::buildPieces(QVector<QPainterPath> &pieces) const {
 				// Vertical slot from bottom
 				slot.addRect(-hW, outerR - slotDepth, slotW, slotDepth);
 			}
-			star = star.subtracted(slot);
+			star = main_helpers::safeDiff(star, slot);
 		}
 
 		return star;

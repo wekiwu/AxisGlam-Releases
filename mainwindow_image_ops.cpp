@@ -913,7 +913,8 @@ void MainWindow::maskSelectedImageWithSelection(Qt::FillRule fillRule) {
 
 	clipLocal.setFillRule(fillRule);
 
-	clipLocal = clipLocal.simplified();
+	// Do NOT call clipLocal.simplified() here — simplified() uses Qt's internal
+	// boolean clipper which crashes on Windows Qt 6 with bezier inputs (circles, ellipses).
 
 
 

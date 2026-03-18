@@ -4,6 +4,7 @@
 #include "pch.h"
 #include "stencil_text_overlay.h"
 #include "mainwindow.h"
+#include "main_helpers.h"
 
 #include <QDoubleSpinBox>
 #include <QSpinBox>
@@ -206,7 +207,7 @@ QVector<QPainterPath> StencilTextOverlay::generatePreviewPaths() {
 					bridgeWidth,
 					extension * 2.0 + bridgeWidth);
 			}
-			stencilPath = stencilPath.subtracted(bridgePath);
+			stencilPath = main_helpers::safeDiff(stencilPath, bridgePath);
 		}
 	}
 

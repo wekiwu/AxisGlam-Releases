@@ -3,6 +3,7 @@
 
 #include "pch.h"
 #include "flexure_spring_overlay.h"
+#include "main_helpers.h"
 #include "mainwindow.h"
 
 #include <QComboBox>
@@ -123,7 +124,7 @@ QPainterPath FlexureSpringOverlay::buildSpring() const {
 				cut.addRect(bridgeW, cutY, w - bridgeW, slotW);
 			}
 
-			result = result.subtracted(cut);
+			result = main_helpers::safeDiff(result, cut);
 		}
 	} else if (pattern == 1) {
 		// --- Zigzag ---
@@ -157,7 +158,7 @@ QPainterPath FlexureSpringOverlay::buildSpring() const {
 				cut.addPolygon(poly);
 			}
 
-			result = result.subtracted(cut);
+			result = main_helpers::safeDiff(result, cut);
 		}
 	} else {
 		// --- Spiral ---
@@ -189,7 +190,7 @@ QPainterPath FlexureSpringOverlay::buildSpring() const {
 			QPainterPath innerRect;
 			innerRect.addRect(rx + slotW, ry + slotW, rw - 2.0 * slotW, rh - 2.0 * slotW);
 
-			QPainterPath ring = outerRect.subtracted(innerRect);
+			QPainterPath ring = main_helpers::safeDiff(outerRect, innerRect);
 
 			// Cut a gap on alternating sides to connect rings
 			QPainterPath gap;
@@ -201,8 +202,8 @@ QPainterPath FlexureSpringOverlay::buildSpring() const {
 				gap.addRect(rx - slotW, ry + rh / 2.0 - slotW, slotW * 2.0, slotW * 2.0);
 			}
 
-			ring = ring.subtracted(gap);
-			result = result.subtracted(ring);
+			ring = main_helpers::safeDiff(ring, gap);
+			result = main_helpers::safeDiff(result, ring);
 		}
 	}
 

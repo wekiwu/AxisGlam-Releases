@@ -86,6 +86,9 @@ endif()
 if(MSVC)
     add_compile_options(/FS)  # Use shared PDB file to avoid concurrency issues
     add_compile_options($<$<OR:$<CONFIG:Release>,$<CONFIG:RelWithDebInfo>,$<CONFIG:MinSizeRel>>:/O2>)
+    # Generate PDB even for Release so crash dumps can resolve symbols.
+    add_compile_options($<$<CONFIG:Release>:/Zi>)
+    add_link_options($<$<CONFIG:Release>:/DEBUG> $<$<CONFIG:Release>:/OPT:REF> $<$<CONFIG:Release>:/OPT:ICF>)
 else()
     add_compile_options($<$<OR:$<CONFIG:Release>,$<CONFIG:RelWithDebInfo>,$<CONFIG:MinSizeRel>>:-O3>)
     # Don't use -march=native for cross-compilation targets like Android/iOS/WASM
@@ -1056,11 +1059,18 @@ target_sources(LaserApp PRIVATE
     mainwindow_photogrammetry.cpp
     svg_view.cpp
     svg_view_mouse.cpp
+    svg_view_mouse_dblclick.cpp
     svg_view_keys.cpp
     svg_view_transform.cpp
     svg_view_rendering.cpp
+    svg_view_overlays.cpp
     svg_view_node_edit.cpp
+    svg_view_fillet.cpp
     svg_view_structured.cpp
+    svg_view_structured_raster.cpp
+    svg_view_snapping.cpp
+    svg_view_camera.cpp
+    svg_view_preview.cpp
     svg_view_drawing.cpp
     svg_structured.cpp
     project_serializer.cpp

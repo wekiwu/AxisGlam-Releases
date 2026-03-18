@@ -7,6 +7,7 @@
 // scanline already embedded in gcode_export.cpp.
 
 #include "fill_algorithms.h"
+#include "main_helpers.h"
 
 #include <QTransform>
 #include <QtMath>
@@ -287,7 +288,7 @@ FillToolpath fillSpiral(const QPainterPath &shape, const FillParams &params)
         stroker.setJoinStyle(Qt::MiterJoin);
 
         QPainterPath stroked = stroker.createStroke(current);
-        QPainterPath inner = current.subtracted(stroked);
+        QPainterPath inner = main_helpers::safeDiff(current, stroked);
 
         // If inner area is trivially small, stop
         if (inner.isEmpty() || inner.boundingRect().width() < offset * 0.5

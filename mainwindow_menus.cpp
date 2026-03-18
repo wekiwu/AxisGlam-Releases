@@ -1066,13 +1066,17 @@ void MainWindow::createActions() {
 			// Cutter circle outline
 			ip.setPen(QPen(toolbarAccent, 1.5));
 			ip.drawEllipse(QRectF(5, 1, 12, 12));
-			// Filled intersection area
+			// Filled intersection area — use painter clip instead of QPainterPath::intersected()
+			// to avoid Qt's internal boolean clipper which crashes on Windows Qt 6.
 			QPainterPath rp, cp;
 			rp.addRect(QRectF(1, 3, 11, 12));
 			cp.addEllipse(QRectF(5, 1, 12, 12));
 			ip.setPen(Qt::NoPen);
 			ip.setBrush(QColor(toolbarAccent.red(), toolbarAccent.green(), toolbarAccent.blue(), 120));
-			ip.drawPath(rp.intersected(cp));
+			ip.save();
+			ip.setClipPath(cp, Qt::ReplaceClip);
+			ip.drawPath(rp);
+			ip.restore();
 			ip.end();
 			cropToShapeAction_->setIcon(QIcon(pm));
 		}

@@ -4,6 +4,7 @@
 #include "pch.h"
 #include "pulley_overlay.h"
 #include "mainwindow.h"
+#include "main_helpers.h"
 
 #include <QComboBox>
 #include <QDoubleSpinBox>
@@ -137,7 +138,7 @@ QPainterPath PulleyOverlay::buildAllPieces() const {
 				QPainterPath flat;
 				const double flatX = boreR * 0.7;
 				flat.addRect(flatX, -boreR - 1.0, boreR, 2.0 * boreR + 2.0);
-				bore = circle.subtracted(flat);
+				bore = main_helpers::safeDiff(circle, flat);
 				break;
 			}
 			case 2: { // Hex – regular hexagon inscribed in bore circle
@@ -213,19 +214,19 @@ QPainterPath PulleyOverlay::buildAllPieces() const {
 		disc.addEllipse(QPointF(0.0, 0.0), radius, radius);
 
 		// Subtract bore hole
-		disc = disc.subtracted(makeBore());
+		disc = main_helpers::safeDiff(disc, makeBore());
 
 		// Subtract spoke cutouts
 		if (spokeCount > 0) {
 			QPainterPath spokes = makeSpokeCutouts(radius);
 			if (!spokes.isEmpty())
-				disc = disc.subtracted(spokes);
+				disc = main_helpers::safeDiff(disc, spokes);
 		}
 
 		// Subtract alignment notch at top of disc
 		QPainterPath notch;
 		notch.addRect(-notchW / 2.0, -radius - 0.01, notchW, notchD + 0.01);
-		disc = disc.subtracted(notch);
+		disc = main_helpers::safeDiff(disc, notch);
 
 		return disc;
 	};

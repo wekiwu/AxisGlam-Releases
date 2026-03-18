@@ -76,3 +76,14 @@ bool applyFilletToElements(
 	int anchorEi,
 	double radius,
 	int &outNewSelectedHandle);
+
+// Shape conversion utilities (defined in svg_view_fillet.cpp)
+bool shapeSupportsNodeEdit(const laserapp::SvgShape &shape);
+bool shapeConvertibleToPathForNodeEdit(const laserapp::SvgShape &shape);
+bool convertShapeToPathForNodeEdit(laserapp::SvgShape &shape);
+
+// Raster preview helpers (defined in svg_view_structured_raster.cpp)
+class QImage;
+class QPixmap;
+QPixmap applyHueBandFilter(const QPixmap &pm, const laserapp::SvgShape &shape);
+QImage applyRasterOverridesLivePreview(QImage img, const laserapp::SvgShape &shape);

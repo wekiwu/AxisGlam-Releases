@@ -4,6 +4,7 @@
 #include "pch.h"
 #include "gridfinity_overlay.h"
 #include "mainwindow.h"
+#include "main_helpers.h"
 
 #include <QComboBox>
 #include <QDoubleSpinBox>
@@ -148,7 +149,7 @@ void GridfinityOverlay::buildAllPieces(QVector<QPainterPath> &pieces) const {
 				hole.addEllipse(QPointF((cx + 0.5) * cell,
 										(cy + 0.5) * cell),
 								pegR + hk, pegR + hk);
-				basePath = basePath.subtracted(hole);
+				basePath = main_helpers::safeDiff(basePath, hole);
 			}
 		}
 	}
@@ -178,7 +179,7 @@ void GridfinityOverlay::buildAllPieces(QVector<QPainterPath> &pieces) const {
 					QPainterPath s;
 					s.addRect(i * fW - hk, ly - hk,
 							  fW + kerf, t + kerf);
-					bot = bot.subtracted(s);
+					bot = main_helpers::safeDiff(bot, s);
 				}
 			}
 
@@ -188,7 +189,7 @@ void GridfinityOverlay::buildAllPieces(QVector<QPainterPath> &pieces) const {
 					QPainterPath s;
 					s.addRect(i * fW - hk, ly + botD - t,
 							  fW + kerf, t + kerf);
-					bot = bot.subtracted(s);
+					bot = main_helpers::safeDiff(bot, s);
 				}
 			}
 
@@ -198,7 +199,7 @@ void GridfinityOverlay::buildAllPieces(QVector<QPainterPath> &pieces) const {
 					QPainterPath s;
 					s.addRect(-hk, ly + i * fD - hk,
 							  t + kerf, fD + kerf);
-					bot = bot.subtracted(s);
+					bot = main_helpers::safeDiff(bot, s);
 				}
 			}
 
@@ -208,7 +209,7 @@ void GridfinityOverlay::buildAllPieces(QVector<QPainterPath> &pieces) const {
 					QPainterPath s;
 					s.addRect(botW - t, ly + i * fD - hk,
 							  t + kerf, fD + kerf);
-					bot = bot.subtracted(s);
+					bot = main_helpers::safeDiff(bot, s);
 				}
 			}
 
@@ -223,7 +224,7 @@ void GridfinityOverlay::buildAllPieces(QVector<QPainterPath> &pieces) const {
 						QPainterPath p;
 						p.addEllipse(QPointF(mx, my + ly),
 									 pegR - hk, pegR - hk);
-						bot = bot.subtracted(p);
+						bot = main_helpers::safeDiff(bot, p);
 					}
 				}
 			}

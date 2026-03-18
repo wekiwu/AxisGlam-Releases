@@ -3,6 +3,7 @@
 
 #include "pch.h"
 #include "sliding_lid_box_overlay.h"
+#include "main_helpers.h"
 #include "mainwindow.h"
 
 #include <QDoubleSpinBox>
@@ -122,7 +123,7 @@ void SlidingLidBoxOverlay::buildAllPieces(QVector<QPainterPath> &pieces) const {
 		// Lid groove: horizontal slot across the wall
 		QPainterPath groove;
 		groove.addRect(layoutX + t - hk, grooveY - hk, d - 2 * t + 2 * hk, lt + 2 * hk);
-		wall = wall.subtracted(groove);
+		wall = main_helpers::safeDiff(wall, groove);
 		pieces.push_back(wall);
 		layoutX += d + gap;
 	}
@@ -133,7 +134,7 @@ void SlidingLidBoxOverlay::buildAllPieces(QVector<QPainterPath> &pieces) const {
 		wall.addRect(layoutX, 0, d, h);
 		QPainterPath groove;
 		groove.addRect(layoutX + t - hk, grooveY - hk, d - 2 * t + 2 * hk, lt + 2 * hk);
-		wall = wall.subtracted(groove);
+		wall = main_helpers::safeDiff(wall, groove);
 		pieces.push_back(wall);
 		layoutX += d + gap;
 	}

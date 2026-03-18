@@ -3,6 +3,7 @@
 
 #include "pch.h"
 #include "pcb_zone_fill.h"
+#include "main_helpers.h"
 #include "pcb_autorouter.h"
 #include "pcb_schematic.h"
 
@@ -91,7 +92,7 @@ QVector<QPolygonF> PcbZoneFiller::subtractClearances(
         QPainterPath padPath;
         padPath.addPolygon(clrPoly);
         padPath.closeSubpath();
-        zonePath = zonePath.subtracted(padPath);
+        zonePath = main_helpers::safeDiff(zonePath, padPath);
     }
 
     // Subtract trace clearances for traces NOT on the same net
@@ -102,7 +103,7 @@ QVector<QPolygonF> PcbZoneFiller::subtractClearances(
         QPainterPath tracePath;
         tracePath.addPolygon(clrPoly);
         tracePath.closeSubpath();
-        zonePath = zonePath.subtracted(tracePath);
+        zonePath = main_helpers::safeDiff(zonePath, tracePath);
     }
 
     // Subtract via clearances for vias NOT on the same net
@@ -111,7 +112,7 @@ QVector<QPolygonF> PcbZoneFiller::subtractClearances(
         QPainterPath viaPath;
         viaPath.addEllipse(via.position, via.outerDiameter / 2.0 + clearance,
                            via.outerDiameter / 2.0 + clearance);
-        zonePath = zonePath.subtracted(viaPath);
+        zonePath = main_helpers::safeDiff(zonePath, viaPath);
     }
 
     // Convert result path back to polygons

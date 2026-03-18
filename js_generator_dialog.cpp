@@ -710,22 +710,17 @@ void JsGeneratorDialog::rebuildParamControls(const QJsonObject &defs)
             slider->setValue(sliderInit);
             slider->setStyleSheet(sliderStyle);
 
-            // Link spin → slider (avoid feedback loop using a flag)
-            auto *updating = new bool(false);
+            // Link spin ↔ slider with QSignalBlocker to prevent feedback loops.
             connect(spin, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
-                    this, [this, key, slider, minD, stepD, updating](double v) {
-                if (*updating) return;
-                *updating = true;
+                    this, [this, key, slider, minD, stepD](double v) {
+                const QSignalBlocker blk(slider);
                 slider->setValue(int((v - minD) / stepD));
-                *updating = false;
                 canvas_->setParamValue(key, v);
             });
             connect(slider, &QSlider::valueChanged,
-                    this, [spin, minD, stepD, updating](int sv) {
-                if (*updating) return;
-                *updating = true;
+                    this, [spin, minD, stepD](int sv) {
+                const QSignalBlocker blk(spin);
                 spin->setValue(minD + sv * stepD);
-                *updating = false;
             });
 
             rl->addWidget(spin);
@@ -871,7 +866,8 @@ void JsGeneratorDialog::onDrawReady(bool ok)
     insertBtn_->setEnabled(ok);
     if (ok) {
         // Autosave canvas dimensions and param values so they survive dialog close/reopen.
-        {
+        // Skip writes during animation to avoid hammering QSettings at 30fps.
+        if (!canvas_->isAnimating()) {
             QSettings s(QStringLiteral("AxisGlam"), QStringLiteral("JsGenerator"));
             s.setValue(QStringLiteral("canvasW"), wSpin_->value());
             s.setValue(QStringLiteral("canvasH"), hSpin_->value());

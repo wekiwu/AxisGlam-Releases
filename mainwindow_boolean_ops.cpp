@@ -127,40 +127,58 @@ void MainWindow::updateBooleanPreview(BooleanOp op) {
 
 
 
-	QPainterPath acc;
-
+	using namespace Clipper2Lib;
+	static constexpr double kPrevScale = 1000.0;
+	auto prevMmToI = [&](double v) -> int64_t { return (int64_t)std::llround(v * kPrevScale); };
+	auto prevIToMm = [&](int64_t v) -> double { return double(v) / kPrevScale; };
+	auto prevPathToPaths64 = [&](const QPainterPath &path) -> Paths64 {
+		Paths64 result;
+		for (QPolygonF poly : pathPolygonsPreferFill(path)) {
+			if (poly.size() < 3) continue;
+			if (poly.first() == poly.last()) poly.removeLast();
+			if (poly.size() < 3) continue;
+			Path64 p;
+			p.reserve(size_t(poly.size()));
+			for (const auto &pt : poly)
+				p.push_back(Point64(prevMmToI(pt.x()), prevMmToI(pt.y())));
+			result.push_back(std::move(p));
+		}
+		return result;
+	};
+	auto prevPaths64ToPath = [&](const Paths64 &paths, Qt::FillRule fillRule) -> QPainterPath {
+		QPainterPath out;
+		out.setFillRule(fillRule);
+		for (const auto &p : paths) {
+			if (p.size() < 3) continue;
+			QPolygonF poly;
+			poly.reserve(int(p.size()) + 1);
+			for (const auto &pt : p) poly.push_back(QPointF(prevIToMm(pt.x), prevIToMm(pt.y)));
+			poly.push_back(poly.first());
+			out.addPolygon(poly);
+		}
+		return out;
+	};
+	const Paths64 pp0 = prevPathToPaths64(p0);
+	const Paths64 pp1 = prevPathToPaths64(p1);
+	Paths64 accPaths;
 	if (op == BooleanOp::Subtract) {
-
 		// Match the subtract rule used by doBoolean(): biggest shape is base.
-
 		const QRectF b0 = p0.boundingRect();
-
 		const QRectF b1 = p1.boundingRect();
-
 		const double a0 = std::abs(b0.width() * b0.height());
-
 		const double a1 = std::abs(b1.width() * b1.height());
-
-		acc = (a1 > a0) ? p1.subtracted(p0) : p0.subtracted(p1);
-
+		accPaths = (a1 > a0) ? Difference(pp1, pp0, FillRule::EvenOdd) : Difference(pp0, pp1, FillRule::EvenOdd);
 	} else if (op == BooleanOp::Union) {
-
-		acc = p0.united(p1);
-
+		Paths64 all = pp0;
+		all.insert(all.end(), pp1.begin(), pp1.end());
+		accPaths = Union(all, FillRule::EvenOdd);
 	} else {
-
-		acc = p0.intersected(p1);
-
+		accPaths = Intersect(pp0, pp1, FillRule::EvenOdd);
 	}
-
-	acc.setFillRule(Qt::OddEvenFill);
-
+	const QPainterPath acc = prevPaths64ToPath(accPaths, Qt::OddEvenFill);
 	if (acc.isEmpty()) {
-
 		preview_->clearExternalPreview(booleanPreviewOwner, "boolean");
-
 		return;
-
 	}
 
 
@@ -693,7 +711,9 @@ void MainWindow::weldMergeOverlapsSelection() {
 
 		}
 
-		out = out.simplified();
+		// Clipper2 Union output is already clean — do NOT call out.simplified() here.
+		// simplified() uses Qt's internal boolean clipper which crashes on Windows Qt 6
+		// with bezier curve inputs.
 
 		if (out.isEmpty()) continue;
 
@@ -879,11 +899,9 @@ void MainWindow::weldCloseOpenPathsSelection() {
 
 
 
-		if (!sh.style.fillNone) {
-
-			out = out.simplified();
-
-		}
+		// Do NOT call out.simplified() — it uses Qt's internal boolean clipper
+		// which crashes on Windows Qt 6. The path consists of straight-line polygons
+		// from tessellation; no simplification is needed.
 
 		if (out.isEmpty()) continue;
 
@@ -1139,8 +1157,8 @@ void MainWindow::weldUnionCloseGaps() {
 
 		}
 
-		out = out.simplified();
-
+		// Clipper2 deflate output is already clean — do NOT call simplified() here.
+		// simplified() uses Qt's internal clipper which crashes on Windows Qt 6.
 		if (out.isEmpty()) continue;
 
 		laserapp::SvgShape merged;
@@ -1283,53 +1301,67 @@ void MainWindow::doBoolean(BooleanOp op) {
 
 
 
-	QPainterPath acc = shapeToScenePath(structuredDoc_->shapes[baseIdx]);
-
-	acc.setFillRule(Qt::OddEvenFill);
-
-	for (int idx : indices) {
-
-		if (idx == baseIdx) {
-
-			continue;
-
+	using namespace Clipper2Lib;
+	static constexpr double kBoolScale = 1000.0;
+	auto boolMmToI = [&](double v) -> int64_t { return (int64_t)std::llround(v * kBoolScale); };
+	auto boolIToMm = [&](int64_t v) -> double { return double(v) / kBoolScale; };
+	auto boolPathToPaths64 = [&](const QPainterPath &path) -> Paths64 {
+		Paths64 result;
+		for (QPolygonF poly : pathPolygonsPreferFill(path)) {
+			if (poly.size() < 3) continue;
+			if (poly.first() == poly.last()) poly.removeLast();
+			if (poly.size() < 3) continue;
+			Path64 p;
+			p.reserve(size_t(poly.size()));
+			for (const auto &pt : poly)
+				p.push_back(Point64(boolMmToI(pt.x()), boolMmToI(pt.y())));
+			result.push_back(std::move(p));
 		}
-
-		if (idx < 0 || idx >= structuredDoc_->shapes.size()) {
-
-			continue;
-
+		return result;
+	};
+	auto boolPaths64ToPath = [&](const Paths64 &paths, Qt::FillRule fillRule) -> QPainterPath {
+		QPainterPath out;
+		out.setFillRule(fillRule);
+		for (const auto &p : paths) {
+			if (p.size() < 3) continue;
+			QPolygonF poly;
+			poly.reserve(int(p.size()) + 1);
+			for (const auto &pt : p) poly.push_back(QPointF(boolIToMm(pt.x), boolIToMm(pt.y)));
+			poly.push_back(poly.first());
+			out.addPolygon(poly);
 		}
+		return out;
+	};
 
-		QPainterPath p = shapeToScenePath(structuredDoc_->shapes[idx]);
-
-		p.setFillRule(Qt::OddEvenFill);
-
-		switch (op) {
-
-			case BooleanOp::Union:
-
-				acc = acc.united(p);
-
-				break;
-
-			case BooleanOp::Intersect:
-
-				acc = acc.intersected(p);
-
-				break;
-
-			case BooleanOp::Subtract:
-
-				acc = acc.subtracted(p);
-
-				break;
-
+	QPainterPath acc;
+	if (op == BooleanOp::Union) {
+		// Union via Clipper2 — avoids QPainterPath::united() which uses Qt's internal
+		// boolean clipper and crashes on Windows Qt 6 with bezier curve inputs (circles,
+		// ellipses, arc text, etc.).
+		Paths64 allPaths;
+		for (int idx : indices) {
+			if (idx < 0 || idx >= structuredDoc_->shapes.size()) continue;
+			const Paths64 ps = boolPathToPaths64(shapeToScenePath(structuredDoc_->shapes[idx]));
+			allPaths.insert(allPaths.end(), ps.begin(), ps.end());
 		}
-
+		acc = boolPaths64ToPath(Union(allPaths, FillRule::EvenOdd), style.fillRule);
+	} else {
+		// Intersect or Subtract: use Clipper2 for numerical stability
+		Paths64 accPaths = boolPathToPaths64(shapeToScenePath(structuredDoc_->shapes[baseIdx]));
+		for (int idx : indices) {
+			if (idx == baseIdx) continue;
+			if (idx < 0 || idx >= structuredDoc_->shapes.size()) continue;
+			const Paths64 clip = boolPathToPaths64(shapeToScenePath(structuredDoc_->shapes[idx]));
+			if (clip.empty()) continue;
+			if (op == BooleanOp::Intersect)
+				accPaths = Intersect(accPaths, clip, FillRule::EvenOdd);
+			else
+				accPaths = Difference(accPaths, clip, FillRule::EvenOdd);
+		}
+		// Clipper2 output is already clean — no simplified() needed
+		// (simplified() uses Qt's internal clipper which crashes on Windows Qt 6)
+		acc = boolPaths64ToPath(accPaths, style.fillRule);
 	}
-
-	acc = acc.simplified();
 
 
 
@@ -1458,6 +1490,38 @@ void MainWindow::cropToShape() {
 	QVector<laserapp::SvgShape> croppedResults;
 	int processedCount = 0;
 
+	using namespace Clipper2Lib;
+	static constexpr double kCropScale = 1000.0;
+	auto cropMmToI = [&](double v) -> int64_t { return (int64_t)std::llround(v * kCropScale); };
+	auto cropIToMm = [&](int64_t v) -> double { return double(v) / kCropScale; };
+	auto cropPathToPaths64 = [&](const QPainterPath &path) -> Paths64 {
+		Paths64 result;
+		for (QPolygonF poly : pathPolygonsPreferFill(path)) {
+			if (poly.size() < 3) continue;
+			if (poly.first() == poly.last()) poly.removeLast();
+			if (poly.size() < 3) continue;
+			Path64 p;
+			p.reserve(size_t(poly.size()));
+			for (const auto &pt : poly)
+				p.push_back(Point64(cropMmToI(pt.x()), cropMmToI(pt.y())));
+			result.push_back(std::move(p));
+		}
+		return result;
+	};
+	auto cropPaths64ToPath = [&](const Paths64 &paths, Qt::FillRule fillRule) -> QPainterPath {
+		QPainterPath out;
+		out.setFillRule(fillRule);
+		for (const auto &p : paths) {
+			if (p.size() < 3) continue;
+			QPolygonF poly;
+			poly.reserve(int(p.size()) + 1);
+			for (const auto &pt : p) poly.push_back(QPointF(cropIToMm(pt.x), cropIToMm(pt.y)));
+			poly.push_back(poly.first());
+			out.addPolygon(poly);
+		}
+		return out;
+	};
+
 	for (int idx : indices) {
 		if (idx == cutterIdx) continue;
 		if (idx < 0 || idx >= after.shapes.size()) continue;
@@ -1470,12 +1534,21 @@ void MainWindow::cropToShape() {
 				-shape.translate.x(), -shape.translate.y());
 			QPainterPath clipLocal = toLocal.map(cutterScenePath);
 			clipLocal.setFillRule(Qt::WindingFill);
-			clipLocal = clipLocal.simplified();
+			// NOTE: Do NOT call clipLocal.simplified() here.
+			// simplified() uses Qt's internal path clipper which crashes in Qt 6 on
+			// Windows for bezier curve inputs (same bug as QPainterPath::intersected()).
+			// Clipper2 handles bezier flattening safely via toSubpathPolygons() instead.
 
-			// If image already has a clip, intersect with existing
+			// If image already has a clip, intersect with existing via Clipper2
 			if (shape.hasClipPath && !shape.clipPath.isEmpty()) {
-				clipLocal = clipLocal.intersected(shape.clipPath);
-				clipLocal = clipLocal.simplified();
+				const Paths64 sp = cropPathToPaths64(clipLocal);
+				const Paths64 cp = cropPathToPaths64(shape.clipPath);
+				if (!sp.empty() && !cp.empty()) {
+					// Clipper2 output is already clean — no simplified() needed
+					clipLocal = cropPaths64ToPath(Intersect(sp, cp, FillRule::EvenOdd), Qt::WindingFill);
+				} else {
+					clipLocal = QPainterPath(); // degenerate clip — hide entirely
+				}
 			}
 
 			shape.hasClipPath = true;
@@ -1488,25 +1561,29 @@ void MainWindow::cropToShape() {
 			croppedResults.push_back(std::move(shape));
 
 		} else {
-			// Vector: boolean intersection with cutter
-			QPainterPath targetPath = shapeToScenePath(after.shapes[idx]);
-			targetPath.setFillRule(Qt::OddEvenFill);
-
-			QPainterPath cutterCopy = cutterScenePath;
-			cutterCopy.setFillRule(Qt::OddEvenFill);
-
-			QPainterPath result = targetPath.intersected(cutterCopy);
-			result = result.simplified();
-
-			if (!result.isEmpty()) {
-				shape.type = laserapp::SvgShapeType::Path;
-				shape.path = result;
-				shape.path.setFillRule(shape.style.fillRule);
-				shape.translate = QPointF(0, 0);
-				shape.transform = QTransform();
-				shape.rect = QRectF();
-				shape.points.clear();
-				croppedResults.push_back(std::move(shape));
+			// Vector: boolean intersection with cutter via Clipper2 (robust integer arithmetic)
+			const Paths64 subjectPaths = cropPathToPaths64(shapeToScenePath(after.shapes[idx]));
+			const Paths64 clipPaths    = cropPathToPaths64(cutterScenePath);
+			if (!subjectPaths.empty() && !clipPaths.empty()) {
+				const Paths64 inter = Intersect(subjectPaths, clipPaths, FillRule::EvenOdd);
+				if (!inter.empty()) {
+					// Clipper2 output is already non-self-intersecting clean polygons —
+					// do NOT call result.simplified() here. simplified() uses Qt's internal
+					// path clipper which crashes on Windows Qt 6 (same bug as intersected()).
+					QPainterPath result = cropPaths64ToPath(inter, shape.style.fillRule);
+					if (!result.isEmpty()) {
+						shape.type = laserapp::SvgShapeType::Path;
+						shape.path = result;
+						shape.path.setFillRule(shape.style.fillRule);
+						shape.translate = QPointF(0, 0);
+						shape.transform = QTransform();
+						shape.rect = QRectF();
+						shape.points.clear();
+						shape.hasClipPath = false;
+						shape.clipPath = QPainterPath();
+						croppedResults.push_back(std::move(shape));
+					}
+				}
 			}
 			++processedCount;
 		}

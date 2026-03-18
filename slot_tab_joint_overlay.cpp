@@ -3,6 +3,7 @@
 
 #include "pch.h"
 #include "slot_tab_joint_overlay.h"
+#include "main_helpers.h"
 #include "mainwindow.h"
 
 #include <QComboBox>
@@ -139,7 +140,7 @@ void SlotTabJointOverlay::buildJointPaths(QPainterPath &slotPiece, QPainterPath 
 			QPainterPath slot;
 			slot.addRect(sx - halfKerf, slotY - halfKerf,
 						  tabW + 2 * halfKerf, thick + clearance * 2 + 2 * halfKerf);
-			slotPiece = slotPiece.subtracted(slot);
+			slotPiece = main_helpers::safeDiff(slotPiece, slot);
 		}
 
 		// Board B: rectangle with tabs protruding from bottom

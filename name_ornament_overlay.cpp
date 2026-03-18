@@ -4,6 +4,7 @@
 #include "pch.h"
 #include "name_ornament_overlay.h"
 #include "mainwindow.h"
+#include "main_helpers.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -208,7 +209,7 @@ static QPainterPath buildChristmasTreeFrame(double size) {
 	QPainterPath united;
 	united.setFillRule(Qt::WindingFill);
 	united.addPath(p);
-	return united.simplified();
+	return main_helpers::safeSimplify(united);
 }
 
 /// Build a heart frame path centered at (0,0).
@@ -302,7 +303,7 @@ static QPainterPath applyScallopedBorder(const QPainterPath &framePath, double s
 	}
 
 	// Unite the scallops with the original frame
-	return framePath.united(scallops);
+	return main_helpers::safeUnite(framePath, scallops);
 }
 
 /// Place text along a circular arc, centered at (0,0).
@@ -430,7 +431,7 @@ static QPainterPath buildNameOrnamentPath(const QString &name, const QString &ye
 	// Letters with enclosed counters (A, B, D, O, P, Q, R) will naturally
 	// retain their counter islands as inner contours after subtraction,
 	// which is correct for laser cutting.
-	QPainterPath result = frame.subtracted(textPath);
+	QPainterPath result = main_helpers::safeDiff(frame, textPath);
 
 	// --- 5. Add hanging hole at top ---
 	if (hangingHoleDia > 0.1) {
@@ -441,7 +442,7 @@ static QPainterPath buildNameOrnamentPath(const QString &name, const QString &ye
 
 		QPainterPath holePath;
 		holePath.addEllipse(QPointF(0, holeY), holeRadius, holeRadius);
-		result = result.subtracted(holePath);
+		result = main_helpers::safeDiff(result, holePath);
 	}
 
 	return result;

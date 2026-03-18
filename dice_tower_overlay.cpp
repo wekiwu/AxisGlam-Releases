@@ -3,6 +3,7 @@
 
 #include "pch.h"
 #include "dice_tower_overlay.h"
+#include "main_helpers.h"
 #include "mainwindow.h"
 
 #include <QDoubleSpinBox>
@@ -167,7 +168,7 @@ QPainterPath DiceTowerOverlay::buildAllPieces() const {
 			// Slot from left edge (back side)
 			slot.addRect(D - baffleDepth + hk, slotY - hk, baffleDepth + hk, baffleSlotW + 2 * hk);
 		}
-		leftSide = leftSide.subtracted(slot);
+		leftSide = main_helpers::safeDiff(leftSide, slot);
 	}
 
 	// ---------------------------------------------------------------
@@ -214,7 +215,7 @@ QPainterPath DiceTowerOverlay::buildAllPieces() const {
 			// Slot from right edge (back side, mirrored)
 			slot.addRect(rsX - hk, slotY - hk, baffleDepth + hk, baffleSlotW + 2 * hk);
 		}
-		rightSide = rightSide.subtracted(slot);
+		rightSide = main_helpers::safeDiff(rightSide, slot);
 	}
 
 	// ---------------------------------------------------------------
@@ -257,7 +258,7 @@ QPainterPath DiceTowerOverlay::buildAllPieces() const {
 		const double openX = fwX + (W - openW) * 0.5;
 		QPainterPath entry;
 		entry.addRect(openX, 0 - hk, openW, entryH + hk);
-		frontWall = frontWall.subtracted(entry);
+		frontWall = main_helpers::safeDiff(frontWall, entry);
 	}
 
 	// Cut exit opening at bottom (centered, reaching up from bottom edge)
@@ -266,7 +267,7 @@ QPainterPath DiceTowerOverlay::buildAllPieces() const {
 		const double openX = fwX + (W - openW) * 0.5;
 		QPainterPath exitSlot;
 		exitSlot.addRect(openX, H - exitH - hk, openW, exitH + 2 * hk);
-		frontWall = frontWall.subtracted(exitSlot);
+		frontWall = main_helpers::safeDiff(frontWall, exitSlot);
 	}
 
 	// ---------------------------------------------------------------

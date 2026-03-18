@@ -3,6 +3,7 @@
 
 #include "pch.h"
 #include "smart_mockup.h"
+#include "main_helpers.h"
 
 #include <QJsonArray>
 #include <QPainter>
@@ -463,7 +464,7 @@ MockupResult SmartMockupEngine::render(const QString &templateId,
         QPainterPath screenPath;
         screenPath.addPolygon(screenPoly);
         screenPath.closeSubpath();
-        QPainterPath framePath = border.subtracted(screenPath);
+        QPainterPath framePath = main_helpers::safeDiff(border, screenPath);
         fp.drawPath(framePath);
     }
 

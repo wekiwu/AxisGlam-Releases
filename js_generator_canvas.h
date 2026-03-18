@@ -14,6 +14,9 @@
 #include <QSyntaxHighlighter>
 #include <QTextCharFormat>
 #include <memory>
+#include <mutex>
+#include <condition_variable>
+#include <thread>
 
 namespace laserapp {
 
@@ -110,9 +113,13 @@ public:
     void resetFrame();
     double canvasW() const { return canvasW_; }
     double canvasH() const { return canvasH_; }
-    // Returns the current p.* parameter values from the live JS engine.
-    // Returns an empty object when the engine is not set up or has an error.
-    QJsonObject currentParamValues() const;
+
+    // Resource limits to prevent runaway scripts from exhausting memory.
+    static constexpr int kMaxDrawCmds     = 50000;
+    static constexpr int kMaxStateDepth   = 100;
+    static constexpr int kMaxPathElements = 500000;
+    static constexpr int kMaxArcSteps     = 3600;   // 10 samples per degree
+    bool limitsExceeded() const { return limitsExceeded_; }
 
 signals:
     void paramDefsChanged(const QJsonObject &defs);
@@ -140,6 +147,7 @@ private:
     double              canvasW_     { 300.0 };
     double              canvasH_     { 300.0 };
     QJsonObject         lastDefs_;
+    bool                limitsExceeded_ { false };
 
     QPointF mapPt(double x, double y) const;
     void    emitStroke();
@@ -153,6 +161,7 @@ class JsCanvasWidget : public QWidget {
     Q_OBJECT
 public:
     explicit JsCanvasWidget(QWidget *parent = nullptr);
+    ~JsCanvasWidget() override;
 
     void setScript(const QString &js);
     void setParamValue(const QString &name, double value);
@@ -188,6 +197,17 @@ private:
     bool setupEngine();
     bool execUserScript();
     bool callDraw(double t);
+
+    // Watchdog: interrupts a QJSEngine script from a background thread.
+    // QJSEngine::setInterrupted is thread-safe; it must be called from another
+    // thread because evaluate()/call() block the event loop on the calling thread.
+    void startWatchdog();
+    void cancelWatchdog();
+    std::mutex           wdMtx_;
+    std::condition_variable wdCv_;
+    std::thread          wdThread_;
+    bool                 wdCancel_  = false;
+    bool                 wdFired_   = false;
 
     std::unique_ptr<QJSEngine> engine_;
     JsCanvasApi *api_       = nullptr;

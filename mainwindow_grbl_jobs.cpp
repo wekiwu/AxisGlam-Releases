@@ -3,6 +3,7 @@
 
 #include "mainwindow.h"
 #include "grbl_controller.h"
+#include "main_helpers.h"
 #include "grbl_auto_detector.h"
 #include "machine_manager_compartment.h"
 #if defined(LASERAPP_USE_QT_SERIALPORT) && LASERAPP_USE_QT_SERIALPORT
@@ -1787,7 +1788,7 @@ laserapp::GrblController *MainWindow::activeGrbl() {
 				}
 				QPainterPath workspacePath;
 				workspacePath.addRect(workspace);
-				QPainterPath clipped = scenePath.intersected(workspacePath);
+				QPainterPath clipped = main_helpers::safeIntersect(scenePath, workspacePath);
 				if (clipped.isEmpty()) continue;
 
 				shape.type = laserapp::SvgShapeType::Path;

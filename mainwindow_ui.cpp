@@ -45,6 +45,14 @@ namespace {
 constexpr int kDefaultTransitionMs = 140;
 constexpr int kEnhancedTransitionMs = 220;
 
+// Track in-flight panel animations via QPointer so the pointer auto-nullifies
+// when DeleteWhenStopped deletes the animation.  The old approach stored a raw
+// QObject* in a dynamic property — that pointer could become dangling if the
+// finished handler's token guard caused an early return without clearing it,
+// leaving the property pointing at freed memory and crashing on the next
+// qobject_cast (QMetaObject::cast → QObject::metaObject on a dead object).
+static QHash<QWidget *, QPointer<QAbstractAnimation>> s_panelAnims;
+
 bool enhancedTransitionsEnabled() {
 	QSettings s("AxisGlam", "AxisGlam");
 	return s.value("ui/enhancedTransitions", false).toBool();
@@ -56,12 +64,15 @@ void animatePanelVisibility(QWidget *widget,
 							bool enhanced) {
 	if (!widget) return;
 
-	// Cancel any in-flight panel animation on this widget to avoid stale
-	// finished callbacks hiding a panel that was re-opened.
-	if (QObject *prevObj = widget->property("_panelAnimGroup").value<QObject *>()) {
-		if (auto *prevAnim = qobject_cast<QAbstractAnimation *>(prevObj)) {
-			if (prevAnim->state() != QAbstractAnimation::Stopped) {
-				prevAnim->stop();
+	// Cancel any in-flight panel animation on this widget.
+	// QPointer auto-nulls when the animation is deleted by DeleteWhenStopped,
+	// so we never touch a dangling pointer here.
+	{
+		auto it = s_panelAnims.find(widget);
+		if (it != s_panelAnims.end() && *it) {
+			QAbstractAnimation *prev = it->data();
+			if (prev->state() != QAbstractAnimation::Stopped) {
+				prev->stop();
 			}
 		}
 	}
@@ -70,12 +81,14 @@ void animatePanelVisibility(QWidget *widget,
 	widget->setProperty("_panelAnimToken", animToken);
 
 	if (!visible && !widget->isVisible()) {
+		s_panelAnims.remove(widget);
 		return;
 	}
 
 	if (!visible && !widget->graphicsEffect()) {
 		widget->move(targetPos);
 		widget->setVisible(false);
+		s_panelAnims.remove(widget);
 		return;
 	}
 
@@ -139,7 +152,7 @@ void animatePanelVisibility(QWidget *widget,
 		}
 	}
 
-	widget->setProperty("_panelAnimGroup", QVariant::fromValue(static_cast<QObject *>(group)));
+	s_panelAnims[widget] = group;
 
 	QObject::connect(group, &QParallelAnimationGroup::finished, widget, [widget, effect, visible, targetPos, animToken]() {
 		if (!widget || widget->property("_panelAnimToken").toInt() != animToken) {
@@ -150,7 +163,6 @@ void animatePanelVisibility(QWidget *widget,
 			widget->move(targetPos);
 			effect->setOpacity(1.0);
 		}
-		widget->setProperty("_panelAnimGroup", QVariant::fromValue(static_cast<QObject *>(nullptr)));
 	});
 
 	group->start(QAbstractAnimation::DeleteWhenStopped);
