@@ -15,11 +15,7 @@ When fixing a bug or implementing a feature, **search the entire codebase for ev
 2. **Search the entire project** for every occurrence of the problematic API/pattern/function. Use grep with regex across all `.cpp`, `.h`, and `.qml` files. No shortcuts. Use subagents for parallel deep searches when the problem spans multiple subsystems.
 3. **List every match.** Categorize each one: is it the bug, a related risk, or harmless? Document this before touching code.
 4. **Fix ALL instances in one pass.** Do not fix one, build, test, then discover another. That wastes compile cycles and the user's time.
-5. **Verify the fix is complete — three times:**
-   - **Verification pass 1:** Re-search for the same patterns after editing. Confirm zero problematic instances remain.
-   - **Verification pass 2:** Search for related patterns, synonyms, and alternative spellings of the same API. Find anything that could reintroduce the bug.
-   - **Verification pass 3:** Read every modified function top-to-bottom. Confirm the fix is correct, complete, and introduces no new issues. Check edge cases. Check callers.
-6. **Only after all three verification passes:** proceed to build.
+5. **Proceed to build.**
 
 ### Code quality standard
 

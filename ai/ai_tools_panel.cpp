@@ -38,14 +38,20 @@ void AiToolsPanel::setupUi() {
 	operationCombo_->addItem("Denoise", static_cast<int>(Operation::Denoise));
 	operationCombo_->addItem("Style Transfer", static_cast<int>(Operation::StyleTransfer));
 	operationCombo_->addItem("Depth Map (3D)", static_cast<int>(Operation::DepthEstimation));
-	operationCombo_->addItem("Face Enhance", static_cast<int>(Operation::FaceEnhance));
-	operationCombo_->addItem("Text Detection (OCR)", static_cast<int>(Operation::TextDetection));
+	operationCombo_->addItem("Enhance Faces", static_cast<int>(Operation::FaceEnhance));
+	operationCombo_->addItem("Text Detection", static_cast<int>(Operation::TextDetection));
 	operationCombo_->addItem("Object Detection (YOLO)", static_cast<int>(Operation::ObjectDetection));
 	operationCombo_->addItem("Object Segmentation", static_cast<int>(Operation::ObjectSegmentation));
-	operationCombo_->addItem("Material Classify", static_cast<int>(Operation::MaterialClassify));
+	operationCombo_->addItem("Material Classification", static_cast<int>(Operation::MaterialClassify));
 	operationCombo_->addItem("Colorize", static_cast<int>(Operation::Colorize));
 	operationCombo_->addItem("Inpaint (Remove)", static_cast<int>(Operation::Inpaint));
 	operationCombo_->addItem("AI Vectorize", static_cast<int>(Operation::Vectorize));
+	operationCombo_->addItem("Auto-Nest Layout", static_cast<int>(Operation::AutoNest));
+	operationCombo_->addItem("Engrave Optimizer", static_cast<int>(Operation::EngraveDepthMap));
+	operationCombo_->addItem("Auto Layer Separation", static_cast<int>(Operation::AutoLayerSeparation));
+	operationCombo_->addItem("Portrait Engrave", static_cast<int>(Operation::PortraitEngrave));
+	operationCombo_->addItem("Kerf Compensation", static_cast<int>(Operation::KerfCompensation));
+	operationCombo_->addItem("Photo Lithophane", static_cast<int>(Operation::PhotoLithophane));
 	opLayout->addWidget(operationCombo_);
 
 	// Status indicator
@@ -88,6 +94,12 @@ void AiToolsPanel::setupUi() {
 	settingsStack_->addWidget(createColorizePage());
 	settingsStack_->addWidget(createInpaintPage());
 	settingsStack_->addWidget(createVectorizePage());
+	settingsStack_->addWidget(createAutoNestPage());
+	settingsStack_->addWidget(createEngraveDepthPage());
+	settingsStack_->addWidget(createAutoLayerSepPage());
+	settingsStack_->addWidget(createPortraitEngravePage());
+	settingsStack_->addWidget(createKerfCompPage());
+	settingsStack_->addWidget(createLithophanePage());
 
 	mainLayout->addWidget(settingsStack_);
 
@@ -96,6 +108,13 @@ void AiToolsPanel::setupUi() {
 	separator->setFrameShape(QFrame::HLine);
 	separator->setFrameShadow(QFrame::Sunken);
 	mainLayout->addWidget(separator);
+
+	// Processing mode indicator
+	processingModeLabel_ = new QLabel(this);
+	processingModeLabel_->setWordWrap(true);
+	processingModeLabel_->setStyleSheet(QStringLiteral("QLabel { color: #6b7280; font-size: 11px; padding: 2px 0; }"));
+	processingModeLabel_->hide();
+	mainLayout->addWidget(processingModeLabel_);
 
 	// Live preview option
 	showPreviewCheck_ = new QCheckBox("Live preview on canvas", this);
@@ -224,9 +243,11 @@ QWidget* AiToolsPanel::createUpscalePage() {
 
 	enhanceDetailsCheck_ = new QCheckBox("Enhance details", this);
 	enhanceDetailsCheck_->setChecked(true);
+	enhanceDetailsCheck_->setToolTip("Apply sharpening and detail enhancement after upscaling.");
 	upForm->addRow("", enhanceDetailsCheck_);
 
 	denoiseFirstCheck_ = new QCheckBox("Denoise before upscaling", this);
+	denoiseFirstCheck_->setToolTip("Run noise reduction before upscaling to avoid amplifying noise.");
 	upForm->addRow("", denoiseFirstCheck_);
 
 	upLayout->addWidget(upSettingsGroup);
@@ -422,6 +443,7 @@ QWidget* AiToolsPanel::createFaceEnhancePage() {
 
 	upscaleFacesCheck_ = new QCheckBox("Upscale detected faces", this);
 	upscaleFacesCheck_->setChecked(true);
+	upscaleFacesCheck_->setToolTip("Apply additional upscaling to detected face regions for sharper results.");
 	form->addRow("", upscaleFacesCheck_);
 
 	restoreDetailsCheck_ = new QCheckBox("Restore fine details", this);
@@ -448,7 +470,7 @@ QWidget* AiToolsPanel::createTextDetectionPage() {
 	auto *layout = new QVBoxLayout(textPage_);
 	layout->setContentsMargins(0, 0, 0, 0);
 
-	auto *group = new QGroupBox("Text Detection (OCR)", textPage_);
+	auto *group = new QGroupBox("Text Detection", textPage_);
 	auto *form = new QFormLayout(group);
 	form->setContentsMargins(8, 12, 8, 8);
 
@@ -476,8 +498,8 @@ QWidget* AiToolsPanel::createTextDetectionPage() {
 	straightenTextCheck_->setToolTip("Deskew rotated text regions.");
 	form->addRow("", straightenTextCheck_);
 
-	convertToVectorCheck_ = new QCheckBox("Convert text to vector paths", this);
-	convertToVectorCheck_->setToolTip("Create vector outlines from detected text for laser cutting.");
+	convertToVectorCheck_ = new QCheckBox("Convert detected regions to vector outlines", this);
+	convertToVectorCheck_->setToolTip("Trace detected text region edges as vector paths for laser cutting.");
 	form->addRow("", convertToVectorCheck_);
 
 	layout->addWidget(group);
@@ -697,7 +719,7 @@ QWidget* AiToolsPanel::createInpaintPage() {
 	auto *form = new QFormLayout(group);
 	form->setContentsMargins(8, 12, 8, 8);
 
-	inpaintInfoLabel_ = new QLabel("Remove unwanted objects from images.\nUse the brush tool to paint over areas to remove.", this);
+	inpaintInfoLabel_ = new QLabel("Remove unwanted objects from images.\nErase areas to create a transparent mask, then run Inpaint to fill them.", this);
 	inpaintInfoLabel_->setWordWrap(true);
 	form->addRow(inpaintInfoLabel_);
 
@@ -712,9 +734,9 @@ QWidget* AiToolsPanel::createInpaintPage() {
 	dilateLayout->addWidget(dilateRadiusLabel_);
 	form->addRow("Dilate Mask:", dilateLayout);
 
-	useBrushMaskCheck_ = new QCheckBox("Use brush tool for mask", this);
+	useBrushMaskCheck_ = new QCheckBox("Use alpha channel as mask", this);
 	useBrushMaskCheck_->setChecked(true);
-	useBrushMaskCheck_->setToolTip("Paint mask interactively with brush tool.");
+	useBrushMaskCheck_->setToolTip("Transparent areas in the image are treated as the inpaint region.\nTo define a mask, erase areas you want filled before running Inpaint.");
 	form->addRow("", useBrushMaskCheck_);
 
 	layout->addWidget(group);
@@ -742,46 +764,129 @@ QWidget* AiToolsPanel::createVectorizePage() {
 	infoLabel->setWordWrap(true);
 	form->addRow(infoLabel);
 
+	// --- Threshold ---
+	auto *threshLayout = new QHBoxLayout();
+	vecThresholdSlider_ = new QSlider(Qt::Horizontal, this);
+	vecThresholdSlider_->setRange(1, 255);
+	vecThresholdSlider_->setValue(128);
+	vecThresholdSlider_->setToolTip("Brightness cutoff: pixels darker than this become foreground.");
+	vecThresholdLabel_ = new QLabel("128", this);
+	vecThresholdLabel_->setFixedWidth(36);
+	threshLayout->addWidget(vecThresholdSlider_);
+	threshLayout->addWidget(vecThresholdLabel_);
+	form->addRow("Threshold:", threshLayout);
+
+	// --- Auto threshold (Otsu) ---
+	autoThresholdCheck_ = new QCheckBox("Auto-detect threshold (Otsu)", this);
+	autoThresholdCheck_->setChecked(false);
+	autoThresholdCheck_->setToolTip("Automatically compute the optimal binarization threshold.\nOverrides the manual slider when checked.");
+	form->addRow("", autoThresholdCheck_);
+
+	// --- Invert ---
+	invertCheck_ = new QCheckBox("Invert (trace light areas)", this);
+	invertCheck_->setChecked(false);
+	invertCheck_->setToolTip("Swap foreground and background for tracing.");
+	form->addRow("", invertCheck_);
+
+	// --- Path simplification ---
 	simplifyCombo_ = new QComboBox(this);
-	simplifyCombo_->addItem("None", 0);
+	simplifyCombo_->addItem("None (raw)", 0);
 	simplifyCombo_->addItem("Light", 1);
 	simplifyCombo_->addItem("Medium", 2);
-	simplifyCombo_->addItem("Heavy", 3);
+	simplifyCombo_->addItem("Aggressive", 3);
 	simplifyCombo_->setCurrentIndex(2);
-	simplifyCombo_->setToolTip("Path simplification level to reduce node count.");
+	simplifyCombo_->setToolTip("How aggressively to reduce path nodes. Higher = fewer nodes.");
 	form->addRow("Simplify:", simplifyCombo_);
 
-	detectCornersCheck_ = new QCheckBox("Preserve sharp corners", this);
-	detectCornersCheck_->setChecked(true);
-	detectCornersCheck_->setToolTip("Keep sharp corners during path smoothing.");
-	form->addRow("", detectCornersCheck_);
-
+	// --- Smoothness ---
 	auto *smoothLayout = new QHBoxLayout();
 	smoothnessSlider_ = new QSlider(Qt::Horizontal, this);
 	smoothnessSlider_->setRange(0, 100);
 	smoothnessSlider_->setValue(50);
-	smoothnessSlider_->setToolTip("Curve smoothness. Higher = rounder curves.");
+	smoothnessSlider_->setToolTip("Curve smoothness. 0%=straight lines, 100%=maximum rounding.");
 	smoothnessLabel_ = new QLabel("50%", this);
 	smoothnessLabel_->setFixedWidth(40);
 	smoothLayout->addWidget(smoothnessSlider_);
 	smoothLayout->addWidget(smoothnessLabel_);
 	form->addRow("Smoothness:", smoothLayout);
 
-	closedPathsCheck_ = new QCheckBox("Output closed paths", this);
+	// --- Corner angle ---
+	auto *cornerLayout = new QHBoxLayout();
+	cornerAngleSlider_ = new QSlider(Qt::Horizontal, this);
+	cornerAngleSlider_->setRange(30, 120);
+	cornerAngleSlider_->setValue(55);
+	cornerAngleSlider_->setToolTip("Angle threshold for corner preservation. Lower = more corners kept.");
+	cornerAngleLabel_ = new QLabel(QStringLiteral("55\u00B0"), this);
+	cornerAngleLabel_->setFixedWidth(40);
+	cornerLayout->addWidget(cornerAngleSlider_);
+	cornerLayout->addWidget(cornerAngleLabel_);
+	form->addRow("Corner angle:", cornerLayout);
+
+	// --- Detect corners ---
+	detectCornersCheck_ = new QCheckBox("Preserve sharp corners", this);
+	detectCornersCheck_->setChecked(true);
+	detectCornersCheck_->setToolTip("Keep sharp corners as line junctions instead of rounding them.");
+	form->addRow("", detectCornersCheck_);
+
+	// --- Closed paths ---
+	closedPathsCheck_ = new QCheckBox("Close open contours", this);
 	closedPathsCheck_->setChecked(true);
-	closedPathsCheck_->setToolTip("Close open path endpoints.");
+	closedPathsCheck_->setToolTip("Connect start and end of each contour into a closed shape.");
 	form->addRow("", closedPathsCheck_);
+
+	// --- Speckle filter ---
+	auto *speckleLayout = new QHBoxLayout();
+	speckleSlider_ = new QSlider(Qt::Horizontal, this);
+	speckleSlider_->setRange(0, 200);
+	speckleSlider_->setValue(4);
+	speckleSlider_->setToolTip("Remove small contours below this area (in pixels). Filters noise.");
+	speckleLabel_ = new QLabel("4 px", this);
+	speckleLabel_->setFixedWidth(50);
+	speckleLayout->addWidget(speckleSlider_);
+	speckleLayout->addWidget(speckleLabel_);
+	form->addRow("Despeckle:", speckleLayout);
+
+	// --- Thin edges ---
+	thinEdgesCheck_ = new QCheckBox("Thin edges (for edge images)", this);
+	thinEdgesCheck_->setChecked(false);
+	thinEdgesCheck_->setToolTip("Apply morphological thinning. Best for Sobel/Canny edge images.");
+	form->addRow("", thinEdgesCheck_);
+
+	// --- Stats display ---
+	vecStatsLabel_ = new QLabel("", this);
+	vecStatsLabel_->setWordWrap(true);
+	vecStatsLabel_->setStyleSheet(QStringLiteral("color: #888; font-size: 11px;"));
+	form->addRow(vecStatsLabel_);
 
 	layout->addWidget(group);
 	layout->addStretch();
 
+	// Connections
+	connect(vecThresholdSlider_, &QSlider::valueChanged, this, [this](int val) {
+		vecThresholdLabel_->setText(QString::number(val));
+	});
+	connect(vecThresholdSlider_, &QSlider::sliderReleased, this, &AiToolsPanel::onSettingChanged);
+	connect(invertCheck_, &QCheckBox::toggled, this, &AiToolsPanel::onSettingChanged);
+	connect(autoThresholdCheck_, &QCheckBox::toggled, this, [this](bool on) {
+		vecThresholdSlider_->setEnabled(!on);
+	});
+	connect(autoThresholdCheck_, &QCheckBox::toggled, this, &AiToolsPanel::onSettingChanged);
 	connect(simplifyCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &AiToolsPanel::onSettingChanged);
 	connect(detectCornersCheck_, &QCheckBox::toggled, this, &AiToolsPanel::onSettingChanged);
 	connect(smoothnessSlider_, &QSlider::valueChanged, this, [this](int val) {
 		smoothnessLabel_->setText(QString("%1%").arg(val));
 	});
 	connect(smoothnessSlider_, &QSlider::sliderReleased, this, &AiToolsPanel::onSettingChanged);
+	connect(cornerAngleSlider_, &QSlider::valueChanged, this, [this](int val) {
+		cornerAngleLabel_->setText(QStringLiteral("%1\u00B0").arg(val));
+	});
+	connect(cornerAngleSlider_, &QSlider::sliderReleased, this, &AiToolsPanel::onSettingChanged);
 	connect(closedPathsCheck_, &QCheckBox::toggled, this, &AiToolsPanel::onSettingChanged);
+	connect(speckleSlider_, &QSlider::valueChanged, this, [this](int val) {
+		speckleLabel_->setText(QStringLiteral("%1 px").arg(val));
+	});
+	connect(speckleSlider_, &QSlider::sliderReleased, this, &AiToolsPanel::onSettingChanged);
+	connect(thinEdgesCheck_, &QCheckBox::toggled, this, &AiToolsPanel::onSettingChanged);
 
 	return vectorizePage_;
 }
@@ -972,6 +1077,530 @@ VectorizeSettings AiToolsPanel::vectorizeSettings() const {
 	s.detectCorners = detectCornersCheck_->isChecked();
 	s.smoothness = smoothnessSlider_->value() / 100.0;
 	s.outputClosedPaths = closedPathsCheck_->isChecked();
+	s.threshold = vecThresholdSlider_->value();
+	s.autoThreshold = autoThresholdCheck_->isChecked();
+	s.invert = invertCheck_->isChecked();
+	s.cornerAngle = cornerAngleSlider_->value();
+	s.minArea = speckleSlider_->value();
+	s.thinEdges = thinEdgesCheck_->isChecked();
+	return s;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Tier 1 + Tier 2 page creators
+// ═══════════════════════════════════════════════════════════════
+
+QWidget* AiToolsPanel::createAutoNestPage() {
+	autoNestPage_ = new QWidget(this);
+	auto *layout = new QVBoxLayout(autoNestPage_);
+	layout->setContentsMargins(0, 0, 0, 0);
+
+	auto *group = new QGroupBox("Auto-Nest Settings", autoNestPage_);
+	auto *form = new QFormLayout(group);
+	form->setContentsMargins(8, 12, 8, 8);
+
+	auto *info = new QLabel("Automatically arrange parts to minimize material waste.\n"
+		"Select multiple shapes on the canvas, then click Apply.", this);
+	info->setWordWrap(true);
+	form->addRow(info);
+
+	bedWidthSpin_ = new QDoubleSpinBox(this);
+	bedWidthSpin_->setRange(10.0, 5000.0);
+	bedWidthSpin_->setValue(300.0);
+	bedWidthSpin_->setSuffix(" mm");
+	bedWidthSpin_->setDecimals(1);
+	bedWidthSpin_->setToolTip("Material sheet width.");
+	form->addRow("Bed width:", bedWidthSpin_);
+
+	bedHeightSpin_ = new QDoubleSpinBox(this);
+	bedHeightSpin_->setRange(10.0, 5000.0);
+	bedHeightSpin_->setValue(200.0);
+	bedHeightSpin_->setSuffix(" mm");
+	bedHeightSpin_->setDecimals(1);
+	bedHeightSpin_->setToolTip("Material sheet height.");
+	form->addRow("Bed height:", bedHeightSpin_);
+
+	partSpacingSpin_ = new QDoubleSpinBox(this);
+	partSpacingSpin_->setRange(0.0, 50.0);
+	partSpacingSpin_->setValue(2.0);
+	partSpacingSpin_->setSuffix(" mm");
+	partSpacingSpin_->setDecimals(1);
+	partSpacingSpin_->setToolTip("Minimum gap between parts.");
+	form->addRow("Part spacing:", partSpacingSpin_);
+
+	rotationStepCombo_ = new QComboBox(this);
+	rotationStepCombo_->addItem("No rotation", 0);
+	rotationStepCombo_->addItem("90\u00B0 steps", 90);
+	rotationStepCombo_->addItem("45\u00B0 steps", 45);
+	rotationStepCombo_->addItem("15\u00B0 steps", 15);
+	rotationStepCombo_->addItem("1\u00B0 (fine)", 1);
+	rotationStepCombo_->setCurrentIndex(1);
+	rotationStepCombo_->setToolTip("Allow parts to rotate for tighter packing.");
+	form->addRow("Rotation:", rotationStepCombo_);
+
+	allowMirrorCheck_ = new QCheckBox("Allow mirror", this);
+	allowMirrorCheck_->setChecked(false);
+	allowMirrorCheck_->setToolTip("Allow flipped placements (not suitable for engrave-only parts with asymmetric detail).");
+	form->addRow("", allowMirrorCheck_);
+
+	layout->addWidget(group);
+	layout->addStretch();
+
+	connect(bedWidthSpin_, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &AiToolsPanel::onSettingChanged);
+	connect(bedHeightSpin_, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &AiToolsPanel::onSettingChanged);
+	connect(partSpacingSpin_, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &AiToolsPanel::onSettingChanged);
+	connect(rotationStepCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &AiToolsPanel::onSettingChanged);
+	connect(allowMirrorCheck_, &QCheckBox::toggled, this, &AiToolsPanel::onSettingChanged);
+
+	return autoNestPage_;
+}
+
+QWidget* AiToolsPanel::createEngraveDepthPage() {
+	engraveDepthPage_ = new QWidget(this);
+	auto *layout = new QVBoxLayout(engraveDepthPage_);
+	layout->setContentsMargins(0, 0, 0, 0);
+
+	auto *group = new QGroupBox("Engrave Optimizer", engraveDepthPage_);
+	auto *form = new QFormLayout(group);
+	form->setContentsMargins(8, 12, 8, 8);
+
+	auto *info = new QLabel("Convert a photo into a laser-optimized grayscale depth map for 3D engraving.", this);
+	info->setWordWrap(true);
+	form->addRow(info);
+
+	// Gamma
+	auto *gammaLayout = new QHBoxLayout();
+	edGammaSlider_ = new QSlider(Qt::Horizontal, this);
+	edGammaSlider_->setRange(20, 500);
+	edGammaSlider_->setValue(100);
+	edGammaSlider_->setToolTip("Gamma curve: <1.0 brightens midtones, >1.0 deepens shadows.");
+	edGammaLabel_ = new QLabel("1.00", this);
+	edGammaLabel_->setFixedWidth(40);
+	gammaLayout->addWidget(edGammaSlider_);
+	gammaLayout->addWidget(edGammaLabel_);
+	form->addRow("Gamma:", gammaLayout);
+
+	// Contrast
+	auto *contrastLayout = new QHBoxLayout();
+	edContrastSlider_ = new QSlider(Qt::Horizontal, this);
+	edContrastSlider_->setRange(0, 300);
+	edContrastSlider_->setValue(100);
+	edContrastSlider_->setToolTip("Contrast multiplier. 1.0 = unchanged.");
+	edContrastLabel_ = new QLabel("1.00", this);
+	edContrastLabel_->setFixedWidth(40);
+	contrastLayout->addWidget(edContrastSlider_);
+	contrastLayout->addWidget(edContrastLabel_);
+	form->addRow("Contrast:", contrastLayout);
+
+	// Sharpness
+	auto *sharpLayout = new QHBoxLayout();
+	edSharpnessSlider_ = new QSlider(Qt::Horizontal, this);
+	edSharpnessSlider_->setRange(0, 200);
+	edSharpnessSlider_->setValue(50);
+	edSharpnessSlider_->setToolTip("Unsharp mask strength to bring out fine detail.");
+	edSharpnessLabel_ = new QLabel("0.50", this);
+	edSharpnessLabel_->setFixedWidth(40);
+	sharpLayout->addWidget(edSharpnessSlider_);
+	sharpLayout->addWidget(edSharpnessLabel_);
+	form->addRow("Sharpness:", sharpLayout);
+
+	// Relief levels
+	edReliefCombo_ = new QComboBox(this);
+	edReliefCombo_->addItem("Continuous (smooth)", 0);
+	edReliefCombo_->addItem("4 levels", 4);
+	edReliefCombo_->addItem("8 levels", 8);
+	edReliefCombo_->addItem("16 levels", 16);
+	edReliefCombo_->addItem("32 levels", 32);
+	edReliefCombo_->setToolTip("Quantize to discrete depth bands for a layered relief effect.");
+	form->addRow("Relief bands:", edReliefCombo_);
+
+	edInvertCheck_ = new QCheckBox("Invert", this);
+	edInvertCheck_->setToolTip("Invert so darker areas correspond to deeper engraving.");
+	form->addRow("", edInvertCheck_);
+
+	edWoodTypeCombo_ = new QComboBox(this);
+	edWoodTypeCombo_->addItem("Light Birch");
+	edWoodTypeCombo_->addItem("Medium Maple");
+	edWoodTypeCombo_->addItem("Dark Walnut");
+	edWoodTypeCombo_->setToolTip("Wood tone for the burn-preview simulation.");
+	form->addRow("Preview wood:", edWoodTypeCombo_);
+
+	layout->addWidget(group);
+	layout->addStretch();
+
+	connect(edGammaSlider_, &QSlider::valueChanged, this, [this](int v) { edGammaLabel_->setText(QString::number(v / 100.0, 'f', 2)); });
+	connect(edContrastSlider_, &QSlider::valueChanged, this, [this](int v) { edContrastLabel_->setText(QString::number(v / 100.0, 'f', 2)); });
+	connect(edSharpnessSlider_, &QSlider::valueChanged, this, [this](int v) { edSharpnessLabel_->setText(QString::number(v / 100.0, 'f', 2)); });
+	connect(edGammaSlider_, &QSlider::sliderReleased, this, &AiToolsPanel::onSettingChanged);
+	connect(edContrastSlider_, &QSlider::sliderReleased, this, &AiToolsPanel::onSettingChanged);
+	connect(edSharpnessSlider_, &QSlider::sliderReleased, this, &AiToolsPanel::onSettingChanged);
+	connect(edReliefCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &AiToolsPanel::onSettingChanged);
+	connect(edInvertCheck_, &QCheckBox::toggled, this, &AiToolsPanel::onSettingChanged);
+	connect(edWoodTypeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &AiToolsPanel::onSettingChanged);
+
+	return engraveDepthPage_;
+}
+
+QWidget* AiToolsPanel::createAutoLayerSepPage() {
+	autoLayerSepPage_ = new QWidget(this);
+	auto *layout = new QVBoxLayout(autoLayerSepPage_);
+	layout->setContentsMargins(0, 0, 0, 0);
+
+	auto *group = new QGroupBox("Auto Layer Separation", autoLayerSepPage_);
+	auto *form = new QFormLayout(group);
+	form->setContentsMargins(8, 12, 8, 8);
+
+	auto *info = new QLabel("Automatically separate an imported image or design into Cut, Engrave, and Score layers.", this);
+	info->setWordWrap(true);
+	form->addRow(info);
+
+	// Edge threshold
+	auto *threshLayout = new QHBoxLayout();
+	alEdgeThreshSlider_ = new QSlider(Qt::Horizontal, this);
+	alEdgeThreshSlider_->setRange(10, 200);
+	alEdgeThreshSlider_->setValue(50);
+	alEdgeThreshSlider_->setToolTip("Sobel edge detection threshold. Lower = more edges detected.");
+	alEdgeThreshLabel_ = new QLabel("50", this);
+	alEdgeThreshLabel_->setFixedWidth(36);
+	threshLayout->addWidget(alEdgeThreshSlider_);
+	threshLayout->addWidget(alEdgeThreshLabel_);
+	form->addRow("Edge threshold:", threshLayout);
+
+	alErosionCombo_ = new QComboBox(this);
+	for (int i = 0; i <= 5; ++i)
+		alErosionCombo_->addItem(QString::number(i), i);
+	alErosionCombo_->setCurrentIndex(1);
+	alErosionCombo_->setToolTip("Erosion passes to distinguish thin lines (Score) from thick lines (Cut).");
+	form->addRow("Erosion passes:", alErosionCombo_);
+
+	alMinScoreWidthSpin_ = new QDoubleSpinBox(this);
+	alMinScoreWidthSpin_->setRange(0.1, 5.0);
+	alMinScoreWidthSpin_->setValue(0.5);
+	alMinScoreWidthSpin_->setSuffix(" mm");
+	alMinScoreWidthSpin_->setDecimals(1);
+	alMinScoreWidthSpin_->setToolTip("Lines thinner than this are classified as Score.");
+	form->addRow("Score threshold:", alMinScoreWidthSpin_);
+
+	alMinEngraveAreaSpin_ = new QSpinBox(this);
+	alMinEngraveAreaSpin_->setRange(10, 10000);
+	alMinEngraveAreaSpin_->setValue(100);
+	alMinEngraveAreaSpin_->setSuffix(" px");
+	alMinEngraveAreaSpin_->setToolTip("Minimum filled region area to be classified as an Engrave zone.");
+	form->addRow("Min engrave area:", alMinEngraveAreaSpin_);
+
+	layout->addWidget(group);
+	layout->addStretch();
+
+	connect(alEdgeThreshSlider_, &QSlider::valueChanged, this, [this](int v) { alEdgeThreshLabel_->setText(QString::number(v)); });
+	connect(alEdgeThreshSlider_, &QSlider::sliderReleased, this, &AiToolsPanel::onSettingChanged);
+	connect(alErosionCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &AiToolsPanel::onSettingChanged);
+	connect(alMinScoreWidthSpin_, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &AiToolsPanel::onSettingChanged);
+	connect(alMinEngraveAreaSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this, &AiToolsPanel::onSettingChanged);
+
+	return autoLayerSepPage_;
+}
+
+QWidget* AiToolsPanel::createPortraitEngravePage() {
+	portraitEngravePage_ = new QWidget(this);
+	auto *layout = new QVBoxLayout(portraitEngravePage_);
+	layout->setContentsMargins(0, 0, 0, 0);
+
+	auto *group = new QGroupBox("Portrait Engrave Optimizer", portraitEngravePage_);
+	auto *form = new QFormLayout(group);
+	form->setContentsMargins(8, 12, 8, 8);
+
+	auto *info = new QLabel("Optimize a portrait photo for laser engraving with face-aware dithering and contrast.", this);
+	info->setWordWrap(true);
+	form->addRow(info);
+
+	peAlgorithmCombo_ = new QComboBox(this);
+	peAlgorithmCombo_->addItem("Floyd\u2013Steinberg", 0);
+	peAlgorithmCombo_->addItem("Jarvis\u2013Judice\u2013Ninke", 1);
+	peAlgorithmCombo_->addItem("Stucki", 2);
+	peAlgorithmCombo_->addItem("Ordered 4\u00D74", 3);
+	peAlgorithmCombo_->setToolTip("Dithering algorithm. Floyd-Steinberg is fast; Jarvis produces the smoothest gradients.");
+	form->addRow("Dither:", peAlgorithmCombo_);
+
+	// Face boost
+	auto *fbLayout = new QHBoxLayout();
+	peFaceBoostSlider_ = new QSlider(Qt::Horizontal, this);
+	peFaceBoostSlider_->setRange(100, 300);
+	peFaceBoostSlider_->setValue(150);
+	peFaceBoostSlider_->setToolTip("Extra contrast applied to detected face regions (1.0 = none, 3.0 = maximum).");
+	peFaceBoostLabel_ = new QLabel("1.50", this);
+	peFaceBoostLabel_->setFixedWidth(40);
+	fbLayout->addWidget(peFaceBoostSlider_);
+	fbLayout->addWidget(peFaceBoostLabel_);
+	form->addRow("Face boost:", fbLayout);
+
+	// Sharpness
+	auto *sharpLayout = new QHBoxLayout();
+	peSharpnessSlider_ = new QSlider(Qt::Horizontal, this);
+	peSharpnessSlider_->setRange(0, 200);
+	peSharpnessSlider_->setValue(50);
+	peSharpnessSlider_->setToolTip("Pre-engrave sharpening to bring out fine detail.");
+	peSharpnessLabel_ = new QLabel("0.50", this);
+	peSharpnessLabel_->setFixedWidth(40);
+	sharpLayout->addWidget(peSharpnessSlider_);
+	sharpLayout->addWidget(peSharpnessLabel_);
+	form->addRow("Sharpness:", sharpLayout);
+
+	// Brightness
+	auto *brightLayout = new QHBoxLayout();
+	peBrightnessSlider_ = new QSlider(Qt::Horizontal, this);
+	peBrightnessSlider_->setRange(-100, 100);
+	peBrightnessSlider_->setValue(0);
+	peBrightnessSlider_->setToolTip("Overall brightness adjustment (-1.0 darker, +1.0 brighter).");
+	peBrightnessLabel_ = new QLabel("0.00", this);
+	peBrightnessLabel_->setFixedWidth(40);
+	brightLayout->addWidget(peBrightnessSlider_);
+	brightLayout->addWidget(peBrightnessLabel_);
+	form->addRow("Brightness:", brightLayout);
+
+	// Contrast
+	auto *contrastLayout = new QHBoxLayout();
+	peContrastSlider_ = new QSlider(Qt::Horizontal, this);
+	peContrastSlider_->setRange(0, 300);
+	peContrastSlider_->setValue(100);
+	peContrastSlider_->setToolTip("Overall contrast multiplier (1.0 = unchanged).");
+	peContrastLabel_ = new QLabel("1.00", this);
+	peContrastLabel_->setFixedWidth(40);
+	contrastLayout->addWidget(peContrastSlider_);
+	contrastLayout->addWidget(peContrastLabel_);
+	form->addRow("Contrast:", contrastLayout);
+
+	peInvertCheck_ = new QCheckBox("Invert for laser (dark = burn)", this);
+	peInvertCheck_->setChecked(true);
+	peInvertCheck_->setToolTip("Invert the output so dark pixels correspond to laser-on. Required for most materials.");
+	form->addRow("", peInvertCheck_);
+
+	peWoodTypeCombo_ = new QComboBox(this);
+	peWoodTypeCombo_->addItem("Light Birch");
+	peWoodTypeCombo_->addItem("Medium Maple");
+	peWoodTypeCombo_->addItem("Dark Walnut");
+	peWoodTypeCombo_->setToolTip("Wood tone for the burn-preview simulation.");
+	form->addRow("Preview wood:", peWoodTypeCombo_);
+
+	layout->addWidget(group);
+	layout->addStretch();
+
+	connect(peFaceBoostSlider_, &QSlider::valueChanged, this, [this](int v) { peFaceBoostLabel_->setText(QString::number(v / 100.0, 'f', 2)); });
+	connect(peSharpnessSlider_, &QSlider::valueChanged, this, [this](int v) { peSharpnessLabel_->setText(QString::number(v / 100.0, 'f', 2)); });
+	connect(peBrightnessSlider_, &QSlider::valueChanged, this, [this](int v) { peBrightnessLabel_->setText(QString::number(v / 100.0, 'f', 2)); });
+	connect(peContrastSlider_, &QSlider::valueChanged, this, [this](int v) { peContrastLabel_->setText(QString::number(v / 100.0, 'f', 2)); });
+	connect(peAlgorithmCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &AiToolsPanel::onSettingChanged);
+	connect(peFaceBoostSlider_, &QSlider::sliderReleased, this, &AiToolsPanel::onSettingChanged);
+	connect(peSharpnessSlider_, &QSlider::sliderReleased, this, &AiToolsPanel::onSettingChanged);
+	connect(peBrightnessSlider_, &QSlider::sliderReleased, this, &AiToolsPanel::onSettingChanged);
+	connect(peContrastSlider_, &QSlider::sliderReleased, this, &AiToolsPanel::onSettingChanged);
+	connect(peInvertCheck_, &QCheckBox::toggled, this, &AiToolsPanel::onSettingChanged);
+	connect(peWoodTypeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &AiToolsPanel::onSettingChanged);
+
+	return portraitEngravePage_;
+}
+
+QWidget* AiToolsPanel::createKerfCompPage() {
+	kerfCompPage_ = new QWidget(this);
+	auto *layout = new QVBoxLayout(kerfCompPage_);
+	layout->setContentsMargins(0, 0, 0, 0);
+
+	auto *group = new QGroupBox("Kerf Compensation", kerfCompPage_);
+	auto *form = new QFormLayout(group);
+	form->setContentsMargins(8, 12, 8, 8);
+
+	auto *info = new QLabel("Offset cut paths inward/outward to compensate for the laser beam width (kerf).\n"
+		"Ensures parts fit together precisely.", this);
+	info->setWordWrap(true);
+	form->addRow(info);
+
+	kcAutoDetectCheck_ = new QCheckBox("Auto-detect kerf from laser settings", this);
+	kcAutoDetectCheck_->setChecked(true);
+	kcAutoDetectCheck_->setToolTip("Estimate kerf width from your current laser power and speed.");
+	form->addRow("", kcAutoDetectCheck_);
+
+	kcKerfWidthSpin_ = new QDoubleSpinBox(this);
+	kcKerfWidthSpin_->setRange(0.01, 2.0);
+	kcKerfWidthSpin_->setValue(0.15);
+	kcKerfWidthSpin_->setSuffix(" mm");
+	kcKerfWidthSpin_->setDecimals(2);
+	kcKerfWidthSpin_->setSingleStep(0.01);
+	kcKerfWidthSpin_->setToolTip("Manual kerf width override (the width of material the laser removes).");
+	form->addRow("Kerf width:", kcKerfWidthSpin_);
+
+	kcPowerSpin_ = new QDoubleSpinBox(this);
+	kcPowerSpin_->setRange(1.0, 100.0);
+	kcPowerSpin_->setValue(50.0);
+	kcPowerSpin_->setSuffix(" %");
+	kcPowerSpin_->setDecimals(1);
+	kcPowerSpin_->setToolTip("Laser power (for auto kerf detection).");
+	form->addRow("Power:", kcPowerSpin_);
+
+	kcSpeedSpin_ = new QDoubleSpinBox(this);
+	kcSpeedSpin_->setRange(1.0, 50000.0);
+	kcSpeedSpin_->setValue(1000.0);
+	kcSpeedSpin_->setSuffix(" mm/min");
+	kcSpeedSpin_->setDecimals(0);
+	kcSpeedSpin_->setToolTip("Cutting speed (for auto kerf detection).");
+	form->addRow("Speed:", kcSpeedSpin_);
+
+	layout->addWidget(group);
+	layout->addStretch();
+
+	connect(kcAutoDetectCheck_, &QCheckBox::toggled, this, [this](bool on) {
+		kcKerfWidthSpin_->setEnabled(!on);
+		kcPowerSpin_->setEnabled(on);
+		kcSpeedSpin_->setEnabled(on);
+	});
+	kcKerfWidthSpin_->setEnabled(false);
+	kcPowerSpin_->setEnabled(true);
+	kcSpeedSpin_->setEnabled(true);
+
+	connect(kcAutoDetectCheck_, &QCheckBox::toggled, this, &AiToolsPanel::onSettingChanged);
+	connect(kcKerfWidthSpin_, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &AiToolsPanel::onSettingChanged);
+	connect(kcPowerSpin_, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &AiToolsPanel::onSettingChanged);
+	connect(kcSpeedSpin_, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &AiToolsPanel::onSettingChanged);
+
+	return kerfCompPage_;
+}
+
+QWidget* AiToolsPanel::createLithophanePage() {
+	lithophanePage_ = new QWidget(this);
+	auto *layout = new QVBoxLayout(lithophanePage_);
+	layout->setContentsMargins(0, 0, 0, 0);
+
+	auto *group = new QGroupBox("Photo \u2192 Lithophane", lithophanePage_);
+	auto *form = new QFormLayout(group);
+	form->setContentsMargins(8, 12, 8, 8);
+
+	auto *info = new QLabel("Convert a photo to a lithophane heightmap for backlit acrylic, 3D-printed, or CNC-routed displays.", this);
+	info->setWordWrap(true);
+	form->addRow(info);
+
+	ltMinThickSpin_ = new QDoubleSpinBox(this);
+	ltMinThickSpin_->setRange(0.1, 2.0);
+	ltMinThickSpin_->setValue(0.4);
+	ltMinThickSpin_->setSuffix(" mm");
+	ltMinThickSpin_->setDecimals(1);
+	ltMinThickSpin_->setToolTip("Minimum thickness (brightest areas). Must be thin enough for light to pass through.");
+	form->addRow("Min thickness:", ltMinThickSpin_);
+
+	ltMaxThickSpin_ = new QDoubleSpinBox(this);
+	ltMaxThickSpin_->setRange(1.0, 10.0);
+	ltMaxThickSpin_->setValue(3.0);
+	ltMaxThickSpin_->setSuffix(" mm");
+	ltMaxThickSpin_->setDecimals(1);
+	ltMaxThickSpin_->setToolTip("Maximum thickness (darkest areas). Must be thick enough to fully block light.");
+	form->addRow("Max thickness:", ltMaxThickSpin_);
+
+	ltQuantizeCombo_ = new QComboBox(this);
+	ltQuantizeCombo_->addItem("Continuous", 0);
+	ltQuantizeCombo_->addItem("8 levels", 8);
+	ltQuantizeCombo_->addItem("16 levels", 16);
+	ltQuantizeCombo_->addItem("32 levels", 32);
+	ltQuantizeCombo_->addItem("64 levels", 64);
+	ltQuantizeCombo_->setCurrentIndex(2);
+	ltQuantizeCombo_->setToolTip("Quantize depth to discrete steps (simulates CNC or 3D-print layer height).");
+	form->addRow("Depth levels:", ltQuantizeCombo_);
+
+	ltBlurCombo_ = new QComboBox(this);
+	for (int i = 0; i <= 5; ++i)
+		ltBlurCombo_->addItem(i == 0 ? "None" : QString("Radius %1").arg(i), i);
+	ltBlurCombo_->setCurrentIndex(1);
+	ltBlurCombo_->setToolTip("Post-blur smoothing to avoid sharp transitions.");
+	form->addRow("Smoothing:", ltBlurCombo_);
+
+	ltBorderCheck_ = new QCheckBox("Add solid border frame", this);
+	ltBorderCheck_->setChecked(true);
+	ltBorderCheck_->setToolTip("Add a full-thickness border around the lithophane for structural rigidity.");
+	form->addRow("", ltBorderCheck_);
+
+	ltBorderWidthSpin_ = new QDoubleSpinBox(this);
+	ltBorderWidthSpin_->setRange(0.5, 10.0);
+	ltBorderWidthSpin_->setValue(2.0);
+	ltBorderWidthSpin_->setSuffix(" mm");
+	ltBorderWidthSpin_->setDecimals(1);
+	ltBorderWidthSpin_->setToolTip("Border frame width.");
+	form->addRow("Border width:", ltBorderWidthSpin_);
+
+	layout->addWidget(group);
+	layout->addStretch();
+
+	connect(ltBorderCheck_, &QCheckBox::toggled, this, [this](bool on) {
+		ltBorderWidthSpin_->setEnabled(on);
+	});
+	connect(ltMinThickSpin_, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &AiToolsPanel::onSettingChanged);
+	connect(ltMaxThickSpin_, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &AiToolsPanel::onSettingChanged);
+	connect(ltQuantizeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &AiToolsPanel::onSettingChanged);
+	connect(ltBlurCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &AiToolsPanel::onSettingChanged);
+	connect(ltBorderCheck_, &QCheckBox::toggled, this, &AiToolsPanel::onSettingChanged);
+	connect(ltBorderWidthSpin_, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &AiToolsPanel::onSettingChanged);
+
+	return lithophanePage_;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Tier 1 + Tier 2 settings getters
+// ═══════════════════════════════════════════════════════════════
+
+AutoNestSettings AiToolsPanel::autoNestSettings() const {
+	AutoNestSettings s;
+	s.bedWidth = bedWidthSpin_->value();
+	s.bedHeight = bedHeightSpin_->value();
+	s.partSpacing = partSpacingSpin_->value();
+	s.rotationStep = rotationStepCombo_->currentData().toInt();
+	s.allowMirror = allowMirrorCheck_->isChecked();
+	return s;
+}
+
+EngraveDepthSettings AiToolsPanel::engraveDepthSettings() const {
+	EngraveDepthSettings s;
+	s.gamma = edGammaSlider_->value() / 100.0;
+	s.contrast = edContrastSlider_->value() / 100.0;
+	s.sharpness = edSharpnessSlider_->value() / 100.0;
+	s.reliefLevels = edReliefCombo_->currentData().toInt();
+	s.invert = edInvertCheck_->isChecked();
+	s.woodType = edWoodTypeCombo_->currentIndex();
+	return s;
+}
+
+AutoLayerSepSettings AiToolsPanel::autoLayerSepSettings() const {
+	AutoLayerSepSettings s;
+	s.edgeThreshold = alEdgeThreshSlider_->value();
+	s.erosionPasses = alErosionCombo_->currentData().toInt();
+	s.minScoreWidth = alMinScoreWidthSpin_->value();
+	s.minEngraveArea = alMinEngraveAreaSpin_->value();
+	return s;
+}
+
+PortraitEngraveSettings AiToolsPanel::portraitEngraveSettings() const {
+	PortraitEngraveSettings s;
+	s.ditherMode = static_cast<PortraitEngraveSettings::DitherMode>(peAlgorithmCombo_->currentData().toInt());
+	s.faceBoost = peFaceBoostSlider_->value() / 100.0;
+	s.sharpness = peSharpnessSlider_->value() / 100.0;
+	s.brightness = peBrightnessSlider_->value() / 100.0;
+	s.contrast = peContrastSlider_->value() / 100.0;
+	s.invert = peInvertCheck_->isChecked();
+	s.woodType = peWoodTypeCombo_->currentIndex();
+	return s;
+}
+
+KerfCompSettings AiToolsPanel::kerfCompSettings() const {
+	KerfCompSettings s;
+	s.kerfWidth = kcKerfWidthSpin_->value();
+	s.autoDetect = kcAutoDetectCheck_->isChecked();
+	s.laserPower = kcPowerSpin_->value();
+	s.laserSpeed = kcSpeedSpin_->value();
+	return s;
+}
+
+LithophaneSettings AiToolsPanel::lithophaneSettings() const {
+	LithophaneSettings s;
+	s.minThickness = ltMinThickSpin_->value();
+	s.maxThickness = ltMaxThickSpin_->value();
+	s.quantizeLevels = ltQuantizeCombo_->currentData().toInt();
+	s.blurRadius = ltBlurCombo_->currentData().toInt();
+	s.addBorder = ltBorderCheck_->isChecked();
+	s.borderWidth = ltBorderWidthSpin_->value();
 	return s;
 }
 
@@ -979,6 +1608,29 @@ void AiToolsPanel::setImageSelected(bool selected) {
 	imageSelected_ = selected;
 	applyBtn_->setEnabled(selected);
 	cancelBtn_->setEnabled(selected);
+}
+
+void AiToolsPanel::setVectorizeStats(int contours, int nodes, bool fallback) {
+	if (!vecStatsLabel_) return;
+	QString text = QStringLiteral("%1 contours, %2 nodes").arg(contours).arg(nodes);
+	if (fallback)
+		text += QStringLiteral("  \u2022  Basic mode (no AI model)");
+	vecStatsLabel_->setText(text);
+}
+
+void AiToolsPanel::setMaterialResult(const QString &result) {
+	if (!materialResultLabel_) return;
+	materialResultLabel_->setText(result);
+}
+
+void AiToolsPanel::setProcessingMode(const QString &mode) {
+	if (!processingModeLabel_) return;
+	if (mode.isEmpty()) {
+		processingModeLabel_->hide();
+	} else {
+		processingModeLabel_->setText(mode);
+		processingModeLabel_->show();
+	}
 }
 
 void AiToolsPanel::setPreviewImage(const QImage &original, const QImage &processed) {

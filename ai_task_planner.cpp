@@ -723,13 +723,7 @@ bool AITaskPlanner::loadDecisionModel(const QString &modelPath, QString *error)
         opts.SetIntraOpNumThreads(1);
         opts.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_BASIC);
 
-#ifdef _WIN32
-        const std::wstring wpath = modelPath.toStdWString();
-        decisionSession_ = std::make_unique<Ort::Session>(env_, wpath.c_str(), opts);
-#else
-        const std::string spath = modelPath.toStdString();
-        decisionSession_ = std::make_unique<Ort::Session>(env_, spath.c_str(), opts);
-#endif
+        decisionSession_ = createOrtSession(env_, modelPath, opts);
         modelPath_ = modelPath;
         return true;
 

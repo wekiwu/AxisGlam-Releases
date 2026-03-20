@@ -97,8 +97,7 @@ bool AiModelRunner::ensureUpscaleLoaded(const QString &modelPath, QString *error
 		options.SetIntraOpNumThreads(1);
 		options.SetInterOpNumThreads(1);
 
-		std::wstring wpath = modelPath.toStdWString();
-		upscaleSession_ = std::make_unique<Ort::Session>(env_, wpath.c_str(), options);
+		upscaleSession_ = createOrtSession(env_, modelPath, options);
 		upscaleModelPath_ = modelPath;
 
 		upscaleInputNames_.clear();
@@ -152,8 +151,7 @@ bool AiModelRunner::ensureU2NetLoaded(const QString &modelPath, QString *errorOu
 		options.SetIntraOpNumThreads(1);
 		options.SetInterOpNumThreads(1);
 
-		std::wstring wpath = modelPath.toStdWString();
-		u2netSession_ = std::make_unique<Ort::Session>(env_, wpath.c_str(), options);
+		u2netSession_ = createOrtSession(env_, modelPath, options);
 		u2netModelPath_ = modelPath;
 
 		u2netInputNames_.clear();

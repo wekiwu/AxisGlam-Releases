@@ -3,6 +3,7 @@
 
 #include "pch.h"
 #include "ai_model_runner.h"
+#include "potrace_vectorizer.h"
 
 namespace laserapp::ai {
 
@@ -612,7 +613,7 @@ QImage AiModelRunner::depthFallback(const QImage &input, const DepthEstimationPa
 }
 
 QImage AiModelRunner::colorizeFallback(const QImage &input, const ColorizeParams &params) {
-	// Simple sepia-tone colorization for grayscale images
+	// Luminance-preserving colorization with auto white balance support
 	QImage img = input.convertToFormat(QImage::Format_ARGB32);
 	if (img.isNull()) {
 		return input.copy();
@@ -621,15 +622,15 @@ QImage AiModelRunner::colorizeFallback(const QImage &input, const ColorizeParams
 	const int h = img.height();
 	
 	if (w > 4096 || h > 4096) {
-		return input.copy(); // Too large for CPU processing
+		return input.copy();
 	}
 	
-	// Check if already color
+	// Check if the image is grayscale (all channels equal within tolerance)
 	bool isGray = true;
-	for (int y = 0; y < std::min(h, 10) && isGray; ++y) {
+	for (int y = 0; y < std::min(h, 20) && isGray; ++y) {
 		const auto *row = reinterpret_cast<const QRgb *>(img.constScanLine(y));
-		for (int x = 0; x < std::min(w, 10) && isGray; ++x) {
-			QRgb px = row[x];
+		for (int x = 0; x < std::min(w, 20) && isGray; ++x) {
+			const QRgb px = row[x];
 			if (std::abs(qRed(px) - qGreen(px)) > 5 || std::abs(qGreen(px) - qBlue(px)) > 5) {
 				isGray = false;
 			}
@@ -637,36 +638,94 @@ QImage AiModelRunner::colorizeFallback(const QImage &input, const ColorizeParams
 	}
 	
 	if (!isGray) {
-		// Already color, just adjust saturation
+		// Already color — adjust saturation while preserving luminance
 		for (int y = 0; y < h; ++y) {
 			QRgb *row = reinterpret_cast<QRgb *>(img.scanLine(y));
 			for (int x = 0; x < w; ++x) {
-				QRgb px = row[x];
-				int r = qRed(px), g = qGreen(px), b = qBlue(px);
-				int gray = (r + g + b) / 3;
-				r = std::clamp(int(gray + (r - gray) * params.saturation), 0, 255);
-				g = std::clamp(int(gray + (g - gray) * params.saturation), 0, 255);
-				b = std::clamp(int(gray + (b - gray) * params.saturation), 0, 255);
-				row[x] = qRgba(r, g, b, qAlpha(px));
+				const QRgb px = row[x];
+				const int r = qRed(px), g = qGreen(px), b = qBlue(px);
+				const int lum = (r * 299 + g * 587 + b * 114) / 1000;
+				const int nr = std::clamp(int(lum + (r - lum) * params.saturation), 0, 255);
+				const int ng = std::clamp(int(lum + (g - lum) * params.saturation), 0, 255);
+				const int nb = std::clamp(int(lum + (b - lum) * params.saturation), 0, 255);
+				row[x] = qRgba(nr, ng, nb, qAlpha(px));
 			}
 		}
 		return img;
 	}
 	
-	// Apply sepia toning
+	// Grayscale → color: luminance-based zone colorization
+	// Assign warm tones to highlights, neutral mid-tones, cooler shadows
+	// This produces a natural-looking warm/cool palette rather than flat sepia
+	
+	// Optional auto white balance: compute luminance histogram and stretch
+	int lumMin = 255, lumMax = 0;
+	if (params.autoWhiteBalance) {
+		std::array<int, 256> hist{};
+		for (int y = 0; y < h; ++y) {
+			const auto *row = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+			for (int x = 0; x < w; ++x) {
+				hist[qGray(row[x])]++;
+			}
+		}
+		const int totalPx = w * h;
+		const int clipLow = totalPx / 200;   // 0.5% clip
+		const int clipHigh = totalPx / 200;
+		int cumLow = 0;
+		for (int i = 0; i < 256; ++i) {
+			cumLow += hist[i];
+			if (cumLow >= clipLow) { lumMin = i; break; }
+		}
+		int cumHigh = 0;
+		for (int i = 255; i >= 0; --i) {
+			cumHigh += hist[i];
+			if (cumHigh >= clipHigh) { lumMax = i; break; }
+		}
+		if (lumMax <= lumMin) { lumMin = 0; lumMax = 255; }
+	}
+	
 	for (int y = 0; y < h; ++y) {
 		QRgb *row = reinterpret_cast<QRgb *>(img.scanLine(y));
 		for (int x = 0; x < w; ++x) {
-			int gray = qGray(row[x]);
-			// Sepia formula
-			int r = std::clamp(int(gray * 1.1), 0, 255);
-			int g = std::clamp(int(gray * 0.9), 0, 255);
-			int b = std::clamp(int(gray * 0.7), 0, 255);
-			// Apply saturation
-			r = std::clamp(int(gray + (r - gray) * params.saturation), 0, 255);
-			g = std::clamp(int(gray + (g - gray) * params.saturation), 0, 255);
-			b = std::clamp(int(gray + (b - gray) * params.saturation), 0, 255);
-			row[x] = qRgba(r, g, b, qAlpha(row[x]));
+			int lum = qGray(row[x]);
+			
+			// White balance stretch
+			if (params.autoWhiteBalance && lumMax > lumMin) {
+				lum = std::clamp((lum - lumMin) * 255 / (lumMax - lumMin), 0, 255);
+			}
+			
+			// Zone-based colorization:
+			// Shadows (0-85):    cool blue-gray tint
+			// Midtones (85-170): warm neutral (slight skin warmth)
+			// Highlights (170+): warm golden
+			const double t = lum / 255.0;
+			double r, g, b;
+			if (t < 0.333) {
+				// Shadows: blue-gray
+				const double s = t / 0.333;
+				r = lum * (0.85 + 0.05 * s);
+				g = lum * (0.88 + 0.04 * s);
+				b = lum * (0.95 + 0.02 * s);
+			} else if (t < 0.667) {
+				// Midtones: warm neutral
+				const double s = (t - 0.333) / 0.334;
+				r = lum * (0.90 + 0.15 * s);
+				g = lum * (0.92 + 0.03 * s);
+				b = lum * (0.97 - 0.12 * s);
+			} else {
+				// Highlights: golden warm
+				r = lum * 1.05;
+				g = lum * 0.95;
+				b = lum * 0.85;
+			}
+			
+			// Apply saturation control
+			const double sat = params.saturation;
+			const int fr = std::clamp(int(lum + (r - lum) * sat), 0, 255);
+			const int fg = std::clamp(int(lum + (g - lum) * sat), 0, 255);
+			const int fb = std::clamp(int(lum + (b - lum) * sat), 0, 255);
+			
+			row[x] = qRgba(fr, fg, fb, qAlpha(row[x]));
 		}
 	}
 	
@@ -674,7 +733,7 @@ QImage AiModelRunner::colorizeFallback(const QImage &input, const ColorizeParams
 }
 
 QImage AiModelRunner::inpaintFallback(const QImage &input, const QImage &mask, const InpaintParams &params) {
-	// Simple Navier-Stokes inspired inpainting
+	// Gradient-guided diffusion inpainting with boundary-weighted propagation
 	QImage img = input.convertToFormat(QImage::Format_ARGB32);
 	if (img.isNull()) {
 		return input.copy();
@@ -683,20 +742,18 @@ QImage AiModelRunner::inpaintFallback(const QImage &input, const QImage &mask, c
 	const int h = img.height();
 	if (w < 3 || h < 3) return img;
 	
-	// Handle empty or null mask - use alpha channel or return unchanged
+	// Build mask image
 	QImage maskImg;
 	if (mask.isNull() || mask.width() == 0 || mask.height() == 0) {
-		// Try to use alpha channel as mask (transparent = inpaint)
+		// Use alpha channel as mask (transparent = inpaint)
 		maskImg = QImage(w, h, QImage::Format_Grayscale8);
 		for (int y = 0; y < h; ++y) {
 			const QRgb *srcRow = reinterpret_cast<const QRgb *>(img.constScanLine(y));
 			uchar *mrow = maskImg.scanLine(y);
 			for (int x = 0; x < w; ++x) {
-				// Inpaint where alpha < 128
 				mrow[x] = (qAlpha(srcRow[x]) < 128) ? 255 : 0;
 			}
 		}
-		// Check if mask is all zeros (no transparent pixels) - return unchanged
 		bool hasMask = false;
 		for (int y = 0; y < h && !hasMask; ++y) {
 			const uchar *mrow = maskImg.constScanLine(y);
@@ -715,15 +772,15 @@ QImage AiModelRunner::inpaintFallback(const QImage &input, const QImage &mask, c
 	// Dilate mask if requested
 	if (params.dilateRadius > 0.5) {
 		QImage dilated(w, h, QImage::Format_Grayscale8);
-		int radius = int(params.dilateRadius);
+		const int radius = int(params.dilateRadius);
 		for (int y = 0; y < h; ++y) {
 			uchar *outRow = dilated.scanLine(y);
 			for (int x = 0; x < w; ++x) {
 				uchar maxVal = 0;
 				for (int dy = -radius; dy <= radius; ++dy) {
 					for (int dx = -radius; dx <= radius; ++dx) {
-						int nx = std::clamp(x + dx, 0, w - 1);
-						int ny = std::clamp(y + dy, 0, h - 1);
+						const int nx = std::clamp(x + dx, 0, w - 1);
+						const int ny = std::clamp(y + dy, 0, h - 1);
 						maxVal = std::max(maxVal, maskImg.constScanLine(ny)[nx]);
 					}
 				}
@@ -733,14 +790,70 @@ QImage AiModelRunner::inpaintFallback(const QImage &input, const QImage &mask, c
 		maskImg = dilated;
 	}
 	
-	// Iterative diffusion inpainting
+	// Compute distance from each masked pixel to nearest non-masked pixel
+	// This allows boundary-weighted propagation (closer pixels get filled first)
+	std::vector<int> dist(w * h, std::numeric_limits<int>::max());
+	std::vector<std::pair<int,int>> frontier;
+	for (int y = 0; y < h; ++y) {
+		const uchar *mrow = maskImg.constScanLine(y);
+		for (int x = 0; x < w; ++x) {
+			if (mrow[x] < 128) {
+				dist[y * w + x] = 0;
+			} else {
+				// Check if adjacent to a non-masked pixel
+				bool onBoundary = false;
+				const int dx4[] = {-1, 1, 0, 0};
+				const int dy4[] = {0, 0, -1, 1};
+				for (int d = 0; d < 4; ++d) {
+					const int nx = x + dx4[d], ny = y + dy4[d];
+					if (nx >= 0 && nx < w && ny >= 0 && ny < h
+					    && maskImg.constScanLine(ny)[nx] < 128) {
+						onBoundary = true;
+						break;
+					}
+				}
+				if (onBoundary) {
+					dist[y * w + x] = 1;
+					frontier.push_back({x, y});
+				}
+			}
+		}
+	}
+	
+	// BFS to compute distances
+	size_t fi = 0;
+	while (fi < frontier.size()) {
+		auto [fx, fy] = frontier[fi++];
+		const int cd = dist[fy * w + fx];
+		const int dx4[] = {-1, 1, 0, 0};
+		const int dy4[] = {0, 0, -1, 1};
+		for (int d = 0; d < 4; ++d) {
+			const int nx = fx + dx4[d], ny = fy + dy4[d];
+			if (nx >= 0 && nx < w && ny >= 0 && ny < h
+			    && dist[ny * w + nx] > cd + 1) {
+				dist[ny * w + nx] = cd + 1;
+				frontier.push_back({nx, ny});
+			}
+		}
+	}
+	
+	// Find max distance for iteration scaling
+	int maxDist = 1;
+	for (int i = 0; i < w * h; ++i) {
+		if (dist[i] < std::numeric_limits<int>::max())
+			maxDist = std::max(maxDist, dist[i]);
+	}
+	
+	// Gradient-guided iterative diffusion
+	// More iterations = better quality, scale with mask size
 	QImage result = img.copy();
 	if (result.isNull()) return QImage();
-	const int iterations = 30; // Reduced for speed
+	const int iterations = std::min(100, maxDist * 3 + 20);
 	
 	for (int iter = 0; iter < iterations; ++iter) {
 		QImage next = result.copy();
 		if (next.isNull()) return QImage();
+		
 		for (int y = 1; y < h - 1; ++y) {
 			QRgb *outRow = reinterpret_cast<QRgb *>(next.scanLine(y));
 			const QRgb *prevRow = reinterpret_cast<const QRgb *>(result.constScanLine(y - 1));
@@ -748,29 +861,32 @@ QImage AiModelRunner::inpaintFallback(const QImage &input, const QImage &mask, c
 			const QRgb *nextRow = reinterpret_cast<const QRgb *>(result.constScanLine(y + 1));
 			const uchar *mrow = maskImg.constScanLine(y);
 			for (int x = 1; x < w - 1; ++x) {
-				if (mrow[x] < 128) continue; // Not in mask
+				if (mrow[x] < 128) continue;
 				
-				// Average of 4-connected neighbors using scanLine
-				int sumR = 0, sumG = 0, sumB = 0;
+				// Weight neighbors by inverse distance-to-boundary
+				// Neighbors closer to known pixels contribute more
+				const int dx4[] = {-1, 1, 0, 0};
+				const int dy4[] = {0, 0, -1, 1};
+				const QRgb neighbors[4] = {curRow[x-1], curRow[x+1], prevRow[x], nextRow[x]};
 				
-				// Up
-				sumR += qRed(prevRow[x]);
-				sumG += qGreen(prevRow[x]);
-				sumB += qBlue(prevRow[x]);
-				// Down
-				sumR += qRed(nextRow[x]);
-				sumG += qGreen(nextRow[x]);
-				sumB += qBlue(nextRow[x]);
-				// Left
-				sumR += qRed(curRow[x - 1]);
-				sumG += qGreen(curRow[x - 1]);
-				sumB += qBlue(curRow[x - 1]);
-				// Right
-				sumR += qRed(curRow[x + 1]);
-				sumG += qGreen(curRow[x + 1]);
-				sumB += qBlue(curRow[x + 1]);
+				double sumR = 0, sumG = 0, sumB = 0, sumW = 0;
+				for (int d = 0; d < 4; ++d) {
+					const int nx = x + dx4[d], ny = y + dy4[d];
+					const int nd = dist[ny * w + nx];
+					const double weight = 1.0 / (1.0 + nd * 0.5);
+					sumR += qRed(neighbors[d]) * weight;
+					sumG += qGreen(neighbors[d]) * weight;
+					sumB += qBlue(neighbors[d]) * weight;
+					sumW += weight;
+				}
 				
-				outRow[x] = qRgba(sumR / 4, sumG / 4, sumB / 4, qAlpha(curRow[x]));
+				if (sumW > 0) {
+					outRow[x] = qRgba(
+						std::clamp(int(sumR / sumW), 0, 255),
+						std::clamp(int(sumG / sumW), 0, 255),
+						std::clamp(int(sumB / sumW), 0, 255),
+						255);
+				}
 			}
 		}
 		result = next;
@@ -812,151 +928,48 @@ QPainterPath AiModelRunner::vectorizeFallback(const QImage &input, const Vectori
 #ifdef QT_DEBUG
 	qDebug() << "VectorizeFallback: Starting with image size" << input.size() << "params simplify:" << params.simplifyLevel;
 #endif
-	// Edge detection followed by contour tracing
 	QImage edges = edgesFallback(input);
-	const int w = edges.width();
-	const int h = edges.height();
-	
-	if (w > 8192 || h > 8192 || w * 1LL * h > 8 * 1024 * 1024) {
-		#ifdef QT_DEBUG
-		qDebug() << "VectorizeFallback: Image too large" << w << "x" << h << "=" << (w * 1LL * h) << "pixels";
-		#endif
-		return QPainterPath(); // Too large for CPU vectorization
-	}
-	
-	// Threshold edges to binary
-	const int threshold = 25;
-	for (int y = 0; y < h; ++y) {
-		uchar *row = edges.scanLine(y);
-		for (int x = 0; x < w; ++x) {
-			row[x] = (row[x] > threshold) ? 255 : 0;
-		}
-	}
-	
-	// Simple contour tracing using marching squares
-	QPainterPath path;
-	std::vector<std::vector<bool>> visited(h, std::vector<bool>(w, false));
-	
-	// Safety limits to prevent app lockup
-	const int maxContours = 500;  // Limit number of contours
-	const int maxTotalPoints = 50000;  // Limit total points across all contours
-	int totalPoints = 0;
-	int contourCount = 0;
-	
-	auto traceContour = [&](int startX, int startY) {
-		if (visited[startY][startX] || contourCount >= maxContours) return;
-		if (edges.constScanLine(startY)[startX] == 0) return;
-		
-		std::vector<QPointF> points;
-		int x = startX, y = startY;
-		int dir = 0; // 0=right, 1=down, 2=left, 3=up
-		int dx[] = {1, 0, -1, 0};
-		int dy[] = {0, 1, 0, -1};
-		
-		do {
-			points.push_back(QPointF(x, y));
-			visited[y][x] = true;
-			
-			// Try to turn left, then straight, then right
-			for (int turn = -1; turn <= 2; ++turn) {
-				int newDir = (dir + turn + 4) % 4;
-				int nx = x + dx[newDir];
-				int ny = y + dy[newDir];
-				if (nx >= 0 && nx < w && ny >= 0 && ny < h && 
-					edges.constScanLine(ny)[nx] != 0 && !visited[ny][nx]) {
-					x = nx;
-					y = ny;
-					dir = newDir;
-					break;
-				}
-			}
-		} while ((x != startX || y != startY) && points.size() < 10000 && totalPoints + (int)points.size() < maxTotalPoints);
-		
-		if (points.size() >= 3) {
-			contourCount++;
-			totalPoints += points.size();
-			// Simplify path
-			std::vector<QPointF> simplified;
-			double epsilon = 0.5 + params.simplifyLevel * 1.0;
-			std::function<void(int, int)> douglasPeucker = [&](int start, int end) {
-				if (end - start < 2) {
-					simplified.push_back(points[start]);
-					return;
-				}
-				double maxDist = 0;
-				int maxIdx = start;
-				QPointF lineStart = points[start];
-				QPointF lineEnd = points[end];
-				QPointF lineVec = lineEnd - lineStart;
-				double lineLen = std::sqrt(lineVec.x()*lineVec.x() + lineVec.y()*lineVec.y());
-				if (lineLen < 0.0001) lineLen = 0.0001;
-				
-				for (int i = start + 1; i < end; ++i) {
-					QPointF p = points[i] - lineStart;
-					double cross = std::abs(p.x() * lineVec.y() - p.y() * lineVec.x()) / lineLen;
-					if (cross > maxDist) {
-						maxDist = cross;
-						maxIdx = i;
-					}
-				}
-				
-				if (maxDist > epsilon) {
-					douglasPeucker(start, maxIdx);
-					douglasPeucker(maxIdx, end);
-				} else {
-					simplified.push_back(points[start]);
-				}
-			};
-			
-			douglasPeucker(0, int(points.size()) - 1);
-			simplified.push_back(points.back());
-			
-			// Create path
-			if (!simplified.empty()) {
-				path.moveTo(simplified[0]);
-				if (params.smoothness > 0.1 && simplified.size() >= 3) {
-					// Bezier smoothing
-					for (size_t i = 1; i < simplified.size() - 1; ++i) {
-						QPointF p0 = simplified[i - 1];
-						QPointF p1 = simplified[i];
-						QPointF p2 = simplified[i + 1];
-						double t = params.smoothness;
-						QPointF c1(p0.x() + t * (p1.x() - p0.x()), p0.y() + t * (p1.y() - p0.y()));
-						QPointF c2(p2.x() + t * (p1.x() - p2.x()), p2.y() + t * (p1.y() - p2.y()));
-						path.quadTo(p1, (c1 + c2) * 0.5);
-					}
-					path.lineTo(simplified.back());
-				} else {
-					for (size_t i = 1; i < simplified.size(); ++i) {
-						path.lineTo(simplified[i]);
-					}
-				}
-				if (params.outputClosedPaths) {
-					path.closeSubpath();
-				}
-			}
-		}
-	};
-	
-	for (int y = 0; y < h; ++y) {
-		for (int x = 0; x < w; ++x) {
-			traceContour(x, y);
-			if (contourCount >= maxContours || totalPoints >= maxTotalPoints) {
-				#ifdef QT_DEBUG
-				qDebug() << "VectorizeFallback: Hit safety limit - contours:" << contourCount << "points:" << totalPoints;
-				#endif
-				break;
-			}
-		}
-		if (contourCount >= maxContours || totalPoints >= maxTotalPoints) {
-			break;
-		}
-	}
-	
+	if (edges.isNull()) return QPainterPath();
+
+	PotraceOptions opts;
+	opts.simplifyLevel = params.simplifyLevel;
+	opts.detectCorners = params.detectCorners;
+	opts.smoothness = params.smoothness;
+	opts.closedPaths = params.outputClosedPaths;
+	opts.threshold = 25; // Low threshold suited for Sobel edge magnitudes
+	opts.invert = params.invert;
+	opts.cornerAngle = params.cornerAngle;
+	opts.minArea = params.minArea;
+	opts.thinEdges = params.thinEdges;
+
+	QPainterPath path = PotraceVectorizer::vectorize(edges, opts);
 #ifdef QT_DEBUG
 	qDebug() << "VectorizeFallback: Returning path with" << path.elementCount() << "elements";
 #endif
 	return path;
+}
+
+VectorizeResult AiModelRunner::vectorizeFallbackFull(const QImage &input, const VectorizeParams &params) {
+#ifdef QT_DEBUG
+	qDebug() << "VectorizeFallbackFull: Starting with image size" << input.size();
+#endif
+	QImage edges = edgesFallback(input);
+	if (edges.isNull()) return {};
+
+	PotraceOptions opts;
+	opts.simplifyLevel = params.simplifyLevel;
+	opts.detectCorners = params.detectCorners;
+	opts.smoothness = params.smoothness;
+	opts.closedPaths = params.outputClosedPaths;
+	opts.threshold = 25;
+	opts.invert = params.invert;
+	opts.cornerAngle = params.cornerAngle;
+	opts.minArea = params.minArea;
+	opts.thinEdges = params.thinEdges;
+
+	VectorizeResult result = PotraceVectorizer::vectorizeFull(edges, opts);
+	result.usedFallback = true;
+	return result;
 }
 
 // ===== Public API Implementations =====

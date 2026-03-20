@@ -124,6 +124,73 @@ struct VectorizeSettings {
 	bool detectCorners = true;
 	double smoothness = 0.5;
 	bool outputClosedPaths = true;
+	int threshold = 128;
+	bool autoThreshold = false;    // Otsu auto-threshold (overrides manual threshold)
+	bool invert = false;
+	double cornerAngle = 55.0;
+	int minArea = 4;
+	bool thinEdges = false;
+};
+
+// ── Tier 1: Laser-Specific AI settings ──
+
+// Auto-nesting / sheet layout optimization
+struct AutoNestSettings {
+	double bedWidth = 300.0;       // mm
+	double bedHeight = 200.0;      // mm
+	double partSpacing = 2.0;      // mm gap between parts
+	int rotationStep = 90;         // degrees (0 = no rotation, 90, 45, 15, 1)
+	bool allowMirror = false;      // Allow mirrored placements
+};
+
+// Photo → engrave-ready depth map
+struct EngraveDepthSettings {
+	double gamma = 1.0;            // 0.2 – 5.0
+	double contrast = 1.0;         // 0.0 – 3.0
+	double sharpness = 0.5;        // Unsharp mask strength 0.0 – 2.0
+	int reliefLevels = 0;          // 0 = off, else 4–32 quantization bands
+	bool invert = false;
+	int woodType = 0;              // 0 = Light Birch, 1 = Medium Maple, 2 = Dark Walnut
+};
+
+// Automatic layer separation (cut / engrave / score)
+struct AutoLayerSepSettings {
+	int edgeThreshold = 50;        // Sobel edge threshold 0–255
+	int erosionPasses = 1;         // Thin/thick line discrimination 0–5
+	double minScoreWidth = 0.5;    // mm – thinner = Score, thicker = Cut
+	int minEngraveArea = 100;      // Minimum fill region in pixels
+};
+
+// ── Tier 2: Creative Tool settings ──
+
+// Portrait engrave optimizer
+struct PortraitEngraveSettings {
+	enum class DitherMode { FloydSteinberg, Jarvis, Stucki, Ordered4x4 };
+	DitherMode ditherMode = DitherMode::FloydSteinberg;
+	double faceBoost = 1.5;        // Extra contrast on detected faces 1.0 – 3.0
+	double sharpness = 0.5;        // Pre-engrave sharpening 0.0 – 2.0
+	double brightness = 0.0;       // –1.0 to 1.0
+	double contrast = 1.0;         // 0.0 – 3.0
+	bool invert = true;            // Invert for laser (dark = burn)
+	int woodType = 0;              // 0 = Light, 1 = Medium, 2 = Dark
+};
+
+// Intelligent kerf compensation
+struct KerfCompSettings {
+	double kerfWidth = 0.15;       // mm (manual override or auto-detected)
+	bool autoDetect = true;        // Estimate kerf from power/speed
+	double laserPower = 50.0;      // % – used for auto-detect
+	double laserSpeed = 1000.0;    // mm/min – used for auto-detect
+};
+
+// Photo → lithophane heightmap
+struct LithophaneSettings {
+	double minThickness = 0.4;     // mm (thinnest = brightest)
+	double maxThickness = 3.0;     // mm (thickest = darkest)
+	int quantizeLevels = 16;       // 0 = continuous, else 4–64 bands
+	int blurRadius = 1;            // Smoothing 0–5
+	bool addBorder = true;         // Add a solid frame
+	double borderWidth = 2.0;      // mm
 };
 
 class AiToolsPanel : public QWidget {
@@ -148,6 +215,14 @@ public:
 		Colorize,
 		Inpaint,
 		Vectorize,
+		// ── Tier 1: Laser-Specific AI ──
+		AutoNest,
+		EngraveDepthMap,
+		AutoLayerSeparation,
+		// ── Tier 2: Creative Tools ──
+		PortraitEngrave,
+		KerfCompensation,
+		PhotoLithophane,
 	};
 
 	Operation currentOperation() const;
@@ -167,12 +242,21 @@ public:
 	ColorizeSettings colorizeSettings() const;
 	InpaintSettings inpaintSettings() const;
 	VectorizeSettings vectorizeSettings() const;
+	AutoNestSettings autoNestSettings() const;
+	EngraveDepthSettings engraveDepthSettings() const;
+	AutoLayerSepSettings autoLayerSepSettings() const;
+	PortraitEngraveSettings portraitEngraveSettings() const;
+	KerfCompSettings kerfCompSettings() const;
+	LithophaneSettings lithophaneSettings() const;
 
 	// Enable/disable based on selection
 	void setImageSelected(bool selected);
 	void setPreviewImage(const QImage &original, const QImage &processed = QImage());
 	void setOriginalPreview(const QPixmap &pix);
 	void setProcessedPreview(const QPixmap &pix);
+	void setVectorizeStats(int contours, int nodes, bool fallback);
+	void setMaterialResult(const QString &result);
+	void setProcessingMode(const QString &mode);
 
 	// Check if live preview is enabled
 	bool isLivePreviewEnabled() const;
@@ -217,6 +301,12 @@ private:
 	QWidget* createColorizePage();
 	QWidget* createInpaintPage();
 	QWidget* createVectorizePage();
+	QWidget* createAutoNestPage();
+	QWidget* createEngraveDepthPage();
+	QWidget* createAutoLayerSepPage();
+	QWidget* createPortraitEngravePage();
+	QWidget* createKerfCompPage();
+	QWidget* createLithophanePage();
 
 	// Operation selection
 	QComboBox *operationCombo_ = nullptr;
@@ -323,6 +413,77 @@ private:
 	QSlider *smoothnessSlider_ = nullptr;
 	QLabel *smoothnessLabel_ = nullptr;
 	QCheckBox *closedPathsCheck_ = nullptr;
+	QSlider *vecThresholdSlider_ = nullptr;
+	QLabel *vecThresholdLabel_ = nullptr;
+	QCheckBox *autoThresholdCheck_ = nullptr;
+	QCheckBox *invertCheck_ = nullptr;
+	QSlider *cornerAngleSlider_ = nullptr;
+	QLabel *cornerAngleLabel_ = nullptr;
+	QSlider *speckleSlider_ = nullptr;
+	QLabel *speckleLabel_ = nullptr;
+	QCheckBox *thinEdgesCheck_ = nullptr;
+	QLabel *vecStatsLabel_ = nullptr;
+
+	// Auto-nest settings
+	QWidget *autoNestPage_ = nullptr;
+	QDoubleSpinBox *bedWidthSpin_ = nullptr;
+	QDoubleSpinBox *bedHeightSpin_ = nullptr;
+	QDoubleSpinBox *partSpacingSpin_ = nullptr;
+	QComboBox *rotationStepCombo_ = nullptr;
+	QCheckBox *allowMirrorCheck_ = nullptr;
+
+	// Engrave depth settings
+	QWidget *engraveDepthPage_ = nullptr;
+	QSlider *edGammaSlider_ = nullptr;
+	QLabel *edGammaLabel_ = nullptr;
+	QSlider *edContrastSlider_ = nullptr;
+	QLabel *edContrastLabel_ = nullptr;
+	QSlider *edSharpnessSlider_ = nullptr;
+	QLabel *edSharpnessLabel_ = nullptr;
+	QComboBox *edReliefCombo_ = nullptr;
+	QCheckBox *edInvertCheck_ = nullptr;
+	QComboBox *edWoodTypeCombo_ = nullptr;
+
+	// Auto layer separation settings
+	QWidget *autoLayerSepPage_ = nullptr;
+	QSlider *alEdgeThreshSlider_ = nullptr;
+	QLabel *alEdgeThreshLabel_ = nullptr;
+	QComboBox *alErosionCombo_ = nullptr;
+	QDoubleSpinBox *alMinScoreWidthSpin_ = nullptr;
+	QSpinBox *alMinEngraveAreaSpin_ = nullptr;
+
+	// Portrait engrave settings
+	QWidget *portraitEngravePage_ = nullptr;
+	QComboBox *peAlgorithmCombo_ = nullptr;
+	QSlider *peFaceBoostSlider_ = nullptr;
+	QLabel *peFaceBoostLabel_ = nullptr;
+	QSlider *peSharpnessSlider_ = nullptr;
+	QLabel *peSharpnessLabel_ = nullptr;
+	QSlider *peBrightnessSlider_ = nullptr;
+	QLabel *peBrightnessLabel_ = nullptr;
+	QSlider *peContrastSlider_ = nullptr;
+	QLabel *peContrastLabel_ = nullptr;
+	QCheckBox *peInvertCheck_ = nullptr;
+	QComboBox *peWoodTypeCombo_ = nullptr;
+
+	// Kerf compensation settings
+	QWidget *kerfCompPage_ = nullptr;
+	QDoubleSpinBox *kcKerfWidthSpin_ = nullptr;
+	QCheckBox *kcAutoDetectCheck_ = nullptr;
+	QDoubleSpinBox *kcPowerSpin_ = nullptr;
+	QDoubleSpinBox *kcSpeedSpin_ = nullptr;
+
+	// Lithophane settings
+	QWidget *lithophanePage_ = nullptr;
+	QDoubleSpinBox *ltMinThickSpin_ = nullptr;
+	QDoubleSpinBox *ltMaxThickSpin_ = nullptr;
+	QComboBox *ltQuantizeCombo_ = nullptr;
+	QComboBox *ltBlurCombo_ = nullptr;
+	QCheckBox *ltBorderCheck_ = nullptr;
+	QDoubleSpinBox *ltBorderWidthSpin_ = nullptr;
+
+	// Processing mode indicator
+	QLabel *processingModeLabel_ = nullptr;
 
 	// Preview
 	QCheckBox *showPreviewCheck_ = nullptr;

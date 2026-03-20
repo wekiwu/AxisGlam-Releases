@@ -12,9 +12,25 @@
 
 #ifdef LASERAPP_USE_ONNXRUNTIME
 #include <onnxruntime_cxx_api.h>
+
+/// Create an Ort::Session from a QString model path (cross-platform).
+/// Windows uses the wchar_t* constructor for correct Unicode path handling;
+/// POSIX platforms (Android, Linux, macOS) use the char* (UTF-8) constructor.
+inline std::unique_ptr<Ort::Session> createOrtSession(
+	Ort::Env& env, const QString& modelPath, const Ort::SessionOptions& options)
+{
+#ifdef _WIN32
+	return std::make_unique<Ort::Session>(env, modelPath.toStdWString().c_str(), options);
+#else
+	const QByteArray utf8 = modelPath.toUtf8();
+	return std::make_unique<Ort::Session>(env, utf8.constData(), options);
+#endif
+}
 #endif
 
 namespace laserapp::ai {
+
+struct VectorizeResult; // Forward declaration: defined in potrace_vectorizer.h
 
 // Settings for background removal
 struct BackgroundRemovalParams {
@@ -157,6 +173,11 @@ struct VectorizeParams {
 	bool detectCorners = true;     // Preserve sharp corners
 	double smoothness = 0.5;       // Curve smoothness (0.0-1.0)
 	bool outputClosedPaths = true; // Close open paths
+	int threshold = 128;           // Binarization threshold (0-255)
+	bool invert = false;           // Invert foreground/background
+	double cornerAngle = 55.0;     // Corner detection angle in degrees (30-120)
+	int minArea = 4;               // Speckle filter: minimum contour area in px
+	bool thinEdges = false;        // Morphological thinning for edge images
 };
 
 class AiModelRunner {
@@ -229,6 +250,8 @@ public:
 	// Converts raster images to clean vector paths using edge detection
 	QPainterPath vectorizeImage(const QImage &input, QString *errorOut = nullptr);
 	QPainterPath vectorizeImage(const QImage &input, const VectorizeParams &params, QString *errorOut = nullptr);
+	// Full result with individual contours + statistics
+	VectorizeResult vectorizeImageFull(const QImage &input, const VectorizeParams &params, QString *errorOut = nullptr);
 	// Returns edges as a grayscale image (for preview)
 	QImage detectEdges(const QImage &input, QString *errorOut = nullptr);
 
@@ -276,6 +299,7 @@ private:
 	QImage inpaintFallback(const QImage &input, const QImage &mask, const InpaintParams &params);
 	QImage edgesFallback(const QImage &input);
 	QPainterPath vectorizeFallback(const QImage &input, const VectorizeParams &params);
+	VectorizeResult vectorizeFallbackFull(const QImage &input, const VectorizeParams &params);
 
 	// YOLO helper functions
 	QString yoloClassName(int classId) const;

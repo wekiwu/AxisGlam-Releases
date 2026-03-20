@@ -187,7 +187,7 @@ else()
 endif()
 
 option(LASERAPP_USE_ONNXRUNTIME "Enable ONNX Runtime AI features" ON)
-if(_ANDROID_BUILD OR CMAKE_SYSTEM_NAME STREQUAL "iOS" OR IOS OR _WASM_BUILD)
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS" OR IOS OR _WASM_BUILD)
     set(LASERAPP_USE_ONNXRUNTIME OFF CACHE BOOL "" FORCE)
 endif()
 if(LASERAPP_USE_ONNXRUNTIME)
@@ -216,8 +216,57 @@ if(LASERAPP_USE_ONNXRUNTIME)
         else()
             message(WARNING "LASERAPP_USE_ONNXRUNTIME requested, but ONNX Runtime headers not found at ${ONNXRUNTIME_ROOT}")
         endif()
+    elseif(_ANDROID_BUILD)
+        # ── ONNX Runtime for Android (arm64-v8a) ──────────────────────────
+        # Headers are platform-independent; download from the Linux x64 release.
+        # The Android native .so comes from the official AAR (which is a ZIP).
+        set(ONNXRUNTIME_VERSION "1.17.3")
+
+        # 1. Headers (from Linux release — identical C++ API headers across platforms)
+        FetchContent_Declare(
+            onnxruntime_headers
+            URL "https://github.com/microsoft/onnxruntime/releases/download/v${ONNXRUNTIME_VERSION}/onnxruntime-linux-x64-${ONNXRUNTIME_VERSION}.tgz"
+            DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+        )
+        FetchContent_MakeAvailable(onnxruntime_headers)
+
+        set(ONNXRUNTIME_INCLUDE_DIR "${onnxruntime_headers_SOURCE_DIR}/include")
+        if(EXISTS "${onnxruntime_headers_SOURCE_DIR}/onnxruntime-linux-x64-${ONNXRUNTIME_VERSION}/include")
+            set(ONNXRUNTIME_INCLUDE_DIR "${onnxruntime_headers_SOURCE_DIR}/onnxruntime-linux-x64-${ONNXRUNTIME_VERSION}/include")
+        endif()
+
+        # 2. Android native library (AAR is a ZIP containing jni/<ABI>/libonnxruntime.so)
+        set(ONNXRUNTIME_AAR_DIR "${CMAKE_BINARY_DIR}/_deps/onnxruntime-android")
+        set(ONNXRUNTIME_AAR_FILE "${ONNXRUNTIME_AAR_DIR}/onnxruntime.zip")
+        set(ONNXRUNTIME_ANDROID_LIB "${ONNXRUNTIME_AAR_DIR}/jni/${ANDROID_ABI}/libonnxruntime.so")
+
+        if(NOT EXISTS "${ONNXRUNTIME_ANDROID_LIB}")
+            file(MAKE_DIRECTORY "${ONNXRUNTIME_AAR_DIR}")
+            message(STATUS "Downloading ONNX Runtime Android AAR v${ONNXRUNTIME_VERSION}...")
+            file(DOWNLOAD
+                "https://github.com/microsoft/onnxruntime/releases/download/v${ONNXRUNTIME_VERSION}/onnxruntime-android-${ONNXRUNTIME_VERSION}.aar"
+                "${ONNXRUNTIME_AAR_FILE}"
+                SHOW_PROGRESS
+            )
+            execute_process(
+                COMMAND "${CMAKE_COMMAND}" -E tar xzf "${ONNXRUNTIME_AAR_FILE}"
+                WORKING_DIRECTORY "${ONNXRUNTIME_AAR_DIR}"
+            )
+        endif()
+
+        if(EXISTS "${ONNXRUNTIME_INCLUDE_DIR}/onnxruntime_cxx_api.h" AND EXISTS "${ONNXRUNTIME_ANDROID_LIB}")
+            add_library(onnxruntime SHARED IMPORTED)
+            set_target_properties(onnxruntime PROPERTIES
+                IMPORTED_LOCATION "${ONNXRUNTIME_ANDROID_LIB}"
+                INTERFACE_INCLUDE_DIRECTORIES "${ONNXRUNTIME_INCLUDE_DIR}"
+            )
+            message(STATUS "ONNX Runtime ${ONNXRUNTIME_VERSION} for Android ${ANDROID_ABI} — enabled")
+        else()
+            message(WARNING "ONNX Runtime Android: headers or native library not found, disabling")
+            set(LASERAPP_USE_ONNXRUNTIME OFF CACHE BOOL "" FORCE)
+        endif()
     else()
-        message(WARNING "LASERAPP_USE_ONNXRUNTIME is only wired for Windows binaries right now.")
+        message(WARNING "LASERAPP_USE_ONNXRUNTIME is only wired for Windows and Android right now.")
     endif()
 endif()
 
@@ -952,6 +1001,9 @@ set(LASERAPP_SOURCES
     ai/ai_model_fallbacks.cpp
     ai/ai_inference_imaging.cpp
     ai/ai_inference_advanced.cpp
+    ai/potrace_vectorizer.cpp
+    ai/ai_laser_features.cpp
+    ai/ai_nesting.cpp
     offset_closed_polygon.cpp
     ai/ai_tools_panel.cpp
     third_party/qrcodegen/qrcodegen.cpp
@@ -1221,12 +1273,20 @@ endif()
 if(TARGET onnxruntime)
     target_link_libraries(LaserApp PRIVATE onnxruntime)
     target_compile_definitions(LaserApp PRIVATE LASERAPP_USE_ONNXRUNTIME=1)
-    add_custom_command(TARGET LaserApp POST_BUILD
-        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-                "$<TARGET_PROPERTY:onnxruntime,IMPORTED_LOCATION>"
-                "$<TARGET_FILE_DIR:LaserApp>/onnxruntime.dll"
-        VERBATIM
-    )
+    if(WIN32)
+        add_custom_command(TARGET LaserApp POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                    "$<TARGET_PROPERTY:onnxruntime,IMPORTED_LOCATION>"
+                    "$<TARGET_FILE_DIR:LaserApp>/onnxruntime.dll"
+            VERBATIM
+        )
+    elseif(_ANDROID_BUILD)
+        # Tell androiddeployqt to bundle libonnxruntime.so in the APK
+        get_target_property(_ort_lib onnxruntime IMPORTED_LOCATION)
+        set_target_properties(LaserApp PROPERTIES
+            QT_ANDROID_EXTRA_LIBS "${_ort_lib}"
+        )
+    endif()
 endif()
 
 if(LASERAPP_USE_ZINT)
@@ -1541,35 +1601,56 @@ endif()
 
 # Copy embedded AI models (if present) next to the executable so runtime lookup works.
 if(LASERAPP_USE_ONNXRUNTIME AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/resources/ai_models")
-    add_custom_command(TARGET LaserApp POST_BUILD
-        COMMAND "${CMAKE_COMMAND}" -E make_directory
-                "$<TARGET_FILE_DIR:LaserApp>/ai_models"
-        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-                "${CMAKE_CURRENT_SOURCE_DIR}/resources/ai_models/u2net.onnx"
-                "$<TARGET_FILE_DIR:LaserApp>/ai_models/u2net.onnx"
-        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/resources/ai_models/u2netp.onnx"
-            "$<TARGET_FILE_DIR:LaserApp>/ai_models/u2netp.onnx"
-        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-                "${CMAKE_CURRENT_SOURCE_DIR}/resources/ai_models/realesrgan-x2.onnx"
-                "$<TARGET_FILE_DIR:LaserApp>/ai_models/realesrgan-x2.onnx"
-        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-                "${CMAKE_CURRENT_SOURCE_DIR}/resources/ai_models/yolov5n.onnx"
-                "$<TARGET_FILE_DIR:LaserApp>/ai_models/yolov5n.onnx"
-        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-                "${CMAKE_CURRENT_SOURCE_DIR}/resources/ai_models/yolov8n.onnx"
-                "$<TARGET_FILE_DIR:LaserApp>/ai_models/yolov8n.onnx"
-        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-                "${CMAKE_CURRENT_SOURCE_DIR}/resources/ai_models/yolov8n_dropbox.onnx"
-                "$<TARGET_FILE_DIR:LaserApp>/ai_models/yolov8n_dropbox.onnx"
-        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-                "${CMAKE_CURRENT_SOURCE_DIR}/resources/ai_models/yolov8n_openvino.onnx"
-                "$<TARGET_FILE_DIR:LaserApp>/ai_models/yolov8n_openvino.onnx"
-        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-                "${CMAKE_CURRENT_SOURCE_DIR}/resources/ai_models/midas_small.onnx"
-                "$<TARGET_FILE_DIR:LaserApp>/ai_models/midas_small.onnx"
-        VERBATIM
-    )
+    if(_ANDROID_BUILD)
+        # Android APK: only bundle lightweight models (~12 MB total).
+        # Large models (u2net 168 MB, realesrgan 64 MB, midas 64 MB) should be
+        # downloaded on demand to AppDataLocation/ai_models/ at runtime.
+        add_custom_command(TARGET LaserApp POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E make_directory
+                    "$<TARGET_FILE_DIR:LaserApp>/ai_models"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                    "${CMAKE_CURRENT_SOURCE_DIR}/resources/ai_models/u2netp.onnx"
+                    "$<TARGET_FILE_DIR:LaserApp>/ai_models/u2netp.onnx"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                    "${CMAKE_CURRENT_SOURCE_DIR}/resources/ai_models/yolov5n.onnx"
+                    "$<TARGET_FILE_DIR:LaserApp>/ai_models/yolov5n.onnx"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                    "${CMAKE_CURRENT_SOURCE_DIR}/resources/ai_models/yolov8n.onnx"
+                    "$<TARGET_FILE_DIR:LaserApp>/ai_models/yolov8n.onnx"
+            VERBATIM
+        )
+    else()
+        # Desktop: bundle all models next to the executable.
+        add_custom_command(TARGET LaserApp POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E make_directory
+                    "$<TARGET_FILE_DIR:LaserApp>/ai_models"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                    "${CMAKE_CURRENT_SOURCE_DIR}/resources/ai_models/u2net.onnx"
+                    "$<TARGET_FILE_DIR:LaserApp>/ai_models/u2net.onnx"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                "${CMAKE_CURRENT_SOURCE_DIR}/resources/ai_models/u2netp.onnx"
+                "$<TARGET_FILE_DIR:LaserApp>/ai_models/u2netp.onnx"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                    "${CMAKE_CURRENT_SOURCE_DIR}/resources/ai_models/realesrgan-x2.onnx"
+                    "$<TARGET_FILE_DIR:LaserApp>/ai_models/realesrgan-x2.onnx"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                    "${CMAKE_CURRENT_SOURCE_DIR}/resources/ai_models/yolov5n.onnx"
+                    "$<TARGET_FILE_DIR:LaserApp>/ai_models/yolov5n.onnx"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                    "${CMAKE_CURRENT_SOURCE_DIR}/resources/ai_models/yolov8n.onnx"
+                    "$<TARGET_FILE_DIR:LaserApp>/ai_models/yolov8n.onnx"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                    "${CMAKE_CURRENT_SOURCE_DIR}/resources/ai_models/yolov8n_dropbox.onnx"
+                    "$<TARGET_FILE_DIR:LaserApp>/ai_models/yolov8n_dropbox.onnx"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                    "${CMAKE_CURRENT_SOURCE_DIR}/resources/ai_models/yolov8n_openvino.onnx"
+                    "$<TARGET_FILE_DIR:LaserApp>/ai_models/yolov8n_openvino.onnx"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                    "${CMAKE_CURRENT_SOURCE_DIR}/resources/ai_models/midas_small.onnx"
+                    "$<TARGET_FILE_DIR:LaserApp>/ai_models/midas_small.onnx"
+            VERBATIM
+        )
+    endif()
 endif()
 
 # Copy firmware sketch for arduino-cli upload at runtime.

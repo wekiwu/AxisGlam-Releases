@@ -224,8 +224,7 @@ bool AiModelRunner::ensureDenoiseLoaded(const QString &modelPath, QString *error
 		Ort::SessionOptions options;
 		options.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_EXTENDED);
 		options.SetIntraOpNumThreads(1);
-		std::wstring wpath = modelPath.toStdWString();
-		denoiseSession_ = std::make_unique<Ort::Session>(env_, wpath.c_str(), options);
+		denoiseSession_ = createOrtSession(env_, modelPath, options);
 		denoiseModelPath_ = modelPath;
 		Ort::AllocatorWithDefaultOptions alloc;
 		denoiseInputNames_.clear();
@@ -263,8 +262,7 @@ bool AiModelRunner::ensureStyleTransferLoaded(const QString &modelPath, QString 
 		Ort::SessionOptions options;
 		options.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_EXTENDED);
 		options.SetIntraOpNumThreads(1);
-		std::wstring wpath = modelPath.toStdWString();
-		styleSession_ = std::make_unique<Ort::Session>(env_, wpath.c_str(), options);
+		styleSession_ = createOrtSession(env_, modelPath, options);
 		styleModelPath_ = modelPath;
 		Ort::AllocatorWithDefaultOptions alloc;
 		styleInputNames_.clear();
@@ -302,8 +300,7 @@ bool AiModelRunner::ensureDepthLoaded(const QString &modelPath, QString *errorOu
 		Ort::SessionOptions options;
 		options.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_EXTENDED);
 		options.SetIntraOpNumThreads(1);
-		std::wstring wpath = modelPath.toStdWString();
-		depthSession_ = std::make_unique<Ort::Session>(env_, wpath.c_str(), options);
+		depthSession_ = createOrtSession(env_, modelPath, options);
 		depthModelPath_ = modelPath;
 		Ort::AllocatorWithDefaultOptions alloc;
 		depthInputNames_.clear();
@@ -341,8 +338,7 @@ bool AiModelRunner::ensureFaceDetectLoaded(const QString &modelPath, QString *er
 		Ort::SessionOptions options;
 		options.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_EXTENDED);
 		options.SetIntraOpNumThreads(1);
-		std::wstring wpath = modelPath.toStdWString();
-		faceDetectSession_ = std::make_unique<Ort::Session>(env_, wpath.c_str(), options);
+		faceDetectSession_ = createOrtSession(env_, modelPath, options);
 		faceDetectModelPath_ = modelPath;
 		Ort::AllocatorWithDefaultOptions alloc;
 		faceDetectInputNames_.clear();
@@ -380,8 +376,7 @@ bool AiModelRunner::ensureFaceEnhanceLoaded(const QString &modelPath, QString *e
 		Ort::SessionOptions options;
 		options.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_EXTENDED);
 		options.SetIntraOpNumThreads(1);
-		std::wstring wpath = modelPath.toStdWString();
-		faceEnhanceSession_ = std::make_unique<Ort::Session>(env_, wpath.c_str(), options);
+		faceEnhanceSession_ = createOrtSession(env_, modelPath, options);
 		faceEnhanceModelPath_ = modelPath;
 		Ort::AllocatorWithDefaultOptions alloc;
 		faceEnhanceInputNames_.clear();
@@ -419,8 +414,7 @@ bool AiModelRunner::ensureOcrDetectLoaded(const QString &modelPath, QString *err
 		Ort::SessionOptions options;
 		options.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_EXTENDED);
 		options.SetIntraOpNumThreads(1);
-		std::wstring wpath = modelPath.toStdWString();
-		ocrDetectSession_ = std::make_unique<Ort::Session>(env_, wpath.c_str(), options);
+		ocrDetectSession_ = createOrtSession(env_, modelPath, options);
 		ocrDetectModelPath_ = modelPath;
 		Ort::AllocatorWithDefaultOptions alloc;
 		ocrDetectInputNames_.clear();
@@ -458,8 +452,7 @@ bool AiModelRunner::ensureOcrRecognizeLoaded(const QString &modelPath, QString *
 		Ort::SessionOptions options;
 		options.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_EXTENDED);
 		options.SetIntraOpNumThreads(1);
-		std::wstring wpath = modelPath.toStdWString();
-		ocrRecognizeSession_ = std::make_unique<Ort::Session>(env_, wpath.c_str(), options);
+		ocrRecognizeSession_ = createOrtSession(env_, modelPath, options);
 		ocrRecognizeModelPath_ = modelPath;
 		Ort::AllocatorWithDefaultOptions alloc;
 		ocrRecognizeInputNames_.clear();
@@ -497,8 +490,7 @@ bool AiModelRunner::ensureSegmentLoaded(const QString &modelPath, QString *error
 		Ort::SessionOptions options;
 		options.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_EXTENDED);
 		options.SetIntraOpNumThreads(1);
-		std::wstring wpath = modelPath.toStdWString();
-		segmentSession_ = std::make_unique<Ort::Session>(env_, wpath.c_str(), options);
+		segmentSession_ = createOrtSession(env_, modelPath, options);
 		segmentModelPath_ = modelPath;
 		Ort::AllocatorWithDefaultOptions alloc;
 		segmentInputNames_.clear();
@@ -536,8 +528,7 @@ bool AiModelRunner::ensureMaterialLoaded(const QString &modelPath, QString *erro
 		Ort::SessionOptions options;
 		options.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_EXTENDED);
 		options.SetIntraOpNumThreads(1);
-		std::wstring wpath = modelPath.toStdWString();
-		materialSession_ = std::make_unique<Ort::Session>(env_, wpath.c_str(), options);
+		materialSession_ = createOrtSession(env_, modelPath, options);
 		materialModelPath_ = modelPath;
 		Ort::AllocatorWithDefaultOptions alloc;
 		materialInputNames_.clear();
@@ -575,8 +566,7 @@ bool AiModelRunner::ensureColorizeLoaded(const QString &modelPath, QString *erro
 		Ort::SessionOptions options;
 		options.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_EXTENDED);
 		options.SetIntraOpNumThreads(1);
-		std::wstring wpath = modelPath.toStdWString();
-		colorizeSession_ = std::make_unique<Ort::Session>(env_, wpath.c_str(), options);
+		colorizeSession_ = createOrtSession(env_, modelPath, options);
 		colorizeModelPath_ = modelPath;
 		Ort::AllocatorWithDefaultOptions alloc;
 		colorizeInputNames_.clear();
@@ -614,8 +604,7 @@ bool AiModelRunner::ensureInpaintLoaded(const QString &modelPath, QString *error
 		Ort::SessionOptions options;
 		options.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_EXTENDED);
 		options.SetIntraOpNumThreads(1);
-		std::wstring wpath = modelPath.toStdWString();
-		inpaintSession_ = std::make_unique<Ort::Session>(env_, wpath.c_str(), options);
+		inpaintSession_ = createOrtSession(env_, modelPath, options);
 		inpaintModelPath_ = modelPath;
 		Ort::AllocatorWithDefaultOptions alloc;
 		inpaintInputNames_.clear();
@@ -653,8 +642,7 @@ bool AiModelRunner::ensureEdgeDetectLoaded(const QString &modelPath, QString *er
 		Ort::SessionOptions options;
 		options.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_EXTENDED);
 		options.SetIntraOpNumThreads(1);
-		std::wstring wpath = modelPath.toStdWString();
-		edgeSession_ = std::make_unique<Ort::Session>(env_, wpath.c_str(), options);
+		edgeSession_ = createOrtSession(env_, modelPath, options);
 		edgeModelPath_ = modelPath;
 		Ort::AllocatorWithDefaultOptions alloc;
 		edgeInputNames_.clear();
@@ -692,8 +680,7 @@ bool AiModelRunner::ensureYOLOLoaded(const QString &modelPath, QString *errorOut
 		Ort::SessionOptions options;
 		options.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_EXTENDED);
 		options.SetIntraOpNumThreads(1);
-		std::wstring wpath = modelPath.toStdWString();
-		yoloSession_ = std::make_unique<Ort::Session>(env_, wpath.c_str(), options);
+		yoloSession_ = createOrtSession(env_, modelPath, options);
 		yoloModelPath_ = modelPath;
 		Ort::AllocatorWithDefaultOptions alloc;
 		yoloInputNames_.clear();

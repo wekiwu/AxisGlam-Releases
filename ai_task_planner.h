@@ -10,7 +10,7 @@
 #include <QJsonObject>
 
 #ifdef LASERAPP_USE_ONNXRUNTIME
-#include <onnxruntime_cxx_api.h>
+#include "ai/ai_model_runner.h"  // provides <onnxruntime_cxx_api.h> + createOrtSession()
 #endif
 
 class QSettings;

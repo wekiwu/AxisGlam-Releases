@@ -3,6 +3,9 @@
 
 #include "mainwindow.h"
 #include "ai/ai_model_runner.h"
+#include "ai/potrace_vectorizer.h"
+#include "ai/ai_laser_features.h"
+#include "ai/ai_nesting.h"
 #include "cloud_ai_client.h"
 #include "ai_tools_compartment.h"
 
@@ -84,9 +87,10 @@ void MainWindow::updateAiToolsPanelForSelection() {
 
 	aiToolsPanel_->setImageSelected(hasImageSelected);
 
+	if (aiToolsCompartment_)
+		aiToolsCompartment_->setImageSelected(hasImageSelected);
+
 }
-
-
 
 void MainWindow::aiRemoveBackgroundWithPanelSettings() {
 
@@ -224,7 +228,7 @@ void MainWindow::aiUpscaleWithPanelSettings() {
 		const AiResult r = watcher->result();
 		watcher->deleteLater();
 		if (!r.error.isEmpty() || r.img.isNull()) {
-			QMessageBox::warning(this, "AI Upscale", r.error.isEmpty() ? QStringLiteral("AI processing failed.") : r.error);
+			statusBar()->showMessage(r.error.isEmpty() ? QStringLiteral("AI upscale failed.") : r.error, 5000);
 			return;
 		}
 		if (!structuredDoc_.has_value() || idx < 0 || idx >= structuredDoc_->shapes.size()) {
@@ -235,7 +239,7 @@ void MainWindow::aiUpscaleWithPanelSettings() {
 		}
 		const QString newHref = imageToPngDataUrl(r.img);
 		if (newHref.trimmed().isEmpty()) {
-			QMessageBox::warning(this, "AI Upscale", "Failed to encode image.");
+			statusBar()->showMessage(QStringLiteral("AI upscale: failed to encode image."), 5000);
 			return;
 		}
 		pendingReselectIndices_ = QVector<int>{idx};
@@ -260,6 +264,115 @@ void MainWindow::aiGenerateLivePreview(laserapp::ai::AiToolsPanel::Operation op)
 	QTextStream out(&debugFile);
 
 	out << "aiGenerateLivePreview called with operation:" << static_cast<int>(op) << "\n";
+
+	// ── AutoNest: operates on multiple selected shapes, not a single image ──
+	using Op = laserapp::ai::AiToolsPanel::Operation;
+	if (op == Op::AutoNest) {
+		debugFile.close();
+		if (!aiToolsPanel_ || !structuredDoc_.has_value() || lastSelectionIndices_.size() < 2) {
+			statusBar()->showMessage(QStringLiteral("Auto-Nest requires at least 2 selected shapes."), 5000);
+			return;
+		}
+		auto settings = aiToolsPanel_->autoNestSettings();
+		QVector<QPainterPath> parts;
+		QVector<int> indices;
+		for (int i : lastSelectionIndices_) {
+			if (i >= 0 && i < structuredDoc_->shapes.size()) {
+				QPainterPath p;
+				p.addRect(structuredDoc_->shapes[i].rect);
+				parts.append(p);
+				indices.append(i);
+			}
+		}
+		laserapp::ai::NestParams np;
+		np.sheetSize = QSizeF(settings.bedWidth, settings.bedHeight);
+		np.spacingMm = settings.partSpacing;
+		np.rotationSteps = settings.rotationStep > 0 ? (360 / settings.rotationStep) : 1;
+		np.allowMirror = settings.allowMirror;
+
+		// Capture document state for async completion
+		auto docSnapshot = structuredDoc_.value();
+		statusBar()->showMessage(QStringLiteral("Nesting %1 parts\u2026").arg(parts.size()), 0);
+
+		QFuture<laserapp::ai::NestResult> future = QtConcurrent::run([parts, np]() {
+			return laserapp::ai::nestParts(parts, np);
+		});
+		auto *watcher = new QFutureWatcher<laserapp::ai::NestResult>(this);
+		connect(watcher, &QFutureWatcher<laserapp::ai::NestResult>::finished, this,
+			[this, watcher, indices, docSnapshot]() {
+			auto result = watcher->result();
+			watcher->deleteLater();
+
+			if (!structuredDoc_.has_value()) return;
+			auto newDoc = docSnapshot;
+			for (const auto &pl : result.placements) {
+				if (pl.shapeIndex >= 0 && pl.shapeIndex < indices.size()) {
+					int docIdx = indices[pl.shapeIndex];
+					auto &shape = newDoc.shapes[docIdx];
+					double w = shape.rect.width();
+					double h = shape.rect.height();
+					shape.rect = QRectF(pl.position.x(), pl.position.y(), w, h);
+					shape.rotationDeg = pl.rotationDeg;
+				}
+			}
+			auto *cmd = new ReplaceDocumentCommand(this,
+				QStringLiteral("Auto-Nest (%1 parts, %2% utilization)")
+					.arg(result.placements.size())
+					.arg(int(result.sheetUtilization * 100)),
+				docSnapshot, newDoc);
+			undoStack_.push(cmd);
+			statusBar()->showMessage(
+				QStringLiteral("Nested %1 parts \u2014 %2% sheet utilization, %3% waste")
+					.arg(result.placements.size())
+					.arg(int(result.sheetUtilization * 100))
+					.arg(int(result.wastePercent)),
+				5000);
+			if (aiToolsPanel_)
+				aiToolsPanel_->setProcessingMode(QStringLiteral("\u2139 Auto-nest: local algorithm"));
+		});
+		watcher->setFuture(future);
+		return;
+	}
+
+	// ── KerfCompensation: operates on vector paths, not a raster image ──
+	if (op == Op::KerfCompensation) {
+		debugFile.close();
+		if (!aiToolsPanel_ || lastSelectionIndices_.size() != 1 || !structuredDoc_.has_value()) {
+			statusBar()->showMessage(QStringLiteral("Kerf compensation requires a single selected path shape."), 5000);
+			return;
+		}
+		int kIdx = lastSelectionIndices_.first();
+		if (kIdx < 0 || kIdx >= structuredDoc_->shapes.size()) return;
+		const auto &kShape = structuredDoc_->shapes[kIdx];
+		if (kShape.type != laserapp::SvgShapeType::Path || kShape.path.isEmpty()) {
+			statusBar()->showMessage(QStringLiteral("Kerf compensation requires a vector path. Select a path shape."), 5000);
+			return;
+		}
+		auto settings = aiToolsPanel_->kerfCompSettings();
+		laserapp::ai::KerfParams kp;
+		kp.kerfWidthMm = settings.kerfWidth;
+		kp.autoDetect = settings.autoDetect;
+		kp.powerPercent = static_cast<int>(settings.laserPower);
+		kp.speedMmPerMin = static_cast<int>(settings.laserSpeed);
+		auto result = laserapp::ai::compensateKerf(kShape.path, kp);
+		if (!result.compensatedPaths.isEmpty()) {
+			auto newDoc = structuredDoc_.value();
+			newDoc.shapes[kIdx].path = result.compensatedPaths;
+			auto *cmd = new ReplaceDocumentCommand(this,
+				QStringLiteral("Kerf Compensation (%1 mm)")
+					.arg(result.appliedKerfMm, 0, 'f', 2),
+				structuredDoc_.value(), newDoc);
+			undoStack_.push(cmd);
+		}
+		statusBar()->showMessage(
+			QStringLiteral("Kerf compensation: %1 mm kerf, %2 path(s) modified")
+				.arg(result.appliedKerfMm, 0, 'f', 2)
+				.arg(result.pathsModified),
+			5000);
+		if (aiToolsPanel_)
+			aiToolsPanel_->setProcessingMode(QStringLiteral("\u2139 Kerf compensation: local algorithm"));
+		return;
+	}
 
 	if (!aiToolsPanel_ || lastSelectionIndices_.size() != 1) {
 
@@ -421,6 +534,9 @@ void MainWindow::aiGenerateLivePreview(laserapp::ai::AiToolsPanel::Operation op)
 
 				statusBar()->showMessage(QStringLiteral("Preview ready - click Apply to finalize"), 3000);
 
+				if (aiToolsPanel_)
+					aiToolsPanel_->setProcessingMode(QStringLiteral("\u2139 Background removal: local AI"));
+
 			} else {
 
 				statusBar()->showMessage(QStringLiteral("Preview generation failed"), 3000);
@@ -466,6 +582,9 @@ void MainWindow::aiGenerateLivePreview(laserapp::ai::AiToolsPanel::Operation op)
 
 				statusBar()->showMessage(QStringLiteral("Preview ready - click Apply to finalize"), 3000);
 
+				if (aiToolsPanel_)
+					aiToolsPanel_->setProcessingMode(QStringLiteral("\u2139 Upscale: local AI"));
+
 			} else {
 
 				statusBar()->showMessage(QStringLiteral("Preview generation failed"), 3000);
@@ -498,7 +617,7 @@ void MainWindow::aiGenerateLivePreview(laserapp::ai::AiToolsPanel::Operation op)
 
 		});
 
-		aiStartPreviewWatcher(future, idx);
+		aiStartPreviewWatcher(future, idx, op);
 
 	} else if (op == laserapp::ai::AiToolsPanel::Operation::StyleTransfer) {
 
@@ -521,7 +640,7 @@ void MainWindow::aiGenerateLivePreview(laserapp::ai::AiToolsPanel::Operation op)
 				return QImage();
 			}
 		});
-		aiStartPreviewWatcher(future, idx);
+		aiStartPreviewWatcher(future, idx, op);
 
 	} else if (op == laserapp::ai::AiToolsPanel::Operation::DepthEstimation) {
 
@@ -550,7 +669,7 @@ void MainWindow::aiGenerateLivePreview(laserapp::ai::AiToolsPanel::Operation op)
 				return QImage();
 			}
 		});
-		aiStartPreviewWatcher(future, idx);
+		aiStartPreviewWatcher(future, idx, op);
 
 	} else if (op == laserapp::ai::AiToolsPanel::Operation::Colorize) {
 
@@ -578,7 +697,7 @@ void MainWindow::aiGenerateLivePreview(laserapp::ai::AiToolsPanel::Operation op)
 
 		});
 
-		aiStartPreviewWatcher(future, idx);
+		aiStartPreviewWatcher(future, idx, op);
 
 	} else if (op == laserapp::ai::AiToolsPanel::Operation::Inpaint) {
 
@@ -608,7 +727,7 @@ void MainWindow::aiGenerateLivePreview(laserapp::ai::AiToolsPanel::Operation op)
 
 		});
 
-		aiStartPreviewWatcher(future, idx);
+		aiStartPreviewWatcher(future, idx, op);
 
 	} else if (op == laserapp::ai::AiToolsPanel::Operation::FaceEnhance) {
 
@@ -624,23 +743,117 @@ void MainWindow::aiGenerateLivePreview(laserapp::ai::AiToolsPanel::Operation op)
 
 		params.restoreDetails = settings.restoreDetails;
 
+		const bool detectOnly = params.detectOnly;
 
+		struct FaceResult { QImage img; QVector<QRectF> faces; };
 
-		QFuture<QImage> future = QtConcurrent::run([srcImg, params]() {
+		QFuture<FaceResult> future = QtConcurrent::run([srcImg, params]() -> FaceResult {
 
-			try {
+			FaceResult r;
 
-				return laserapp::ai::AiModelRunner::instance().enhanceFaces(srcImg, params);
+			r.faces = laserapp::ai::AiModelRunner::instance().detectFaces(srcImg, nullptr);
 
-			} catch (...) {
+			if (params.detectOnly || r.faces.isEmpty()) {
 
-				return QImage();
+				r.img = srcImg;
+
+			} else {
+
+				try {
+
+					r.img = laserapp::ai::AiModelRunner::instance().enhanceFaces(srcImg, params);
+
+				} catch (...) {
+
+					r.img = srcImg;
+
+				}
 
 			}
 
+			return r;
+
 		});
 
-		aiStartPreviewWatcher(future, idx);
+		auto *faceWatcher = new QFutureWatcher<FaceResult>(this);
+
+		connect(faceWatcher, &QFutureWatcher<FaceResult>::finished, this, [this, faceWatcher, idx, detectOnly]() {
+
+			aiShowLoadingOverlay(false);
+
+			auto r = faceWatcher->result();
+
+			const int faceCount = r.faces.size();
+
+			QImage preview = r.img.convertToFormat(QImage::Format_ARGB32);
+
+			// Draw face boxes on preview for detectOnly mode, or subtle outlines for enhance
+
+			if (!r.faces.isEmpty()) {
+
+				QPainter painter(&preview);
+
+				if (detectOnly) {
+
+					painter.setPen(QPen(QColor(0, 200, 100), 3));
+
+					painter.setFont(QFont(QStringLiteral("Arial"), 11, QFont::Bold));
+
+					for (int i = 0; i < faceCount; ++i) {
+
+						const QRect box = r.faces[i].toRect();
+
+						painter.drawRect(box);
+
+						QRectF labelRect(box.topLeft() + QPoint(0, -22), QSizeF(80, 20));
+
+						painter.fillRect(labelRect, QColor(0, 200, 100, 180));
+
+						painter.setPen(Qt::white);
+
+						painter.drawText(labelRect, Qt::AlignCenter, QStringLiteral("Face %1").arg(i + 1));
+
+						painter.setPen(QPen(QColor(0, 200, 100), 3));
+
+					}
+
+				} else {
+
+					painter.setPen(QPen(QColor(0, 200, 100, 100), 1, Qt::DashLine));
+
+					for (const auto &face : r.faces)
+
+						painter.drawRect(face.toRect());
+
+				}
+
+			}
+
+			aiApplyPreviewToCanvas(idx, preview);
+
+			if (faceCount == 0) {
+
+				statusBar()->showMessage(QStringLiteral("No faces detected"), 3000);
+
+			} else if (detectOnly) {
+
+				statusBar()->showMessage(QStringLiteral("Detected %1 face(s)").arg(faceCount), 3000);
+
+			} else {
+
+				statusBar()->showMessage(QStringLiteral("Enhanced %1 face(s) \u2014 click Apply to finalize").arg(faceCount), 3000);
+
+			}
+
+			if (aiToolsPanel_)
+
+				aiToolsPanel_->setProcessingMode(QStringLiteral("\u2139 Enhance faces: local AI"));
+
+			faceWatcher->deleteLater();
+
+		});
+
+		faceWatcher->setFuture(future);
 
 	} else if (op == laserapp::ai::AiToolsPanel::Operation::TextDetection) {
 
@@ -721,6 +934,9 @@ void MainWindow::aiGenerateLivePreview(laserapp::ai::AiToolsPanel::Operation op)
 			} else {
 
 				statusBar()->showMessage(QString("Detected %1 text region(s)").arg(results.size()), 3000);
+
+				if (aiToolsPanel_)
+					aiToolsPanel_->setProcessingMode(QStringLiteral("\u2139 Text detection: local CPU"));
 
 			}
 
@@ -830,6 +1046,9 @@ void MainWindow::aiGenerateLivePreview(laserapp::ai::AiToolsPanel::Operation op)
 
 			statusBar()->showMessage(QString("Divided image into %1 regions").arg(objects.size()), 3000);
 
+			if (aiToolsPanel_)
+				aiToolsPanel_->setProcessingMode(QStringLiteral("\u2139 Segmentation: local CPU (K-means)"));
+
 			watcher->deleteLater();
 
 		});
@@ -864,7 +1083,7 @@ void MainWindow::aiGenerateLivePreview(laserapp::ai::AiToolsPanel::Operation op)
 
 			if (!results.isEmpty()) {
 
-				QString msg = QString("Material: -%1 (%2% confidence)")
+				QString msg = QString("Material: %1 (%2% confidence)")
 
 					.arg(results.first().material)
 
@@ -872,9 +1091,26 @@ void MainWindow::aiGenerateLivePreview(laserapp::ai::AiToolsPanel::Operation op)
 
 				statusBar()->showMessage(msg, 5000);
 
+				// Update panel result label with all results
+				if (aiToolsPanel_) {
+					QString panelText;
+					for (int i = 0; i < results.size(); ++i) {
+						const auto &r = results[i];
+						panelText += QString("%1. %2 (%3%)\n   Power: %4%  Speed: %5 mm/min  Passes: %6")
+							.arg(i + 1).arg(r.material).arg(int(r.confidence * 100))
+							.arg(r.suggestedPowerPercent).arg(r.suggestedSpeedMmPerMin).arg(r.suggestedPasses);
+						if (i < results.size() - 1) panelText += QStringLiteral("\n");
+					}
+					aiToolsPanel_->setMaterialResult(panelText);
+					aiToolsPanel_->setProcessingMode(QStringLiteral("\u2139 Local CPU analysis"));
+				}
+
 			} else {
 
 				statusBar()->showMessage(QStringLiteral("Could not classify material"), 3000);
+
+				if (aiToolsPanel_)
+					aiToolsPanel_->setMaterialResult(QStringLiteral("No material detected. Try a clearer image."));
 
 			}
 
@@ -893,129 +1129,87 @@ void MainWindow::aiGenerateLivePreview(laserapp::ai::AiToolsPanel::Operation op)
 		auto settings = aiToolsPanel_->vectorizeSettings();
 
 		laserapp::ai::VectorizeParams params;
-
 		params.simplifyLevel = settings.simplifyLevel;
-
 		params.detectCorners = settings.detectCorners;
-
 		params.smoothness = settings.smoothness;
-
 		params.outputClosedPaths = settings.outputClosedPaths;
+		params.threshold = settings.threshold;
+		params.invert = settings.invert;
+		params.cornerAngle = settings.cornerAngle;
+		params.minArea = settings.minArea;
+		params.thinEdges = settings.thinEdges;
 
-
-
-		QFuture<QPainterPath> future = QtConcurrent::run([srcImg, params]() {
-
+		QFuture<laserapp::ai::VectorizeResult> future = QtConcurrent::run([srcImg, params]() {
 			try {
-
-				return laserapp::ai::AiModelRunner::instance().vectorizeImage(srcImg, params);
-
+				return laserapp::ai::AiModelRunner::instance().vectorizeImageFull(srcImg, params);
 			} catch (...) {
-
-				return QPainterPath();
-
+				return laserapp::ai::VectorizeResult();
 			}
-
 		});
 
-
-
-		QFutureWatcher<QPainterPath> *watcher = new QFutureWatcher<QPainterPath>(this);
-
-		connect(watcher, &QFutureWatcher<QPainterPath>::finished, this, [this, watcher, srcImg, idx]() {
-
+		auto *watcher = new QFutureWatcher<laserapp::ai::VectorizeResult>(this);
+		connect(watcher, &QFutureWatcher<laserapp::ai::VectorizeResult>::finished, this, [this, watcher, srcImg, idx]() {
 			aiShowLoadingOverlay(false);
-
-			QPainterPath path = watcher->result();
+			auto result = watcher->result();
 
 #ifdef QT_DEBUG
-			qDebug() << "Vectorize finished - path isEmpty:" << path.isEmpty() << "elementCount:" << path.elementCount();
+			qDebug() << "Vectorize finished - contours:" << result.contourCount
+			         << "nodes:" << result.totalNodes << "fallback:" << result.usedFallback;
 #endif
 
+			// Update stats in the panel
+			if (aiToolsPanel_)
+				aiToolsPanel_->setVectorizeStats(result.contourCount, result.totalNodes, result.usedFallback);
+
 			QImage preview;
-
-			if (path.isEmpty()) {
-
-				// Show edges instead
-
-				QImage edges = laserapp::ai::AiModelRunner::instance().detectEdges(srcImg);
-
-				if (edges.isNull()) {
-
-					statusBar()->showMessage(QStringLiteral("No edges detected"), 3000);
-
-					watcher->deleteLater();
-
-					return;
-
-				}
-
-				preview = edges.convertToFormat(QImage::Format_ARGB32);
-
-				statusBar()->showMessage(QStringLiteral("Showing edge detection"), 3000);
-
-			} else {
-
-				// Draw path preview at a reasonable display size
-
-				const QSize displaySize(1024, 576);  // Reasonable preview size
-
-				// Scale path to fit the display size
-
-				QPainterPath scaledPath = path;
-
-				QRectF pathBounds = path.boundingRect();
-
-
-
-				if (!pathBounds.isEmpty()) {
-
-					// Calculate scale to fit path in display size with some margin
-
-					double scaleX = (displaySize.width() * 0.9) / pathBounds.width();
-
-					double scaleY = (displaySize.height() * 0.9) / pathBounds.height();
-
-					double scale = std::min(scaleX, scaleY);
-
-
-
-					QTransform transform;
-
-					transform.translate(-pathBounds.x(), -pathBounds.y());  // Move to origin
-
-					transform.scale(scale, scale);  // Scale to fit
-
-					transform.translate(displaySize.width() * 0.05, displaySize.height() * 0.05);  // Center with margin
-
-					scaledPath = transform.map(path);
-
-				}
-
-
-
-				preview = QImage(displaySize, QImage::Format_ARGB32);
-
-				preview.fill(Qt::white);
-
-				QPainter painter(&preview);
-
-				painter.setRenderHint(QPainter::Antialiasing);
-
-				painter.setPen(QPen(Qt::red, 4));  // Thicker red pen for visibility
-
-				painter.drawPath(scaledPath);
-
-				const bool ended = painter.end();
-
-				Q_UNUSED(ended);
-
-				statusBar()->showMessage(QStringLiteral("Vectorization complete"), 3000);
-
+			if (result.combinedPath.isEmpty()) {
+				statusBar()->showMessage(QStringLiteral("Vectorization found no contours \u2014 try adjusting threshold"), 4000);
+				watcher->deleteLater();
+				return;
 			}
 
-			aiApplyPreviewToCanvas(idx, preview);
+			// Build overlay preview: semi-transparent original + vector overlay
+			const QSize displaySize = srcImg.size().boundedTo(QSize(1600, 1200));
+			preview = srcImg.scaled(displaySize, Qt::KeepAspectRatio, Qt::SmoothTransformation)
+			                .convertToFormat(QImage::Format_ARGB32);
 
+			// Dim original
+			{
+				QPainter dim(&preview);
+				dim.setCompositionMode(QPainter::CompositionMode_SourceAtop);
+				dim.fillRect(preview.rect(), QColor(255, 255, 255, 140));
+			}
+
+			// Scale path to match display image
+			const QRectF pathBounds = result.combinedPath.boundingRect();
+			if (!pathBounds.isEmpty()) {
+				const double sx = preview.width() / static_cast<double>(srcImg.width());
+				const double sy = preview.height() / static_cast<double>(srcImg.height());
+				const double scale = std::min(sx, sy);
+
+				QTransform xf;
+				xf.scale(scale, scale);
+				QPainterPath scaledPath = xf.map(result.combinedPath);
+
+				QPainter painter(&preview);
+				painter.setRenderHint(QPainter::Antialiasing);
+				painter.setPen(QPen(QColor(0, 120, 215), 1.5));
+				painter.setBrush(Qt::NoBrush);
+				painter.drawPath(scaledPath);
+			}
+
+			QString msg = QStringLiteral("Vectorization: %1 contours, %2 nodes")
+			              .arg(result.contourCount).arg(result.totalNodes);
+			if (result.usedFallback)
+				msg += QStringLiteral("  (basic mode)");
+			statusBar()->showMessage(msg, 5000);
+
+			if (aiToolsPanel_)
+				aiToolsPanel_->setProcessingMode(result.usedFallback
+					? QStringLiteral("\u2139 Vectorize: CPU fallback (Potrace)")
+					: QStringLiteral("\u2139 Vectorize: ONNX AI model"));
+
+			aiApplyPreviewToCanvas(idx, preview);
 			watcher->deleteLater();
 
 		});
@@ -1156,6 +1350,9 @@ void MainWindow::aiGenerateLivePreview(laserapp::ai::AiToolsPanel::Operation op)
 
 			statusBar()->showMessage(QString("Detected %1 object(s)").arg(objects.size()), 3000);
 
+			if (aiToolsPanel_)
+				aiToolsPanel_->setProcessingMode(QStringLiteral("\u2139 Object detection: YOLO"));
+
 			watcher->deleteLater();
 
 		});
@@ -1164,13 +1361,119 @@ void MainWindow::aiGenerateLivePreview(laserapp::ai::AiToolsPanel::Operation op)
 
 	}
 
+	// ── Tier 1+2: Engrave Depth Map ─────────────────────────────────────
+	else if (op == laserapp::ai::AiToolsPanel::Operation::EngraveDepthMap) {
+		auto settings = aiToolsPanel_->engraveDepthSettings();
+		QFuture<QImage> future = QtConcurrent::run([srcImg, settings]() {
+			laserapp::ai::EngraveDepthParams p;
+			p.gamma = settings.gamma;
+			p.contrast = settings.contrast;
+			p.enhanceDetails = settings.sharpness > 0.01;
+			p.reliefSteps = settings.reliefLevels;
+			p.invertForEngrave = settings.invert;
+			p.woodType = static_cast<laserapp::ai::EngraveDepthParams::WoodType>(settings.woodType);
+			auto result = laserapp::ai::generateEngraveDepthMap(srcImg, p);
+			return result.preview.isNull() ? result.depthMap : result.preview;
+		});
+		aiStartPreviewWatcher(future, idx, op);
+	}
+
+	// ── Tier 1+2: Auto Layer Separation ────────────────────────────────
+	else if (op == laserapp::ai::AiToolsPanel::Operation::AutoLayerSeparation) {
+		auto settings = aiToolsPanel_->autoLayerSepSettings();
+		QFuture<QImage> future = QtConcurrent::run([srcImg, settings]() {
+			laserapp::ai::AutoLayerParams p;
+			p.edgeThreshold = settings.edgeThreshold;
+			p.fillAreaMinPx = settings.minEngraveArea;
+			// Convert mm → px using image DPI (default 96 if unavailable)
+			const double dpmX = srcImg.dotsPerMeterX();
+			const double dpi = (dpmX > 0) ? (dpmX / 39.3701) : 96.0;
+			p.scoreWidthMaxPx = settings.minScoreWidth * (dpi / 25.4);
+			auto result = laserapp::ai::separateLayers(srcImg, p);
+			// Create composite visualization: red=Cut, green=Engrave, blue=Score
+			QImage vis(srcImg.size(), QImage::Format_ARGB32);
+			vis.fill(Qt::black);
+			QPainter painter(&vis);
+			painter.setOpacity(0.7);
+			// Tint cut layer red
+			QImage cutTint = result.cutLayer.convertToFormat(QImage::Format_ARGB32);
+			for (int y = 0; y < cutTint.height(); ++y) {
+				auto *line = reinterpret_cast<QRgb*>(cutTint.scanLine(y));
+				for (int x = 0; x < cutTint.width(); ++x) {
+					int v = qRed(line[x]);
+					line[x] = qRgba(v, 0, 0, v);
+				}
+			}
+			painter.drawImage(0, 0, cutTint);
+			// Tint engrave layer green
+			QImage engTint = result.engraveLayer.convertToFormat(QImage::Format_ARGB32);
+			for (int y = 0; y < engTint.height(); ++y) {
+				auto *line = reinterpret_cast<QRgb*>(engTint.scanLine(y));
+				for (int x = 0; x < engTint.width(); ++x) {
+					int v = qRed(line[x]);
+					line[x] = qRgba(0, v, 0, v);
+				}
+			}
+			painter.drawImage(0, 0, engTint);
+			// Tint score layer blue
+			QImage scoreTint = result.scoreLayer.convertToFormat(QImage::Format_ARGB32);
+			for (int y = 0; y < scoreTint.height(); ++y) {
+				auto *line = reinterpret_cast<QRgb*>(scoreTint.scanLine(y));
+				for (int x = 0; x < scoreTint.width(); ++x) {
+					int v = qRed(line[x]);
+					line[x] = qRgba(0, 0, v, v);
+				}
+			}
+			painter.drawImage(0, 0, scoreTint);
+			painter.end();
+			return vis;
+		});
+		aiStartPreviewWatcher(future, idx, op);
+	}
+
+	// ── Tier 2: Portrait Engrave Optimizer ─────────────────────────────
+	else if (op == laserapp::ai::AiToolsPanel::Operation::PortraitEngrave) {
+		auto settings = aiToolsPanel_->portraitEngraveSettings();
+		QFuture<QImage> future = QtConcurrent::run([srcImg, settings]() {
+			laserapp::ai::PortraitEngraveParams p;
+			p.dither = static_cast<laserapp::ai::PortraitEngraveParams::DitherMode>(
+				static_cast<int>(settings.ditherMode));
+			p.brightness = settings.brightness;
+			p.contrast = settings.contrast;
+			p.sharpness = settings.sharpness;
+			p.enhanceFaceRegion = (settings.faceBoost > 1.01);
+			p.faceBoost = settings.faceBoost;
+			p.woodType = settings.woodType;
+			auto result = laserapp::ai::optimizePortraitEngrave(srcImg, p);
+			return result.preview.isNull() ? result.engraveReady : result.preview;
+		});
+		aiStartPreviewWatcher(future, idx, op);
+	}
+
+	// ── Tier 2: Photo → Lithophane ─────────────────────────────────────
+	else if (op == laserapp::ai::AiToolsPanel::Operation::PhotoLithophane) {
+		auto settings = aiToolsPanel_->lithophaneSettings();
+		QFuture<QImage> future = QtConcurrent::run([srcImg, settings]() {
+			laserapp::ai::LithophaneParams p;
+			p.minThicknessMm = settings.minThickness;
+			p.maxThicknessMm = settings.maxThickness;
+			p.resolutionSteps = settings.quantizeLevels > 0 ? settings.quantizeLevels : 256;
+			p.invertForBacklit = true;
+			p.borderEnabled = settings.addBorder;
+			p.borderWidthMm = settings.borderWidth;
+			auto result = laserapp::ai::generateLithophane(srcImg, p);
+			return result.backlitPreview.isNull() ? result.depthImage : result.backlitPreview;
+		});
+		aiStartPreviewWatcher(future, idx, op);
+	}
+
 }
 
 
 
 // Helper to start a standard image preview watcher
 
-void MainWindow::aiStartPreviewWatcher(const QFuture<QImage> &future, int idx) {
+void MainWindow::aiStartPreviewWatcher(const QFuture<QImage> &future, int idx, laserapp::ai::AiToolsPanel::Operation op) {
 
 	QFile debugFile("ai_debug.txt");
 
@@ -1202,7 +1505,7 @@ void MainWindow::aiStartPreviewWatcher(const QFuture<QImage> &future, int idx) {
 
 	QFutureWatcher<QImage> *watcher = new QFutureWatcher<QImage>(this);
 
-	connect(watcher, &QFutureWatcher<QImage>::finished, this, [this, watcher, idx]() {
+	connect(watcher, &QFutureWatcher<QImage>::finished, this, [this, watcher, idx, op]() {
 
 		QFile debugFile("ai_debug.txt");
 
@@ -1319,6 +1622,31 @@ void MainWindow::aiStartPreviewWatcher(const QFuture<QImage> &future, int idx) {
 			aiApplyPreviewToCanvas(idx, result);
 
 			statusBar()->showMessage(QStringLiteral("Preview ready - click Apply to finalize"), 3000);
+
+			// Update processing mode indicator
+			if (aiToolsPanel_) {
+				using Op = laserapp::ai::AiToolsPanel::Operation;
+				QString modeStr;
+				switch (op) {
+				case Op::Denoise:        modeStr = QStringLiteral("\u2139 Denoise: local AI"); break;
+				case Op::StyleTransfer:  modeStr = QStringLiteral("\u2139 Style transfer: local AI"); break;
+				case Op::DepthEstimation: modeStr = QStringLiteral("\u2139 Depth estimation: local AI"); break;
+				case Op::Colorize:       modeStr = QStringLiteral("\u2139 Colorize: local AI"); break;
+				case Op::Inpaint:        modeStr = QStringLiteral("\u2139 Inpaint: local AI"); break;
+				case Op::EngraveDepthMap: modeStr = QStringLiteral("\u2139 Engrave optimizer: local AI"); break;
+				case Op::AutoLayerSeparation: modeStr = QStringLiteral("\u2139 Layer separation: local AI"); break;
+				case Op::PortraitEngrave: modeStr = QStringLiteral("\u2139 Portrait engrave: local AI"); break;
+				case Op::PhotoLithophane: modeStr = QStringLiteral("\u2139 Lithophane: local AI"); break;
+				default:
+#ifdef LASERAPP_USE_ONNXRUNTIME
+					modeStr = QStringLiteral("\u2139 Processed with local AI (ONNX/CPU)");
+#else
+					modeStr = QStringLiteral("\u2139 Processed with local CPU fallback");
+#endif
+					break;
+				}
+				aiToolsPanel_->setProcessingMode(modeStr);
+			}
 
 		} catch (...) {
 

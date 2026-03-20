@@ -935,7 +935,7 @@ private:
 	void aiUpscaleWithPanelSettings();
 	void aiGenerateLivePreview(laserapp::ai::AiToolsPanel::Operation op);
 	void aiGeneratePreviewForPanel(laserapp::ai::AiToolsPanel::Operation op);
-	void aiStartPreviewWatcher(const QFuture<QImage> &future, int idx);
+	void aiStartPreviewWatcher(const QFuture<QImage> &future, int idx, laserapp::ai::AiToolsPanel::Operation op);
 	void aiApplyPreviewToCanvas(int idx, const QImage &result);
 	void aiRefreshStructuredDoc();
 	void aiShowLoadingOverlay(bool show);
