@@ -142,7 +142,7 @@ void OnboardingTour::showStep(int index) {
 	stepLabel_->setText(QStringLiteral("%1 / %2").arg(index + 1).arg(steps_.size()));
 
 	if (index + 1 >= steps_.size())
-		nextBtn_->setText(QStringLiteral("Done ✓"));
+		nextBtn_->setText(QStringLiteral("Done"));
 	else
 		nextBtn_->setText(QStringLiteral("Next →"));
 

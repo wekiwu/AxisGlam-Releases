@@ -54,7 +54,7 @@ void WelcomeDialog::setupUi() {
 		auto *layout = new QVBoxLayout(optionFrame);
 		layout->setContentsMargins(12, 12, 12, 12);
 		
-		auto *btn = new QPushButton("🎨 Create New Design from Scratch", this);
+		auto *btn = new QPushButton("Create New Design from Scratch", this);
 		btn->setStyleSheet("QPushButton { text-align: left; font-size: 11pt; border: none; background: none; } QPushButton:hover { color: #4a90e2; }");
 		btn->setFlat(true);
 		connect(btn, &QPushButton::clicked, this, [this]() { onChoiceMade(UserChoice::CreateNew); });
@@ -76,7 +76,7 @@ void WelcomeDialog::setupUi() {
 		auto *layout = new QVBoxLayout(optionFrame);
 		layout->setContentsMargins(12, 12, 12, 12);
 		
-		auto *btn = new QPushButton("📁 Import Existing Design", this);
+		auto *btn = new QPushButton("Import Existing Design", this);
 		btn->setStyleSheet("QPushButton { text-align: left; font-size: 11pt; border: none; background: none; } QPushButton:hover { color: #4a90e2; }");
 		btn->setFlat(true);
 		connect(btn, &QPushButton::clicked, this, [this]() { onChoiceMade(UserChoice::ImportFile); });
@@ -98,7 +98,7 @@ void WelcomeDialog::setupUi() {
 		auto *layout = new QVBoxLayout(optionFrame);
 		layout->setContentsMargins(12, 12, 12, 12);
 		
-		auto *btn = new QPushButton("⚙️ Configure My Laser Machine", this);
+		auto *btn = new QPushButton("Configure My Laser Machine", this);
 		btn->setStyleSheet("QPushButton { text-align: left; font-size: 11pt; border: none; background: none; } QPushButton:hover { color: #4a90e2; }");
 		btn->setFlat(true);
 		connect(btn, &QPushButton::clicked, this, [this]() { onChoiceMade(UserChoice::ConfigureMachine); });
@@ -120,7 +120,7 @@ void WelcomeDialog::setupUi() {
 		auto *layout = new QVBoxLayout(optionFrame);
 		layout->setContentsMargins(12, 12, 12, 12);
 		
-		auto *btn = new QPushButton("📖 View User Guide & Keyboard Shortcuts", this);
+		auto *btn = new QPushButton("View User Guide & Keyboard Shortcuts", this);
 		btn->setStyleSheet("QPushButton { text-align: left; font-size: 11pt; border: none; background: none; } QPushButton:hover { color: #4a90e2; }");
 		btn->setFlat(true);
 		connect(btn, &QPushButton::clicked, this, [this]() { onChoiceMade(UserChoice::ViewGuide); });

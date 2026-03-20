@@ -159,7 +159,7 @@ void Design3dDock::buildUi() {
         objectLayout->setSpacing(6);
 
         objectTree_ = new QTreeWidget(objectPage);
-        objectTree_->setHeaderLabels({QStringLiteral("Object"), QStringLiteral("Type"), QStringLiteral("\xF0\x9F\x91\x81")});
+        objectTree_->setHeaderLabels({QStringLiteral("Object"), QStringLiteral("Type"), QStringLiteral("Vis")});
         objectTree_->setSelectionMode(QAbstractItemView::ExtendedSelection);
         objectTree_->setRootIsDecorated(false);
         objectTree_->setColumnWidth(2, 30);

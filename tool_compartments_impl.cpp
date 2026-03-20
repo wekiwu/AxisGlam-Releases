@@ -237,7 +237,7 @@ void createAICompartment() {
 	
 	// Icon/title
 	auto *iconLabel = new QLabel(aiCompartment_);
-	iconLabel->setText("🤖");
+	iconLabel->setText("AI");
 	iconLabel->setStyleSheet("font-size: 32px;");
 	iconLabel->setAlignment(Qt::AlignCenter);
 	layout->addWidget(iconLabel);
@@ -335,7 +335,7 @@ void createSelectionCompartment() {
 	layout->addWidget(selectionCompartmentHeightSpin_);
 	
 	// Lock aspect ratio
-	selectionCompartmentLockAspect_ = new QCheckBox("🔒 Lock Aspect", selectionCompartment_);
+	selectionCompartmentLockAspect_ = new QCheckBox("Lock Aspect", selectionCompartment_);
 	selectionCompartmentLockAspect_->setChecked(true);
 	layout->addWidget(selectionCompartmentLockAspect_);
 	

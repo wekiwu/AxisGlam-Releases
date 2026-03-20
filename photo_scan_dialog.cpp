@@ -258,7 +258,7 @@ void PhotoScanDialog::buildUi()
         row->addSpacing(4);
 
         closeBtn_ = new QToolButton(topBar_);
-        closeBtn_->setText(QStringLiteral("✕"));
+        closeBtn_->setText(QStringLiteral("X"));
         closeBtn_->setFixedSize(28, 28);
         closeBtn_->setStyleSheet(QStringLiteral(
             "QToolButton { background:rgba(72,24,24,0.55); border:1px solid rgba(130,55,55,0.42);"
@@ -291,7 +291,7 @@ void PhotoScanDialog::buildUi()
         hdrRow->addWidget(hdr);
         hdrRow->addStretch(1);
         // "+" button — add a network camera (Android, IP cam, WiFi DSLR, ESP32-CAM)
-        auto *addCamBtn = new QPushButton(tr("+ 📱"), leftPanel_);
+        auto *addCamBtn = new QPushButton(tr("+"), leftPanel_);
         addCamBtn->setFixedSize(44, 16);
         addCamBtn->setFlat(true);
         addCamBtn->setToolTip(tr("Add a network camera (Android, iPhone, WiFi DSLR, IP cam, ESP32-CAM)"));
@@ -406,7 +406,7 @@ void PhotoScanDialog::buildUi()
 
         // Advanced toggle
         advToggleBtn_ = new QToolButton(bottomBar_);
-        advToggleBtn_->setText(tr("⚙ Options"));
+        advToggleBtn_->setText(tr("Options"));
         advToggleBtn_->setCheckable(true);
         advToggleBtn_->setFixedHeight(28);
         advToggleBtn_->setStyleSheet(QStringLiteral(
@@ -422,7 +422,7 @@ void PhotoScanDialog::buildUi()
         row->addSpacing(8);
 
         // Capture button — fires all cameras simultaneously.
-        captureShotBtn_ = new QPushButton(tr("📷  Capture"), bottomBar_);
+        captureShotBtn_ = new QPushButton(tr("Capture"), bottomBar_);
         captureShotBtn_->setFixedHeight(34);
         captureShotBtn_->setEnabled(false);
         captureShotBtn_->setToolTip(tr("Capture a shot from all connected cameras at once."));
@@ -497,7 +497,7 @@ void PhotoScanDialog::buildUi()
         row->addWidget(reconstructBtn_);
 
         // "Use Mesh" — shown after a successful reconstruction
-        auto *useMeshBtn = new QPushButton(tr("Use Mesh  ✓"), bottomBar_);
+        auto *useMeshBtn = new QPushButton(tr("Use Mesh"), bottomBar_);
         useMeshBtn->setObjectName(QStringLiteral("UseMeshBtn"));
         useMeshBtn->setVisible(false);
         useMeshBtn->setFixedHeight(38);

@@ -71,14 +71,14 @@ void DiscoveredMachinesCompartment::setupDiscoveredSection() {
 		auto *headerRow = new QHBoxLayout();
 		headerRow->setContentsMargins(0, 0, 0, 0);
 		headerRow->setSpacing(0);
-		discoveredHeader_ = new QLabel("🔍 Discovered (0)");
+		discoveredHeader_ = new QLabel("Discovered (0)");
 		discoveredHeader_->setStyleSheet(
 			"color: rgba(255,152,0,0.95); font-weight: 700; font-size: 8pt;"
 		);
 		discoveredHeader_->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
 		headerRow->addWidget(discoveredHeader_, 1);
 
-		auto *closeBtn = new QPushButton("✕");
+		auto *closeBtn = new QPushButton("X");
 		closeBtn->setFixedSize(22, 22);
 		closeBtn->setStyleSheet(
 			"QPushButton { background: rgba(255,60,60,0.15); color: rgba(255,100,100,0.9);"
@@ -90,7 +90,7 @@ void DiscoveredMachinesCompartment::setupDiscoveredSection() {
 		mainLayout->addLayout(headerRow);
 	}
 #else
-	discoveredHeader_ = new QLabel("🔍 Discovered (0)");
+	discoveredHeader_ = new QLabel("Discovered (0)");
 	discoveredHeader_->setStyleSheet(
 		"color: rgba(255,152,0,0.95); font-weight: 700; font-size: 9pt;"
 	);
@@ -99,7 +99,7 @@ void DiscoveredMachinesCompartment::setupDiscoveredSection() {
 #endif
 
 	// Scan button
-	scanBtn_ = new QPushButton("🔄 Scan for Devices");
+	scanBtn_ = new QPushButton("Scan for Devices");
 #ifdef Q_OS_ANDROID
 	scanBtn_->setMinimumHeight(22);
 #else
@@ -255,7 +255,7 @@ void DiscoveredMachinesCompartment::setupDiscoveredSection() {
 	auto *actionLayout = new QHBoxLayout();
 	actionLayout->setSpacing(2);
 
-	addBtn_ = new QPushButton("✓ Add to Library");
+	addBtn_ = new QPushButton("Add to Library");
 	addBtn_->setEnabled(false);
 	addBtn_->setMinimumHeight(22);
 	addBtn_->setStyleSheet(
@@ -269,7 +269,7 @@ void DiscoveredMachinesCompartment::setupDiscoveredSection() {
 	);
 	connect(addBtn_, &QPushButton::clicked, this, &DiscoveredMachinesCompartment::onAddMachine);
 
-	configBtn_ = new QPushButton("⚙ Edit Settings");
+	configBtn_ = new QPushButton("Edit Settings");
 	configBtn_->setEnabled(false);
 	configBtn_->setMinimumHeight(22);
 	configBtn_->setStyleSheet(
@@ -283,7 +283,7 @@ void DiscoveredMachinesCompartment::setupDiscoveredSection() {
 	);
 	connect(configBtn_, &QPushButton::clicked, this, &DiscoveredMachinesCompartment::onConfigureMachine);
 
-	ignoreBtn_ = new QPushButton("✖ Ignore");
+	ignoreBtn_ = new QPushButton("X Ignore");
 	ignoreBtn_->setEnabled(false);
 	ignoreBtn_->setMinimumHeight(22);
 	ignoreBtn_->setStyleSheet(
@@ -397,7 +397,7 @@ void DiscoveredMachinesCompartment::addDiscoveredMachine(const DiscoveredMachine
 	item->setText(displayText);
 	discoveredList_->addItem(item);
 	
-	discoveredHeader_->setText(QString("🔍 Discovered (%1)").arg(discovered_.size()));
+	discoveredHeader_->setText(QString("Discovered (%1)").arg(discovered_.size()));
 	updateListHeight();
 	updateEmptyState();
 }
@@ -406,7 +406,7 @@ void DiscoveredMachinesCompartment::onScanAgain() {
 	discovered_.clear();
 	discoveredList_->clear();
 	ignoredDiscovered_.clear();
-	discoveredHeader_->setText("🔍 Discovered (0)");
+	discoveredHeader_->setText("Discovered (0)");
 	manualCreatePrompted_ = false;
 	
 	updateListHeight();
@@ -1109,7 +1109,7 @@ void DiscoveredMachinesCompartment::onIgnoreMachine() {
 		}
 	}
 	
-	discoveredHeader_->setText(QString("🔍 Discovered (%1)").arg(discovered_.size()));
+	discoveredHeader_->setText(QString("Discovered (%1)").arg(discovered_.size()));
 	selectedDiscoveredId_ = "";
 	addBtn_->setEnabled(false);
 	configBtn_->setEnabled(false);

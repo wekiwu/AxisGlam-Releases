@@ -171,7 +171,61 @@ write-host 'Build completed successfully!' -ForegroundColor Green
 write-host ('Build artifacts in: {0}' -f $BUILD_DIR) -ForegroundColor Cyan
 write-host ''
 
-# Summary
-write-host "Next steps:" -ForegroundColor Yellow
-write-host '  1. Use Qt Creator to deploy to device via androiddeployqt, or'
-write-host ('  2. Run: androiddeployqt --input {0}/android-LaserApp-deployment-settings.json --output {0}/android-build --android-platform android-33 --gradle' -f $BUILD_DIR)
+# ── Zipalign & Sign ──────────────────────────────────────────────────────────
+
+$KEYSTORE = "D:\keystore\user.keystore"
+$KEY_ALIAS = "wekiwu"
+$UNSIGNED_APK = Join-Path $BUILD_DIR "android-build\build\outputs\apk\release\android-build-release-unsigned.apk"
+$ALIGNED_APK = Join-Path $BUILD_DIR "aligned-new.apk"
+$SIGNED_APK = Join-Path $SCRIPT_DIR "AxisGlam-android-arm64.apk"
+
+# Find latest build-tools
+$BUILD_TOOLS_DIR = Get-ChildItem (Join-Path $ANDROID_SDK "build-tools") -Directory |
+    Sort-Object Name -Descending | Select-Object -First 1 -ExpandProperty FullName
+$ZIPALIGN = Join-Path $BUILD_TOOLS_DIR "zipalign.exe"
+$APKSIGNER = Join-Path $BUILD_TOOLS_DIR "apksigner.bat"
+
+if (-not (Test-Path $UNSIGNED_APK)) {
+    write-host "`nERROR: Unsigned APK not found at: $UNSIGNED_APK" -ForegroundColor Red
+    write-host "The Gradle build may not have produced an APK. Check the build output above." -ForegroundColor Red
+    exit 1
+}
+
+if (-not (Test-Path $KEYSTORE)) {
+    write-host "`nWARNING: Keystore not found at: $KEYSTORE" -ForegroundColor Yellow
+    write-host "Skipping signing. To sign manually, run:" -ForegroundColor Yellow
+    write-host "  $ZIPALIGN -f -v 4 `"$UNSIGNED_APK`" `"$ALIGNED_APK`"" -ForegroundColor Gray
+    write-host "  $APKSIGNER sign --ks `"$KEYSTORE`" --ks-key-alias $KEY_ALIAS --out `"$SIGNED_APK`" `"$ALIGNED_APK`"" -ForegroundColor Gray
+    exit 0
+}
+
+write-host "`nZipaligning APK..." -ForegroundColor Yellow
+& $ZIPALIGN -f 4 $UNSIGNED_APK $ALIGNED_APK
+if ($LASTEXITCODE -ne 0) {
+    write-host "ERROR: zipalign failed" -ForegroundColor Red
+    exit 1
+}
+write-host "  [OK] Aligned: $ALIGNED_APK" -ForegroundColor Green
+
+write-host "`nSigning APK..." -ForegroundColor Yellow
+& $APKSIGNER sign --ks $KEYSTORE --ks-key-alias $KEY_ALIAS --ks-pass "env:AXISGLAM_KEYSTORE_PASS" --key-pass "env:AXISGLAM_KEYSTORE_PASS" --out $SIGNED_APK $ALIGNED_APK
+if ($LASTEXITCODE -ne 0) {
+    write-host "ERROR: apksigner failed" -ForegroundColor Red
+    exit 1
+}
+write-host "  [OK] Signed: $SIGNED_APK" -ForegroundColor Green
+
+# Verify signature
+write-host "`nVerifying signature..." -ForegroundColor Yellow
+& $APKSIGNER verify --verbose $SIGNED_APK
+if ($LASTEXITCODE -eq 0) {
+    write-host "  [OK] Signature valid" -ForegroundColor Green
+} else {
+    write-host "  [WARN] Signature verification returned non-zero" -ForegroundColor Yellow
+}
+
+$apkSize = [math]::Round((Get-Item $SIGNED_APK).Length / 1MB, 1)
+write-host "`n=============================" -ForegroundColor Cyan
+write-host "Android build complete!" -ForegroundColor Cyan
+write-host "  APK: $SIGNED_APK ($apkSize MB)" -ForegroundColor Cyan
+write-host "=============================" -ForegroundColor Cyan

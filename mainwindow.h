@@ -1387,6 +1387,37 @@ private:
 	QAction *generateWreathAction_ = nullptr;
 	QAction *generateNestingOrnamentAction_ = nullptr;
 	QAction *generateGeodesicOrnamentAction_ = nullptr;
+
+	// Jewelry & Wearables
+	QAction *generateEarringAction_ = nullptr;
+	QAction *generatePendantAction_ = nullptr;
+	QAction *generateRingAction_ = nullptr;
+	QAction *generateBraceletAction_ = nullptr;
+	QAction *generateBroochAction_ = nullptr;
+	QAction *generateHairCombAction_ = nullptr;
+	QAction *generateCharmSetAction_ = nullptr;
+	QAction *generateTiaraAction_ = nullptr;
+	QAction *generateBoloTieAction_ = nullptr;
+	QAction *generateCollarNecklaceAction_ = nullptr;
+
+	// Lighting & Lamps
+	QAction *generateLampshadeAction_ = nullptr;
+	QAction *generateTeaLightAction_ = nullptr;
+	QAction *generateLanternAction_ = nullptr;
+	QAction *generateLightBoxAction_ = nullptr;
+	QAction *generateNightLightAction_ = nullptr;
+	QAction *generateChandelierAction_ = nullptr;
+	QAction *generateCandleWrapAction_ = nullptr;
+
+	// Games & Educational
+	QAction *generateChessSetAction_ = nullptr;
+	QAction *generateTangramAction_ = nullptr;
+	QAction *generateTicTacToeAction_ = nullptr;
+	QAction *generateCardBoxAction_ = nullptr;
+	QAction *generateFidgetSpinnerAction_ = nullptr;
+	QAction *generateMathTilesAction_ = nullptr;
+	QAction *generateBoardGameAction_ = nullptr;
+
 	QAction *generatePcbPrototypeAction_ = nullptr;
 	QAction *createBlueprintAction_ = nullptr;
 #ifdef LASERAPP_USE_QT_QML

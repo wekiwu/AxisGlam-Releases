@@ -69,6 +69,30 @@
 #include "wreath_overlay.h"
 #include "nesting_ornament_overlay.h"
 #include "geodesic_ornament_overlay.h"
+#include "earring_overlay.h"
+#include "pendant_overlay.h"
+#include "ring_overlay.h"
+#include "bracelet_overlay.h"
+#include "brooch_overlay.h"
+#include "hair_comb_overlay.h"
+#include "charm_set_overlay.h"
+#include "tiara_overlay.h"
+#include "bolo_tie_overlay.h"
+#include "collar_necklace_overlay.h"
+#include "lampshade_overlay.h"
+#include "tea_light_overlay.h"
+#include "lantern_overlay.h"
+#include "light_box_overlay.h"
+#include "night_light_overlay.h"
+#include "chandelier_overlay.h"
+#include "candle_wrap_overlay.h"
+#include "chess_set_overlay.h"
+#include "tangram_overlay.h"
+#include "tic_tac_toe_overlay.h"
+#include "card_box_overlay.h"
+#include "fidget_spinner_overlay.h"
+#include "math_tiles_overlay.h"
+#include "board_game_overlay.h"
 #include "blueprint_editor_overlay.h"
 
 // ---- GeneratorOverlayHost interface implementation ----
@@ -297,6 +321,54 @@ GeneratorOverlay *MainWindow::createGeneratorOverlay(const QString &id) {
 		overlay = new NestingOrnamentOverlay(this, canvasContainer_);
 	} else if (id == QStringLiteral("geodesic-ornament")) {
 		overlay = new GeodesicOrnamentOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("earring")) {
+		overlay = new EarringOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("pendant")) {
+		overlay = new PendantOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("ring")) {
+		overlay = new RingOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("bracelet")) {
+		overlay = new BraceletOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("brooch")) {
+		overlay = new BroochOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("hair-comb")) {
+		overlay = new HairCombOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("charm-set")) {
+		overlay = new CharmSetOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("tiara")) {
+		overlay = new TiaraOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("bolo-tie")) {
+		overlay = new BoloTieOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("collar-necklace")) {
+		overlay = new CollarNecklaceOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("lampshade")) {
+		overlay = new LampshadeOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("tea-light")) {
+		overlay = new TeaLightOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("lantern")) {
+		overlay = new LanternOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("light-box")) {
+		overlay = new LightBoxOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("night-light")) {
+		overlay = new NightLightOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("chandelier")) {
+		overlay = new ChandelierOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("candle-wrap")) {
+		overlay = new CandleWrapOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("chess-set")) {
+		overlay = new ChessSetOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("tangram")) {
+		overlay = new TangramOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("tic-tac-toe")) {
+		overlay = new TicTacToeOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("card-box")) {
+		overlay = new CardBoxOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("fidget-spinner")) {
+		overlay = new FidgetSpinnerOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("math-tiles")) {
+		overlay = new MathTilesOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("board-game")) {
+		overlay = new BoardGameOverlay(this, canvasContainer_);
 	} else if (id == QStringLiteral("blueprint")) {
 		overlay = new BlueprintEditorOverlay(this, canvasContainer_);
 	} else if (id.startsWith(QStringLiteral("blueprint:"))) {

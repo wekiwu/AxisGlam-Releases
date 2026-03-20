@@ -135,7 +135,7 @@ void Print3dDialog::buildUi()
 
 	// Hint label
 	auto *hintLabel = new QLabel(QStringLiteral(
-		"\xF0\x9F\x96\xB1 Drag to orbit  \xE2\x80\xA2  Scroll to zoom"),
+		"Drag to orbit  |  Scroll to zoom"),
 		previewPanel);
 	hintLabel->setAlignment(Qt::AlignCenter);
 	hintLabel->setStyleSheet(QStringLiteral(

@@ -246,7 +246,7 @@ void AiToolsCompartment::createContent() {
 
 	// ── CLOUD AI ☁ ──────────────────────────────────────────────────────
 
-	addSection(QStringLiteral("CLOUD AI  \xE2\x98\x81"));  // ☁
+	addSection(QStringLiteral("CLOUD AI"));
 	auto *cloudHint = new QLabel(QStringLiteral("Uses energy tokens."), w);
 	cloudHint->setStyleSheet(QLatin1String(kHintStyle));
 	lay->addWidget(cloudHint);

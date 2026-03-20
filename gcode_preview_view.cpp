@@ -127,11 +127,11 @@ void GcodePreviewView::drawForeground(QPainter *painter, const QRectF &rect) {
 		const int boxPadding = 8;
 		
 		QStringList statLines;
-		statLines << QString("⏱ Time: %1").arg(jobStats_.estimatedTime);
-		statLines << QString("⚡ Power: %1").arg(jobStats_.maxPower);
-		statLines << QString("📏 Area: %1").arg(jobStats_.areaStatus);
+		statLines << QString("Time: %1").arg(jobStats_.estimatedTime);
+		statLines << QString("Power: %1").arg(jobStats_.maxPower);
+		statLines << QString("Area: %1").arg(jobStats_.areaStatus);
 		if (jobStats_.warningCount > 0) {
-			statLines << QString("⚠ Warnings: %1").arg(jobStats_.warningCount);
+			statLines << QString("Warnings: %1").arg(jobStats_.warningCount);
 		}
 		
 		// Measure text

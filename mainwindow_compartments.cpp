@@ -1052,6 +1052,36 @@ void MainWindow::createRightRailCompartment() {
 		generatorPanel_->addGenerator(QStringLiteral("Products"), QStringLiteral("Wall Hook Rack"), generateWallHookAction_);
 		generatorPanel_->addGenerator(QStringLiteral("Products"), QStringLiteral("Dice Tower"), generateDiceTowerAction_);
 
+		// Jewelry & Wearables
+		generatorPanel_->addGenerator(QStringLiteral("Jewelry"), QStringLiteral("Earrings"), generateEarringAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Jewelry"), QStringLiteral("Pendant"), generatePendantAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Jewelry"), QStringLiteral("Ring"), generateRingAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Jewelry"), QStringLiteral("Bracelet"), generateBraceletAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Jewelry"), QStringLiteral("Brooch"), generateBroochAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Jewelry"), QStringLiteral("Hair Comb"), generateHairCombAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Jewelry"), QStringLiteral("Charm Set"), generateCharmSetAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Jewelry"), QStringLiteral("Tiara"), generateTiaraAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Jewelry"), QStringLiteral("Bolo Tie"), generateBoloTieAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Jewelry"), QStringLiteral("Collar Necklace"), generateCollarNecklaceAction_);
+
+		// Lighting & Lamps
+		generatorPanel_->addGenerator(QStringLiteral("Lighting"), QStringLiteral("Lampshade"), generateLampshadeAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Lighting"), QStringLiteral("Tea Light Holder"), generateTeaLightAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Lighting"), QStringLiteral("Lantern"), generateLanternAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Lighting"), QStringLiteral("Light Box"), generateLightBoxAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Lighting"), QStringLiteral("Night Light"), generateNightLightAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Lighting"), QStringLiteral("Chandelier"), generateChandelierAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Lighting"), QStringLiteral("Candle Wrap"), generateCandleWrapAction_);
+
+		// Games & Educational
+		generatorPanel_->addGenerator(QStringLiteral("Games"), QStringLiteral("Chess Set"), generateChessSetAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Games"), QStringLiteral("Tangram"), generateTangramAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Games"), QStringLiteral("Tic-Tac-Toe"), generateTicTacToeAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Games"), QStringLiteral("Card Box"), generateCardBoxAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Games"), QStringLiteral("Fidget Spinner"), generateFidgetSpinnerAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Games"), QStringLiteral("Math Tiles"), generateMathTilesAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Games"), QStringLiteral("Board Game Kit"), generateBoardGameAction_);
+
 		// Ornaments & Seasonal
 		generatorPanel_->addGenerator(QStringLiteral("Ornaments"), QStringLiteral("Snowflake"), generateSnowflakeAction_);
 		generatorPanel_->addGenerator(QStringLiteral("Ornaments"), QStringLiteral("Interlocking Bauble"), generateInterlockingBaubleAction_);
@@ -2884,7 +2914,7 @@ void MainWindow::createDefaultCompartment() {
 
 		// Global lock aspect ratio toggle - always visible at top
 		lockAspectRatioBtn_ = new QToolButton(defaultCompartment_);
-		lockAspectRatioBtn_->setText(QString::fromUtf8("\xf0\x9f\x94\x97")); // 🔗
+		lockAspectRatioBtn_->setText(QStringLiteral("L"));
 		lockAspectRatioBtn_->setToolTip("Lock aspect ratio (draw + resize)\nShift: temporary constraint");
 		lockAspectRatioBtn_->setCheckable(true);
 		lockAspectRatioBtn_->setChecked(initialLockAspectEnabled_);
@@ -3190,7 +3220,7 @@ void MainWindow::createDefaultCompartment() {
 
 		// Snap toggle
 		snapToggleBtn_ = makeToggleIcon(QString::fromUtf8("\u2b8c"), "Snap to grid");
-		snapToggleBtn_->setText(QString::fromUtf8("\xf0\x9f\xa7\xb2")); // 🧲 magnet
+		snapToggleBtn_->setText(QStringLiteral("S"));
 		snapToggleBtn_->setChecked(snapEnabled_);
 		connect(snapToggleBtn_, &QToolButton::toggled, this, [this](bool on) {
 			snapEnabled_ = on;
@@ -3200,7 +3230,7 @@ void MainWindow::createDefaultCompartment() {
 
 		// Grid toggle
 		gridToggleBtn_ = makeToggleIcon(QString::fromUtf8("#"), "Show grid");
-		gridToggleBtn_->setText(QString::fromUtf8("\xf0\x9f\x94\xb2")); // 🔲 grid-ish
+		gridToggleBtn_->setText(QStringLiteral("#"));
 		gridToggleBtn_->setChecked(preview_ && preview_->isGridEnabled());
 		connect(gridToggleBtn_, &QToolButton::toggled, this, [this](bool on) {
 			if (preview_) preview_->setGridEnabled(on);
@@ -3209,7 +3239,7 @@ void MainWindow::createDefaultCompartment() {
 
 		// Canvas background toggle (light/dark)
 		bgToggleBtn_ = makeToggleIcon(QString::fromUtf8("\u2600"), "Light/dark canvas");
-		bgToggleBtn_->setText(QString::fromUtf8("\xf0\x9f\x8c\x93")); // 🌓 half moon
+		bgToggleBtn_->setText(QStringLiteral("BG"));
 		bgToggleBtn_->setChecked(preview_ && preview_->isCanvasBackgroundLight());
 		connect(bgToggleBtn_, &QToolButton::toggled, this, [this](bool on) {
 			if (preview_) preview_->setCanvasBackgroundLight(on);
@@ -3226,8 +3256,8 @@ void MainWindow::createDefaultCompartment() {
 			if (!appThemeToggleBtn_) return;
 			const bool darkThemeOn = appThemeToggleBtn_->isChecked();
 			appThemeToggleBtn_->setText(darkThemeOn
-				? QString::fromUtf8("\xf0\x9f\x8c\x99") // 🌙
-				: QString::fromUtf8("\xe2\x98\x80\xef\xb8\x8f")); // ☀️
+				? QStringLiteral("D")
+				: QStringLiteral("L"));
 			appThemeToggleBtn_->setToolTip(darkThemeOn
 				? QStringLiteral("App theme: Dark (click to switch to Light)")
 				: QStringLiteral("App theme: Light (click to switch to Dark)"));
@@ -3331,8 +3361,8 @@ void MainWindow::createDefaultCompartment() {
 			// --- Post-palette updates ---
 			if (appThemeToggleBtn_) {
 				appThemeToggleBtn_->setText(darkOn
-					? QString::fromUtf8("\xf0\x9f\x8c\x99")
-					: QString::fromUtf8("\xe2\x98\x80\xef\xb8\x8f"));
+					? QStringLiteral("D")
+					: QStringLiteral("L"));
 				appThemeToggleBtn_->setToolTip(darkOn
 					? QStringLiteral("App theme: Dark (click to switch to Light)")
 					: QStringLiteral("App theme: Light (click to switch to Dark)"));
@@ -3375,7 +3405,7 @@ void MainWindow::createDefaultCompartment() {
 
 		// Machine (opens machine manager compartment)
 		machineToggleBtn_ = makeToggleIcon(QString::fromUtf8("\u2699"), "Machine");
-		machineToggleBtn_->setText(QString::fromUtf8("\xe2\x9a\x99\xef\xb8\x8f")); // ⚙️
+		machineToggleBtn_->setText(QStringLiteral("M"));
 		machineToggleBtn_->setCheckable(false);
 		connect(machineToggleBtn_, &QToolButton::clicked, this, [this]() {
 			if (compartmentManager_) {
@@ -3386,7 +3416,7 @@ void MainWindow::createDefaultCompartment() {
 
 		// Material library (opens material compartment)
 		materialToggleBtn_ = makeToggleIcon(QString::fromUtf8("\U0001F4E6"), "Materials");
-		materialToggleBtn_->setText(QString::fromUtf8("\xf0\x9f\x93\x8b")); // 📋 clipboard
+		materialToggleBtn_->setText(QStringLiteral("Mt"));
 		materialToggleBtn_->setCheckable(false);
 		connect(materialToggleBtn_, &QToolButton::clicked, this, [this]() {
 			if (compartmentManager_) {

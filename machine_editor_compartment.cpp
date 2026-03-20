@@ -46,7 +46,7 @@ void MachineEditorCompartment::createContent() {
 	auto *btnLayout = new QHBoxLayout();
 	btnLayout->setSpacing(8);
 
-	saveBtn_ = new QPushButton(QStringLiteral("\xe2\x9c\x93 Save Changes"));
+	saveBtn_ = new QPushButton(QStringLiteral("Save Changes"));
 	saveBtn_->setMinimumHeight(36);
 	saveBtn_->setStyleSheet(QStringLiteral(
 		"QPushButton { background-color: rgba(102,187,106,0.2); color: #66BB6A; "
@@ -59,7 +59,7 @@ void MachineEditorCompartment::createContent() {
 	saveBtn_->setShortcut(QKeySequence::Save);
 	connect(saveBtn_, &QPushButton::clicked, this, &MachineEditorCompartment::onSaveChanges);
 
-	cancelBtn_ = new QPushButton(QStringLiteral("\xe2\x9c\x96 Cancel"));
+	cancelBtn_ = new QPushButton(QStringLiteral("Cancel"));
 	cancelBtn_->setMinimumHeight(36);
 	cancelBtn_->setStyleSheet(QStringLiteral(
 		"QPushButton { background-color: rgba(239,83,80,0.15); color: #EF5350; "
@@ -244,13 +244,13 @@ void MachineEditorCompartment::onTestConnection() {
 		const QString host = profile.extras[QStringLiteral("wifiHost")].toString();
 		const int port = profile.extras.value(QStringLiteral("wifiPort")).toInt(8080);
 
-		testResultLabel_->setText(QStringLiteral("Testing TCP connection to %1:%2\xe2\x80\xa6").arg(host).arg(port));
+		testResultLabel_->setText(QStringLiteral("Testing TCP connection to %1:%2...").arg(host).arg(port));
 		testResultLabel_->setStyleSheet(QStringLiteral(
 			"QLabel { color: rgba(100,200,255,0.85); font-size: 9pt; padding: 4px; }"));
 
 		auto *socket = new QTcpSocket(this);
 		connect(socket, &QTcpSocket::connected, this, [this, socket]() {
-			testResultLabel_->setText(QStringLiteral("\xe2\x9c\x93 Connected successfully"));
+			testResultLabel_->setText(QStringLiteral("Connected successfully"));
 			testResultLabel_->setStyleSheet(QStringLiteral(
 				"QLabel { color: rgba(102,187,106,0.95); font-size: 9pt; padding: 4px; font-weight: bold; }"));
 			testConnBtn_->setEnabled(true);
@@ -258,7 +258,7 @@ void MachineEditorCompartment::onTestConnection() {
 		});
 		connect(socket, &QTcpSocket::errorOccurred, this,
 		        [this, socket](QAbstractSocket::SocketError) {
-			testResultLabel_->setText(QStringLiteral("\xe2\x9c\x97 Connection failed: %1").arg(socket->errorString()));
+			testResultLabel_->setText(QStringLiteral("Connection failed: %1").arg(socket->errorString()));
 			testResultLabel_->setStyleSheet(QStringLiteral(
 				"QLabel { color: rgba(239,83,80,0.95); font-size: 9pt; padding: 4px; font-weight: bold; }"));
 			testConnBtn_->setEnabled(true);
@@ -268,7 +268,7 @@ void MachineEditorCompartment::onTestConnection() {
 		QTimer::singleShot(3000, socket, [this, socket]() {
 			if (socket->state() != QAbstractSocket::ConnectedState) {
 				socket->abort();
-				testResultLabel_->setText(QStringLiteral("\xe2\x9c\x97 Connection timed out"));
+				testResultLabel_->setText(QStringLiteral("Connection timed out"));
 				testResultLabel_->setStyleSheet(QStringLiteral(
 					"QLabel { color: rgba(239,83,80,0.95); font-size: 9pt; padding: 4px; font-weight: bold; }"));
 				testConnBtn_->setEnabled(true);
@@ -277,7 +277,7 @@ void MachineEditorCompartment::onTestConnection() {
 	} else {
 		// --- Serial port test ---
 		#if defined(LASERAPP_USE_QT_SERIALPORT) && LASERAPP_USE_QT_SERIALPORT && !defined(__ANDROID__)
-		testResultLabel_->setText(QStringLiteral("Testing serial port %1\xe2\x80\xa6").arg(profile.serialPort));
+		testResultLabel_->setText(QStringLiteral("Testing serial port %1...").arg(profile.serialPort));
 		testResultLabel_->setStyleSheet(QStringLiteral(
 			"QLabel { color: rgba(100,200,255,0.85); font-size: 9pt; padding: 4px; }"));
 
@@ -286,7 +286,7 @@ void MachineEditorCompartment::onTestConnection() {
 		serial->setBaudRate(QSerialPort::Baud115200);
 
 		if (!serial->open(QIODevice::ReadWrite)) {
-			testResultLabel_->setText(QStringLiteral("\xe2\x9c\x97 Cannot open %1: %2")
+			testResultLabel_->setText(QStringLiteral("Cannot open %1: %2")
 			                           .arg(profile.serialPort, serial->errorString()));
 			testResultLabel_->setStyleSheet(QStringLiteral(
 				"QLabel { color: rgba(239,83,80,0.95); font-size: 9pt; padding: 4px; font-weight: bold; }"));
@@ -305,12 +305,12 @@ void MachineEditorCompartment::onTestConnection() {
 			const QByteArray response = serial->readAll();
 			serial->close();
 			if (!response.isEmpty()) {
-				testResultLabel_->setText(QStringLiteral("\xe2\x9c\x93 Port opened, received: %1")
+				testResultLabel_->setText(QStringLiteral("Port opened, received: %1")
 				                           .arg(QString::fromUtf8(response).trimmed().left(80)));
 				testResultLabel_->setStyleSheet(QStringLiteral(
 					"QLabel { color: rgba(102,187,106,0.95); font-size: 9pt; padding: 4px; font-weight: bold; }"));
 			} else {
-				testResultLabel_->setText(QStringLiteral("\xe2\x9c\x93 Port opened (no response \xe2\x80\x94 device may need different baud rate)"));
+				testResultLabel_->setText(QStringLiteral("Port opened (no response -- device may need different baud rate)"));
 				testResultLabel_->setStyleSheet(QStringLiteral(
 					"QLabel { color: rgba(255,180,50,0.95); font-size: 9pt; padding: 4px; font-weight: bold; }"));
 			}
@@ -330,7 +330,7 @@ void MachineEditorCompartment::onCloneMachine() {
 	auto profile = profileEditor_->collectProfile();
 	if (profile.name.isEmpty()) {
 		QMessageBox::warning(this, QStringLiteral("Clone"),
-		                     QStringLiteral("Cannot clone \xe2\x80\x94 machine has no name."));
+		                     QStringLiteral("Cannot clone -- machine has no name."));
 		return;
 	}
 	profile.name = profile.name + QStringLiteral(" (copy)");
@@ -356,11 +356,11 @@ void MachineEditorCompartment::onDeleteMachine() {
 void MachineEditorCompartment::markDirty() {
 	if (!isDirty_) {
 		isDirty_ = true;
-		saveBtn_->setText(QStringLiteral("\xe2\x9c\x93 Save Changes *"));
+		saveBtn_->setText(QStringLiteral("Save Changes *"));
 	}
 }
 
 void MachineEditorCompartment::resetDirty() {
 	isDirty_ = false;
-	saveBtn_->setText(QStringLiteral("\xe2\x9c\x93 Save Changes"));
+	saveBtn_->setText(QStringLiteral("Save Changes"));
 }

@@ -903,7 +903,7 @@ void AssetLibraryPanel::setCloudClient(CloudLibraryClient *client) {
 			commentsList_->addItem(label);
 		}
 		if (commentsList_->count() == 0) {
-			commentsList_->addItem(QStringLiteral("💬 No comments yet — be the first to leave feedback."));
+			commentsList_->addItem(QStringLiteral("No comments yet \u2014 be the first to leave feedback."));
 		}
 		updateCollabTabTitles();
 	});
@@ -935,7 +935,7 @@ void AssetLibraryPanel::setCloudClient(CloudLibraryClient *client) {
 					 changelog));
 		}
 		if (versionsList_->count() == 0) {
-			versionsList_->addItem(QStringLiteral("🕒 No timeline entries yet — add the first version note."));
+			versionsList_->addItem(QStringLiteral("No timeline entries yet \u2014 add the first version note."));
 		}
 		updateCollabTabTitles();
 	});
@@ -963,7 +963,7 @@ void AssetLibraryPanel::setCloudClient(CloudLibraryClient *client) {
 				.arg(email, role.isEmpty() ? QStringLiteral("viewer") : role, by.isEmpty() ? QStringLiteral("system") : by));
 		}
 		if (membersList_->count() == 0) {
-			membersList_->addItem(QStringLiteral("👥 No shared members yet — invite teammates by email below."));
+			membersList_->addItem(QStringLiteral("No shared members yet \u2014 invite teammates by email below."));
 		}
 		updateCollabTabTitles();
 	});
@@ -1101,7 +1101,7 @@ void AssetLibraryPanel::updateCatalogLoadingPulse() {
 				continue;
 			}
 			if (!(row->flags() & Qt::ItemIsEnabled)) {
-				row->setText(QStringLiteral("⏳ Loading marketplace assets%1").arg(suffix));
+				row->setText(QStringLiteral("Loading marketplace assets%1").arg(suffix));
 			}
 		}
 	}
@@ -1180,9 +1180,9 @@ void AssetLibraryPanel::appendAssetItem(const QJsonObject &asset) {
 		: QStringLiteral("Free");
 	const QString actionLabel = entitled ? QStringLiteral("Install") : QStringLiteral("Buy");
 	const QString creatorBadge = verifiedCreator
-		? QStringLiteral("✅ Verified")
-		: QStringLiteral("👤 Creator");
-	const QString statsLabel = QStringLiteral("⭐ %1  •  ⬇ %2")
+		? QStringLiteral("Verified")
+		: QStringLiteral("Creator");
+	const QString statsLabel = QStringLiteral("%1 stars  |  %2 downloads")
 		.arg(QString::number(ratingAvg, 'f', 1))
 		.arg(QString::number(downloadCount));
 	const QString summary = QStringLiteral("%1  •  %2  •  %3  •  %4  •  %5  •  %6  •  %7 bytes")
@@ -1383,11 +1383,11 @@ void AssetLibraryPanel::loadCollabDataForSelection(bool force) {
 		updateCollabTabTitles();
 		if (commentsList_) {
 			commentsList_->clear();
-			commentsList_->addItem(QStringLiteral("💬 Select an asset to view discussion."));
+			commentsList_->addItem(QStringLiteral("Select an asset to view discussion."));
 		}
 		if (versionsList_) {
 			versionsList_->clear();
-			versionsList_->addItem(QStringLiteral("🕒 Select an asset to view version timeline."));
+			versionsList_->addItem(QStringLiteral("Select an asset to view version timeline."));
 		}
 	} else {
 		if (force || activeCommentsPublicId_ != pid) {
@@ -1431,7 +1431,7 @@ void AssetLibraryPanel::loadCollabDataForSelection(bool force) {
 		updateLoadingPulseState();
 		updateCollabTabTitles();
 		if (membersList_ && membersList_->count() == 0) {
-			membersList_->addItem(QStringLiteral("👥 Enter a library ID to manage shared members."));
+			membersList_->addItem(QStringLiteral("Enter a library ID to manage shared members."));
 		}
 	}
 }

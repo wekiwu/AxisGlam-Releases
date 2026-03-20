@@ -379,7 +379,7 @@ QWidget *JsGeneratorDialog::buildToolbar()
     layout->addSpacing(8);
 
     // Copy canvas as PNG to clipboard
-    auto *copyBtn = new QPushButton(tr("📋 Copy"), bar);
+    auto *copyBtn = new QPushButton(tr("Copy"), bar);
     copyBtn->setFixedHeight(28);
     copyBtn->setToolTip(tr("Copy canvas as PNG to clipboard"));
     copyBtn->setStyleSheet(QLatin1String(kBtnStyle));
@@ -433,7 +433,7 @@ QWidget *JsGeneratorDialog::buildToolbar()
     layout->addStretch();
 
     // Insert button
-    insertBtn_ = new QPushButton(tr("⬇ Insert into Document"), bar);
+    insertBtn_ = new QPushButton(tr("Insert into Document"), bar);
     insertBtn_->setEnabled(false);
     insertBtn_->setFixedHeight(28);
     insertBtn_->setStyleSheet(QStringLiteral(
@@ -535,7 +535,7 @@ QWidget *JsGeneratorDialog::buildParamsSection()
     // Reset-to-defaults button (right-aligned in the section header area)
     auto *resetRow = new QHBoxLayout;
     resetRow->setContentsMargins(0, 0, 0, 2);
-    auto *resetBtn = new QPushButton(tr("↺ Reset to defaults"), paramsContent_);
+    auto *resetBtn = new QPushButton(tr("Reset to defaults"), paramsContent_);
     resetBtn->setFixedHeight(20);
     resetBtn->setStyleSheet(QStringLiteral(
         "QPushButton { color:#607890; background:rgba(18,26,44,0.7);"
@@ -855,7 +855,7 @@ void JsGeneratorDialog::onError(const QString &msg)
 {
     if (!msg.isEmpty()) {
         consoleOut_->appendPlainText(msg);
-        statusLabel_->setText(QStringLiteral("⚠  ") + msg);
+        statusLabel_->setText(msg);
         statusLabel_->setStyleSheet(QStringLiteral(
             "QLabel { color:#e05030; background:rgba(10,15,28,0.9); padding:3px 10px; font-size:9px; }"));
     }

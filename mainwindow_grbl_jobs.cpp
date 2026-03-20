@@ -177,7 +177,7 @@ void MainWindow::enqueueCurrentDocumentAsGrblJob(bool startNow) {
 
 	if (!structuredDoc_.has_value()) {
 
-		statusBar()->showMessage(QStringLiteral("⚠ Load a document first (File → Open or File → New)."), 8000);
+		statusBar()->showMessage(QStringLiteral("Load a document first (File > Open or File > New)."), 8000);
 
 		return;
 
@@ -185,7 +185,7 @@ void MainWindow::enqueueCurrentDocumentAsGrblJob(bool startNow) {
 
 	if (!grbl_.isConnected()) {
 
-		statusBar()->showMessage(QStringLiteral("⚠ Not connected — open Laser → Select Machine to configure connection."), 8000);
+		statusBar()->showMessage(QStringLiteral("Not connected — open Laser > Select Machine to configure connection."), 8000);
 
 		return;
 
@@ -193,7 +193,7 @@ void MainWindow::enqueueCurrentDocumentAsGrblJob(bool startNow) {
 
 	if (grbl_.isSending()) {
 
-		statusBar()->showMessage(QStringLiteral("⚠ Job in progress — cancel or wait for completion."), 8000);
+		statusBar()->showMessage(QStringLiteral("Job in progress — cancel or wait for completion."), 8000);
 
 		return;
 
@@ -213,7 +213,7 @@ void MainWindow::enqueueCurrentDocumentAsGrblJob(bool startNow) {
 
 	if (gcode.isEmpty()) {
 
-		statusBar()->showMessage(QStringLiteral("⚠ No G-code generated — check layer settings."), 8000);
+		statusBar()->showMessage(QStringLiteral("No G-code generated — check layer settings."), 8000);
 
 		return;
 
@@ -237,7 +237,7 @@ bool MainWindow::enqueueGrblGcodeJob(const QString &name, const QString &gcode, 
 
 	if (!grbl_.isConnected()) {
 
-		statusBar()->showMessage(QStringLiteral("⚠ Not connected — open Laser → Select Machine to configure connection."), 8000);
+		statusBar()->showMessage(QStringLiteral("Not connected — open Laser > Select Machine to configure connection."), 8000);
 
 		return false;
 
@@ -245,7 +245,7 @@ bool MainWindow::enqueueGrblGcodeJob(const QString &name, const QString &gcode, 
 
 	if (grbl_.isSending()) {
 
-		statusBar()->showMessage(QStringLiteral("⚠ Job in progress — cancel or wait for completion."), 8000);
+		statusBar()->showMessage(QStringLiteral("Job in progress — cancel or wait for completion."), 8000);
 
 		return false;
 
@@ -253,7 +253,7 @@ bool MainWindow::enqueueGrblGcodeJob(const QString &name, const QString &gcode, 
 
 	if (gcode.trimmed().isEmpty()) {
 
-		statusBar()->showMessage(QStringLiteral("⚠ No G-code to send."), 8000);
+		statusBar()->showMessage(QStringLiteral("No G-code to send."), 8000);
 
 		return false;
 
@@ -940,7 +940,7 @@ void MainWindow::emergencyStopAll() {
 	sleepGuard_.release();
 
 	// 5) Alert the user
-	statusBar()->showMessage(QStringLiteral("⚠ EMERGENCY STOP — all outputs halted"), 15000);
+	statusBar()->showMessage(QStringLiteral("EMERGENCY STOP — all outputs halted"), 15000);
 	QApplication::beep();
 }
 

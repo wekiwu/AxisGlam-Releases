@@ -107,7 +107,7 @@ void MainWindow::createMaterialsDock() {
 
 	materialsSearchEdit_ = new QLineEdit(filterRow);
 
-	materialsSearchEdit_->setPlaceholderText(QStringLiteral("🔍 Search materials..."));
+	materialsSearchEdit_->setPlaceholderText(QStringLiteral("Search materials..."));
 
 	materialsSearchEdit_->setClearButtonEnabled(true);
 

@@ -870,7 +870,7 @@ void MainWindow::createTransformDock() {
 	row3->setContentsMargins(0, 0, 0, 0);
 	row3->setSpacing(4);
 
-	row3->addWidget(makeLbl(QString::fromUtf8("\xe2\x88\xa0"))); // ∠
+	row3->addWidget(makeLbl(QStringLiteral("R"))); // Rotation
 
 	selRotationSpin_ = new QDoubleSpinBox(selectionOverlay_);
 	selRotationSpin_->setRange(-360.0, 360.0);
@@ -889,7 +889,7 @@ void MainWindow::createTransformDock() {
 
 	// Lock-aspect toggle (row 3, right side, before output pill)
 	lockAspectCheck_->setParent(selectionOverlay_);
-	lockAspectCheck_->setText(QString::fromUtf8("\xf0\x9f\x94\x97")); // 🔗
+	lockAspectCheck_->setText(QStringLiteral("L"));
 	lockAspectCheck_->setToolTip("Lock aspect ratio (draw + resize)\nShift: temporary constraint");
 	lockAspectCheck_->setStyleSheet(
 		"QCheckBox { color: rgba(140,190,240,0.45); font-size: 13px; spacing: 0; }"
@@ -901,7 +901,7 @@ void MainWindow::createTransformDock() {
 	row3->addWidget(lockAspectCheck_);
 
 	// Output toggle pill (right side of row 3)
-	compartmentOutputPill_ = new QLabel(QString::fromUtf8("\xe2\x8f\xbb"), selectionOverlay_); // ⏻
+	compartmentOutputPill_ = new QLabel(QStringLiteral("O"), selectionOverlay_); // Output toggle
 	compartmentOutputPill_->setAlignment(Qt::AlignCenter);
 	compartmentOutputPill_->setFixedSize(18, 18);
 	compartmentOutputPill_->setCursor(Qt::PointingHandCursor);

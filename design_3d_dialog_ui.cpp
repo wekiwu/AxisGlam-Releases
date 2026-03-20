@@ -224,9 +224,9 @@ void Design3dDialog::buildUi()
 
     auto *csgLabel = new QLabel;
     if (mesh_ops::isManifoldAvailable())
-        csgLabel->setText(QStringLiteral("✓ Manifold CSG engine available"));
+        csgLabel->setText(QStringLiteral("Manifold CSG engine available"));
     else
-        csgLabel->setText(QStringLiteral("⚠ Manifold not available — booleans disabled"));
+        csgLabel->setText(QStringLiteral("Manifold not available — booleans disabled"));
     csgLabel->setStyleSheet(QStringLiteral("color: #888; font-size: 11px;"));
     boolLayout->addWidget(csgLabel);
 

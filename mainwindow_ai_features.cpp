@@ -1886,7 +1886,7 @@ void MainWindow::aiShowLoadingOverlay(bool show) {
 
 			);
 
-			aiLoadingOverlay_->setText("🔄 AI Processing...");
+			aiLoadingOverlay_->setText("AI Processing...");
 
 		}
 

@@ -275,15 +275,15 @@ QString LicenseDialog::formatLicenseType(int type) const {
 QString LicenseDialog::formatStatus(int status) const {
     switch (static_cast<LicenseManager::LicenseStatus>(status)) {
         case LicenseManager::LicenseStatus::Valid:
-            return tr("✓ Valid");
+            return tr("Valid");
         case LicenseManager::LicenseStatus::Expired:
-            return tr("✗ Expired");
+            return tr("Expired");
         case LicenseManager::LicenseStatus::InvalidKey:
-            return tr("✗ Invalid Key");
+            return tr("Invalid Key");
         case LicenseManager::LicenseStatus::DeviceLimitReached:
-            return tr("✗ Device Limit Reached");
+            return tr("Device Limit Reached");
         case LicenseManager::LicenseStatus::NetworkError:
-            return tr("⚠ Network Error");
+            return tr("Network Error");
         case LicenseManager::LicenseStatus::NotActivated:
             return tr("Not Activated");
         default:

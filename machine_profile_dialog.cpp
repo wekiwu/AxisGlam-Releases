@@ -36,7 +36,7 @@
 
 bool editMachineProfileDialog(QWidget *parent, ProfilesManager::MachineProfile &mp) {
 	QDialog dlg(parent);
-	dlg.setWindowTitle(QStringLiteral("⚙️ Machine Configuration"));
+	dlg.setWindowTitle(QStringLiteral("Machine Configuration"));
 	dlg.setWindowIcon(QIcon());
 
 	// Calculate dialog size based on available screen space with RDP safeguards
@@ -78,7 +78,7 @@ bool editMachineProfileDialog(QWidget *parent, ProfilesManager::MachineProfile &
 	mainLayout->setSpacing(16);
 
 	// Professional header with better styling
-	auto *headerLabel = new QLabel(QStringLiteral("⚙️ Machine Configuration"), &dlg);
+	auto *headerLabel = new QLabel(QStringLiteral("Machine Configuration"), &dlg);
 	QFont headerFont = headerLabel->font();
 	headerFont.setPointSize(headerFont.pointSize() + 4);
 	headerFont.setBold(true);
@@ -137,7 +137,7 @@ bool editMachineProfileDialog(QWidget *parent, ProfilesManager::MachineProfile &
 	leftColumnLayout->setContentsMargins(0, 0, 0, 0);
 
 	// ========== IDENTITY SECTION (LEFT) ==========
-	auto *identityGroup = new QGroupBox("👤 Profile Identity", &dlg);
+	auto *identityGroup = new QGroupBox("Profile Identity", &dlg);
 	QFont groupFont = identityGroup->font();
 	groupFont.setBold(true);
 	groupFont.setPointSize(groupFont.pointSize() + 1);
@@ -238,7 +238,7 @@ bool editMachineProfileDialog(QWidget *parent, ProfilesManager::MachineProfile &
 	leftColumnLayout->addWidget(identityGroup);
 
 	// ========== WORKSPACE SECTION (LEFT) ==========
-	auto *workspaceGroup = new QGroupBox("📐 Cutting Bed", &dlg);
+	auto *workspaceGroup = new QGroupBox("Cutting Bed", &dlg);
 	workspaceGroup->setFont(groupFont);
 	workspaceGroup->setStyleSheet(
 		"QGroupBox {"
@@ -314,7 +314,7 @@ bool editMachineProfileDialog(QWidget *parent, ProfilesManager::MachineProfile &
 	leftColumnLayout->addWidget(workspaceGroup);
 
 	// ========== CONNECTION SECTION (LEFT) ==========
-	auto *connGroup = new QGroupBox("🔌 Connection", &dlg);
+	auto *connGroup = new QGroupBox("Connection", &dlg);
 	connGroup->setFont(groupFont);
 	connGroup->setStyleSheet(
 		"QGroupBox {"
@@ -471,7 +471,7 @@ bool editMachineProfileDialog(QWidget *parent, ProfilesManager::MachineProfile &
 	rightColumnLayout->setSpacing(14);
 
 	// ========== LASER/OPTICAL SECTION (RIGHT) ==========
-	auto *opticalGroup = new QGroupBox("🔴 Laser & Optics", &dlg);
+	auto *opticalGroup = new QGroupBox("Laser & Optics", &dlg);
 	opticalGroup->setFont(groupFont);
 	opticalGroup->setStyleSheet(
 		"QGroupBox {"
@@ -539,7 +539,7 @@ bool editMachineProfileDialog(QWidget *parent, ProfilesManager::MachineProfile &
 	rightColumnLayout->addWidget(opticalGroup);
 
 	// ========== OPERATIONS SECTION (RIGHT) ==========
-	auto *opsGroup = new QGroupBox("⚡ Cutting Parameters", &dlg);
+	auto *opsGroup = new QGroupBox("Cutting Parameters", &dlg);
 	opsGroup->setFont(groupFont);
 	opsGroup->setStyleSheet(
 		"QGroupBox {"

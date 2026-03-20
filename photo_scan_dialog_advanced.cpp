@@ -106,12 +106,12 @@ void PhotoScanDialog::buildAdvancedPanel()
     const bool sfmAvail = laserapp::isPhotogrammetryAvailable();
 #ifdef Q_OS_ANDROID
     const QString noticeStr = sfmAvail
-        ? tr("✓ On-device SfM enabled — runs fully offline.")
-        : tr("⚠ OpenCV not compiled in — on-device SfM unavailable.");
+        ? tr("On-device SfM enabled — runs fully offline.")
+        : tr("OpenCV not compiled in — on-device SfM unavailable.");
 #else
     const QString noticeStr = sfmAvail
-        ? tr("✓ Full SfM + bundle adjustment enabled.")
-        : tr("⚠ OpenCV not found — single-image AI depth will be used.");
+        ? tr("Full SfM + bundle adjustment enabled.")
+        : tr("OpenCV not found — single-image AI depth will be used.");
 #endif
     noticeLabel_ = new QLabel(noticeStr, advPanel_);
     noticeLabel_->setWordWrap(true);
@@ -121,7 +121,7 @@ void PhotoScanDialog::buildAdvancedPanel()
     fl->addRow(noticeLabel_);
 
     // ── Scan Illuminator (Arduino/ESP32 flash+laser control) ─────────────────
-    auto *illumLbl = new QLabel(tr("💡 Illuminator:"), advPanel_);
+    auto *illumLbl = new QLabel(tr("Illuminator:"), advPanel_);
     illumLbl->setStyleSheet(QStringLiteral(
         "color:#8898b0; font-size:11px; background:transparent; border:none;"));
     illumLbl->setToolTip(tr(

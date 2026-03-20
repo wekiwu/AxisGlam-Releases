@@ -60,7 +60,7 @@ void MaterialsLibraryCompartment::createContent() {
 	filterRow->setStyleSheet("background-color: rgba(50,100,150,0.1); border-radius: 4px; border: 1px solid rgba(100,180,255,0.15);");
 
 	materialsSearchEdit_ = new QLineEdit(filterRow);
-	materialsSearchEdit_->setPlaceholderText(QStringLiteral("🔍 Search..."));
+	materialsSearchEdit_->setPlaceholderText(QStringLiteral("Search..."));
 	materialsSearchEdit_->setClearButtonEnabled(true);
 	materialsSearchEdit_->setMaximumHeight(28);
 	materialsSearchEdit_->setStyleSheet(
@@ -92,7 +92,7 @@ void MaterialsLibraryCompartment::createContent() {
 	);
 
 	materialsClearFilterButton_ = new QToolButton(filterRow);
-	materialsClearFilterButton_->setText("✕");
+	materialsClearFilterButton_->setText("X");
 	materialsClearFilterButton_->setToolTip(QStringLiteral("Clear filters"));
 	materialsClearFilterButton_->setAutoRaise(true);
 	materialsClearFilterButton_->setMaximumSize(28, 28);
@@ -144,21 +144,21 @@ void MaterialsLibraryCompartment::createContent() {
 	addMaterialButton_ = new QToolButton(actionsRow);
 	addMaterialButton_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
 	addMaterialButton_->setAutoRaise(false);
-	addMaterialButton_->setText("➕ Add");
+	addMaterialButton_->setText("+ Add");
 	addMaterialButton_->setToolTip("Add material from library or create custom");
 	addMaterialButton_->setStyleSheet(btnStyle);
 
 	editMaterialButton_ = new QToolButton(actionsRow);
 	editMaterialButton_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
 	editMaterialButton_->setAutoRaise(false);
-	editMaterialButton_->setText("✎ Edit");
+	editMaterialButton_->setText("Edit");
 	editMaterialButton_->setToolTip("Edit selected material");
 	editMaterialButton_->setStyleSheet(btnStyle);
 
 	deleteMaterialButton_ = new QToolButton(actionsRow);
 	deleteMaterialButton_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
 	deleteMaterialButton_->setAutoRaise(false);
-	deleteMaterialButton_->setText("✕ Delete");
+	deleteMaterialButton_->setText("Delete");
 	deleteMaterialButton_->setToolTip("Delete selected material");
 	deleteMaterialButton_->setStyleSheet(btnStyle);
 

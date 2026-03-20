@@ -742,13 +742,13 @@ void MainWindow::createGrblDock() {
 
 		grblJogXPosButton_->setStyleSheet(jogBtnStyle);
 
-		grblJogZPosButton_ = new QPushButton("⬆ Z+", container);
+		grblJogZPosButton_ = new QPushButton("Z+", container);
 
 		grblJogZPosButton_->setMinimumHeight(32);
 
 		grblJogZPosButton_->setStyleSheet(jogBtnStyle);
 
-		grblJogZNegButton_ = new QPushButton("⬇ Z-", container);
+		grblJogZNegButton_ = new QPushButton("Z-", container);
 
 		grblJogZNegButton_->setMinimumHeight(32);
 
@@ -891,13 +891,13 @@ void MainWindow::createGrblDock() {
 		grblFrameRectButton_->setMinimumHeight(24);
 
 	// Frame Again button (hidden by default, shown during framing mode)
-	frameAgainButton_ = new QPushButton("↻ Frame Again", container);
+	frameAgainButton_ = new QPushButton("Frame Again", container);
 	frameAgainButton_->setMinimumHeight(32);
 	frameAgainButton_->setStyleSheet("font-weight: bold; background-color: #4CAF50; color: white;");
 	frameAgainButton_->setToolTip("Repeat the last frame operation (visible during framing mode)");
 	frameAgainButton_->setVisible(false);
 
-		auto *grblFrameSettingsButton = new QPushButton("⚙", container);
+		auto *grblFrameSettingsButton = new QPushButton("*", container);
 
 		grblFrameSettingsButton->setMinimumHeight(24);
 
@@ -935,7 +935,7 @@ void MainWindow::createGrblDock() {
 		jobLayout->addWidget(grblQueueList_);
 
 		// Inline E-Stop button — always visible in Queue dock for quick access
-		auto *queueEStopButton = new QPushButton(QStringLiteral("⛔  EMERGENCY STOP"), container);
+		auto *queueEStopButton = new QPushButton(QStringLiteral("EMERGENCY STOP"), container);
 		queueEStopButton->setFixedHeight(32);
 		queueEStopButton->setStyleSheet(QStringLiteral(
 			"QPushButton { background-color: #cc2222; color: white; font-weight: bold; border-radius: 4px; }"
@@ -1103,10 +1103,10 @@ void MainWindow::createGrblDock() {
 					const QString name = fi.fileName().isEmpty() ? QStringLiteral("(untitled)") : fi.fileName();
 					QString status;
 					switch (rec.result) {
-					case laserapp::JobRecord::Result::Completed: status = QStringLiteral("✓"); break;
-					case laserapp::JobRecord::Result::Cancelled: status = QStringLiteral("✗"); break;
-					case laserapp::JobRecord::Result::Error:     status = QStringLiteral("⚠"); break;
-					default:                                     status = QStringLiteral("…"); break;
+					case laserapp::JobRecord::Result::Completed: status = QStringLiteral("OK"); break;
+					case laserapp::JobRecord::Result::Cancelled: status = QStringLiteral("X"); break;
+					case laserapp::JobRecord::Result::Error:     status = QStringLiteral("!"); break;
+					default:                                     status = QStringLiteral("?"); break;
 					}
 					const QString dur = rec.durationSeconds > 0
 						? QStringLiteral("%1:%2")
@@ -1876,13 +1876,13 @@ void MainWindow::createGrblDock() {
 
 				if (success) {
 					statusBar()->showMessage(
-						QStringLiteral("✓ Job completed successfully — %1 elapsed").arg(elStr), 15000);
+						QStringLiteral("Job completed successfully — %1 elapsed").arg(elStr), 15000);
 					QApplication::beep();
 					if (!isActiveWindow())
 						QApplication::alert(this, 5000);
 				} else {
 					statusBar()->showMessage(
-						QStringLiteral("✗ Job stopped / failed — %1 elapsed").arg(elStr), 10000);
+						QStringLiteral("Job stopped / failed — %1 elapsed").arg(elStr), 10000);
 					QApplication::alert(this, 3000);
 				}
 
@@ -1918,7 +1918,7 @@ void MainWindow::createGrblDock() {
 					summaryDlg->setModal(false);
 					auto *sl = new QVBoxLayout(summaryDlg);
 					sl->setSpacing(8);
-					auto *titleLabel = new QLabel(QStringLiteral("<b>✓ Job Completed</b>"), summaryDlg);
+					auto *titleLabel = new QLabel(QStringLiteral("<b>Job Completed</b>"), summaryDlg);
 					titleLabel->setAlignment(Qt::AlignCenter);
 					sl->addWidget(titleLabel);
 					sl->addWidget(new QLabel(QStringLiteral("Elapsed: %1").arg(elStr), summaryDlg));
@@ -1947,7 +1947,7 @@ void MainWindow::createGrblDock() {
 					auto *btnRow = new QHBoxLayout();
 
 					// Save as Material Preset button
-					auto *savePresetBtn = new QPushButton(QStringLiteral("💾 Save as Preset"), summaryDlg);
+					auto *savePresetBtn = new QPushButton(QStringLiteral("Save as Preset"), summaryDlg);
 					savePresetBtn->setToolTip(QStringLiteral("Save these layer settings as a new material preset"));
 					connect(savePresetBtn, &QPushButton::clicked, this, [this, summaryDlg] {
 						if (!structuredDoc_.has_value() || structuredDoc_->layers.isEmpty()) return;
@@ -1973,7 +1973,7 @@ void MainWindow::createGrblDock() {
 					btnRow->addWidget(savePresetBtn);
 
 					// Export Job Log button
-					auto *exportLogBtn = new QPushButton(QStringLiteral("📋 Export Log"), summaryDlg);
+					auto *exportLogBtn = new QPushButton(QStringLiteral("Export Log"), summaryDlg);
 					exportLogBtn->setToolTip(QStringLiteral("Save job details to a text file"));
 					connect(exportLogBtn, &QPushButton::clicked, this, [this, summaryDlg, elStr] {
 						const QString path = QFileDialog::getSaveFileName(summaryDlg,
@@ -2033,7 +2033,7 @@ void MainWindow::createGrblDock() {
 				flushGrblQueueCheckpoint();
 
 				statusBar()->showMessage(
-					QStringLiteral("⚠ Controller reset at line %1 — job position saved for resume")
+					QStringLiteral("Controller reset at line %1 — job position saved for resume")
 						.arg(approximateLine), 15000);
 				QApplication::alert(this, 3000);
 

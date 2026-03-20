@@ -609,7 +609,7 @@ void PhotoScanCameraPanel::updateNextShotLabel()
     else if (el > 12.0f)  elStr = tr("high (aim camera down)");
     else                   elStr = tr("mid-height (horizontal)");
 
-    nextShotLabel_->setText(tr("📍 Next: Walk to %1 side, hold camera %2").arg(dirStr, elStr));
+    nextShotLabel_->setText(tr("Next: Walk to %1 side, hold camera %2").arg(dirStr, elStr));
 }
 
 // ─── Desktop camera control ──────────────────────────────────────────────────
@@ -671,7 +671,7 @@ void PhotoScanCameraPanel::startCamera()
     running_ = true;
     emit cameraStateChanged(true);
 
-    startStopBtn_->setText(tr("⏹ Stop Camera"));
+    startStopBtn_->setText(tr("Stop Camera"));
     captureBtn_->setEnabled(true);
     previewLabel_->setText(tr("Starting…"));
 }

@@ -962,6 +962,30 @@ set(LASERAPP_SOURCES
     wreath_overlay.cpp
     nesting_ornament_overlay.cpp
     geodesic_ornament_overlay.cpp
+    earring_overlay.cpp
+    pendant_overlay.cpp
+    ring_overlay.cpp
+    bracelet_overlay.cpp
+    brooch_overlay.cpp
+    hair_comb_overlay.cpp
+    charm_set_overlay.cpp
+    tiara_overlay.cpp
+    bolo_tie_overlay.cpp
+    collar_necklace_overlay.cpp
+    lampshade_overlay.cpp
+    tea_light_overlay.cpp
+    lantern_overlay.cpp
+    light_box_overlay.cpp
+    night_light_overlay.cpp
+    chandelier_overlay.cpp
+    candle_wrap_overlay.cpp
+    chess_set_overlay.cpp
+    tangram_overlay.cpp
+    tic_tac_toe_overlay.cpp
+    card_box_overlay.cpp
+    fidget_spinner_overlay.cpp
+    math_tiles_overlay.cpp
+    board_game_overlay.cpp
     mainwindow_generator_overlays.cpp
     advanced_layer_properties_compartment.cpp
     materials_library_compartment.cpp

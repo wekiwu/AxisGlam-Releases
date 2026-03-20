@@ -55,7 +55,7 @@ InspectionDiagnosticsCompartment::InspectionDiagnosticsCompartment(QWidget *pare
 	warningsLayout->setContentsMargins(0, 0, 0, 0);
 	warningsLayout->setSpacing(6);
 	
-	warningsLabel_ = new QLabel("⚠ Warnings: 0", this);
+	warningsLabel_ = new QLabel("Warnings: 0", this);
 	warningsLabel_->setStyleSheet("QLabel { color: rgba(251, 146, 60, 1.0); font-size: 12px; font-weight: bold; }");
 	warningsLayout->addWidget(warningsLabel_);
 	
@@ -137,7 +137,7 @@ void InspectionDiagnosticsCompartment::addWarning(const QString &warning)
 {
 	warnings_.append(warning);
 	warningCount_ = warnings_.size();
-	warningsLabel_->setText(QString("⚠ Warnings: %1").arg(warningCount_));
+	warningsLabel_->setText(QString("Warnings: %1").arg(warningCount_));
 	
 	// Update detail text
 	if (warningCount_ > 0) {
@@ -150,7 +150,7 @@ void InspectionDiagnosticsCompartment::clearWarnings()
 {
 	warnings_.clear();
 	warningCount_ = 0;
-	warningsLabel_->setText("⚠ Warnings: 0");
+	warningsLabel_->setText("Warnings: 0");
 	warningsDetailLabel_->clear();
 	warningsDetailLabel_->setVisible(false);
 }
@@ -158,7 +158,7 @@ void InspectionDiagnosticsCompartment::clearWarnings()
 void InspectionDiagnosticsCompartment::setWarningCount(int count)
 {
 	warningCount_ = count;
-	warningsLabel_->setText(QString("⚠ Warnings: %1").arg(count));
+	warningsLabel_->setText(QString("Warnings: %1").arg(count));
 	
 	if (count == 0) {
 		warningsDetailLabel_->clear();

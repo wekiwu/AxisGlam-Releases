@@ -409,7 +409,7 @@ void MainWindow::createPcbAdvancedDock()
                 item->setForeground(isError ? QColor(200, 40, 40) : QColor(160, 100, 0));
             }
             if (count == 0)
-                drcList->addItem(tr("✓ No violations found."));
+                drcList->addItem(tr("No violations found."));
             statusBar()->showMessage(tr("DRC complete: %1 violation(s)").arg(count), 5000);
         }, Qt::SingleShotConnection);
         pcbLayoutCanvas_->runDrc();
@@ -438,8 +438,8 @@ void MainWindow::createPcbAdvancedDock()
         if (dir.isEmpty()) return;
         const bool ok = pcbLayoutCanvas_->exportGerber(dir, QStringLiteral("board"));
         gerberStatusLabel->setText(
-            ok ? tr("✓ Exported to: %1").arg(dir)
-               : tr("✗ Export failed — check directory permissions."));
+            ok ? tr("Exported to: %1").arg(dir)
+               : tr("Export failed — check directory permissions."));
         if (ok)
             QMessageBox::information(this, tr("Gerber Export"),
                 tr("Gerber files exported successfully to:\n%1").arg(dir));

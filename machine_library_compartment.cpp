@@ -41,7 +41,7 @@ void MachineLIbraryCompartment::setupYourMachinesSection() {
 	if (!mainLayout) return;
 
 	// Header with count
-	yourMachinesHeader_ = new QLabel(QStringLiteral("\xe2\x9a\x99 Your Machines (0)"));
+	yourMachinesHeader_ = new QLabel(QStringLiteral("Your Machines (0)"));
 	yourMachinesHeader_->setStyleSheet(
 		"color: rgba(57,211,83,0.95); font-weight: 700; font-size: 10pt; "
 		"padding: 4px 0px; letter-spacing: 0.3px;"
@@ -70,7 +70,7 @@ void MachineLIbraryCompartment::setupYourMachinesSection() {
 	auto *btnLayout = new QHBoxLayout();
 	btnLayout->setSpacing(6);
 
-	newBtn_ = new QPushButton(QStringLiteral("\xe2\x9e\x95 New Machine"));
+	newBtn_ = new QPushButton(QStringLiteral("+ New Machine"));
 	newBtn_->setMinimumHeight(32);
 	newBtn_->setStyleSheet(
 		"QPushButton { background-color: rgba(57,211,83,0.15); color: #39D353; "
@@ -81,7 +81,7 @@ void MachineLIbraryCompartment::setupYourMachinesSection() {
 	);
 	connect(newBtn_, &QPushButton::clicked, this, &MachineLIbraryCompartment::onNewMachine);
 
-	editBtn_ = new QPushButton(QStringLiteral("\xe2\x9c\x8e Edit"));
+	editBtn_ = new QPushButton(QStringLiteral("Edit"));
 	editBtn_->setEnabled(false);
 	editBtn_->setMinimumHeight(32);
 	editBtn_->setStyleSheet(
@@ -95,7 +95,7 @@ void MachineLIbraryCompartment::setupYourMachinesSection() {
 	);
 	connect(editBtn_, &QPushButton::clicked, this, &MachineLIbraryCompartment::onEditMachine);
 
-	deleteBtn_ = new QPushButton(QStringLiteral("\xf0\x9f\x97\x91 Delete"));
+	deleteBtn_ = new QPushButton(QStringLiteral("Delete"));
 	deleteBtn_->setEnabled(false);
 	deleteBtn_->setMinimumHeight(32);
 	deleteBtn_->setStyleSheet(
@@ -128,14 +128,14 @@ void MachineLIbraryCompartment::refreshMachineList() {
 		const QString activeName = ProfilesManager::instance().activeMachineName();
 		const bool isActive = (name == activeName);
 
-		QString activeMarker = isActive ? QStringLiteral(" \xe2\x9c\x93") : QString();
+		QString activeMarker = isActive ? QStringLiteral(" [Active]") : QString();
 		QString displayText = name + activeMarker;
 
 		item->setText(displayText);
 		machineList_->addItem(item);
 	}
 
-	yourMachinesHeader_->setText(QStringLiteral("\xe2\x9a\x99 Your Machines (%1)").arg(allMachines.size()));
+	yourMachinesHeader_->setText(QStringLiteral("Your Machines (%1)").arg(allMachines.size()));
 }
 
 void MachineLIbraryCompartment::onMachineSelected(QListWidgetItem *item) {
@@ -176,7 +176,7 @@ void MachineLIbraryCompartment::onMachineSelected(QListWidgetItem *item) {
 			"<span style='font-size: 7pt; color: rgba(150,160,170,0.8);'>"
 			"Type: <b>%3</b> | Workspace: <b>%4\u00D7%5mm</b>%6</span>")
 			.arg(selectedMachineName_,
-				 isActive ? QStringLiteral("<span style='color: #39D353;'> \xe2\x9c\x93 Active</span>") : QString(),
+				 isActive ? QStringLiteral("<span style='color: #39D353;'> Active</span>") : QString(),
 				 typeDisplay,
 				 QString::number(mp.workspaceWidthMm, 'f', 0),
 				 QString::number(mp.workspaceHeightMm, 'f', 0),

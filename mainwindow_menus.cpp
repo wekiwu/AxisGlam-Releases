@@ -1543,7 +1543,7 @@ void MainWindow::createActions() {
 
 		});
 
-		photogrammetryAction_ = new QAction(tr("📷 &Photo Scan to 3D Mesh…"), this);
+		photogrammetryAction_ = new QAction(tr("&Photo Scan to 3D Mesh…"), this);
 		photogrammetryAction_->setToolTip(tr("Reconstruct a 3D mesh from phone photos using local Structure-from-Motion (no cloud)"));
 		photogrammetryAction_->setEnabled(true);
 		connect(photogrammetryAction_, &QAction::triggered, this, &MainWindow::onPhotogrammetryRequested);
@@ -1928,6 +1928,153 @@ void MainWindow::createActions() {
 		generateGeodesicOrnamentAction_->setEnabled(false);
 		connect(generateGeodesicOrnamentAction_, &QAction::triggered, this, [this] {
 			showGeneratorOverlay(QStringLiteral("geodesic-ornament"));
+		});
+
+		// ── Jewelry & Wearables ──
+		generateEarringAction_ = new QAction("&Earrings…", this);
+		generateEarringAction_->setEnabled(false);
+		connect(generateEarringAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("earring"));
+		});
+
+		generatePendantAction_ = new QAction("&Pendant…", this);
+		generatePendantAction_->setEnabled(false);
+		connect(generatePendantAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("pendant"));
+		});
+
+		generateRingAction_ = new QAction("&Ring…", this);
+		generateRingAction_->setEnabled(false);
+		connect(generateRingAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("ring"));
+		});
+
+		generateBraceletAction_ = new QAction("&Bracelet…", this);
+		generateBraceletAction_->setEnabled(false);
+		connect(generateBraceletAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("bracelet"));
+		});
+
+		generateBroochAction_ = new QAction("Br&ooch…", this);
+		generateBroochAction_->setEnabled(false);
+		connect(generateBroochAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("brooch"));
+		});
+
+		generateHairCombAction_ = new QAction("&Hair Comb…", this);
+		generateHairCombAction_->setEnabled(false);
+		connect(generateHairCombAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("hair-comb"));
+		});
+
+		generateCharmSetAction_ = new QAction("&Charm Set…", this);
+		generateCharmSetAction_->setEnabled(false);
+		connect(generateCharmSetAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("charm-set"));
+		});
+
+		generateTiaraAction_ = new QAction("&Tiara…", this);
+		generateTiaraAction_->setEnabled(false);
+		connect(generateTiaraAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("tiara"));
+		});
+
+		generateBoloTieAction_ = new QAction("Bolo T&ie…", this);
+		generateBoloTieAction_->setEnabled(false);
+		connect(generateBoloTieAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("bolo-tie"));
+		});
+
+		generateCollarNecklaceAction_ = new QAction("Collar &Necklace…", this);
+		generateCollarNecklaceAction_->setEnabled(false);
+		connect(generateCollarNecklaceAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("collar-necklace"));
+		});
+
+		// ── Lighting & Lamps ──
+		generateLampshadeAction_ = new QAction("&Lampshade…", this);
+		generateLampshadeAction_->setEnabled(false);
+		connect(generateLampshadeAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("lampshade"));
+		});
+
+		generateTeaLightAction_ = new QAction("&Tea Light Holder…", this);
+		generateTeaLightAction_->setEnabled(false);
+		connect(generateTeaLightAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("tea-light"));
+		});
+
+		generateLanternAction_ = new QAction("La&ntern…", this);
+		generateLanternAction_->setEnabled(false);
+		connect(generateLanternAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("lantern"));
+		});
+
+		generateLightBoxAction_ = new QAction("Light Bo&x…", this);
+		generateLightBoxAction_->setEnabled(false);
+		connect(generateLightBoxAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("light-box"));
+		});
+
+		generateNightLightAction_ = new QAction("Ni&ght Light…", this);
+		generateNightLightAction_->setEnabled(false);
+		connect(generateNightLightAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("night-light"));
+		});
+
+		generateChandelierAction_ = new QAction("Chan&delier…", this);
+		generateChandelierAction_->setEnabled(false);
+		connect(generateChandelierAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("chandelier"));
+		});
+
+		generateCandleWrapAction_ = new QAction("Candle &Wrap…", this);
+		generateCandleWrapAction_->setEnabled(false);
+		connect(generateCandleWrapAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("candle-wrap"));
+		});
+
+		// ── Games & Educational ──
+		generateChessSetAction_ = new QAction("C&hess Set…", this);
+		generateChessSetAction_->setEnabled(false);
+		connect(generateChessSetAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("chess-set"));
+		});
+
+		generateTangramAction_ = new QAction("Tang&ram…", this);
+		generateTangramAction_->setEnabled(false);
+		connect(generateTangramAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("tangram"));
+		});
+
+		generateTicTacToeAction_ = new QAction("Tic-Tac-&Toe…", this);
+		generateTicTacToeAction_->setEnabled(false);
+		connect(generateTicTacToeAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("tic-tac-toe"));
+		});
+
+		generateCardBoxAction_ = new QAction("Card &Box…", this);
+		generateCardBoxAction_->setEnabled(false);
+		connect(generateCardBoxAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("card-box"));
+		});
+
+		generateFidgetSpinnerAction_ = new QAction("&Fidget Spinner…", this);
+		generateFidgetSpinnerAction_->setEnabled(false);
+		connect(generateFidgetSpinnerAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("fidget-spinner"));
+		});
+
+		generateMathTilesAction_ = new QAction("&Math Tiles…", this);
+		generateMathTilesAction_->setEnabled(false);
+		connect(generateMathTilesAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("math-tiles"));
+		});
+
+		generateBoardGameAction_ = new QAction("Board &Game Kit…", this);
+		generateBoardGameAction_->setEnabled(false);
+		connect(generateBoardGameAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("board-game"));
 		});
 
 		generatePcbPrototypeAction_ = new QAction("Text to Full Working Circuit…", this);

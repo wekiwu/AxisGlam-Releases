@@ -107,7 +107,7 @@ void RightRailAiPanel::buildUi()
     eLayout->setContentsMargins(8, 4, 8, 4);
     eLayout->setSpacing(6);
 
-    auto *boltLabel = new QLabel(QStringLiteral("\xe2\x9a\xa1"), energyRow); // ⚡
+    auto *boltLabel = new QLabel(QStringLiteral("E"), energyRow);
     boltLabel->setStyleSheet(QStringLiteral(
         "QLabel { color: #fbbf24; font-size: 14px; background: transparent; }"));
     eLayout->addWidget(boltLabel);
@@ -216,7 +216,7 @@ QWidget *RightRailAiPanel::buildGenerateTab()
     }
     lay->addWidget(chipRow);
 
-    genBtn_ = makeActionButton(QStringLiteral("\xe2\x9c\xa8  Generate SVG"), page);
+    genBtn_ = makeActionButton(QStringLiteral("Generate SVG"), page);
     connect(genBtn_, &QPushButton::clicked, this, [this]() {
         const QString prompt = genPrompt_->toPlainText().trimmed();
         if (prompt.isEmpty()) return;
@@ -235,7 +235,7 @@ QWidget *RightRailAiPanel::buildGenerateTab()
             const auto r = w->result();
             w->deleteLater();
             genBtn_->setEnabled(true);
-            genBtn_->setText(QStringLiteral("\xe2\x9c\xa8  Generate SVG"));
+            genBtn_->setText(QStringLiteral("Generate SVG"));
             if (r.svg.isEmpty()) {
                 statusLabel_->setText(r.error.isEmpty()
                     ? QStringLiteral("Generation failed. Try a different prompt.")
@@ -279,7 +279,7 @@ QWidget *RightRailAiPanel::buildEditTab()
     editInstruction_->setStyleSheet(inputStyle());
     lay->addWidget(editInstruction_);
 
-    editBtn_ = makeActionButton(QStringLiteral("\xf0\x9f\x96\x8a  Edit Selected SVG"), page);
+    editBtn_ = makeActionButton(QStringLiteral("Edit Selected SVG"), page);
     connect(editBtn_, &QPushButton::clicked, this, [this]() {
         const QString instruction = editInstruction_->toPlainText().trimmed();
         if (instruction.isEmpty()) return;
@@ -308,7 +308,7 @@ QWidget *RightRailAiPanel::buildEditTab()
             const auto r = w->result();
             w->deleteLater();
             editBtn_->setEnabled(true);
-            editBtn_->setText(QStringLiteral("\xf0\x9f\x96\x8a  Edit Selected SVG"));
+            editBtn_->setText(QStringLiteral("Edit Selected SVG"));
             if (r.svg.isEmpty()) {
                 statusLabel_->setText(r.error.isEmpty()
                     ? QStringLiteral("Edit failed. Try different instructions.")
@@ -395,7 +395,7 @@ QWidget *RightRailAiPanel::buildStyleTab()
     }
     lay->addWidget(grid);
 
-    styleBtn_ = makeActionButton(QStringLiteral("\xf0\x9f\x8e\xa8  Apply Style"), page);
+    styleBtn_ = makeActionButton(QStringLiteral("Apply Style"), page);
     connect(styleBtn_, &QPushButton::clicked, this, [this]() {
         const QString styleKey = styleCombo_->currentData().toString();
         if (styleKey.isEmpty()) return;
@@ -425,7 +425,7 @@ QWidget *RightRailAiPanel::buildStyleTab()
             const auto r = w->result();
             w->deleteLater();
             styleBtn_->setEnabled(true);
-            styleBtn_->setText(QStringLiteral("\xf0\x9f\x8e\xa8  Apply Style"));
+            styleBtn_->setText(QStringLiteral("Apply Style"));
             if (r.svg.isEmpty()) {
                 statusLabel_->setText(r.error.isEmpty()
                     ? QStringLiteral("Style transfer failed.")
@@ -500,7 +500,7 @@ QWidget *RightRailAiPanel::buildImageTab()
         "QLabel { color: rgba(251,191,36,0.6); font-size: 9px; background: transparent; }"));
     lay->addWidget(costHint);
 
-    imgBtn_ = makeActionButton(QStringLiteral("\xf0\x9f\x96\xbc  Generate Image"), page);
+    imgBtn_ = makeActionButton(QStringLiteral("Generate Image"), page);
     connect(imgBtn_, &QPushButton::clicked, this, [this]() {
         const QString prompt = imgPrompt_->toPlainText().trimmed();
         if (prompt.isEmpty()) return;
@@ -519,7 +519,7 @@ QWidget *RightRailAiPanel::buildImageTab()
             const auto r = w->result();
             w->deleteLater();
             imgBtn_->setEnabled(true);
-            imgBtn_->setText(QStringLiteral("\xf0\x9f\x96\xbc  Generate Image"));
+            imgBtn_->setText(QStringLiteral("Generate Image"));
             if (r.image.isNull()) {
                 statusLabel_->setText(r.error.isEmpty()
                     ? QStringLiteral("Image generation failed.")
@@ -594,7 +594,7 @@ QWidget *RightRailAiPanel::buildToolsTab()
             "  font-weight: 600; background: transparent; }"));
         top->addWidget(nameLabel);
         top->addStretch(1);
-        auto *costLabel = new QLabel(QStringLiteral("%1\xe2\x9a\xa1").arg(cost), row);
+        auto *costLabel = new QLabel(QStringLiteral("%1 energy").arg(cost), row);
         costLabel->setStyleSheet(QStringLiteral(
             "QLabel { color: rgba(251,191,36,0.7); font-size: 9px; background: transparent; }"));
         top->addWidget(costLabel);

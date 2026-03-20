@@ -145,8 +145,8 @@ void PhotoScanDialog::updateCameraRigBar()
 
     if (captureShotBtn_) {
         captureShotBtn_->setText(
-            n > 0 ? tr("📷  Capture (%1 cams)").arg(n + 1)
-                  : tr("📷  Capture"));
+            n > 0 ? tr("Capture (%1 cams)").arg(n + 1)
+                  : tr("Capture"));
     }
 }
 
