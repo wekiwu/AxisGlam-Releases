@@ -1219,6 +1219,10 @@ if(_ANDROID_BUILD)
         android_serial_port.cpp
         android_serial_port.h
     )
+
+    # ── Android OpenSSL (required for HTTPS / QSslSocket) ──────────────────────
+    include(${CMAKE_CURRENT_SOURCE_DIR}/third_party/android_openssl/android_openssl.cmake)
+    add_android_openssl_libraries(LaserApp)
 endif()
 
 # Optional app icon (Windows):
@@ -1306,8 +1310,9 @@ if(TARGET onnxruntime)
         )
     elseif(_ANDROID_BUILD)
         # Tell androiddeployqt to bundle libonnxruntime.so in the APK
+        # Use APPEND so we don't overwrite OpenSSL libs added earlier
         get_target_property(_ort_lib onnxruntime IMPORTED_LOCATION)
-        set_target_properties(LaserApp PROPERTIES
+        set_property(TARGET LaserApp APPEND PROPERTY
             QT_ANDROID_EXTRA_LIBS "${_ort_lib}"
         )
     endif()

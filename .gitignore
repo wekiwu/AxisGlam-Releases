@@ -46,3 +46,6 @@ build_output.log
 # Etsy API credentials
 .env
 .etsy_token.json
+
+# Cloned third-party repos (fetched at build time)
+third_party/android_openssl/

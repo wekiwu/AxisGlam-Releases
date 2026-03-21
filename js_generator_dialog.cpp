@@ -65,10 +65,10 @@ static void replayDrawCommands(QPainter &p, const QVector<JsDrawCmd> &cmds)
 
 static const char kTmplPolygon[] = R"JS(
 params({
-    sides:  { label: 'Sides',     type: 'int',    value: 6,    min: 3,   max: 64 },
-    radius: { label: 'Radius',    type: 'number', value: 80,   min: 5,   max: 148, step: 0.5 },
-    rotate: { label: 'Rotation°', type: 'number', value: 0,    min: 0,   max: 360, step: 1 },
-    thick:  { label: 'Thickness', type: 'number', value: 1.5,  min: 0.1, max: 10,  step: 0.1 },
+    sides:  { label: 'Sides',       type: 'int',    value: 6,    min: 3,   max: 64 },
+    radius: { label: 'Radius',      type: 'number', value: 80,   min: 5,   max: 148, step: 0.5 },
+    rotate: { label: 'Rotation deg', type: 'number', value: 0,    min: 0,   max: 360, step: 1 },
+    thick:  { label: 'Thickness',    type: 'number', value: 1.5,  min: 0.1, max: 10,  step: 0.1 },
     color:  { label: 'Color',     type: 'choice', value: '#e05530',
               choices: ['#e05530','#2288dd','#22aa66','#aa44cc','#ddaa22'] }
 });

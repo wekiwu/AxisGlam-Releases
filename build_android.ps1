@@ -78,6 +78,20 @@ if (Test-Path $QT_HOST_CMAKE_DIR) {
     write-host "  [WARN] Qt6 host tools not found at: $QT_HOST_PATH (Android configure may fail)" -ForegroundColor Yellow
 }
 
+# Auto-fetch KDAB/android_openssl if not present (required for HTTPS on Android)
+$OPENSSL_DIR = Join-Path $SCRIPT_DIR "third_party\android_openssl"
+if (-not (Test-Path (Join-Path $OPENSSL_DIR "android_openssl.cmake"))) {
+    write-host "`nFetching KDAB/android_openssl (required for TLS/HTTPS)..." -ForegroundColor Yellow
+    git clone --depth 1 https://github.com/KDAB/android_openssl.git $OPENSSL_DIR 2>&1 | Out-Null
+    if (-not (Test-Path (Join-Path $OPENSSL_DIR "android_openssl.cmake"))) {
+        write-host "  ERROR: Failed to clone KDAB/android_openssl" -ForegroundColor Red
+        exit 1
+    }
+    write-host "  [OK] Android OpenSSL fetched" -ForegroundColor Green
+} else {
+    write-host "  [OK] Android OpenSSL found at: $OPENSSL_DIR" -ForegroundColor Green
+}
+
 # Clean if requested
 if ($Clean) {
     if (Test-Path $BUILD_DIR) {
@@ -172,12 +186,18 @@ write-host ('Build artifacts in: {0}' -f $BUILD_DIR) -ForegroundColor Cyan
 write-host ''
 
 # ── Zipalign & Sign ──────────────────────────────────────────────────────────
+# Keystore: D:\keystore\user.keystore
+#   Alias:  wekiwu
+#   Pass:   Ihaveacar2006
+#   Cert:   CN=Justin Glammeier, O=Bad Back Customs, L=Casa Grande, ST=AZ, C=US
+#   Algo:   SHA1withRSA 2048-bit, valid 2025-08-28 to 2075-08-16
 
-$KEYSTORE = "D:\keystore\user.keystore"
-$KEY_ALIAS = "wekiwu"
-$UNSIGNED_APK = Join-Path $BUILD_DIR "android-build\build\outputs\apk\release\android-build-release-unsigned.apk"
-$ALIGNED_APK = Join-Path $BUILD_DIR "aligned-new.apk"
-$SIGNED_APK = Join-Path $SCRIPT_DIR "AxisGlam-android-arm64.apk"
+$KEYSTORE      = "D:\keystore\user.keystore"
+$KEY_ALIAS     = "wekiwu"
+$KEY_PASS      = "Ihaveacar2006"
+$UNSIGNED_APK  = Join-Path $BUILD_DIR "android-build\build\outputs\apk\release\android-build-release-unsigned.apk"
+$ALIGNED_APK   = Join-Path $BUILD_DIR "aligned-new.apk"
+$SIGNED_APK    = Join-Path $SCRIPT_DIR "AxisGlam-android-arm64.apk"
 
 # Find latest build-tools
 $BUILD_TOOLS_DIR = Get-ChildItem (Join-Path $ANDROID_SDK "build-tools") -Directory |
@@ -208,7 +228,7 @@ if ($LASTEXITCODE -ne 0) {
 write-host "  [OK] Aligned: $ALIGNED_APK" -ForegroundColor Green
 
 write-host "`nSigning APK..." -ForegroundColor Yellow
-& $APKSIGNER sign --ks $KEYSTORE --ks-key-alias $KEY_ALIAS --ks-pass "env:AXISGLAM_KEYSTORE_PASS" --key-pass "env:AXISGLAM_KEYSTORE_PASS" --out $SIGNED_APK $ALIGNED_APK
+& $APKSIGNER sign --ks $KEYSTORE --ks-key-alias $KEY_ALIAS --ks-pass "pass:$KEY_PASS" --key-pass "pass:$KEY_PASS" --out $SIGNED_APK $ALIGNED_APK
 if ($LASTEXITCODE -ne 0) {
     write-host "ERROR: apksigner failed" -ForegroundColor Red
     exit 1
