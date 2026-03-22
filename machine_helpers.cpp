@@ -17,6 +17,7 @@ QString machineTypeToString(laserapp::MachineType t) {
 		case laserapp::MachineType::K40: return QStringLiteral("k40");
 		case laserapp::MachineType::GalvoEzcad: return QStringLiteral("galvo_ezcad");
 		case laserapp::MachineType::Smoothie: return QStringLiteral("smoothie");
+		case laserapp::MachineType::GweikeFiber: return QStringLiteral("gweike_fiber");
 		case laserapp::MachineType::Industrial: return QStringLiteral("industrial");
 		case laserapp::MachineType::CncMill: return QStringLiteral("cnc_mill");
 		case laserapp::MachineType::CncMillFourAxis: return QStringLiteral("cnc_mill_4axis");
@@ -41,6 +42,7 @@ laserapp::MachineType machineTypeFromString(const QString &s) {
 	if (v == QLatin1String("k40")) return laserapp::MachineType::K40;
 	if (v == QLatin1String("galvo_ezcad")) return laserapp::MachineType::GalvoEzcad;
 	if (v == QLatin1String("smoothie")) return laserapp::MachineType::Smoothie;
+	if (v == QLatin1String("gweike_fiber") || v == QLatin1String("gweike")) return laserapp::MachineType::GweikeFiber;
 	if (v == QLatin1String("industrial")) return laserapp::MachineType::Industrial;
 	if (v == QLatin1String("cnc_mill")) return laserapp::MachineType::CncMill;
 	if (v == QLatin1String("cnc_mill_4axis")) return laserapp::MachineType::CncMillFourAxis;
@@ -69,6 +71,7 @@ QString machineTypeDisplayName(laserapp::MachineType t) {
 		case laserapp::MachineType::K40: return QStringLiteral("K40 / Lihuiyu M2/M3");
 		case laserapp::MachineType::GalvoEzcad: return QStringLiteral("Galvo / EZCAD (Fiber)");
 		case laserapp::MachineType::Smoothie: return QStringLiteral("Smoothie / RepRap");
+		case laserapp::MachineType::GweikeFiber: return QStringLiteral("Gweike Fiber Laser");
 		case laserapp::MachineType::Industrial: return QStringLiteral("Industrial (Modbus TCP)");
 		case laserapp::MachineType::CncMill: return QStringLiteral("CNC Mill (3-Axis)");
 		case laserapp::MachineType::CncMillFourAxis: return QStringLiteral("CNC Mill (4-Axis)");

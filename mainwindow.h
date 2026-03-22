@@ -190,6 +190,7 @@ namespace laserapp {
 	class SmoothieController;
 	class GalvoController;
 	class IndustrialController;
+	class GweikeController;
 	class RuidaEmulator;
 	class Gl3DPreviewWindow;
 	class Gl3DPreviewWidget;
@@ -1007,6 +1008,7 @@ private:
 	void connectSmoothieController();
 	void connectGalvoController();
 	void connectIndustrialController();
+	void connectGweikeController();
 	bool promptGcodeSettings(laserapp::GcodeSettings &settings);
 
 	// Transform operations
@@ -2233,6 +2235,7 @@ private:
 	laserapp::SmoothieController *smoothieController_ = nullptr;
 	laserapp::GalvoController *galvoController_ = nullptr;
 	laserapp::IndustrialController *industrialController_ = nullptr;
+	laserapp::GweikeController *gweikeController_ = nullptr;
 	laserapp::SleepGuard sleepGuard_;
 	laserapp::RuidaEmulator *ruidaEmulator_ = nullptr;
 

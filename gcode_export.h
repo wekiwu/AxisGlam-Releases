@@ -26,6 +26,7 @@ enum class MachineType {
 	// Diode/fiber lasers
 	K40,
 	GalvoEzcad,
+	GweikeFiber,
 
 	// CNC-style
 	Smoothie,

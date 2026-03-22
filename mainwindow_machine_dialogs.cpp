@@ -227,7 +227,7 @@ void MainWindow::selectMachineType(bool forceDialog) {
 
 				// All backends with real controller implementations
 
-				const bool isImplemented = (info.id == QStringLiteral("grbl") || info.id == QStringLiteral("ruida") || info.id == QStringLiteral("smoothie") || info.id == QStringLiteral("galvo") || info.id == QStringLiteral("industrial") || info.id == QStringLiteral("k40") || info.id == QStringLiteral("moshi") || info.id == QStringLiteral("newly") || info.id == QStringLiteral("chained"));
+				const bool isImplemented = (info.id == QStringLiteral("grbl") || info.id == QStringLiteral("ruida") || info.id == QStringLiteral("smoothie") || info.id == QStringLiteral("galvo") || info.id == QStringLiteral("industrial") || info.id == QStringLiteral("gweike") || info.id == QStringLiteral("k40") || info.id == QStringLiteral("moshi") || info.id == QStringLiteral("newly") || info.id == QStringLiteral("chained"));
 
 				const QString label = isImplemented ? info.displayName
 
@@ -262,6 +262,8 @@ void MainWindow::selectMachineType(bool forceDialog) {
 				"Galvo/EZCAD: For fiber laser galvo systems.\n"
 
 				"Smoothie: For Smoothieware/RepRapFirmware.\n"
+
+				"Gweike: For Gweike fiber laser cutting machines (CypCut).\n"
 
 				"Industrial: For Modbus TCP industrial controllers."));
 

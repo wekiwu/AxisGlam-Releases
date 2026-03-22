@@ -221,6 +221,7 @@ bool editMachineProfileDialog(QWidget *parent, ProfilesManager::MachineProfile &
 	typeCombo->addItem(machineTypeDisplayName(laserapp::MachineType::NewlyDraw), QStringLiteral("newly_draw"));
 	typeCombo->addItem(machineTypeDisplayName(laserapp::MachineType::K40), QStringLiteral("k40"));
 	typeCombo->addItem(machineTypeDisplayName(laserapp::MachineType::GalvoEzcad), QStringLiteral("galvo_ezcad"));
+	typeCombo->addItem(machineTypeDisplayName(laserapp::MachineType::GweikeFiber), QStringLiteral("gweike_fiber"));
 	typeCombo->addItem(machineTypeDisplayName(laserapp::MachineType::Smoothie), QStringLiteral("smoothie"));
 	typeCombo->addItem(machineTypeDisplayName(laserapp::MachineType::Industrial), QStringLiteral("industrial"));
 	typeCombo->addItem(QStringLiteral("Centroid CNC"), QStringLiteral("centroid"));

@@ -10,6 +10,7 @@
 #include "smoothie_controller.h"
 #include "galvo_controller.h"
 #include "industrial_controller.h"
+#include "gweike_controller.h"
 #include "laser_controller.h"
 #include "machine_helpers.h"
 #include "machine_manager_compartment.h"
@@ -1052,21 +1053,23 @@ void MainWindow::applyMachinePreset(laserapp::MachineType t) {
 
 			lastGcodeSettings_.useM4DynamicPower = false;
 
-		} else {
+		} else if (t == laserapp::MachineType::GweikeFiber) {
 
 			lastGcodeSettings_.invertY = false;
 
 			lastGcodeSettings_.jobOrigin = laserapp::JobOrigin::TopLeft;
 
-			lastGcodeSettings_.startFrom = laserapp::StartFrom::CurrentPosition;
+			lastGcodeSettings_.startFrom = laserapp::StartFrom::AbsoluteCoords;
 
-			lastGcodeSettings_.feedRateMmPerMin = 1200.0;
+			lastGcodeSettings_.feedRateMmPerMin = 10000.0;
 
-			lastGcodeSettings_.rapidRateMmPerMin = 3000.0;
+			lastGcodeSettings_.rapidRateMmPerMin = 40000.0;
 
-			lastGcodeSettings_.powerS = 0;
+			lastGcodeSettings_.powerS = 0;  // Power controlled via CypCut IPC, not G-code S
 
 			lastGcodeSettings_.useM4DynamicPower = false;
+
+		} else {
 
 		}
 
@@ -1623,5 +1626,173 @@ void MainWindow::connectIndustrialController() {
 		QString err;
 		if (!industrialController_->connectTcp(host, port, &err)) {
 			QMessageBox::critical(this, QStringLiteral("Industrial Connect Failed"), err);
+		}
+	}
+
+void MainWindow::connectGweikeController() {
+		// If already connected, disconnect first
+		if (gweikeController_ && gweikeController_->connectionState() == laserapp::ConnectionState::Connected) {
+			gweikeController_->disconnect();
+			if (grblConnectButton_) grblConnectButton_->setText(QStringLiteral("Connect"));
+			statusBar()->showMessage(QStringLiteral("Gweike controller disconnected."), 3000);
+			return;
+		}
+
+		// --- Build Gweike connection dialog ---
+		QDialog dlg(this);
+		dlg.setWindowTitle(QStringLiteral("Connect to Gweike Fiber Laser (CypCut)"));
+		dlg.setMinimumWidth(480);
+		auto *layout = new QVBoxLayout(&dlg);
+
+		// Model selection
+		auto *modelRow = new QHBoxLayout();
+		modelRow->addWidget(new QLabel(QStringLiteral("Machine Model:"), &dlg));
+		auto *modelCombo = new QComboBox(&dlg);
+		const auto models = laserapp::GweikeController::availableModels();
+		for (const auto &m : models) {
+			modelCombo->addItem(QStringLiteral("%1  (%2\u00D7%3 mm, %4-%5 W)")
+				.arg(m.displayName)
+				.arg(m.workAreaX_mm, 0, 'f', 0)
+				.arg(m.workAreaY_mm, 0, 'f', 0)
+				.arg(m.minPowerW)
+				.arg(m.maxPowerW),
+				m.id);
+		}
+		QSettings s(QStringLiteral("AxisGlam"), QStringLiteral("AxisGlam"));
+		const QString savedModel = s.value(QStringLiteral("gweike/model")).toString();
+		if (!savedModel.isEmpty()) {
+			int idx = modelCombo->findData(savedModel);
+			if (idx >= 0) modelCombo->setCurrentIndex(idx);
+		}
+		modelRow->addWidget(modelCombo, 1);
+		layout->addLayout(modelRow);
+
+		// Work area display (auto-filled from model)
+		auto *areaLabel = new QLabel(&dlg);
+		areaLabel->setStyleSheet(QStringLiteral("color: gray; font-size: 11px; margin-left: 4px;"));
+		layout->addWidget(areaLabel);
+
+		auto updateAreaLabel = [&]() {
+			const QString id = modelCombo->currentData().toString();
+			const auto *m = laserapp::GweikeController::findModel(id);
+			if (m) {
+				QString features;
+				if (m->hasTubeAxis) features += QStringLiteral(" | Tube axis");
+				if (m->hasAutoLoader) features += QStringLiteral(" | Auto-loader");
+				if (m->hasCoilFeed) features += QStringLiteral(" | Coil feed");
+				areaLabel->setText(QStringLiteral("Work area: %1 \u00D7 %2 mm | Max speed: %3 m/min%4")
+					.arg(m->workAreaX_mm, 0, 'f', 0)
+					.arg(m->workAreaY_mm, 0, 'f', 0)
+					.arg(m->maxSpeedMPerMin, 0, 'f', 0)
+					.arg(features));
+			}
+		};
+		connect(modelCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), &dlg, updateAreaLabel);
+		updateAreaLabel();
+
+		// Host / IP
+		auto *hostRow = new QHBoxLayout();
+		hostRow->addWidget(new QLabel(QStringLiteral("CypCut IP:"), &dlg));
+		auto *hostEdit = new QLineEdit(&dlg);
+		hostEdit->setPlaceholderText(QStringLiteral("192.168.1.100"));
+		hostEdit->setText(s.value(QStringLiteral("gweike/host"), QStringLiteral("")).toString());
+		hostRow->addWidget(hostEdit, 1);
+		layout->addLayout(hostRow);
+
+		// Gas assist
+		auto *gasRow = new QHBoxLayout();
+		gasRow->addWidget(new QLabel(QStringLiteral("Assist Gas:"), &dlg));
+		auto *gasCombo = new QComboBox(&dlg);
+		gasCombo->addItem(QStringLiteral("Off"), static_cast<int>(laserapp::AssistGas::Off));
+		gasCombo->addItem(QStringLiteral("Oxygen (O\u2082) \u2014 Carbon Steel"), static_cast<int>(laserapp::AssistGas::Oxygen));
+		gasCombo->addItem(QStringLiteral("Nitrogen (N\u2082) \u2014 Stainless / Aluminum"), static_cast<int>(laserapp::AssistGas::Nitrogen));
+		gasCombo->addItem(QStringLiteral("Compressed Air \u2014 Thin Sheet"), static_cast<int>(laserapp::AssistGas::Air));
+		gasCombo->setCurrentIndex(s.value(QStringLiteral("gweike/gas"), 0).toInt());
+		gasRow->addWidget(gasCombo, 1);
+		layout->addLayout(gasRow);
+
+		// Info label
+		auto *infoLabel = new QLabel(
+			QStringLiteral("Connects to Gweike fiber lasers via the CypCut IPC\u2019s Modbus TCP "
+				"interface (port 502). Job files are uploaded via FTP.\n"
+				"Ensure CypCut is running and network-accessible."), &dlg);
+		infoLabel->setWordWrap(true);
+		infoLabel->setStyleSheet(QStringLiteral("color: gray; font-size: 11px;"));
+		layout->addWidget(infoLabel);
+
+		// Buttons
+		auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+		buttons->button(QDialogButtonBox::Ok)->setText(QStringLiteral("Connect"));
+		layout->addWidget(buttons);
+		connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+		connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+
+		if (dlg.exec() != QDialog::Accepted)
+			return;
+
+		// --- Create / reuse Gweike controller ---
+		if (!gweikeController_) {
+			gweikeController_ = new laserapp::GweikeController(this);
+			connect(gweikeController_, &laserapp::LaserController::positionUpdated, this, [this](double x, double y, double z) {
+				statusBar()->showMessage(
+					QStringLiteral("Gweike | X: %1 mm  Y: %2 mm  Z: %3 mm")
+						.arg(x, 0, 'f', 2).arg(y, 0, 'f', 2).arg(z, 0, 'f', 2), 0);
+				if (currentGcodePreviewView_)
+					currentGcodePreviewView_->setCurrentPosition(x, y);
+			});
+			connect(gweikeController_, &laserapp::LaserController::connectionStateChanged, this, [this](laserapp::ConnectionState state) {
+				if (state == laserapp::ConnectionState::Connected) {
+					if (grblConnectButton_) grblConnectButton_->setText(QStringLiteral("Disconnect (Gweike)"));
+					statusBar()->showMessage(QStringLiteral("Gweike fiber laser connected via CypCut."), 3000);
+				} else if (state == laserapp::ConnectionState::Disconnected) {
+					if (grblConnectButton_) grblConnectButton_->setText(QStringLiteral("Connect"));
+					statusBar()->showMessage(QStringLiteral("Gweike controller disconnected."), 3000);
+				} else if (state == laserapp::ConnectionState::Error) {
+					if (grblConnectButton_) grblConnectButton_->setText(QStringLiteral("Connect"));
+					statusBar()->showMessage(QStringLiteral("Gweike: communication error."), 5000);
+				}
+				updateMachineManagerConnectionStatus();
+			});
+			connect(gweikeController_, &laserapp::LaserController::jobFinished, this, [this](bool success, const QString &msg) {
+				statusBar()->showMessage(success ? QStringLiteral("Gweike job completed.")
+					: QStringLiteral("Gweike job failed: %1").arg(msg), 5000);
+			});
+			connect(gweikeController_, &laserapp::LaserController::logMessage, this, [this](const QString &msg) {
+				if (grblLog_) {
+					grblLog_->append(msg.toHtmlEscaped());
+					QTextCursor cursor = grblLog_->textCursor();
+					cursor.movePosition(QTextCursor::End);
+					grblLog_->setTextCursor(cursor);
+				}
+			});
+			connect(gweikeController_, &laserapp::GweikeController::laserTemperatureUpdated, this, [this](double celsius) {
+				statusBar()->showMessage(QStringLiteral("Laser source temperature: %1 \u00B0C").arg(celsius, 0, 'f', 1), 5000);
+			});
+		}
+
+		// Apply model and gas settings
+		const QString modelId = modelCombo->currentData().toString();
+		gweikeController_->setModel(modelId);
+		gweikeController_->setAssistGas(static_cast<laserapp::AssistGas>(gasCombo->currentData().toInt()));
+
+		// Save settings
+		const QString host = hostEdit->text().trimmed();
+		s.setValue(QStringLiteral("gweike/host"), host);
+		s.setValue(QStringLiteral("gweike/model"), modelId);
+		s.setValue(QStringLiteral("gweike/gas"), gasCombo->currentIndex());
+
+		if (host.isEmpty()) {
+			QMessageBox::warning(this, QStringLiteral("Gweike Connect"),
+				QStringLiteral("Enter the IP address of the CypCut IPC."));
+			return;
+		}
+
+		// Apply machine preset
+		applyMachinePreset(laserapp::MachineType::GweikeFiber);
+
+		// Attempt Modbus TCP connection (port 502 is CypCut standard)
+		QString err;
+		if (!gweikeController_->connectTcp(host, 502, &err)) {
+			QMessageBox::critical(this, QStringLiteral("Gweike Connect Failed"), err);
 		}
 	}

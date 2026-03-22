@@ -1164,6 +1164,7 @@ target_sources(LaserApp PRIVATE
     galvo_controller.cpp
     smoothie_controller.cpp
     industrial_controller.cpp
+    gweike_controller.cpp
     k40_controller.cpp
     moshi_controller.cpp
     newly_controller.cpp

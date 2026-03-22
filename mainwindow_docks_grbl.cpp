@@ -3011,6 +3011,16 @@ void MainWindow::createGrblDock() {
 
 			}
 
+			// --- Gweike fiber laser controller flow ---
+
+			if (controllerType_ == QStringLiteral("gweike")) {
+
+				connectGweikeController();
+
+				return;
+
+			}
+
 			// Check if selected controller type is supported.
 
 			if (controllerType_ != QStringLiteral("grbl")) {
@@ -3023,7 +3033,7 @@ void MainWindow::createGrblDock() {
 
 					QStringLiteral("The '%1' controller backend is not yet fully implemented.\n\n"
 
-"Currently GRBL, Ruida DSP, Smoothieware, Galvo, and Industrial (Modbus TCP) controllers are supported.\n\n"
+"Currently GRBL, Ruida DSP, Smoothieware, Galvo, Gweike, and Industrial (Modbus TCP) controllers are supported.\n\n"
 
 						"Please select a supported controller in Machine → Select Machine Type.").arg(name));
 

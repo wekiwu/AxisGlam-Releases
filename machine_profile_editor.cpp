@@ -108,6 +108,7 @@ void MachineProfileEditor::buildWorkspaceGroup() {
 	machineTypeCombo_->addItem(QStringLiteral("GRBL Laser"), QStringLiteral("grbl_laser"));
 	machineTypeCombo_->addItem(QStringLiteral("Ruida DSP"), QStringLiteral("ruida_dsp"));
 	machineTypeCombo_->addItem(QStringLiteral("K40"), QStringLiteral("k40"));
+	machineTypeCombo_->addItem(QStringLiteral("Gweike Fiber Laser"), QStringLiteral("gweike_fiber"));
 	connect(machineTypeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
 			this, &MachineProfileEditor::profileModified);
 	layout->addWidget(makeEditorRow(QStringLiteral("Machine Type"), machineTypeCombo_));
