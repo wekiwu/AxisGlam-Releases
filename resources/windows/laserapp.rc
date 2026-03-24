@@ -5,5 +5,5 @@
 //
 // Then reconfigure/rebuild. The icon will be used for Explorer/Pinned shortcuts.
 
-// Embedded app icon — using repository icon file
-IDI_APP_ICON ICON "AxisGlam/AxisGlam256x256.ico"
+// Embedded app icon — path is relative to this .rc file's location (resources/windows/)
+IDI_APP_ICON ICON "..\\..\\AxisGlam\\AxisGlam256x256.ico"
