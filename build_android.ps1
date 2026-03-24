@@ -48,6 +48,37 @@ $QT_CORETOOLS_DIR = "$QT_HOST_CMAKE_DIR/Qt6CoreTools"
 $CMAKE = "C:/Program Files/CMake/bin/cmake.exe"
 $NINJA = "C:/Qt/Tools/Ninja/ninja.exe"
 
+# Auto-detect Android SDK from common locations if not already set
+$sdkCandidates = @()
+if ($env:ANDROID_SDK_ROOT) { $sdkCandidates += $env:ANDROID_SDK_ROOT }
+if ($env:ANDROID_HOME) { $sdkCandidates += $env:ANDROID_HOME }
+if ($env:LOCALAPPDATA) { $sdkCandidates += Join-Path $env:LOCALAPPDATA 'Android/Sdk' }
+$sdkCandidates += 'C:/Android/Sdk','C:/Android/sdk'
+$foundSdk = $sdkCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+if ($foundSdk) { $ANDROID_SDK = $foundSdk }
+
+# Auto-detect Android NDK from common locations (including SDK's ndk folder)
+$ndkCandidates = @()
+if ($env:ANDROID_NDK_HOME) { $ndkCandidates += $env:ANDROID_NDK_HOME }
+if ($env:ANDROID_NDK_ROOT) { $ndkCandidates += $env:ANDROID_NDK_ROOT }
+$ndkCandidates += 'C:/Android/android-ndk-r26c'
+if (Test-Path (Join-Path $ANDROID_SDK 'ndk')) {
+    $ndkVersions = Get-ChildItem -Path (Join-Path $ANDROID_SDK 'ndk') -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending
+    if ($ndkVersions -and $ndkVersions.Count -gt 0) { $ndkCandidates += (Join-Path $ANDROID_SDK ('ndk\' + $ndkVersions[0].Name)) }
+}
+$foundNdk = $ndkCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+if ($foundNdk) { $ANDROID_NDK = $foundNdk }
+
+# Try to find ninja on PATH if the configured path doesn't exist
+if (-not (Test-Path $NINJA)) {
+    try {
+        $whereNinja = (Where-Object { $_ } -InputObject (cmd /c where ninja 2>$null) ) -join ''
+    } catch {
+        $whereNinja = $null
+    }
+    if ($whereNinja) { $NINJA = $whereNinja.Trim() }
+}
+
 write-host "LaserApp Android Build Script" -ForegroundColor Cyan
 write-host "==============================`n" -ForegroundColor Cyan
 
@@ -186,15 +217,24 @@ write-host ('Build artifacts in: {0}' -f $BUILD_DIR) -ForegroundColor Cyan
 write-host ''
 
 # ── Zipalign & Sign ──────────────────────────────────────────────────────────
-# Keystore: D:\keystore\user.keystore
-#   Alias:  wekiwu
-#   Pass:   Ihaveacar2006
-#   Cert:   CN=Justin Glammeier, O=Bad Back Customs, L=Casa Grande, ST=AZ, C=US
-#   Algo:   SHA1withRSA 2048-bit, valid 2025-08-28 to 2075-08-16
+# Signing configuration (auto-detected and/or configurable via environment)
+# Supported env vars:
+#   ANDROID_KEYSTORE or KEYSTORE: absolute path to keystore file
+#   KEY_ALIAS: key alias inside keystore (fallback: wekiwu)
+#   KEY_PASS or ANDROID_KEY_PASSWORD: keystore password (required to sign)
 
-$KEYSTORE      = "D:\keystore\user.keystore"
-$KEY_ALIAS     = "wekiwu"
-$KEY_PASS      = "Ihaveacar2006"
+# Candidate keystore locations (env > repo-local > common system paths)
+$keystoreCandidates = @()
+if ($env:ANDROID_KEYSTORE) { $keystoreCandidates += $env:ANDROID_KEYSTORE }
+if ($env:KEYSTORE) { $keystoreCandidates += $env:KEYSTORE }
+$keystoreCandidates += (Join-Path $SCRIPT_DIR 'keystore\user.keystore')
+$keystoreCandidates += 'C:\keystore\user.keystore','D:\keystore\user.keystore'
+$KEYSTORE = $keystoreCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+
+$KEY_ALIAS = if ($env:KEY_ALIAS) { $env:KEY_ALIAS } else { 'wekiwu' }
+# Prefer explicit KEY_PASS env var, fallback to common Android env var name
+$KEY_PASS = if ($env:KEY_PASS) { $env:KEY_PASS } elseif ($env:ANDROID_KEY_PASSWORD) { $env:ANDROID_KEY_PASSWORD } else { $null }
+
 $UNSIGNED_APK  = Join-Path $BUILD_DIR "android-build\build\outputs\apk\release\android-build-release-unsigned.apk"
 $ALIGNED_APK   = Join-Path $BUILD_DIR "aligned-new.apk"
 $SIGNED_APK    = Join-Path $SCRIPT_DIR "AxisGlam-android-arm64.apk"

@@ -5,4 +5,5 @@
 //
 // Then reconfigure/rebuild. The icon will be used for Explorer/Pinned shortcuts.
 
-IDI_APP_ICON ICON "D:\\Share\\AxisGlam\\AxisGlam256x256.ico"
+// Embedded app icon — using repository icon file
+IDI_APP_ICON ICON "AxisGlam/AxisGlam256x256.ico"

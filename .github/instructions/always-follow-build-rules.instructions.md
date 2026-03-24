@@ -10,8 +10,9 @@ Use only this build command for Windows desktop app builds:
 `cmake --build build --config Release --target LaserApp`
 
 2. Build execution mode:
-Always run builds as background terminal processes (`isBackground: true`).
-The user sees the terminal output directly and will report errors.
+By default, run builds in the foreground so the user can observe live output.
+If a background build is specifically requested, run it with `isBackground: true`.
+When a background build is active, do not run foreground terminal commands in the shared terminal.
 
 3. No log polling:
 Do NOT call `get_terminal_output` or `await_terminal` to check build progress or results.

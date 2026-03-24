@@ -235,6 +235,7 @@ private:
     // Multi-axis
     QVector<AxisState> axes_;
 
+    protected:
     // --- Internal helpers ---
     void setConnectionState(ConnectionState s);
     quint16 nextTransactionId();
