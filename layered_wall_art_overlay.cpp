@@ -13,6 +13,8 @@
 #include <QPainterPath>
 #include <QSettings>
 #include <QSizePolicy>
+#include <QApplication>
+#include <QFrame>
 #include <QStandardPaths>
 #include <QTransform>
 
@@ -53,7 +55,7 @@ void LayeredWallArtOverlay::buildForm(QFormLayout *form) {
 	chooseImageBtn_ = new QPushButton(QStringLiteral("Choose…"), pickerRow);
 	imageNameLabel_ = new QLabel(QStringLiteral("(no image)"), pickerRow);
 	imageNameLabel_->setWordWrap(false);
-	imageNameLabel_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+	imageNameLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
 	hl->addWidget(chooseImageBtn_);
 	hl->addWidget(imageNameLabel_);
 	form->addRow(QStringLiteral("Image:"), pickerRow);
@@ -67,12 +69,22 @@ void LayeredWallArtOverlay::buildForm(QFormLayout *form) {
 		    QStringLiteral("Images (*.png *.jpg *.jpeg *.bmp *.tiff *.webp);;All Files (*)"));
 		if (path.isEmpty()) return;
 		QImage img(path);
-		if (img.isNull()) return;
+		if (img.isNull()) {
+			statusLabel_->setText(QStringLiteral("Failed to load image \u2014 unsupported format"));
+			statusLabel_->setStyleSheet(QStringLiteral("color: rgba(255,140,60,0.9); font-size: 11px;"));
+			return;
+		}
 		sourceImage_ = img;
 		imagePath_   = path;
 		imageNameLabel_->setText(QFileInfo(path).fileName());
 		schedulePreviewUpdate();
 	});
+
+	{
+		auto *sep = new QFrame(this);
+		sep->setFrameShape(QFrame::HLine);
+		form->addRow(sep);
+	}
 
 	// ── Slicing method ───────────────────────────────────────────────────
 	methodCombo_ = new QComboBox(this);
@@ -84,8 +96,10 @@ void LayeredWallArtOverlay::buildForm(QFormLayout *form) {
 	                   "Color Clusters: k-means colour grouping — vary Seed to get different groupings.\n"
 	                   "Brightness Bands (EQ): histogram-equalized quantiles produce equal-area layers."));
 	form->addRow(QStringLiteral("Method:"), methodCombo_);
-	connect(methodCombo_, qOverload<int>(&QComboBox::currentIndexChanged),
-	        this, &GeneratorOverlay::schedulePreviewUpdate);
+	connect(methodCombo_, qOverload<int>(&QComboBox::currentIndexChanged), this, [this](int) {
+		seedSpin_->setEnabled(methodCombo_->currentData().toInt() == 1);
+		schedulePreviewUpdate();
+	});
 
 	// ── Layer count ──────────────────────────────────────────────────────
 	layerCountSpin_ = new QSpinBox(this);
@@ -104,6 +118,7 @@ void LayeredWallArtOverlay::buildForm(QFormLayout *form) {
 	form->addRow(QStringLiteral("Seed:"), seedSpin_);
 	connect(seedSpin_, qOverload<int>(&QSpinBox::valueChanged),
 	        this, &GeneratorOverlay::schedulePreviewUpdate);
+	seedSpin_->setEnabled(false); // enabled only for Color Clusters method
 
 	// ── Invert ───────────────────────────────────────────────────────────
 	invertCheck_ = new QCheckBox(QStringLiteral("Invert depth (swap near/far)"), this);
@@ -130,6 +145,12 @@ void LayeredWallArtOverlay::buildForm(QFormLayout *form) {
 	form->addRow(QStringLiteral("Size:"), sizeSpin_);
 	connect(sizeSpin_, qOverload<double>(&QDoubleSpinBox::valueChanged),
 	        this, &GeneratorOverlay::schedulePreviewUpdate);
+
+	{
+		auto *sep = new QFrame(this);
+		sep->setFrameShape(QFrame::HLine);
+		form->addRow(sep);
+	}
 
 	// ── Contour quality ──────────────────────────────────────────────────
 	simplifyLevelSpin_ = new QSpinBox(this);
@@ -594,7 +615,9 @@ void LayeredWallArtOverlay::commitToCanvas() {
 	if (!h->hasStructuredDoc()) return;
 	if (sourceImage_.isNull()) return;
 
+	QApplication::setOverrideCursor(Qt::WaitCursor);
 	const auto paths = computePaths(snapshotParams());
+	QApplication::restoreOverrideCursor();
 	if (paths.isEmpty()) return;
 
 	laserapp::SvgDocument before = h->currentDocument();

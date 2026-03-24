@@ -14,6 +14,8 @@
 #include <QPen>
 #include <QSettings>
 #include <QSizePolicy>
+#include <QApplication>
+#include <QFrame>
 #include <QStandardPaths>
 #include <QTransform>
 
@@ -53,7 +55,7 @@ void MandalaSilhouetteOverlay::buildForm(QFormLayout *form) {
 	chooseImageBtn_ = new QPushButton(QStringLiteral("Choose…"), pickerRow);
 	imageNameLabel_ = new QLabel(QStringLiteral("(no image)"), pickerRow);
 	imageNameLabel_->setWordWrap(false);
-	imageNameLabel_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+	imageNameLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
 	hl->addWidget(chooseImageBtn_);
 	hl->addWidget(imageNameLabel_);
 	form->addRow(QStringLiteral("Image:"), pickerRow);
@@ -67,13 +69,21 @@ void MandalaSilhouetteOverlay::buildForm(QFormLayout *form) {
 		    QStringLiteral("Images (*.png *.jpg *.jpeg *.bmp *.tiff *.webp);;All Files (*)"));
 		if (path.isEmpty()) return;
 		QImage img(path);
-		if (img.isNull()) return;
+		if (img.isNull()) {
+			statusLabel_->setText(QStringLiteral("Failed to load image \u2014 unsupported format"));
+			statusLabel_->setStyleSheet(QStringLiteral("color: rgba(255,140,60,0.9); font-size: 11px;"));
+			return;
+		}
 		sourceImage_ = img;
 		imagePath_   = path;
 		imageNameLabel_->setText(QFileInfo(path).fileName());
 		schedulePreviewUpdate();
 	});
-
+	{
+		auto *sep = new QFrame(this);
+		sep->setFrameShape(QFrame::HLine);
+		form->addRow(sep);
+	}
 	// ── Silhouette extraction ─────────────────────────────────────────────
 	thresholdSpin_ = new QSpinBox(this);
 	thresholdSpin_->setRange(0, 255);
@@ -97,7 +107,11 @@ void MandalaSilhouetteOverlay::buildForm(QFormLayout *form) {
 	form->addRow(QStringLiteral("Size:"), sizeSpin_);
 	connect(sizeSpin_, qOverload<double>(&QDoubleSpinBox::valueChanged),
 	        this, &GeneratorOverlay::schedulePreviewUpdate);
-
+	{
+		auto *sep = new QFrame(this);
+		sep->setFrameShape(QFrame::HLine);
+		form->addRow(sep);
+	}
 	// ── Mandala parameters ───────────────────────────────────────────────
 	symmetrySpin_ = new QSpinBox(this);
 	symmetrySpin_->setRange(3, 24);
@@ -133,7 +147,7 @@ void MandalaSilhouetteOverlay::buildForm(QFormLayout *form) {
 	strokeWeightSpin_->setRange(0.5, 3.0);
 	strokeWeightSpin_->setDecimals(1);
 	strokeWeightSpin_->setSingleStep(0.1);
-	strokeWeightSpin_->setSuffix(QStringLiteral("x"));
+	strokeWeightSpin_->setSuffix(QStringLiteral("\u00d7"));
 	strokeWeightSpin_->setToolTip(
 	    QStringLiteral("Line thickness multiplier for mandala strokes.\n"
 	                   "1.0x = default; 0.5x = finer lines; 3.0x = thick engrave traces."));
@@ -261,21 +275,25 @@ QPainterPath MandalaSilhouetteOverlay::buildMandalaPath(const Params &p,
 				const double frac  = (detail == 1) ? 0.5 : (d + 1.0) / (detail + 1.0);
 				const double angle = sectorAngle * frac;
 				const double cosA = std::cos(angle), sinA = std::sin(angle);
-				const double pointR  = innerR + ringWidth * 0.10;
-				const double bulgeR  = outerR - ringWidth * 0.05;
-				const double bWidth  = ringWidth * 0.22;
-				const double mBulgeR = (pointR + bulgeR) * 0.55;
-				const QPointF pointed  (cx + pointR  * cosA, cy + pointR  * sinA);
-				const QPointF roundCtr (cx + bulgeR  * cosA, cy + bulgeR  * sinA);
-				const QPointF cpLeft   (cx + mBulgeR * cosA + bWidth * 0.7 * (-sinA),
-				                        cy + mBulgeR * sinA + bWidth * 0.7 * cosA);
-				const QPointF cpRight  (cx + mBulgeR * cosA - bWidth * 0.7 * (-sinA),
-				                        cy + mBulgeR * sinA - bWidth * 0.7 * cosA);
-				// Two mirrored quadratic-like curves form a closed teardrop:
-				// pointed (tip) → rounded apex via left bias, then back via right bias
+				const double pointR = innerR + ringWidth * 0.10;
+				const double bulgeR = outerR - ringWidth * 0.05;
+				const double bWidth = ringWidth * 0.22;
+				const QPointF pointed  (cx + pointR * cosA, cy + pointR * sinA);
+				const QPointF roundCtr (cx + bulgeR * cosA, cy + bulgeR * sinA);
+				// Four distinct handles give proper teardrop curvature:
+				// h1 departs pointed slightly left; h2 arrives roundCtr fully left
+				const QPointF h1(cx + (pointR + ringWidth * 0.2) * cosA + bWidth * 0.35 * (-sinA),
+				                 cy + (pointR + ringWidth * 0.2) * sinA + bWidth * 0.35 * cosA);
+				const QPointF h2(cx + bulgeR * cosA + bWidth * (-sinA),
+				                 cy + bulgeR * sinA + bWidth * cosA);
+				// h3 departs roundCtr fully right; h4 arrives pointed slightly right
+				const QPointF h3(cx + bulgeR * cosA - bWidth * (-sinA),
+				                 cy + bulgeR * sinA - bWidth * cosA);
+				const QPointF h4(cx + (pointR + ringWidth * 0.2) * cosA - bWidth * 0.35 * (-sinA),
+				                 cy + (pointR + ringWidth * 0.2) * sinA - bWidth * 0.35 * cosA);
 				sectorPath.moveTo(pointed);
-				sectorPath.cubicTo(cpLeft,  cpLeft,  roundCtr);
-				sectorPath.cubicTo(cpRight, cpRight, pointed);
+				sectorPath.cubicTo(h1, h2, roundCtr); // pointed → rounded apex, left curve
+				sectorPath.cubicTo(h3, h4, pointed);  // rounded apex → pointed, right curve
 			}
 			break;
 		}
@@ -542,7 +560,7 @@ void MandalaSilhouetteOverlay::onPreviewReady() {
 
 	if (paths.isEmpty()) {
 		preview->clearExternalPreview(this, previewId());
-		statusLabel_->setText(QStringLiteral("No silhouette found \u2014 adjust threshold or invert"));
+		statusLabel_->setText(QStringLiteral("No result \u2014 try adjusting threshold, stroke weight or symmetry"));
 		statusLabel_->setStyleSheet(QStringLiteral("color: rgba(255,140,60,0.9); font-size: 11px;"));
 		return;
 	}
@@ -569,7 +587,9 @@ void MandalaSilhouetteOverlay::commitToCanvas() {
 	if (!h->hasStructuredDoc()) return;
 	if (sourceImage_.isNull()) return;
 
+	QApplication::setOverrideCursor(Qt::WaitCursor);
 	const auto paths = computePaths(snapshotParams());
+	QApplication::restoreOverrideCursor();
 	if (paths.isEmpty()) return;
 
 	const int nLayers = static_cast<int>(paths.size());
