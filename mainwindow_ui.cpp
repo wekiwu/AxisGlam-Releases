@@ -366,6 +366,8 @@ void MainWindow::createStatusBar() {
 	setChipActive(cameraStatusChip_, false);
 
 	sb->addPermanentWidget(cameraStatusChip_);
+
+	updateAutomaticPartAlignmentStatusChip();
 #endif
 
 
@@ -1622,6 +1624,8 @@ void MainWindow::setToolActionsEnabled(bool enabled) {
 	if (generateMazeAction_) generateMazeAction_->setEnabled(true);
 	if (generateFractalAction_) generateFractalAction_->setEnabled(true);
 	if (generateMandalaAction_) generateMandalaAction_->setEnabled(true);
+	if (generateLayeredWallArtAction_) generateLayeredWallArtAction_->setEnabled(true);
+	if (generateMandalaSilhouetteAction_) generateMandalaSilhouetteAction_->setEnabled(true);
 	if (generateStencilTextAction_) generateStencilTextAction_->setEnabled(true);
 	if (generateDovetailJointAction_) generateDovetailJointAction_->setEnabled(true);
 	if (generateSlotTabJointAction_) generateSlotTabJointAction_->setEnabled(true);

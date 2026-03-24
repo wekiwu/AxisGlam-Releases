@@ -88,7 +88,7 @@ MainWindow::PivotPoint MainWindow::currentFlipPivot() const {
 	return MainWindow::PivotPoint(v);
 }
 
-void MainWindow::applyGlobalTransformToDocument(laserapp::SvgDocument &doc, const QTransform &t) {
+void MainWindow::applyGlobalTransformToDocument(laserapp::SvgDocument &doc, const QTransform &t) const {
 	for (auto &shape : doc.shapes) {
 		QTransform old;
 		old.translate(shape.translate.x(), shape.translate.y());

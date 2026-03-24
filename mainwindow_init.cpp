@@ -2533,7 +2533,7 @@ MainWindow::MainWindow() {
 
 	// === Phase 2: Trigger auto-discovery if machine library is empty ===
 	QTimer::singleShot(500, this, [this]() {
-		if (ProfilesManager::instance().machines().isEmpty()) {
+		if (ProfilesManager::instance().machines().isEmpty() && !isDiscoveredMachinesCompartmentSuppressed()) {
 #ifdef QT_DEBUG
 			qDebug() << "[AutoDiscovery] Machine library is empty, starting auto-discovery on startup";
 #endif
@@ -2554,11 +2554,16 @@ MainWindow::MainWindow() {
 				}
 #else
 				discoveredMachinesCompartment_->resize(400, 350);
-				discoveredMachinesCompartment_->show();
-				discoveredMachinesCompartment_->setVisible(true);
 				discoveredMachinesCompartment_->move(this->width() / 2 - 200, this->height() / 2 - 175);
 #endif
-				discoveredMachinesCompartment_->raise();
+				if (compartmentManager_) {
+					compartmentManager_->setCompartmentVisible(QStringLiteral("DiscoveredMachines"), true);
+					compartmentManager_->raiseCompartment(QStringLiteral("DiscoveredMachines"));
+				} else {
+					discoveredMachinesCompartment_->show();
+					discoveredMachinesCompartment_->setVisible(true);
+					discoveredMachinesCompartment_->raise();
+				}
 				discoveredMachinesCompartment_->activateWindow();
 				// Start network scan to find machines
 				QTimer::singleShot(100, discoveredMachinesCompartment_, &DiscoveredMachinesCompartment::startAutoDiscoveryScan);

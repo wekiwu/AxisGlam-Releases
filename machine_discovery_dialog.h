@@ -12,6 +12,7 @@
 #include <QVector>
 #include <memory>
 #include <algorithm>
+#include <QNetworkAccessManager>
 #include "profiles_manager.h"
 #include "grbl_settings_parser.h"
 #include "machine_database.h"
@@ -56,6 +57,8 @@ private:
 	void setupUi();
 	void scanSerialPorts();
 	void scanNetwork();
+	void probeNetworkHost(const QString &host);
+	void finishNetworkProbe();
 	void onScanComplete();
 	void onMachineSelected();
 	void onAddMachine();
@@ -87,4 +90,8 @@ private:
 	int portsScanned_ = 0;
 	int portsTotal_ = 0;
 	QTimer *timeoutTimer_ = nullptr;
+	// Network scan state
+	QNetworkAccessManager *networkNam_ = nullptr;
+	int networkPending_ = 0;
+	QSet<QString> networkProbed_;
 };

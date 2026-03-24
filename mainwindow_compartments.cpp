@@ -1008,6 +1008,8 @@ void MainWindow::createRightRailCompartment() {
 		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Maze"), generateMazeAction_);
 		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Fractal"), generateFractalAction_);
 		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Mandala"), generateMandalaAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Mandala Silhouette"), generateMandalaSilhouetteAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Layered Wall Art"), generateLayeredWallArtAction_);
 		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Geometric Star"), generateGeometricStarAction_);
 
 		// Gears & Mechanical
@@ -1495,16 +1497,27 @@ void MainWindow::createMachineManagerCompartment() {
 			bool shouldShow = discoveredMachinesCompartment_ && !discoveredMachinesCompartment_->isVisible();
 			
 			if (shouldShow && canvasContainer_) {
+				setDiscoveredMachinesCompartmentSuppressed(false);
 				int centerX = canvasContainer_->width() / 2;
 				int startY = 150;
 				if (discoveredMachinesCompartment_) {
 					discoveredMachinesCompartment_->move(centerX - 210, startY);
-					discoveredMachinesCompartment_->setVisible(true);
-					discoveredMachinesCompartment_->raise();
+					if (compartmentManager_) {
+						compartmentManager_->setCompartmentVisible(QStringLiteral("DiscoveredMachines"), true);
+						compartmentManager_->raiseCompartment(QStringLiteral("DiscoveredMachines"));
+					} else {
+						discoveredMachinesCompartment_->setVisible(true);
+						discoveredMachinesCompartment_->raise();
+					}
 				}
 			} else {
 				if (discoveredMachinesCompartment_) {
-					discoveredMachinesCompartment_->setVisible(false);
+					setDiscoveredMachinesCompartmentSuppressed(true);
+					if (compartmentManager_) {
+						compartmentManager_->setCompartmentVisible(QStringLiteral("DiscoveredMachines"), false);
+					} else {
+						discoveredMachinesCompartment_->setVisible(false);
+					}
 				}
 			}
 		});
@@ -1613,6 +1626,24 @@ void MainWindow::createDiscoveredMachinesCompartment() {
 				machineEditorCompartment_->raise();
 			}
 		});
+		connect(discoveredMachinesCompartment_, &DiscoveredMachinesCompartment::closeRequested,
+				this, [this]() {
+			if (!discoveredMachinesCompartment_) return;
+			setDiscoveredMachinesCompartmentSuppressed(true);
+			if (compartmentManager_) {
+				compartmentManager_->setCompartmentVisible(QStringLiteral("DiscoveredMachines"), false);
+			} else {
+				discoveredMachinesCompartment_->setVisible(false);
+			}
+		});
+		if (compartmentManager_) {
+			connect(compartmentManager_, &CanvasCompartmentManager::compartmentDismissed,
+					this, [this](const QString &id) {
+				if (id == QStringLiteral("DiscoveredMachines")) {
+					setDiscoveredMachinesCompartmentSuppressed(true);
+				}
+			});
+		}
 		
 		// Register with compartment manager
 		if (compartmentManager_) {
@@ -1624,6 +1655,16 @@ void MainWindow::createDiscoveredMachinesCompartment() {
 		discoveredMachinesCompartment_->setVisible(false);
 		discoveredMachinesCompartment_->raise();
 	}
+
+bool MainWindow::isDiscoveredMachinesCompartmentSuppressed() const {
+	QSettings settings("AxisGlam", "AxisGlam");
+	return settings.value(QStringLiteral("ui/discoveredMachinesSuppressed"), false).toBool();
+}
+
+void MainWindow::setDiscoveredMachinesCompartmentSuppressed(bool suppressed) const {
+	QSettings settings("AxisGlam", "AxisGlam");
+	settings.setValue(QStringLiteral("ui/discoveredMachinesSuppressed"), suppressed);
+}
 
 void MainWindow::createMachineEditorCompartment() {
 		// Create the machine editor compartment

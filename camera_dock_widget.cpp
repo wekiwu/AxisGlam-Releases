@@ -16,6 +16,7 @@
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QMessageBox>
+#include <QDateTime>
 
 // ─── Construction ─────────────────────────────────────────────────────────────
 
@@ -49,6 +50,82 @@ CameraDockWidget::CameraDockWidget(laserapp::CameraManager *mgr,
 
 void CameraDockWidget::setRegistrationScenePoints(const QVector<QPointF> &pts) {
 	registrationScenePts_ = pts;
+}
+
+bool CameraDockWidget::preferredRegisteredCamera(const QString &preferredSourceId, QString *sourceId, QImage *frame, QTransform *imageToScene) const {
+	AlignmentCameraSnapshot snapshot;
+	if (!preferredRegisteredCameraSnapshot(preferredSourceId, &snapshot)) {
+		return false;
+	}
+	if (sourceId) {
+		*sourceId = snapshot.sourceId;
+	}
+	if (frame) {
+		*frame = snapshot.frame;
+	}
+	if (imageToScene) {
+		*imageToScene = snapshot.imageToScene;
+	}
+	return true;
+}
+
+bool CameraDockWidget::preferredRegisteredCameraSnapshot(const QString &preferredSourceId, AlignmentCameraSnapshot *snapshot) const {
+	const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+	auto fillFromTab = [&](const QString &id) -> bool {
+		auto it = tabs_.constFind(id);
+		if (it == tabs_.cend()) {
+			return false;
+		}
+		const CameraTabState &tab = it.value();
+		if (!tab.hasRegistration || tab.lastFrame.isNull()) {
+			return false;
+		}
+		if (snapshot) {
+			snapshot->sourceId = id;
+			snapshot->displayName = id;
+			if (auto *source = mgr_ ? mgr_->source(id) : nullptr) {
+				const QString displayName = source->info().displayName.trimmed();
+				if (!displayName.isEmpty()) {
+					snapshot->displayName = displayName;
+				}
+			}
+			snapshot->frame = tab.lastFrame;
+			snapshot->imageToScene = tab.imageToScene;
+			snapshot->sourceState = tab.sourceState;
+			snapshot->frameAgeMs = tab.lastFrameTimestampMs > 0 ? std::max<qint64>(0, nowMs - tab.lastFrameTimestampMs) : -1;
+			snapshot->registrationAgeMs = tab.lastRegistrationTimestampMs > 0 ? std::max<qint64>(0, nowMs - tab.lastRegistrationTimestampMs) : -1;
+			snapshot->hasFreshFrame = snapshot->frameAgeMs >= 0 && snapshot->frameAgeMs <= 2500;
+			snapshot->hasRecentRegistration = snapshot->registrationAgeMs >= 0 && snapshot->registrationAgeMs <= (15 * 60 * 1000);
+		}
+		return true;
+	};
+
+	if (!preferredSourceId.trimmed().isEmpty()) {
+		return fillFromTab(preferredSourceId.trimmed());
+	}
+
+	const laserapp::CameraRole preferredRoles[] = {
+		laserapp::CameraRole::Alignment,
+		laserapp::CameraRole::Overview,
+		laserapp::CameraRole::CloseUp,
+		laserapp::CameraRole::Auxiliary,
+	};
+
+	for (laserapp::CameraRole role : preferredRoles) {
+		for (auto *src : mgr_->sourcesByRole(role)) {
+			if (src && fillFromTab(src->info().id)) {
+				return true;
+			}
+		}
+	}
+
+	for (auto it = tabs_.cbegin(); it != tabs_.cend(); ++it) {
+		if (fillFromTab(it.key())) {
+			return true;
+		}
+	}
+
+	return false;
 }
 
 // ─── Tab creation ─────────────────────────────────────────────────────────────
@@ -204,6 +281,7 @@ void CameraDockWidget::onSourceRemoved(const QString &id) {
 void CameraDockWidget::onFrameReady(const QString &id, const QImage &frame) {
 	auto it = tabs_.find(id);
 	if (it == tabs_.end()) return;
+	it.value().lastFrameTimestampMs = QDateTime::currentMSecsSinceEpoch();
 	updatePreview(it.value(), frame);
 }
 
@@ -211,6 +289,7 @@ void CameraDockWidget::onStateChanged(const QString &id,
 									   laserapp::CameraSource::State state) {
 	auto it = tabs_.find(id);
 	if (it == tabs_.end()) return;
+	it.value().sourceState = state;
 	updateStatusLabel(it.value(), state);
 }
 
@@ -271,6 +350,7 @@ void CameraDockWidget::onRegister(const QString &id) {
 	}
 
 	tab.hasRegistration = true;
+	tab.lastRegistrationTimestampMs = QDateTime::currentMSecsSinceEpoch();
 	tab.clearRegBtn->setEnabled(true);
 	tab.statusLabel->setText(tr("Registered (%1 points)").arg(imgPts.size()));
 
@@ -289,6 +369,7 @@ void CameraDockWidget::onClearRegistration(const QString &id) {
 	auto &tab = it.value();
 	tab.hasRegistration = false;
 	tab.imageToScene.reset();
+	tab.lastRegistrationTimestampMs = 0;
 	tab.clearRegBtn->setEnabled(false);
 	tab.statusLabel->setText(tr("Registration cleared"));
 }

@@ -39,6 +39,7 @@ signals:
 	void machineAdded(const QString &machineName);
 	void machineConfigured(const QString &machineId);
 	void manualCreateRequested();
+	void closeRequested();
 
 private:
 	void createContent() override;

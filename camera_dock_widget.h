@@ -10,6 +10,7 @@
 #include <QMap>
 #include <QImage>
 #include <QTransform>
+#include <QtGlobal>
 
 class QTabWidget;
 class QLabel;
@@ -43,6 +44,21 @@ struct CameraTabState {
 	QVector<LaserAppDetectedFiducial> detectedFiducials;
 	QTransform imageToScene;
 	bool hasRegistration = false;
+	qint64 lastFrameTimestampMs = 0;
+	qint64 lastRegistrationTimestampMs = 0;
+	laserapp::CameraSource::State sourceState = laserapp::CameraSource::State::Disconnected;
+};
+
+struct AlignmentCameraSnapshot {
+	QString sourceId;
+	QString displayName;
+	QImage frame;
+	QTransform imageToScene;
+	laserapp::CameraSource::State sourceState = laserapp::CameraSource::State::Disconnected;
+	qint64 frameAgeMs = -1;
+	qint64 registrationAgeMs = -1;
+	bool hasFreshFrame = false;
+	bool hasRecentRegistration = false;
 };
 
 /// Multi-camera dock widget that replaces the single-camera inline dock.
@@ -58,6 +74,10 @@ public:
 
 	/// Set the scene points used for 2/3/4-point registration.
 	void setRegistrationScenePoints(const QVector<QPointF> &pts);
+
+	/// Returns the best available registered camera snapshot for automatic alignment.
+	bool preferredRegisteredCamera(const QString &preferredSourceId, QString *sourceId, QImage *frame, QTransform *imageToScene) const;
+	bool preferredRegisteredCameraSnapshot(const QString &preferredSourceId, AlignmentCameraSnapshot *snapshot) const;
 
 signals:
 	/// Emitted when the user clicks inside the camera overlay on the canvas.

@@ -65,38 +65,50 @@ void DiscoveredMachinesCompartment::setupDiscoveredSection() {
 	QVBoxLayout *mainLayout = qobject_cast<QVBoxLayout*>(contentLayout());
 	if (!mainLayout) return;
 
-	// Header with count (and close button on Android)
-#ifdef Q_OS_ANDROID
+	// Header with count and explicit close control.
 	{
 		auto *headerRow = new QHBoxLayout();
 		headerRow->setContentsMargins(0, 0, 0, 0);
+#ifdef Q_OS_ANDROID
 		headerRow->setSpacing(0);
-		discoveredHeader_ = new QLabel("Discovered (0)");
-		discoveredHeader_->setStyleSheet(
-			"color: rgba(255,152,0,0.95); font-weight: 700; font-size: 8pt;"
-		);
-		discoveredHeader_->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+#else
+		headerRow->setSpacing(6);
+#endif
+	discoveredHeader_ = new QLabel("Discovered (0)");
+	discoveredHeader_->setStyleSheet(
+	#ifdef Q_OS_ANDROID
+		"color: rgba(255,152,0,0.95); font-weight: 700; font-size: 8pt;"
+	#else
+		"color: rgba(255,152,0,0.95); font-weight: 700; font-size: 9pt;"
+	#endif
+	);
+	discoveredHeader_->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
 		headerRow->addWidget(discoveredHeader_, 1);
 
 		auto *closeBtn = new QPushButton("X");
+		closeBtn->setCursor(Qt::PointingHandCursor);
+		closeBtn->setFocusPolicy(Qt::NoFocus);
+		closeBtn->setToolTip(QStringLiteral("Close"));
+#ifdef Q_OS_ANDROID
 		closeBtn->setFixedSize(22, 22);
 		closeBtn->setStyleSheet(
 			"QPushButton { background: rgba(255,60,60,0.15); color: rgba(255,100,100,0.9);"
 			" border: 1px solid rgba(255,60,60,0.3); border-radius: 11px; font-size: 12px; font-weight: bold; padding: 0; }"
 			"QPushButton:pressed { background: rgba(255,60,60,0.35); }"
 		);
-		connect(closeBtn, &QPushButton::clicked, this, [this]() { hide(); });
-		headerRow->addWidget(closeBtn);
+#else
+		closeBtn->setFixedSize(20, 20);
+		closeBtn->setStyleSheet(
+			"QPushButton { background: rgba(255,60,60,0.12); color: rgba(255,120,120,0.92);"
+			" border: 1px solid rgba(255,60,60,0.22); border-radius: 10px; font-size: 10px; font-weight: 700; padding: 0; }"
+			"QPushButton:hover { background: rgba(255,60,60,0.2); border-color: rgba(255,90,90,0.38); }"
+			"QPushButton:pressed { background: rgba(255,60,60,0.3); }"
+		);
+#endif
+		connect(closeBtn, &QPushButton::clicked, this, &DiscoveredMachinesCompartment::closeRequested);
+		headerRow->addWidget(closeBtn, 0, Qt::AlignVCenter);
 		mainLayout->addLayout(headerRow);
 	}
-#else
-	discoveredHeader_ = new QLabel("Discovered (0)");
-	discoveredHeader_->setStyleSheet(
-		"color: rgba(255,152,0,0.95); font-weight: 700; font-size: 9pt;"
-	);
-	discoveredHeader_->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-	mainLayout->addWidget(discoveredHeader_);
-#endif
 
 	// Scan button
 	scanBtn_ = new QPushButton("Scan for Devices");

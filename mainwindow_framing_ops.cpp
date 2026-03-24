@@ -16,6 +16,15 @@
 void MainWindow::frameActiveMachine() {
 	const SendMethod method = activeMachinePreferredSendMethod();
 	if (method == SendMethod::XtoolWifi) {
+		if (structuredDoc_.has_value()) {
+			laserapp::SvgDocument alignedDoc = *structuredDoc_;
+			prepareAutomaticPartAlignment(*structuredDoc_, &alignedDoc, nullptr);
+			const QRectF alignedBounds = documentBoundsInScene(alignedDoc);
+			if (alignedBounds.isValid() && !alignedBounds.isEmpty()) {
+				frameXtoolWifiBounds(alignedBounds);
+				return;
+			}
+		}
 		frameXtoolWifi();
 		return;
 	}
@@ -27,13 +36,18 @@ void MainWindow::frameActiveMachine() {
 				statusBar()->showMessage("No document available.", 5000);
 				return;
 			}
-			const QRectF docBounds = documentBoundsInScene(*structuredDoc_);
+			laserapp::SvgDocument alignedDoc = *structuredDoc_;
+			const bool aligned = prepareAutomaticPartAlignment(*structuredDoc_, &alignedDoc, nullptr);
+			const QRectF docBounds = documentBoundsInScene(alignedDoc);
 			if (docBounds.isEmpty()) {
 				statusBar()->showMessage("No shapes to frame.", 5000);
 				return;
 			}
 			if (ctrl->frame(docBounds, 1000.0)) {
-				statusBar()->showMessage(QString("%1: Framing...").arg(ctrl->displayName()), 5000);
+				statusBar()->showMessage(
+					aligned ? QString("%1: Framing camera-aligned job...").arg(ctrl->displayName())
+							 : QString("%1: Framing...").arg(ctrl->displayName()),
+					5000);
 			} else {
 				statusBar()->showMessage(QString("%1: Frame failed").arg(ctrl->displayName()), 5000);
 			}
@@ -228,8 +242,11 @@ void MainWindow::enqueueFrameRectJob() {
 			return;
 		}
 
+		laserapp::SvgDocument alignedDoc = *structuredDoc_;
+		prepareAutomaticPartAlignment(*structuredDoc_, &alignedDoc, nullptr);
+
 		// Compute full document bounds from scene paths
-		const QRectF docBounds = documentBoundsInScene(*structuredDoc_);
+		const QRectF docBounds = documentBoundsInScene(alignedDoc);
 		if (docBounds.isEmpty()) {
 			statusBar()->showMessage("No shapes to frame.", 5000);
 			return;
@@ -384,31 +401,32 @@ void MainWindow::showFrameSettingsDialog() {
 
 
 void MainWindow::enqueueFrameJobBounds() {
+		const QRectF frameBounds = automaticPartAlignment_.active ? automaticPartAlignment_.alignedBounds : QRectF();
 		// Check for xTool Wi-Fi first
 		const SendMethod method = activeMachinePreferredSendMethod();
 		if (method == SendMethod::XtoolWifi && xtoolWifiConnected_) {
-			if (!runJobLastHasBounds_) {
+			if (frameBounds.isEmpty() && !runJobLastHasBounds_) {
 				refreshRunJobDock(true);
 			}
-			if (!runJobLastHasBounds_) {
+			if (frameBounds.isEmpty() && !runJobLastHasBounds_) {
 				statusBar()->showMessage("No job bounds available. Click Update first.", 5000);
 				return;
 			}
-			frameXtoolWifiBounds(runJobLastBounds_);
+			frameXtoolWifiBounds(frameBounds.isEmpty() ? runJobLastBounds_ : frameBounds);
 			return;
 		}
 
 		// Try active controller next
 		if (auto *ctrl = getActiveController()) {
 			if (ctrl->connectionState() == laserapp::ConnectionState::Connected) {
-				if (!runJobLastHasBounds_) {
+				if (frameBounds.isEmpty() && !runJobLastHasBounds_) {
 					refreshRunJobDock(true);
 				}
-				if (!runJobLastHasBounds_) {
+				if (frameBounds.isEmpty() && !runJobLastHasBounds_) {
 					statusBar()->showMessage("No job bounds available. Click Update first.", 5000);
 					return;
 				}
-				if (ctrl->frame(runJobLastBounds_, 1000.0)) {
+				if (ctrl->frame(frameBounds.isEmpty() ? runJobLastBounds_ : frameBounds, 1000.0)) {
 					statusBar()->showMessage(QString("%1: Framing job bounds...").arg(ctrl->displayName()), 5000);
 				} else {
 					statusBar()->showMessage(QString("%1: Frame failed").arg(ctrl->displayName()), 5000);
@@ -426,10 +444,10 @@ void MainWindow::enqueueFrameJobBounds() {
 			statusBar()->showMessage("Already sending. Cancel or wait for completion.", 5000);
 			return;
 		}
-		if (!runJobLastHasBounds_) {
+		if (frameBounds.isEmpty() && !runJobLastHasBounds_) {
 			refreshRunJobDock(true);
 		}
-		if (!runJobLastHasBounds_) {
+		if (frameBounds.isEmpty() && !runJobLastHasBounds_) {
 
 			statusBar()->showMessage("No job bounds available. Click Update first.", 5000);
 
@@ -439,7 +457,7 @@ void MainWindow::enqueueFrameJobBounds() {
 
 		QString warnings;
 
-		const QString gcode = buildFrameGcodeForBoundsMm(runJobLastBounds_, &warnings);
+		const QString gcode = buildFrameGcodeForBoundsMm(frameBounds.isEmpty() ? runJobLastBounds_ : frameBounds, &warnings);
 
 		if (gcode.isEmpty()) {
 
@@ -468,14 +486,15 @@ void MainWindow::enqueueFrameOutline() {
 		// Check for xTool Wi-Fi first - fall back to bounds frame for outlines
 		const SendMethod method = activeMachinePreferredSendMethod();
 		if (method == SendMethod::XtoolWifi && xtoolWifiConnected_) {
-			if (!runJobLastHasBounds_) {
+			const QRectF frameBounds = automaticPartAlignment_.active ? automaticPartAlignment_.alignedBounds : QRectF();
+			if (frameBounds.isEmpty() && !runJobLastHasBounds_) {
 				refreshRunJobDock(true);
 			}
-			if (!runJobLastHasBounds_) {
+			if (frameBounds.isEmpty() && !runJobLastHasBounds_) {
 				statusBar()->showMessage("No job bounds available. Click Update first.", 5000);
 				return;
 			}
-			frameXtoolWifiBounds(runJobLastBounds_);
+			frameXtoolWifiBounds(frameBounds.isEmpty() ? runJobLastBounds_ : frameBounds);
 			return;
 		}
 
@@ -507,14 +526,15 @@ void MainWindow::enqueueFrameOutline() {
 				} else {
 					// For non-streaming controllers (Ruida, Galvo, etc.), fall back to bounds frame
 					// (these controllers don't support arbitrary path streaming)
-					if (!runJobLastHasBounds_) {
+					const QRectF frameBounds = automaticPartAlignment_.active ? automaticPartAlignment_.alignedBounds : QRectF();
+					if (frameBounds.isEmpty() && !runJobLastHasBounds_) {
 						refreshRunJobDock(true);
 					}
-					if (!runJobLastHasBounds_) {
+					if (frameBounds.isEmpty() && !runJobLastHasBounds_) {
 						statusBar()->showMessage("No job bounds available. Click Update first.", 5000);
 						return;
 					}
-					if (ctrl->frame(runJobLastBounds_, 1000.0)) {
+					if (ctrl->frame(frameBounds.isEmpty() ? runJobLastBounds_ : frameBounds, 1000.0)) {
 						statusBar()->showMessage(QString("%1: Framing bounds (outline not supported)").arg(ctrl->displayName()), 5000);
 					} else {
 						statusBar()->showMessage(QString("%1: Frame failed").arg(ctrl->displayName()), 5000);

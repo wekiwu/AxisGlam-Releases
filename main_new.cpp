@@ -27,6 +27,8 @@
 #include <QTextStream>
 #include <QScreen>
 #include <QWindow>
+#include <QTranslator>
+#include <QLibraryInfo>
 
 // Project headers - entry point dependencies
 #include "crash_handler.h"
@@ -130,6 +132,49 @@ int main(int argc, char **argv) {
 		// Ensure app data directory exists
 		const QString appDataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
 		QDir().mkpath(appDataDir);
+
+		// ── Load translations ────────────────────────────────────────────────
+		// 1. Load Qt's own built-in UI strings (buttons, dialogs, date pickers, etc.)
+		// 2. Load the app translation file for the selected/system language.
+		{
+			QSettings langSettings("AxisGlam", "AxisGlam");
+			const QString savedLang = langSettings.value("ui/language", QString()).toString();
+
+			// Resolve locale: user override, or system locale, or fall back to "en"
+			const QString localeName = savedLang.isEmpty()
+				? QLocale::system().name()   // e.g. "de_DE", "fr_FR"
+				: savedLang;
+
+			// Qt built-in translator (buttons such as "OK", "Cancel", file dialogs, etc.)
+			auto *qtTranslator = new QTranslator(&app);
+			if (qtTranslator->load("qt_" + localeName,
+				QLibraryInfo::path(QLibraryInfo::TranslationsPath))) {
+				QCoreApplication::installTranslator(qtTranslator);
+			} else {
+				delete qtTranslator;
+			}
+
+			// App translator — looks for translations/axisglam_<locale>.qm
+			// next to the executable, then in :/translations/ (Qt resource).
+			auto *appTranslator = new QTranslator(&app);
+			const QString trDir = QCoreApplication::applicationDirPath() + "/translations";
+			const QString trName = "axisglam_" + localeName;
+			if (!appTranslator->load(trName, trDir)) {
+				// Try language-only fallback (e.g., "de" from "de_DE")
+				const QString langOnly = localeName.left(2);
+				const QString trNameFallback = "axisglam_" + langOnly;
+				if (!appTranslator->load(trNameFallback, trDir) &&
+				    !appTranslator->load(trName, ":/translations") &&
+				    !appTranslator->load(trNameFallback, ":/translations")) {
+					delete appTranslator;
+					appTranslator = nullptr;
+				}
+			}
+			if (appTranslator) {
+				QCoreApplication::installTranslator(appTranslator);
+			}
+		}
+		// ────────────────────────────────────────────────────────────────────
 
 		{
 			QSettings s("AxisGlam", "AxisGlam");

@@ -19,6 +19,13 @@
 #include <QLineEdit>
 #include <QDialogButtonBox>
 #include <cmath>
+#include <QNetworkInterface>
+#include <QNetworkRequest>
+#include <QNetworkReply>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSettings>
+#include <QProcess>
 
 MachineDiscoveryDialog::MachineDiscoveryDialog(QWidget *parent)
 	: QDialog(parent) {
@@ -174,9 +181,161 @@ void MachineDiscoveryDialog::scanSerialPorts() {
 }
 
 void MachineDiscoveryDialog::scanNetwork() {
-	// TODO: Scan for xTool WiFi, Ruida on network, Modbus TCP, etc.
-	statusLabel_->setText("Scanning network for WiFi machines...");
+	if (!networkNam_) {
+		networkNam_ = new QNetworkAccessManager(this);
+	}
+	networkPending_ = 0;
+	networkProbed_.clear();
+
+	statusLabel_->setText("Scanning network for WiFi machines\u2026");
+
+	// Collect candidate host IPs: saved xTool host + ARP cache + common suffixes
+	QStringList candidates;
+
+	QSettings s("AxisGlam", "AxisGlam");
+	const QString savedHost = s.value("machine/xtoolWifiHost", "192.168.0.80").toString();
+	if (!savedHost.isEmpty()) {
+		candidates.prepend(savedHost);
+	}
+
+	// Parse ARP cache for known LAN hosts
+	QSet<QString> arpHosts;
+#if defined(QT_FEATURE_process) && QT_FEATURE_process == 1
+	{
+		QProcess proc;
+#if defined(Q_OS_WIN)
+		proc.start("arp", {"-a"});
+#else
+		proc.start("/bin/sh", {"-c", "arp -an 2>/dev/null || ip neigh 2>/dev/null"});
+#endif
+		if (proc.waitForFinished(400)) {
+			const QString out = QString::fromLocal8Bit(proc.readAllStandardOutput());
+			QRegularExpression ipRe("(\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3})");
+			auto it = ipRe.globalMatch(out);
+			while (it.hasNext()) {
+				arpHosts.insert(it.next().captured(0));
+			}
+		}
+	}
+#endif
+	for (const QString &h : std::as_const(arpHosts)) {
+		if (!candidates.contains(h)) candidates.append(h);
+	}
+
+	// Add common default controller IPs (.1 / .100 / .200 / .254 per subnet)
+	const auto interfaces = QNetworkInterface::allInterfaces();
+	for (const auto &iface : interfaces) {
+		if (!(iface.flags() & QNetworkInterface::IsUp)) continue;
+		if (iface.flags() & QNetworkInterface::IsLoopBack) continue;
+		for (const auto &entry : iface.addressEntries()) {
+			if (entry.ip().protocol() != QAbstractSocket::IPv4Protocol) continue;
+			const QString ip = entry.ip().toString();
+			if (ip.startsWith("169.254.")) continue;
+			const int lastDot = ip.lastIndexOf('.');
+			if (lastDot < 0) continue;
+			const QString base = ip.left(lastDot + 1);
+			for (int suffix : {1, 100, 200, 254}) {
+				const QString h = base + QString::number(suffix);
+				if (!candidates.contains(h)) candidates.append(h);
+			}
+		}
+	}
+
+	// Probe each candidate on common laser-controller HTTP ports
+	for (const QString &host : std::as_const(candidates)) {
+		probeNetworkHost(host);
+	}
+
+	if (networkPending_ == 0) {
+		// Nothing to probe - finish gracefully
+		statusLabel_->setText("No local network detected.");
+	}
 }
+
+void MachineDiscoveryDialog::probeNetworkHost(const QString &host) {
+	if (networkProbed_.contains(host)) return;
+	networkProbed_.insert(host);
+
+	// Try common xTool / GRBL WiFi / LaserBox HTTP endpoints
+	const QList<QPair<int, QString>> probes = {
+		{80,   "/status"},
+		{1234, "/status"},
+		{8080, "/api/status"},
+		{80,   "/"},
+	};
+
+	for (const auto &[port, path] : probes) {
+		++networkPending_;
+		const QUrl url(QString("http://%1:%2%3").arg(host).arg(port).arg(path));
+		QNetworkRequest req(url);
+		req.setHeader(QNetworkRequest::UserAgentHeader, "AxisGlam/1.0");
+#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
+		req.setTransferTimeout(800);
+#endif
+		QNetworkReply *reply = networkNam_->get(req);
+
+		// Abort timer for older Qt versions
+		QTimer *abortTimer = new QTimer(reply);
+		abortTimer->setSingleShot(true);
+		abortTimer->start(900);
+		connect(abortTimer, &QTimer::timeout, reply, &QNetworkReply::abort);
+
+		const QString capturedHost = host;
+		connect(reply, &QNetworkReply::finished, this, [this, reply, capturedHost]() {
+			reply->deleteLater();
+			if (reply->error() == QNetworkReply::NoError) {
+				const QByteArray body = reply->readAll();
+				QJsonParseError pe;
+				const QJsonDocument doc = QJsonDocument::fromJson(body, &pe);
+
+				DiscoveredMachine dm;
+				dm.id = "net_" + capturedHost;
+				dm.connectionStr = capturedHost;
+				dm.confidence = 70;
+
+				if (pe.error == QJsonParseError::NoError && doc.isObject()) {
+					const QJsonObject obj = doc.object();
+					// xTool format: {"model":"D1","state":"idle"}
+					const QString model = obj.value("model").toString();
+					const QString state = obj.value("state").toString();
+					if (!model.isEmpty()) {
+						dm.displayName = QString("%1 (%2)").arg(model, capturedHost);
+						dm.machineType = "xtool_wifi";
+						dm.details = QString("Model: %1\nState: %2").arg(model, state);
+						dm.confidence = 95;
+					} else {
+						dm.displayName = QString("WiFi Machine (%1)").arg(capturedHost);
+						dm.machineType = "grbl_laser";
+						dm.details = body.left(200);
+					}
+				} else {
+					// Non-JSON response — still a live HTTP server
+					dm.displayName = QString("Network Device (%1)").arg(capturedHost);
+					dm.machineType = "grbl_laser";
+					dm.details = "HTTP server found; may be a laser controller.";
+					dm.confidence = 50;
+				}
+
+				// Only add if not already discovered via serial
+				const bool alreadyFound = std::any_of(discovered_.begin(), discovered_.end(),
+					[&dm](const DiscoveredMachine &m) { return m.id == dm.id; });
+				if (!alreadyFound) {
+					addDiscoveredMachine(dm);
+				}
+			}
+
+			finishNetworkProbe();
+		});
+	}
+}
+
+void MachineDiscoveryDialog::finishNetworkProbe() {
+	if (--networkPending_ <= 0) {
+		networkPending_ = 0;
+		onScanComplete();
+	}
+}
+
 
 void MachineDiscoveryDialog::onScanComplete() {
 	if (timeoutTimer_) {

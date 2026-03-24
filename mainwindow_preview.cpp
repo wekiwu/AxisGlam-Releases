@@ -117,6 +117,8 @@ void MainWindow::showStructuredDoc(const laserapp::SvgDocument &doc) {
 		return;
 	}
 
+	clearAutomaticPartAlignment();
+
 	const QVector<int> prevSel = pendingReselectIndices_.isEmpty() ? preview_->selectedShapeIndices() : QVector<int>();
 
 	structuredDoc_ = doc;

@@ -474,6 +474,9 @@ private:
 	void exportSvgTextOutlined(bool forceSavePath = false);
 	void showOrderCuttingDialog();
 	bool newDocumentFromTemplate();
+	void showTemplateGallery();
+	void showKeyboardShortcutsEditor();
+	void loadSavedShortcuts();
 
 	// Job operations
 	void processJob(bool pauseAtEnd = false);
@@ -589,6 +592,8 @@ private:
 	void createMachineLibraryCompartment();
 	void createDiscoveredMachinesCompartment();
 	void createMachineEditorCompartment();
+	bool isDiscoveredMachinesCompartmentSuppressed() const;
+	void setDiscoveredMachinesCompartmentSuppressed(bool suppressed) const;
 	void createAiToolsCompartment();
 	void createRightRailCompartment();
 	void createHeightMapCompartment();
@@ -602,6 +607,14 @@ private:
 	void createCameraDock();
 	void onCameraTraceRequested(const QString &sourceId, const QImage &frame, const QTransform &imageToScene);
 	void onCameraDetectMaterial(const QString &sourceId, const QImage &frame);
+	bool automaticPartAlignmentEnabled() const;
+	void setAutomaticPartAlignmentEnabled(bool enabled) const;
+	QString preferredAutomaticPartAlignmentCamera() const;
+	void setPreferredAutomaticPartAlignmentCamera(const QString &sourceId) const;
+	bool prepareAutomaticPartAlignment(const laserapp::SvgDocument &sourceDoc, laserapp::SvgDocument *alignedDocOut = nullptr, QString *statusOut = nullptr, bool ignorePreference = false);
+	laserapp::SvgDocument applyAutomaticPartAlignment(const laserapp::SvgDocument &doc) const;
+	void clearAutomaticPartAlignment(bool clearCanvasPreview = true);
+	void updateAutomaticPartAlignmentStatusChip(const QString &statusMessage = QString());
 	void onPhotogrammetryRequested();
 	void createAiToolsDock();
 	void createShapeLibraryDock();
@@ -770,6 +783,7 @@ private:
 	QString padSerialValue(int value, int digits) const;
 	bool isDefaultSvgTemplatePlaceholderDoc() const;
 	static bool isDefaultSvgTemplatePlaceholderDoc(const laserapp::SvgDocument &doc);
+	struct AutomaticPartAlignmentState;
 	QString uniqueLayerName(const QString &baseName) const;
 	static QString uniqueLayerName(const QVector<laserapp::SvgLayer> &layers, const QString &baseName);
 	void separateImageShapesIntoOwnLayers(laserapp::SvgDocument &doc) const;
@@ -898,6 +912,7 @@ private:
 	void refreshPreview();
 	void showStructuredDoc(const laserapp::SvgDocument &doc);
 	QPainterPath shapeToScenePath(const laserapp::SvgShape &shape) const;
+	QPainterPath documentCombinedScenePath(const laserapp::SvgDocument &doc) const;
 	static bool deserializeShapesFromClipboard(const QByteArray &bytes, QVector<laserapp::SvgShape> &outShapes);
 	void updateClipboardActionEnabled();
 	void copySelectionToClipboard();
@@ -994,7 +1009,7 @@ private:
 	void applyCompactValueInputs(QWidget *root);
 	QRectF documentBoundsInScene(const laserapp::SvgDocument &doc) const;
 	static void splitToTranslateAndAffine(const QTransform &m, QPointF &outTranslate, QTransform &outAffine);
-	void applyGlobalTransformToDocument(laserapp::SvgDocument &doc, const QTransform &t);
+	void applyGlobalTransformToDocument(laserapp::SvgDocument &doc, const QTransform &t) const;
 	bool maybePromptScaleToFitWorkspace(laserapp::SvgDocument &doc, const QString &title);
 	QPointF clampTranslateToWorkspace(int shapeIndex, const QPointF &desired) const;
 
@@ -1026,11 +1041,20 @@ private:
 	void createTestGridSelection();
 
 	// Variable text and data merge
+	struct CsvFilterCondition {
+		QString field;
+		QString op;
+		QString value;
+	};
 	QString resolveVariableTextForExport(const laserapp::SvgShape &shape, int assignedSerial, const QString &layerName) const;
 	laserapp::SvgDocument buildExportDocWithVariableText(int *serialUsedOut);
 	void editVariableTextForSelection();
 	QString applyCommonPlaceholders(QString templ, const laserapp::SvgShape &shape, const laserapp::SvgDocument &doc, const QHash<QString, QString> *rowMap) const;
 	void dataMergeCsv();
+	QVector<CsvFilterCondition> loadVariableTextFilters(bool *matchAnyOut = nullptr) const;
+	void saveVariableTextFilters(const QVector<CsvFilterCondition> &filters, bool matchAny) const;
+	bool csvRowMatchesFilters(const QHash<QString, QString> &row, const QVector<CsvFilterCondition> &filters, bool matchAny) const;
+	QVector<int> filterCsvRowIndices(const QVector<QHash<QString, QString>> &rows, const QVector<CsvFilterCondition> &filters, bool matchAny) const;
 
 	// Path operations
 	void weldJoinSelection();
@@ -1047,6 +1071,8 @@ private:
 
 	// Path conversion
 	QPainterPath shapeToLocalPath(const laserapp::SvgShape &shape) const;
+	bool computeAutomaticPartAlignment(const laserapp::SvgDocument &doc, struct AutomaticPartAlignmentState &outState, QString *errorOut) const;
+	void refreshAutomaticPartAlignmentCanvasPreview();
 
 	// Document management
 	void doBoolean(BooleanOp op);
@@ -1230,6 +1256,7 @@ private:
 	QAction *openAction_ = nullptr;
 	QAction *openGcodeProcessAction_ = nullptr;
 	QAction *newAction_ = nullptr;
+	QAction *newFromTemplateAction_ = nullptr;
 	QAction *importIntoLayerAction_ = nullptr;
 	QAction *importImageIntoLayerAction_ = nullptr;
 	QAction *saveAction_ = nullptr;
@@ -1351,6 +1378,8 @@ private:
 	QAction *generateMazeAction_ = nullptr;
 	QAction *generateFractalAction_ = nullptr;
 	QAction *generateMandalaAction_ = nullptr;
+	QAction *generateLayeredWallArtAction_ = nullptr;
+	QAction *generateMandalaSilhouetteAction_ = nullptr;
 	QAction *generateStencilTextAction_ = nullptr;
 	QAction *generateDovetailJointAction_ = nullptr;
 	QAction *generateSlotTabJointAction_ = nullptr;
@@ -1632,9 +1661,31 @@ private:
 	MenuCompartment *menuCompartment_ = nullptr;
 	QToolButton *menuHamburgerBtn_ = nullptr;
 	class ScriptEditorDialog *scriptEditorDialog_ = nullptr;
+	struct AutomaticPartAlignmentState {
+		bool active = false;
+		QString cameraSourceId;
+		QString cameraDisplayName;
+		QImage frame;
+		QTransform imageToScene;
+		QTransform jobTransform;
+		QPainterPath detectedPartPath;
+		QPainterPath sourceJobPath;
+		QPainterPath alignedJobPath;
+		QRectF alignedBounds;
+		QPointF translationMm;
+		double rotationDeg = 0.0;
+		double confidence = 0.0;
+		qint64 frameAgeMs = -1;
+		qint64 registrationAgeMs = -1;
+		bool reviewRequired = false;
+		bool accepted = false;
+		QString reviewReason;
+		QString summary;
+	};
 
 	// Camera & sensor management
 	laserapp::CameraManager *cameraManager_ = nullptr;
+	AutomaticPartAlignmentState automaticPartAlignment_;
 	laserapp::SensorManager *sensorManager_ = nullptr;
 
 	// Height map & scanner

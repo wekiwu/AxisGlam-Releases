@@ -31,6 +31,8 @@
 #include "maze_overlay.h"
 #include "fractal_overlay.h"
 #include "mandala_overlay.h"
+#include "layered_wall_art_overlay.h"
+#include "mandala_silhouette_overlay.h"
 #include "stencil_text_overlay.h"
 #include "dovetail_joint_overlay.h"
 #include "slot_tab_joint_overlay.h"
@@ -245,6 +247,10 @@ GeneratorOverlay *MainWindow::createGeneratorOverlay(const QString &id) {
 		overlay = new FractalOverlay(this, canvasContainer_);
 	} else if (id == QStringLiteral("mandala")) {
 		overlay = new MandalaOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("layered-wall-art")) {
+		overlay = new LayeredWallArtOverlay(this, canvasContainer_);
+	} else if (id == QStringLiteral("mandala-silhouette")) {
+		overlay = new MandalaSilhouetteOverlay(this, canvasContainer_);
 	} else if (id == QStringLiteral("stencil-text")) {
 		overlay = new StencilTextOverlay(this, canvasContainer_);
 	} else if (id == QStringLiteral("dovetail-joint")) {

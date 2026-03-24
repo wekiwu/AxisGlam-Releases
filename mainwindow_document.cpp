@@ -18,6 +18,8 @@
 #include "pdf_import.h"
 #include "ai_import.h"
 
+#include "design_template_system.h"
+
 // Qt includes for file and document operations
 #include <QFile>
 #include <QFileDialog>
@@ -51,6 +53,11 @@
 #include <QDialogButtonBox>
 #include <QHBoxLayout>
 #include <QVBoxLayout>
+#include <QGridLayout>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QToolButton>
+#include <QFrame>
 #include "gcode_preview_view.h"
 
 // Constants
@@ -107,6 +114,165 @@ bool MainWindow::newDocumentFromTemplate() {
 
 	return true;
 
+}
+
+// ============================================================
+// TEMPLATE GALLERY
+// ============================================================
+
+void MainWindow::showTemplateGallery()
+{
+	// Lazy-initialize the template library
+	if (!templateLibrary_) {
+		templateLibrary_ = new laserapp::DesignTemplateLibrary();
+		templateLibrary_->loadBuiltinTemplates();
+	}
+
+	QDialog dlg(this);
+	dlg.setWindowTitle("New from Template");
+	dlg.resize(720, 520);
+
+	auto *root = new QVBoxLayout(&dlg);
+
+	// ── Search + category row ────────────────────────────────
+	auto *filterRow = new QHBoxLayout;
+	auto *searchEdit = new QLineEdit;
+	searchEdit->setPlaceholderText("Search templates\u2026");
+	auto *catCombo = new QComboBox;
+	catCombo->addItem("All Categories");
+	for (const QString &cat : templateLibrary_->categories())
+		catCombo->addItem(cat);
+	filterRow->addWidget(searchEdit, 1);
+	filterRow->addWidget(catCombo);
+	root->addLayout(filterRow);
+
+	// ── Scrollable card grid ─────────────────────────────────
+	auto *scroll = new QScrollArea;
+	scroll->setWidgetResizable(true);
+	auto *gridWidget = new QWidget;
+	auto *grid = new QGridLayout(gridWidget);
+	grid->setSpacing(10);
+	scroll->setWidget(gridWidget);
+	root->addWidget(scroll, 1);
+
+	// Tracks which template the user clicked
+	const laserapp::DesignTemplate *selected = nullptr;
+
+	auto populateGrid = [&](const QString &filterText, const QString &filterCat) {
+		// Clear existing buttons
+		while (QLayoutItem *item = grid->takeAt(0)) {
+			if (item->widget()) item->widget()->deleteLater();
+			delete item;
+		}
+		selected = nullptr;
+
+		QVector<const laserapp::DesignTemplate *> items;
+		if (!filterText.isEmpty()) {
+			items = templateLibrary_->searchTemplates(filterText);
+		} else if (filterCat == "All Categories") {
+			// All templates
+			for (const QString &cat : templateLibrary_->categories())
+				items += templateLibrary_->templatesByCategory(cat);
+		} else {
+			items = templateLibrary_->templatesByCategory(filterCat);
+		}
+
+		int col = 0, row = 0;
+		constexpr int kCols = 4;
+		for (const laserapp::DesignTemplate *tmpl : items) {
+			auto *btn = new QToolButton;
+			btn->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+			btn->setFixedSize(150, 120);
+			btn->setCheckable(true);
+
+			// Build label: name + canvas size hint
+			const QString label = QString("%1\n%2 \xc3\x97 %3 mm")
+				.arg(tmpl->name)
+				.arg(static_cast<int>(tmpl->canvasSize.width()))
+				.arg(static_cast<int>(tmpl->canvasSize.height()));
+			btn->setText(label);
+			btn->setToolTip(tmpl->description);
+
+			// Use thumbnail if available, otherwise a placeholder icon
+			if (!tmpl->thumbnailPng.isEmpty()) {
+				QPixmap pm;
+				pm.loadFromData(tmpl->thumbnailPng, "PNG");
+				btn->setIcon(QIcon(pm));
+				btn->setIconSize(QSize(80, 60));
+			} else {
+				// Generic document icon placeholder
+				QPixmap placeholder(80, 60);
+				placeholder.fill(QColor(60, 60, 80));
+				btn->setIcon(QIcon(placeholder));
+				btn->setIconSize(QSize(80, 60));
+			}
+
+			const laserapp::DesignTemplate *tmplPtr = tmpl;
+			connect(btn, &QToolButton::clicked, [&selected, tmplPtr, gridWidget]() {
+				// Deselect all other buttons
+				for (auto *sib : gridWidget->findChildren<QToolButton *>())
+					sib->setChecked(false);
+				selected = tmplPtr;
+			});
+
+			grid->addWidget(btn, row, col);
+			if (++col >= kCols) { col = 0; ++row; }
+		}
+	};
+
+	populateGrid(QString(), "All Categories");
+
+	connect(searchEdit, &QLineEdit::textChanged, [&](const QString &text) {
+		populateGrid(text, catCombo->currentText());
+	});
+	connect(catCombo, &QComboBox::currentTextChanged, [&](const QString &cat) {
+		populateGrid(searchEdit->text(), cat);
+	});
+
+	// ── Button row ───────────────────────────────────────────
+	auto *btnRow = new QHBoxLayout;
+	auto *openBtn = new QPushButton("Open Template");
+	openBtn->setDefault(true);
+	auto *cancelBtn = new QPushButton("Cancel");
+	btnRow->addStretch();
+	btnRow->addWidget(cancelBtn);
+	btnRow->addWidget(openBtn);
+	root->addLayout(btnRow);
+
+	connect(cancelBtn, &QPushButton::clicked, &dlg, &QDialog::reject);
+	connect(openBtn, &QPushButton::clicked, &dlg, [&]() {
+		if (selected) dlg.accept();
+	});
+
+	if (dlg.exec() != QDialog::Accepted || !selected)
+		return;
+
+	// Build a blank SVG sized to the template canvas
+	const int w = static_cast<int>(selected->canvasSize.width());
+	const int h = static_cast<int>(selected->canvasSize.height());
+	const QString svgText = QString(
+		"<svg xmlns=\"http://www.w3.org/2000/svg\" "
+		"width=\"%1mm\" height=\"%2mm\" viewBox=\"0 0 %1 %2\" "
+		"data-laserapp-layers=\"Engrave|#ffffff|engrave;Cut|#ff0000|cut\">\n"
+		"</svg>\n").arg(w).arg(h);
+
+	createNewTab();
+	if (editor_) {
+		editor_->blockSignals(true);
+		editor_->setPlainText(svgText);
+		editor_->blockSignals(false);
+	}
+	refreshPreview();
+	setDirty(false);
+	syncCurrentTabInfo();
+	updateWindowTitleFromTab();
+
+	QTimer::singleShot(0, this, [this] {
+		if (zoomFitAction_) zoomFitAction_->trigger();
+	});
+
+	statusBar()->showMessage(QString("Template \"%1\" opened (%2\xc3\x97%3 mm).")
+		.arg(selected->name).arg(w).arg(h), 3000);
 }
 
 // ============================================================
@@ -2614,7 +2780,7 @@ void MainWindow::exportSelectionToSvg() {
 // ============================================================
 
 void MainWindow::dataMergeCsv() {
-	REQUIRE_ENTERPRISE_LICENSE()
+	REQUIRE_LICENSE()
 
 	if (!structuredDoc_.has_value() || !preview_ || !preview_->isStructuredMode()) {
 		statusBar()->showMessage("Data Merge requires structured edit (simple SVG).", 5000);
@@ -2732,7 +2898,26 @@ void MainWindow::dataMergeCsv() {
 
 	}
 
-	statusBar()->showMessage(QString("Data merge complete: %1 rows processed.").arg(rows.size()), 3000);
+	const int totalRowsBeforeFilters = rows.size();
+	bool matchAnyFilters = false;
+	const QVector<CsvFilterCondition> savedFilters = loadVariableTextFilters(&matchAnyFilters);
+	if (!savedFilters.isEmpty()) {
+		QVector<Row> filteredRows;
+		filteredRows.reserve(rows.size());
+		for (const Row &row : rows) {
+			if (csvRowMatchesFilters(row.m, savedFilters, matchAnyFilters)) {
+				filteredRows.push_back(row);
+			}
+		}
+		rows = filteredRows;
+	}
+
+	if (rows.isEmpty()) {
+		QMessageBox::warning(this, QStringLiteral("Data Merge (CSV)"), QStringLiteral("No rows matched the active Variable Text filters."));
+		return;
+	}
+
+	statusBar()->showMessage(QString("Data merge complete: %1 of %2 rows processed.").arg(rows.size()).arg(totalRowsBeforeFilters), 3000);
 
 	setDirty(true);
 
@@ -3253,6 +3438,164 @@ QStringList MainWindow::parseCsvLine(const QString &line) {
 	}
 	result.append(current);
 	return result;
+}
+
+QVector<MainWindow::CsvFilterCondition> MainWindow::loadVariableTextFilters(bool *matchAnyOut) const {
+	if (matchAnyOut) {
+		*matchAnyOut = false;
+	}
+
+	QSettings settings;
+	const QByteArray raw = settings.value(QStringLiteral("VariableText/filtersJson")).toByteArray();
+	if (raw.trimmed().isEmpty()) {
+		return {};
+	}
+
+	const QJsonDocument doc = QJsonDocument::fromJson(raw);
+	if (!doc.isObject()) {
+		return {};
+	}
+
+	const QJsonObject root = doc.object();
+	if (matchAnyOut) {
+		*matchAnyOut = root.value(QStringLiteral("matchAny")).toBool(false);
+	}
+
+	QVector<CsvFilterCondition> filters;
+	const QJsonArray items = root.value(QStringLiteral("filters")).toArray();
+	filters.reserve(items.size());
+	for (const QJsonValue &value : items) {
+		if (!value.isObject()) {
+			continue;
+		}
+		const QJsonObject obj = value.toObject();
+		CsvFilterCondition condition;
+		condition.field = obj.value(QStringLiteral("field")).toString().trimmed();
+		condition.op = obj.value(QStringLiteral("op")).toString().trimmed();
+		condition.value = obj.value(QStringLiteral("value")).toString();
+		if (condition.field.isEmpty() || condition.op.isEmpty()) {
+			continue;
+		}
+		filters.push_back(condition);
+	}
+
+	return filters;
+}
+
+void MainWindow::saveVariableTextFilters(const QVector<CsvFilterCondition> &filters, bool matchAny) const {
+	QJsonArray items;
+	for (const CsvFilterCondition &condition : filters) {
+		if (condition.field.trimmed().isEmpty() || condition.op.trimmed().isEmpty()) {
+			continue;
+		}
+		QJsonObject obj;
+		obj.insert(QStringLiteral("field"), condition.field.trimmed());
+		obj.insert(QStringLiteral("op"), condition.op.trimmed());
+		obj.insert(QStringLiteral("value"), condition.value);
+		items.push_back(obj);
+	}
+
+	QJsonObject root;
+	root.insert(QStringLiteral("matchAny"), matchAny);
+	root.insert(QStringLiteral("filters"), items);
+
+	QSettings settings;
+	settings.setValue(QStringLiteral("VariableText/filtersJson"), QJsonDocument(root).toJson(QJsonDocument::Compact));
+}
+
+bool MainWindow::csvRowMatchesFilters(const QHash<QString, QString> &row, const QVector<CsvFilterCondition> &filters, bool matchAny) const {
+	if (filters.isEmpty()) {
+		return true;
+	}
+
+	auto asNumber = [](const QString &text, double *valueOut) {
+		bool ok = false;
+		const double value = text.trimmed().toDouble(&ok);
+		if (valueOut) {
+			*valueOut = value;
+		}
+		return ok;
+	};
+
+	auto matchesOne = [&](const CsvFilterCondition &condition) {
+		const QString actual = row.value(condition.field);
+		const QString op = condition.op.trimmed();
+		const QString expected = condition.value;
+		const Qt::CaseSensitivity cs = Qt::CaseInsensitive;
+
+		if (op == QStringLiteral("is_empty")) {
+			return actual.trimmed().isEmpty();
+		}
+		if (op == QStringLiteral("is_not_empty")) {
+			return !actual.trimmed().isEmpty();
+		}
+		if (op == QStringLiteral("contains")) {
+			return actual.contains(expected, cs);
+		}
+		if (op == QStringLiteral("not_contains")) {
+			return !actual.contains(expected, cs);
+		}
+		if (op == QStringLiteral("starts_with")) {
+			return actual.startsWith(expected, cs);
+		}
+		if (op == QStringLiteral("ends_with")) {
+			return actual.endsWith(expected, cs);
+		}
+		if (op == QStringLiteral("eq")) {
+			return actual.compare(expected, cs) == 0;
+		}
+		if (op == QStringLiteral("neq")) {
+			return actual.compare(expected, cs) != 0;
+		}
+
+		double actualNum = 0.0;
+		double expectedNum = 0.0;
+		if (!asNumber(actual, &actualNum) || !asNumber(expected, &expectedNum)) {
+			return false;
+		}
+
+		if (op == QStringLiteral("lt")) {
+			return actualNum < expectedNum;
+		}
+		if (op == QStringLiteral("lte")) {
+			return actualNum <= expectedNum;
+		}
+		if (op == QStringLiteral("gt")) {
+			return actualNum > expectedNum;
+		}
+		if (op == QStringLiteral("gte")) {
+			return actualNum >= expectedNum;
+		}
+
+		return false;
+	};
+
+	if (matchAny) {
+		for (const CsvFilterCondition &condition : filters) {
+			if (matchesOne(condition)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	for (const CsvFilterCondition &condition : filters) {
+		if (!matchesOne(condition)) {
+			return false;
+		}
+	}
+	return true;
+}
+
+QVector<int> MainWindow::filterCsvRowIndices(const QVector<QHash<QString, QString>> &rows, const QVector<CsvFilterCondition> &filters, bool matchAny) const {
+	QVector<int> indices;
+	indices.reserve(rows.size());
+	for (int i = 0; i < rows.size(); ++i) {
+		if (csvRowMatchesFilters(rows[i], filters, matchAny)) {
+			indices.push_back(i);
+		}
+	}
+	return indices;
 }
 
 bool MainWindow::promptGcodeSettings(laserapp::GcodeSettings &settings) {

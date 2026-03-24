@@ -7,6 +7,7 @@
 #include "mainwindow.h"
 #include "themed_overlay_widget.h"
 #include "auxiliary_dock_widget.h"
+#include "camera_manager.h"
 #include "height_map_compartment.h"
 #include "license_manager.h"
 #include "license_dialog.h"
@@ -40,13 +41,25 @@
 #include <QKeySequence>
 #include <QDialog>
 #include <QVBoxLayout>
+#include <QHBoxLayout>
 #include <QGroupBox>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDialogButtonBox>
+#include <QHeaderView>
+#include <QLabel>
+#include <QLineEdit>
 #include <QProgressDialog>
 #include <QPointer>
+#include <QPushButton>
 #include <QColorDialog>
+#include <QSpinBox>
 #include <QStyle>
+#include <QTableWidget>
+#include <QTableWidgetItem>
+#include <QTreeWidget>
+#include <QTreeWidgetItem>
+#include <QKeySequenceEdit>
 #include <QPlainTextEdit>
 #include <QTextBrowser>
 #if defined(QT_FEATURE_process) && QT_FEATURE_process == 1
@@ -205,7 +218,21 @@ void MainWindow::createActions() {
 
 
 
-		importIntoLayerAction_ = new QAction("Import &File Into New Layer…", this);
+		newFromTemplateAction_ = new QAction("New from &Template\u2026", this);
+
+		newFromTemplateAction_->setToolTip("Browse and open a built-in design template");
+
+		newFromTemplateAction_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_T));
+
+		connect(newFromTemplateAction_, &QAction::triggered, this, [this] {
+
+			showTemplateGallery();
+
+		});
+
+
+
+		importIntoLayerAction_ = new QAction("Import &File Into New Layer\u2026", this);
 
 		importIntoLayerAction_->setIcon(makeImportIcon(palette().color(QPalette::Highlight), palette().color(QPalette::WindowText)));
 
@@ -303,6 +330,18 @@ void MainWindow::createActions() {
 
 		connect(exitAction_, &QAction::triggered, this, &QWidget::close);
 
+		keyboardShortcutsAction_ = new QAction("&Keyboard Shortcuts\u2026", this);
+
+		keyboardShortcutsAction_->setToolTip("View and customize keyboard shortcuts");
+
+		keyboardShortcutsAction_->setShortcut(QKeySequence(Qt::Key_Question));
+
+		connect(keyboardShortcutsAction_, &QAction::triggered, this, [this] {
+
+			showKeyboardShortcutsEditor();
+
+		});
+
 		runScriptAction_ = new QAction(QStringLiteral("JS Script Editor\u2026"), this);
 		runScriptAction_->setToolTip(QStringLiteral("Open the JavaScript script editor for power-user automation"));
 		runScriptAction_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_J));
@@ -313,6 +352,8 @@ void MainWindow::createActions() {
 		exportSvgAction_->setIcon(makeExportIcon(palette().color(QPalette::Highlight), palette().color(QPalette::WindowText)));
 
 		exportSvgAction_->setToolTip("Export the current document as SVG");
+
+		exportSvgAction_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_E));
 
 		connect(exportSvgAction_, &QAction::triggered, this, [this] {
 
@@ -385,6 +426,8 @@ void MainWindow::createActions() {
 		exportGcodeAction_->setIcon(makeExportIcon(palette().color(QPalette::Highlight), palette().color(QPalette::WindowText)));
 
 		exportGcodeAction_->setToolTip("Export G-code for cutting/engraving");
+
+		exportGcodeAction_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_E));
 
 		connect(exportGcodeAction_, &QAction::triggered, this, &MainWindow::exportGcode);
 
@@ -814,6 +857,8 @@ void MainWindow::createActions() {
 
 		alignLeftAction_->setIcon(makeAlignIcon(AlignOp::Left, alignAccent, alignStroke));
 
+		alignLeftAction_->setShortcut(QKeySequence(Qt::ALT | Qt::SHIFT | Qt::Key_Left));
+
 		alignLeftAction_->setEnabled(false);
 
 		connect(alignLeftAction_, &QAction::triggered, this, [this] { alignSelection(AlignOp::Left); });
@@ -823,6 +868,8 @@ void MainWindow::createActions() {
 		alignHCenterAction_ = new QAction("Align &Horizontal Center", this);
 
 		alignHCenterAction_->setIcon(makeAlignIcon(AlignOp::HCenter, alignAccent, alignStroke));
+
+		alignHCenterAction_->setShortcut(QKeySequence(Qt::ALT | Qt::SHIFT | Qt::Key_H));
 
 		alignHCenterAction_->setEnabled(false);
 
@@ -834,6 +881,8 @@ void MainWindow::createActions() {
 
 		alignRightAction_->setIcon(makeAlignIcon(AlignOp::Right, alignAccent, alignStroke));
 
+		alignRightAction_->setShortcut(QKeySequence(Qt::ALT | Qt::SHIFT | Qt::Key_Right));
+
 		alignRightAction_->setEnabled(false);
 
 		connect(alignRightAction_, &QAction::triggered, this, [this] { alignSelection(AlignOp::Right); });
@@ -843,6 +892,8 @@ void MainWindow::createActions() {
 		alignTopAction_ = new QAction("Align &Top", this);
 
 		alignTopAction_->setIcon(makeAlignIcon(AlignOp::Top, alignAccent, alignStroke));
+
+		alignTopAction_->setShortcut(QKeySequence(Qt::ALT | Qt::SHIFT | Qt::Key_Up));
 
 		alignTopAction_->setEnabled(false);
 
@@ -854,6 +905,8 @@ void MainWindow::createActions() {
 
 		alignVCenterAction_->setIcon(makeAlignIcon(AlignOp::VCenter, alignAccent, alignStroke));
 
+		alignVCenterAction_->setShortcut(QKeySequence(Qt::ALT | Qt::SHIFT | Qt::Key_V));
+
 		alignVCenterAction_->setEnabled(false);
 
 		connect(alignVCenterAction_, &QAction::triggered, this, [this] { alignSelection(AlignOp::VCenter); });
@@ -863,6 +916,8 @@ void MainWindow::createActions() {
 		alignBottomAction_ = new QAction("Align &Bottom", this);
 
 		alignBottomAction_->setIcon(makeAlignIcon(AlignOp::Bottom, alignAccent, alignStroke));
+
+		alignBottomAction_->setShortcut(QKeySequence(Qt::ALT | Qt::SHIFT | Qt::Key_Down));
 
 		alignBottomAction_->setEnabled(false);
 
@@ -1698,6 +1753,18 @@ void MainWindow::createActions() {
 		generateMandalaAction_->setEnabled(false);
 		connect(generateMandalaAction_, &QAction::triggered, this, [this] {
 			showGeneratorOverlay(QStringLiteral("mandala"));
+		});
+
+		generateLayeredWallArtAction_ = new QAction("&Layered Wall Art…", this);
+		generateLayeredWallArtAction_->setEnabled(false);
+		connect(generateLayeredWallArtAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("layered-wall-art"));
+		});
+
+		generateMandalaSilhouetteAction_ = new QAction("Mandala &Silhouette…", this);
+		generateMandalaSilhouetteAction_->setEnabled(false);
+		connect(generateMandalaSilhouetteAction_, &QAction::triggered, this, [this] {
+			showGeneratorOverlay(QStringLiteral("mandala-silhouette"));
 		});
 
 		generateStencilTextAction_ = new QAction("S&tencil Text…", this);
@@ -2597,6 +2664,8 @@ void MainWindow::createActions() {
 
 		showGridAction_->setChecked(initialGridVisible_);
 
+		showGridAction_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_G));
+
 		connect(showGridAction_, &QAction::toggled, this, [this](bool checked) {
 
 			if (preview_) {
@@ -2618,6 +2687,8 @@ void MainWindow::createActions() {
 		showRulersAction_->setCheckable(true);
 
 		showRulersAction_->setChecked(initialRulersVisible_);
+
+		showRulersAction_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_R));
 
 		connect(showRulersAction_, &QAction::toggled, this, [this](bool checked) {
 
@@ -2764,6 +2835,9 @@ void MainWindow::createActions() {
 			QSettings s("AxisGlam", "AxisGlam");
 
 			const bool startupDefaultNew = s.value("Startup/defaultNewDocument", false).toBool();
+			const bool showDiscoveredPanelOnStartup = !isDiscoveredMachinesCompartmentSuppressed();
+			const bool autoAlignEnabled = automaticPartAlignmentEnabled();
+			const QString preferredAlignCameraId = preferredAutomaticPartAlignmentCamera();
 
 			const bool fullPixmapOnDemand = s.value("ui/fullPixmapOnDemand", true).toBool();
 
@@ -2793,7 +2867,70 @@ void MainWindow::createActions() {
 
 			startupLayout->addWidget(startupNewDocCheck);
 
+			auto *showDiscoveredPanelCheck = new QCheckBox("Show discovered panel on startup", startupGroup);
+
+			showDiscoveredPanelCheck->setChecked(showDiscoveredPanelOnStartup);
+
+			startupLayout->addWidget(showDiscoveredPanelCheck);
+
 			layout->addWidget(startupGroup);
+
+
+
+			auto *alignmentGroup = new QGroupBox("Automatic Alignment", &dlg);
+
+			auto *alignmentLayout = new QVBoxLayout(alignmentGroup);
+
+			auto *autoAlignCheck = new QCheckBox("Auto-align jobs from a registered camera when framing or sending", alignmentGroup);
+
+			autoAlignCheck->setChecked(autoAlignEnabled);
+
+			alignmentLayout->addWidget(autoAlignCheck);
+
+			auto *preferredCameraLabel = new QLabel("Preferred alignment camera", alignmentGroup);
+
+			alignmentLayout->addWidget(preferredCameraLabel);
+
+			auto *preferredCameraCombo = new QComboBox(alignmentGroup);
+
+			preferredCameraCombo->addItem("Auto choose best registered camera", QString());
+
+			if (cameraManager_) {
+				for (auto *source : cameraManager_->allSources()) {
+					if (!source) {
+						continue;
+					}
+					const auto info = source->info();
+					QString roleLabel;
+					switch (info.role) {
+					case laserapp::CameraRole::Alignment:
+						roleLabel = QStringLiteral("Alignment");
+						break;
+					case laserapp::CameraRole::Overview:
+						roleLabel = QStringLiteral("Overview");
+						break;
+					case laserapp::CameraRole::CloseUp:
+						roleLabel = QStringLiteral("Close-up");
+						break;
+					case laserapp::CameraRole::Auxiliary:
+						roleLabel = QStringLiteral("Auxiliary");
+						break;
+					}
+					preferredCameraCombo->addItem(QStringLiteral("%1 (%2)").arg(info.displayName, roleLabel), info.id);
+				}
+			}
+			if (!preferredAlignCameraId.isEmpty() && preferredCameraCombo->findData(preferredAlignCameraId) < 0) {
+				preferredCameraCombo->addItem(QStringLiteral("%1 (saved)").arg(preferredAlignCameraId), preferredAlignCameraId);
+			}
+			preferredCameraCombo->setCurrentIndex(std::max(0, preferredCameraCombo->findData(preferredAlignCameraId)));
+			preferredCameraCombo->setEnabled(autoAlignCheck->isChecked());
+			preferredCameraLabel->setEnabled(autoAlignCheck->isChecked());
+			QObject::connect(autoAlignCheck, &QCheckBox::toggled, preferredCameraCombo, &QWidget::setEnabled);
+			QObject::connect(autoAlignCheck, &QCheckBox::toggled, preferredCameraLabel, &QWidget::setEnabled);
+
+			alignmentLayout->addWidget(preferredCameraCombo);
+
+			layout->addWidget(alignmentGroup);
 
 
 
@@ -2833,6 +2970,10 @@ void MainWindow::createActions() {
 
 			s.setValue("Startup/defaultNewDocument", startupNewDocCheck->isChecked());
 
+			setDiscoveredMachinesCompartmentSuppressed(!showDiscoveredPanelCheck->isChecked());
+			setAutomaticPartAlignmentEnabled(autoAlignCheck->isChecked());
+			setPreferredAutomaticPartAlignmentCamera(preferredCameraCombo->currentData().toString());
+
 			s.setValue("ui/fullPixmapOnDemand", fullPixmapCheck->isChecked());
 
 
@@ -2850,6 +2991,9 @@ void MainWindow::createActions() {
 				preview_->setFullPixmapOnDemand(fullPixmapCheck->isChecked());
 
 			}
+
+			clearAutomaticPartAlignment();
+			updateAutomaticPartAlignmentStatusChip();
 
 			statusBar()->showMessage("Preferences updated", 2000);
 
@@ -3219,7 +3363,7 @@ void MainWindow::createMenus() {
 	// Ensure all shortcut-bearing actions remain active
 	// (QActions need to be added to a visible widget for shortcuts to fire)
 	const QList<QAction*> shortcutActions = {
-		newAction_, openAction_, saveAction_, saveAsAction_,
+		newAction_, newFromTemplateAction_, openAction_, saveAction_, saveAsAction_,
 		undoAction_, redoAction_, copyAction_, pasteAction_,
 		deleteSelectionAction_, groupAction_, ungroupAction_,
 		preferencesAction_,
@@ -3239,7 +3383,224 @@ void MainWindow::createMenus() {
 		}
 	}
 
+	loadSavedShortcuts();
+
 	}
+
+void MainWindow::loadSavedShortcuts()
+{
+	// Curated shortcut entries — id → QAction*
+	const QList<QPair<QString, QAction *>> managed = {
+		{"file/new",             newAction_},
+		{"file/newFromTemplate", newFromTemplateAction_},
+		{"file/open",            openAction_},
+		{"file/save",            saveAction_},
+		{"file/saveAs",          saveAsAction_},
+		{"file/exportSvg",       exportSvgAction_},
+		{"file/exportGcode",     exportGcodeAction_},
+		{"edit/undo",            undoAction_},
+		{"edit/redo",            redoAction_},
+		{"edit/copy",            copyAction_},
+		{"edit/paste",           pasteAction_},
+		{"edit/delete",          deleteSelectionAction_},
+		{"edit/group",           groupAction_},
+		{"edit/ungroup",         ungroupAction_},
+		{"align/left",           alignLeftAction_},
+		{"align/hcenter",        alignHCenterAction_},
+		{"align/right",          alignRightAction_},
+		{"align/top",            alignTopAction_},
+		{"align/vcenter",        alignVCenterAction_},
+		{"align/bottom",         alignBottomAction_},
+		{"view/grid",            showGridAction_},
+		{"view/rulers",          showRulersAction_},
+		{"view/zoomIn",          zoomInAction_},
+		{"view/zoomOut",         zoomOutAction_},
+		{"help/keyboardShortcuts", keyboardShortcutsAction_},
+	};
+
+	QSettings s("AxisGlam", "AxisGlam");
+	s.beginGroup("shortcuts");
+	for (const auto &[id, action] : managed) {
+		if (!action) continue;
+		if (s.contains(id)) {
+			const QString saved = s.value(id).toString();
+			action->setShortcut(QKeySequence(saved));
+		}
+	}
+	s.endGroup();
+}
+
+void MainWindow::showKeyboardShortcutsEditor()
+{
+	struct Entry {
+		QString category;
+		QString label;
+		QString id;
+		QAction *action = nullptr;
+	};
+
+	const QList<Entry> entries = {
+		{"File",    "New",                      "file/new",             newAction_},
+		{"File",    "New from Template",        "file/newFromTemplate", newFromTemplateAction_},
+		{"File",    "Open",                     "file/open",            openAction_},
+		{"File",    "Save",                     "file/save",            saveAction_},
+		{"File",    "Save As",                  "file/saveAs",          saveAsAction_},
+		{"File",    "Export SVG",               "file/exportSvg",       exportSvgAction_},
+		{"File",    "Export G-code",            "file/exportGcode",     exportGcodeAction_},
+		{"Edit",    "Undo",                     "edit/undo",            undoAction_},
+		{"Edit",    "Redo",                     "edit/redo",            redoAction_},
+		{"Edit",    "Copy",                     "edit/copy",            copyAction_},
+		{"Edit",    "Paste",                    "edit/paste",           pasteAction_},
+		{"Edit",    "Delete",                   "edit/delete",          deleteSelectionAction_},
+		{"Edit",    "Group",                    "edit/group",           groupAction_},
+		{"Edit",    "Ungroup",                  "edit/ungroup",         ungroupAction_},
+		{"Align",   "Align Left",               "align/left",           alignLeftAction_},
+		{"Align",   "Align Horizontal Center",  "align/hcenter",        alignHCenterAction_},
+		{"Align",   "Align Right",              "align/right",          alignRightAction_},
+		{"Align",   "Align Top",                "align/top",            alignTopAction_},
+		{"Align",   "Align Vertical Center",    "align/vcenter",        alignVCenterAction_},
+		{"Align",   "Align Bottom",             "align/bottom",         alignBottomAction_},
+		{"View",    "Show Grid",                "view/grid",            showGridAction_},
+		{"View",    "Show Rulers",              "view/rulers",          showRulersAction_},
+		{"View",    "Zoom In",                  "view/zoomIn",          zoomInAction_},
+		{"View",    "Zoom Out",                 "view/zoomOut",         zoomOutAction_},
+		{"Help",    "Keyboard Shortcuts",       "help/keyboardShortcuts", keyboardShortcutsAction_},
+	};
+
+	QDialog dlg(this);
+	dlg.setWindowTitle("Keyboard Shortcuts");
+	dlg.resize(600, 480);
+
+	auto *root = new QVBoxLayout(&dlg);
+
+	// Two-column tree: Action | Shortcut
+	auto *tree = new QTreeWidget;
+	tree->setColumnCount(2);
+	tree->setHeaderLabels({"Action", "Shortcut"});
+	tree->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+	tree->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+	tree->setRootIsDecorated(true);
+	tree->setAlternatingRowColors(true);
+
+	// Build category parents
+	QMap<QString, QTreeWidgetItem *> catItems;
+	for (const auto &e : entries) {
+		if (!catItems.contains(e.category)) {
+			auto *cat = new QTreeWidgetItem(tree, QStringList{e.category});
+			QFont f = cat->font(0);
+			f.setBold(true);
+			cat->setFont(0, f);
+			catItems[e.category] = cat;
+		}
+		auto *item = new QTreeWidgetItem(catItems[e.category]);
+		item->setText(0, e.label);
+		item->setText(1, e.action ? e.action->shortcut().toString(QKeySequence::NativeText) : QString());
+		item->setData(0, Qt::UserRole, e.id);
+		item->setFlags(item->flags() | Qt::ItemIsEditable);
+	}
+	tree->expandAll();
+	root->addWidget(tree, 1);
+
+	// Shortcut editor row (shown when an action row is selected)
+	auto *editRow = new QHBoxLayout;
+	auto *seqEdit = new QKeySequenceEdit;
+	auto *hintLabel = new QLabel("Press shortcut keys\u2026");
+	hintLabel->setEnabled(false);
+	auto *applyBtn = new QPushButton("Apply");
+	auto *clearBtn = new QPushButton("Clear");
+	editRow->addWidget(new QLabel("Shortcut:"));
+	editRow->addWidget(seqEdit, 1);
+	editRow->addWidget(hintLabel);
+	editRow->addWidget(applyBtn);
+	editRow->addWidget(clearBtn);
+	root->addLayout(editRow);
+
+	// Reset defaults + OK/Cancel
+	auto *btnRow = new QHBoxLayout;
+	auto *resetBtn = new QPushButton("Reset All to Defaults");
+	auto *okBtn = new QPushButton("OK");
+	auto *cancelBtn = new QPushButton("Cancel");
+	okBtn->setDefault(true);
+	btnRow->addWidget(resetBtn);
+	btnRow->addStretch();
+	btnRow->addWidget(cancelBtn);
+	btnRow->addWidget(okBtn);
+	root->addLayout(btnRow);
+
+	// Update seqEdit when selection changes
+	connect(tree, &QTreeWidget::currentItemChanged, [seqEdit, hintLabel](QTreeWidgetItem *current, QTreeWidgetItem *) {
+		if (!current || current->data(0, Qt::UserRole).isNull()) {
+			seqEdit->clear();
+			hintLabel->setVisible(true);
+			return;
+		}
+		seqEdit->setKeySequence(QKeySequence(current->text(1)));
+		hintLabel->setVisible(seqEdit->keySequence().isEmpty());
+	});
+	connect(seqEdit, &QKeySequenceEdit::keySequenceChanged, [hintLabel](const QKeySequence &ks) {
+		hintLabel->setVisible(ks.isEmpty());
+	});
+
+	connect(applyBtn, &QPushButton::clicked, [tree, seqEdit]() {
+		auto *item = tree->currentItem();
+		if (!item || item->data(0, Qt::UserRole).isNull()) return;
+		item->setText(1, seqEdit->keySequence().toString(QKeySequence::NativeText));
+	});
+
+	connect(clearBtn, &QPushButton::clicked, [tree, seqEdit]() {
+		auto *item = tree->currentItem();
+		if (!item || item->data(0, Qt::UserRole).isNull()) return;
+		seqEdit->clear();
+		item->setText(1, QString());
+	});
+
+	connect(resetBtn, &QPushButton::clicked, &dlg, [&entries, tree]() {
+		// Collect QTreeWidgetItem leaves
+		QList<QTreeWidgetItem *> leaves;
+		std::function<void(QTreeWidgetItem *)> collect = [&](QTreeWidgetItem *it) {
+			if (!it->data(0, Qt::UserRole).isNull()) { leaves << it; return; }
+			for (int i = 0; i < it->childCount(); ++i) collect(it->child(i));
+		};
+		for (int i = 0; i < tree->topLevelItemCount(); ++i) collect(tree->topLevelItem(i));
+
+		for (auto *item : leaves) {
+			const QString id = item->data(0, Qt::UserRole).toString();
+			const auto it = std::find_if(entries.begin(), entries.end(),
+				[&id](const auto &e) { return e.id == id; });
+			if (it == entries.end() || !it->action) continue;
+			item->setText(1, it->action->shortcut().toString(QKeySequence::NativeText));
+		}
+	});
+
+	connect(cancelBtn, &QPushButton::clicked, &dlg, &QDialog::reject);
+	connect(okBtn, &QPushButton::clicked, &dlg, &QDialog::accept);
+
+	if (dlg.exec() != QDialog::Accepted) return;
+
+	// Apply and persist
+	QSettings s("AxisGlam", "AxisGlam");
+	s.beginGroup("shortcuts");
+
+	std::function<void(QTreeWidgetItem *)> applyItem = [&](QTreeWidgetItem *item) {
+		const QString id = item->data(0, Qt::UserRole).toString();
+		if (!id.isEmpty()) {
+			const auto it = std::find_if(entries.begin(), entries.end(),
+				[&id](const auto &e) { return e.id == id; });
+			if (it != entries.end() && it->action) {
+				const QKeySequence ks(item->text(1));
+				it->action->setShortcut(ks);
+				s.setValue(id, ks.toString());
+			}
+		}
+		for (int i = 0; i < item->childCount(); ++i)
+			applyItem(item->child(i));
+	};
+
+	for (int i = 0; i < tree->topLevelItemCount(); ++i)
+		applyItem(tree->topLevelItem(i));
+
+	s.endGroup();
+}
 
 void MainWindow::showDspUploadDialog() {
 
@@ -3858,278 +4219,562 @@ void MainWindow::editVariableTextForSelection() {
 
 		}
 
-		const auto &shape = structuredDoc_->shapes[idx];
+		const auto shape = structuredDoc_->shapes[idx];
+		const laserapp::SvgDocument originalDoc = *structuredDoc_;
 
-
+		QSettings settings;
+		QString csvPath = settings.value(QStringLiteral("VariableText/lastCsvPath"), QString()).toString();
+		QStringList csvHeaders;
+		QVector<QHash<QString, QString>> allCsvRows;
+		QVector<QStringList> allCsvRowValues;
+		QVector<QHash<QString, QString>> csvRows;
+		QVector<QStringList> csvRowValues;
+		bool canvasPreviewShowing = false;
+		QString lastCanvasPreviewKey;
 
 		QDialog dlg(this);
-
 		dlg.setWindowTitle(QStringLiteral("Variable Text"));
+		dlg.resize(640, 520);
 
 		auto *outer = new QVBoxLayout(&dlg);
-
 		auto *form = new QFormLayout();
-
 		outer->addLayout(form);
 
-
-
 		auto *enabled = new QCheckBox(QStringLiteral("Enable variable text"), &dlg);
-
 		enabled->setChecked(shape.varTextEnabled);
-
 		form->addRow(enabled);
 
-
-
 		auto *templEdit = new QLineEdit(&dlg);
-
 		const QString templInit = shape.varTextEnabled
-
 			? (shape.varTextTemplate.trimmed().isEmpty() ? shape.text : shape.varTextTemplate)
-
 			: shape.text;
-
 		templEdit->setText(templInit);
-
 		templEdit->setEnabled(enabled->isChecked());
-
 		form->addRow(QStringLiteral("Template"), templEdit);
 
-
-
-		auto *help = new QLabel(QStringLiteral("Placeholders: {serial} (or {n}), {date}, {time}, {datetime}, {filename}, {layer}, {id}"), &dlg);
-
+		auto *help = new QLabel(QStringLiteral("Placeholders: any CSV header like {Name}, plus {serial} (or {n}), {date}, {time}, {datetime}, {filename}, {layer}, {id}"), &dlg);
 		help->setWordWrap(true);
-
 		outer->addWidget(help);
 
-
-
 		auto *serialEnabled = new QCheckBox(QStringLiteral("Enable {serial}"), &dlg);
-
 		serialEnabled->setChecked(shape.varTextSerialEnabled);
-
 		serialEnabled->setEnabled(enabled->isChecked());
-
 		form->addRow(serialEnabled);
 
-
-
 		auto *useGlobalSerial = new QCheckBox(QStringLiteral("Use global serial next"), &dlg);
-
 		useGlobalSerial->setChecked(true);
-
 		useGlobalSerial->setEnabled(enabled->isChecked() && serialEnabled->isChecked());
-
 		form->addRow(useGlobalSerial);
 
-
-
 		auto *startSpin = new QSpinBox(&dlg);
-
 		startSpin->setRange(0, 1000000000);
-
 		startSpin->setValue(std::max(0, shape.varTextSerialStart));
-
 		startSpin->setEnabled(enabled->isChecked() && serialEnabled->isChecked() && !useGlobalSerial->isChecked());
-
 		form->addRow(QStringLiteral("Serial start"), startSpin);
 
-
-
 		auto *stepSpin = new QSpinBox(&dlg);
-
 		stepSpin->setRange(1, 1000000000);
-
 		stepSpin->setValue(std::max(1, shape.varTextSerialStep));
-
 		stepSpin->setEnabled(enabled->isChecked() && serialEnabled->isChecked());
-
 		form->addRow(QStringLiteral("Serial step"), stepSpin);
 
-
-
 		auto *digitsSpin = new QSpinBox(&dlg);
-
 		digitsSpin->setRange(1, 12);
-
 		digitsSpin->setValue(std::clamp(shape.varTextSerialDigits, 1, 12));
-
 		digitsSpin->setEnabled(enabled->isChecked() && serialEnabled->isChecked());
-
 		form->addRow(QStringLiteral("Serial digits"), digitsSpin);
 
+		auto *csvRow = new QWidget(&dlg);
+		auto *csvLayout = new QHBoxLayout(csvRow);
+		csvLayout->setContentsMargins(0, 0, 0, 0);
+		auto *loadCsvBtn = new QPushButton(QStringLiteral("Load CSV..."), csvRow);
+		auto *csvPathLabel = new QLabel(csvRow);
+		csvPathLabel->setWordWrap(true);
+		csvLayout->addWidget(loadCsvBtn);
+		csvLayout->addWidget(csvPathLabel, 1);
+		outer->addWidget(csvRow);
 
+		auto *previewControls = new QWidget(&dlg);
+		auto *previewControlsLayout = new QHBoxLayout(previewControls);
+		previewControlsLayout->setContentsMargins(0, 0, 0, 0);
+		auto *previewRowLabel = new QLabel(QStringLiteral("Preview row"), previewControls);
+		auto *previewRowSpin = new QSpinBox(previewControls);
+		previewRowSpin->setRange(1, 1);
+		previewRowSpin->setEnabled(false);
+		auto *canvasPreviewCheck = new QCheckBox(QStringLiteral("Show on canvas"), previewControls);
+		canvasPreviewCheck->setChecked(true);
+		previewControlsLayout->addWidget(previewRowLabel);
+		previewControlsLayout->addWidget(previewRowSpin);
+		previewControlsLayout->addSpacing(12);
+		previewControlsLayout->addWidget(canvasPreviewCheck);
+		previewControlsLayout->addStretch(1);
+		outer->addWidget(previewControls);
+
+		auto *csvSummaryLabel = new QLabel(&dlg);
+		csvSummaryLabel->setWordWrap(true);
+		outer->addWidget(csvSummaryLabel);
+
+		auto *filterHeader = new QLabel(QStringLiteral("Filters"), &dlg);
+		outer->addWidget(filterHeader);
+
+		auto *filterControls = new QWidget(&dlg);
+		auto *filterControlsLayout = new QHBoxLayout(filterControls);
+		filterControlsLayout->setContentsMargins(0, 0, 0, 0);
+		auto *addFilterBtn = new QPushButton(QStringLiteral("Add condition"), filterControls);
+		auto *matchModeCombo = new QComboBox(filterControls);
+		matchModeCombo->addItem(QStringLiteral("Match all conditions"), false);
+		matchModeCombo->addItem(QStringLiteral("Match any condition"), true);
+		auto *clearFiltersBtn = new QPushButton(QStringLiteral("Clear"), filterControls);
+		filterControlsLayout->addWidget(addFilterBtn);
+		filterControlsLayout->addWidget(matchModeCombo);
+		filterControlsLayout->addWidget(clearFiltersBtn);
+		filterControlsLayout->addStretch(1);
+		outer->addWidget(filterControls);
+
+		auto *filterTable = new QTableWidget(&dlg);
+		filterTable->setColumnCount(4);
+		filterTable->setHorizontalHeaderLabels(QStringList{QStringLiteral("Field"), QStringLiteral("Operator"), QStringLiteral("Value"), QStringLiteral("")});
+		filterTable->verticalHeader()->setVisible(false);
+		filterTable->horizontalHeader()->setStretchLastSection(false);
+		filterTable->setSelectionMode(QAbstractItemView::NoSelection);
+		filterTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+		filterTable->setMinimumHeight(120);
+		outer->addWidget(filterTable);
+
+		auto *csvTable = new QTableWidget(&dlg);
+		csvTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+		csvTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+		csvTable->setSelectionMode(QAbstractItemView::SingleSelection);
+		csvTable->verticalHeader()->setVisible(false);
+		csvTable->setAlternatingRowColors(true);
+		csvTable->setMinimumHeight(180);
+		outer->addWidget(csvTable, 1);
 
 		auto *previewLabel = new QLabel(&dlg);
-
 		previewLabel->setWordWrap(true);
-
 		outer->addWidget(previewLabel);
 
+		std::function<void()> rebuildFilterFieldChoices;
+		std::function<void()> applyFiltersToRows;
 
+		auto restoreCanvasPreview = [&]() {
+			if (!canvasPreviewShowing) {
+				return;
+			}
+
+			pendingReselectIndices_.clear();
+			pendingReselectIndices_.push_back(idx);
+			showStructuredDoc(originalDoc);
+			canvasPreviewShowing = false;
+			lastCanvasPreviewKey.clear();
+		};
+
+		auto updateCsvWidgets = [&]() {
+			const bool hasRows = !csvRows.isEmpty();
+			const int filteredRowCount = static_cast<int>(csvRows.size());
+			const int totalRowCount = static_cast<int>(allCsvRows.size());
+			previewRowSpin->setEnabled(hasRows);
+			csvTable->setEnabled(hasRows);
+			if (!hasRows) {
+				csvPathLabel->setText(csvPath.trimmed().isEmpty() ? QStringLiteral("No CSV loaded.") : QFileInfo(csvPath).fileName());
+				if (allCsvRows.isEmpty()) {
+					csvSummaryLabel->setText(QStringLiteral("Load a CSV to preview real names in the canvas before exporting."));
+				} else {
+					csvSummaryLabel->setText(QStringLiteral("Filters matched 0 of %1 rows.").arg(totalRowCount));
+				}
+				csvTable->clear();
+				csvTable->setRowCount(0);
+				csvTable->setColumnCount(0);
+				return;
+			}
+
+			csvPathLabel->setText(QStringLiteral("%1 (%2 filtered of %3 rows)").arg(QFileInfo(csvPath).fileName()).arg(filteredRowCount).arg(totalRowCount));
+			csvSummaryLabel->setText(QStringLiteral("Showing %1 of %2 rows after filters. Pick a preview row to see the resolved text on canvas.").arg(filteredRowCount).arg(totalRowCount));
+
+			csvTable->clear();
+			csvTable->setColumnCount(csvHeaders.size());
+			csvTable->setHorizontalHeaderLabels(csvHeaders);
+			const int previewRows = std::min(10, static_cast<int>(csvRowValues.size()));
+			csvTable->setRowCount(previewRows);
+			for (int row = 0; row < previewRows; ++row) {
+				for (int col = 0; col < csvHeaders.size(); ++col) {
+					const QString value = (col < csvRowValues[row].size()) ? csvRowValues[row][col] : QString();
+					csvTable->setItem(row, col, new QTableWidgetItem(value));
+				}
+			}
+			csvTable->resizeColumnsToContents();
+		};
+
+		auto loadCsvFile = [&](const QString &path) -> bool {
+			QFile f(path);
+			if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+				QMessageBox::warning(&dlg, QStringLiteral("Variable Text"), QStringLiteral("Could not open CSV file."));
+				return false;
+			}
+
+			QTextStream ts(&f);
+			QStringList lines;
+			while (!ts.atEnd()) {
+				const QString line = ts.readLine();
+				if (!line.trimmed().isEmpty()) {
+					lines.push_back(line);
+				}
+			}
+
+			if (lines.size() < 2) {
+				QMessageBox::warning(&dlg, QStringLiteral("Variable Text"), QStringLiteral("CSV must contain a header row and at least one data row."));
+				return false;
+			}
+
+			const QStringList headersRaw = parseCsvLine(lines[0]);
+			QStringList parsedHeaders;
+			parsedHeaders.reserve(headersRaw.size());
+			for (int i = 0; i < headersRaw.size(); ++i) {
+				QString header = headersRaw[i].trimmed();
+				if (header.isEmpty()) {
+					header = QStringLiteral("col%1").arg(i + 1);
+				}
+				parsedHeaders.push_back(header);
+			}
+
+			QVector<QHash<QString, QString>> parsedRows;
+			QVector<QStringList> parsedValues;
+			for (int lineIndex = 1; lineIndex < lines.size(); ++lineIndex) {
+				const QStringList cols = parseCsvLine(lines[lineIndex]);
+				QHash<QString, QString> rowMap;
+				for (int col = 0; col < parsedHeaders.size(); ++col) {
+					rowMap.insert(parsedHeaders[col], (col < cols.size()) ? cols[col] : QString());
+				}
+				parsedRows.push_back(std::move(rowMap));
+				parsedValues.push_back(cols);
+			}
+
+			if (parsedRows.isEmpty()) {
+				QMessageBox::warning(&dlg, QStringLiteral("Variable Text"), QStringLiteral("No data rows found in CSV."));
+				return false;
+			}
+
+			csvPath = path;
+			csvHeaders = parsedHeaders;
+			allCsvRows = parsedRows;
+			allCsvRowValues = parsedValues;
+			settings.setValue(QStringLiteral("VariableText/lastCsvPath"), csvPath);
+			rebuildFilterFieldChoices();
+			applyFiltersToRows();
+
+			previewRowSpin->blockSignals(true);
+			const int filteredRowCount = static_cast<int>(csvRows.size());
+			previewRowSpin->setRange(1, std::max(1, filteredRowCount));
+			const int savedPreviewRow = std::clamp(settings.value(QStringLiteral("VariableText/previewRow"), 1).toInt(), 1, std::max(1, filteredRowCount));
+			previewRowSpin->setValue(savedPreviewRow);
+			previewRowSpin->blockSignals(false);
+
+			updateCsvWidgets();
+			return true;
+		};
 
 		auto updatePreview = [&]() {
+			const int filteredRowCount = static_cast<int>(csvRows.size());
+			const int previewRowIndex = (filteredRowCount > 0 && previewRowSpin->isEnabled())
+				? std::clamp(previewRowSpin->value() - 1, 0, filteredRowCount - 1)
+				: -1;
+			const QHash<QString, QString> *rowMap = (previewRowIndex >= 0) ? &csvRows[previewRowIndex] : nullptr;
 
-			QString templ = templEdit->text();
+			laserapp::SvgShape previewShape = shape;
+			previewShape.varTextEnabled = enabled->isChecked();
+			previewShape.varTextTemplate = templEdit->text();
+			previewShape.text = templEdit->text();
+			previewShape.varTextSerialEnabled = serialEnabled->isChecked();
+			previewShape.varTextSerialStart = useGlobalSerial->isChecked() ? std::max(0, varTextGlobalSerialNext_) : startSpin->value();
+			previewShape.varTextSerialStep = stepSpin->value();
+			previewShape.varTextSerialDigits = digitsSpin->value();
 
-			QString out = templ;
-
-			const QDateTime now = QDateTime::currentDateTime();
-
-			out.replace(QStringLiteral("{date}"), now.date().toString(Qt::ISODate));
-
-			out.replace(QStringLiteral("{time}"), now.time().toString(QStringLiteral("HH:mm")));
-
-			out.replace(QStringLiteral("{datetime}"), now.toString(Qt::ISODate));
-
-			out.replace(QStringLiteral("{id}"), shape.id);
-
-			QString layerName;
-
-			if (shape.layerIndex >= 0 && shape.layerIndex < structuredDoc_->layers.size()) {
-
-				layerName = structuredDoc_->layers[shape.layerIndex].name.trimmed();
-
-				if (layerName.isEmpty()) layerName = QString("Layer %1").arg(shape.layerIndex + 1);
-
-			}
-
-			out.replace(QStringLiteral("{layer}"), layerName);
-
-			if (!currentPath_.trimmed().isEmpty()) {
-
-				QFileInfo fi(currentPath_);
-
-				out.replace(QStringLiteral("{filename}"), fi.completeBaseName());
-
-			}
-
-			if (enabled->isChecked() && serialEnabled->isChecked()) {
-
-				const int digits = digitsSpin->value();
-
+			QString out = applyCommonPlaceholders(templEdit->text(), previewShape, originalDoc, rowMap);
+			if (serialEnabled->isChecked()) {
 				const int sampleSerial = useGlobalSerial->isChecked() ? std::max(0, varTextGlobalSerialNext_) : startSpin->value();
-
-				const QString ns = padSerialValue(sampleSerial, digits);
-
-				out.replace(QStringLiteral("{serial}"), ns);
-
-				out.replace(QStringLiteral("{n}"), ns);
-
+				const QString padded = padSerialValue(sampleSerial, digitsSpin->value());
+				out.replace(QStringLiteral("{serial}"), padded);
+				out.replace(QStringLiteral("{n}"), padded);
 			}
 
 			previewLabel->setText(QStringLiteral("Preview: %1").arg(out));
 
+			if (previewRowIndex >= 0) {
+				QString summaryValue;
+				if (csvRows[previewRowIndex].contains(QStringLiteral("Name"))) {
+					summaryValue = csvRows[previewRowIndex].value(QStringLiteral("Name"));
+				} else if (!csvHeaders.isEmpty()) {
+					summaryValue = csvRows[previewRowIndex].value(csvHeaders.front());
+				}
+				csvSummaryLabel->setText(QStringLiteral("Row %1 of %2: %3").arg(previewRowIndex + 1).arg(csvRows.size()).arg(summaryValue));
+				if (previewRowIndex < csvTable->rowCount()) {
+					csvTable->selectRow(previewRowIndex);
+				}
+			} else if (allCsvRows.isEmpty()) {
+				csvSummaryLabel->setText(QStringLiteral("Load a CSV to preview real names in the canvas before exporting."));
+			}
+
+			const bool showCanvas = canvasPreviewCheck->isChecked();
+			const QString previewKey = QStringLiteral("%1|%2|%3|%4")
+				.arg(showCanvas ? 1 : 0)
+				.arg(previewRowIndex)
+				.arg(enabled->isChecked() ? 1 : 0)
+				.arg(out);
+
+			if (!showCanvas) {
+				restoreCanvasPreview();
+				return;
+			}
+
+			if (canvasPreviewShowing && previewKey == lastCanvasPreviewKey) {
+				return;
+			}
+
+			laserapp::SvgDocument tempDoc = originalDoc;
+			auto &tempShape = tempDoc.shapes[idx];
+			tempShape.text = out;
+			tempShape.varTextEnabled = false;
+			tempShape.varTextTemplate.clear();
+			tempShape.varTextSerialEnabled = false;
+
+			pendingReselectIndices_.clear();
+			pendingReselectIndices_.push_back(idx);
+			showStructuredDoc(tempDoc);
+			canvasPreviewShowing = true;
+			lastCanvasPreviewKey = previewKey;
 		};
 
+		auto collectFilters = [&]() {
+			QVector<CsvFilterCondition> filters;
+			filters.reserve(filterTable->rowCount());
+			for (int row = 0; row < filterTable->rowCount(); ++row) {
+				auto *fieldCombo = qobject_cast<QComboBox *>(filterTable->cellWidget(row, 0));
+				auto *opCombo = qobject_cast<QComboBox *>(filterTable->cellWidget(row, 1));
+				auto *valueEdit = qobject_cast<QLineEdit *>(filterTable->cellWidget(row, 2));
+				if (!fieldCombo || !opCombo || !valueEdit) {
+					continue;
+				}
 
+				CsvFilterCondition condition;
+				condition.field = fieldCombo->currentText().trimmed();
+				condition.op = opCombo->currentData().toString();
+				condition.value = valueEdit->text();
+				if (condition.field.isEmpty() || condition.op.isEmpty()) {
+					continue;
+				}
+				filters.push_back(condition);
+			}
+			return filters;
+		};
+
+		auto saveFilters = [&]() {
+			saveVariableTextFilters(collectFilters(), matchModeCombo->currentData().toBool());
+		};
+
+		std::function<void()> updatePreviewAndPersistFilters;
+
+		rebuildFilterFieldChoices = [&]() {
+			for (int row = 0; row < filterTable->rowCount(); ++row) {
+				auto *fieldCombo = qobject_cast<QComboBox *>(filterTable->cellWidget(row, 0));
+				if (!fieldCombo) {
+					continue;
+				}
+				const QString previous = fieldCombo->currentText();
+				fieldCombo->blockSignals(true);
+				fieldCombo->clear();
+				fieldCombo->addItems(csvHeaders);
+				const int idxField = fieldCombo->findText(previous);
+				if (idxField >= 0) {
+					fieldCombo->setCurrentIndex(idxField);
+				}
+				fieldCombo->blockSignals(false);
+			}
+		};
+
+		std::function<void(const CsvFilterCondition &)> addFilterRow;
+		addFilterRow = [&](const CsvFilterCondition &initial) {
+			const int row = filterTable->rowCount();
+			filterTable->insertRow(row);
+
+			auto *fieldCombo = new QComboBox(filterTable);
+			fieldCombo->addItems(csvHeaders);
+			const int fieldIdx = fieldCombo->findText(initial.field);
+			if (fieldIdx >= 0) {
+				fieldCombo->setCurrentIndex(fieldIdx);
+			}
+			filterTable->setCellWidget(row, 0, fieldCombo);
+
+			auto *opCombo = new QComboBox(filterTable);
+			opCombo->addItem(QStringLiteral("equals"), QStringLiteral("eq"));
+			opCombo->addItem(QStringLiteral("not equals"), QStringLiteral("neq"));
+			opCombo->addItem(QStringLiteral("contains"), QStringLiteral("contains"));
+			opCombo->addItem(QStringLiteral("not contains"), QStringLiteral("not_contains"));
+			opCombo->addItem(QStringLiteral("starts with"), QStringLiteral("starts_with"));
+			opCombo->addItem(QStringLiteral("ends with"), QStringLiteral("ends_with"));
+			opCombo->addItem(QStringLiteral("<"), QStringLiteral("lt"));
+			opCombo->addItem(QStringLiteral("<="), QStringLiteral("lte"));
+			opCombo->addItem(QStringLiteral(">"), QStringLiteral("gt"));
+			opCombo->addItem(QStringLiteral(">="), QStringLiteral("gte"));
+			opCombo->addItem(QStringLiteral("is empty"), QStringLiteral("is_empty"));
+			opCombo->addItem(QStringLiteral("is not empty"), QStringLiteral("is_not_empty"));
+			const int opIdx = opCombo->findData(initial.op);
+			if (opIdx >= 0) {
+				opCombo->setCurrentIndex(opIdx);
+			}
+			filterTable->setCellWidget(row, 1, opCombo);
+
+			auto *valueEdit = new QLineEdit(filterTable);
+			valueEdit->setText(initial.value);
+			filterTable->setCellWidget(row, 2, valueEdit);
+
+			auto *removeBtn = new QPushButton(QStringLiteral("Remove"), filterTable);
+			filterTable->setCellWidget(row, 3, removeBtn);
+
+			auto syncValueEnabled = [opCombo, valueEdit]() {
+				const QString op = opCombo->currentData().toString();
+				const bool needsValue = (op != QStringLiteral("is_empty") && op != QStringLiteral("is_not_empty"));
+				valueEdit->setEnabled(needsValue);
+			};
+			syncValueEnabled();
+
+			QObject::connect(fieldCombo, &QComboBox::currentTextChanged, &dlg, [&](const QString &) { if (updatePreviewAndPersistFilters) updatePreviewAndPersistFilters(); });
+			QObject::connect(opCombo, &QComboBox::currentIndexChanged, &dlg, [&, syncValueEnabled](int) {
+				syncValueEnabled();
+				if (updatePreviewAndPersistFilters) updatePreviewAndPersistFilters();
+			});
+			QObject::connect(valueEdit, &QLineEdit::textChanged, &dlg, [&](const QString &) { if (updatePreviewAndPersistFilters) updatePreviewAndPersistFilters(); });
+			QObject::connect(removeBtn, &QPushButton::clicked, &dlg, [&, removeBtn]() {
+				for (int removeRow = 0; removeRow < filterTable->rowCount(); ++removeRow) {
+					if (filterTable->cellWidget(removeRow, 3) == removeBtn) {
+						filterTable->removeRow(removeRow);
+						break;
+					}
+				}
+				if (updatePreviewAndPersistFilters) updatePreviewAndPersistFilters();
+			});
+
+			filterTable->resizeColumnsToContents();
+		};
+
+		applyFiltersToRows = [&]() {
+			csvRows.clear();
+			csvRowValues.clear();
+			const QVector<CsvFilterCondition> filters = collectFilters();
+			const bool matchAny = matchModeCombo->currentData().toBool();
+			const QVector<int> indices = filterCsvRowIndices(allCsvRows, filters, matchAny);
+			for (int index : indices) {
+				if (index < 0 || index >= allCsvRows.size()) {
+					continue;
+				}
+				csvRows.push_back(allCsvRows[index]);
+				if (index < allCsvRowValues.size()) {
+					csvRowValues.push_back(allCsvRowValues[index]);
+				}
+			}
+		};
 
 		QObject::connect(enabled, &QCheckBox::toggled, &dlg, [&](bool on) {
-
 			templEdit->setEnabled(on);
-
 			serialEnabled->setEnabled(on);
-
 			useGlobalSerial->setEnabled(on && serialEnabled->isChecked());
-
 			startSpin->setEnabled(on && serialEnabled->isChecked() && !useGlobalSerial->isChecked());
-
 			stepSpin->setEnabled(on && serialEnabled->isChecked());
-
 			digitsSpin->setEnabled(on && serialEnabled->isChecked());
-
 			updatePreview();
-
 		});
 
 		QObject::connect(serialEnabled, &QCheckBox::toggled, &dlg, [&](bool on) {
-
 			useGlobalSerial->setEnabled(enabled->isChecked() && on);
-
 			startSpin->setEnabled(enabled->isChecked() && on && !useGlobalSerial->isChecked());
-
 			stepSpin->setEnabled(enabled->isChecked() && on);
-
 			digitsSpin->setEnabled(enabled->isChecked() && on);
-
 			updatePreview();
-
 		});
 
-		QObject::connect(useGlobalSerial, &QCheckBox::toggled, &dlg, [&](bool on) {
-
-			(void)on;
-
+		QObject::connect(useGlobalSerial, &QCheckBox::toggled, &dlg, [&](bool) {
 			startSpin->setEnabled(enabled->isChecked() && serialEnabled->isChecked() && !useGlobalSerial->isChecked());
-
 			updatePreview();
-
 		});
 
 		QObject::connect(templEdit, &QLineEdit::textChanged, &dlg, [&](const QString &) { updatePreview(); });
-
 		QObject::connect(startSpin, &QSpinBox::valueChanged, &dlg, [&](int) { updatePreview(); });
-
 		QObject::connect(stepSpin, &QSpinBox::valueChanged, &dlg, [&](int) { updatePreview(); });
-
 		QObject::connect(digitsSpin, &QSpinBox::valueChanged, &dlg, [&](int) { updatePreview(); });
+		QObject::connect(previewRowSpin, &QSpinBox::valueChanged, &dlg, [&](int value) {
+			settings.setValue(QStringLiteral("VariableText/previewRow"), value);
+			updatePreview();
+		});
+		QObject::connect(canvasPreviewCheck, &QCheckBox::toggled, &dlg, [&](bool) { updatePreview(); });
+		QObject::connect(loadCsvBtn, &QPushButton::clicked, &dlg, [&]() {
+			const QString picked = QFileDialog::getOpenFileName(&dlg, QStringLiteral("Open CSV"), csvPath, QStringLiteral("CSV Files (*.csv *.txt);;All Files (*.*)"));
+			if (picked.trimmed().isEmpty()) {
+				return;
+			}
+			if (loadCsvFile(picked)) {
+				updatePreview();
+			}
+		});
+		QObject::connect(addFilterBtn, &QPushButton::clicked, &dlg, [&]() {
+			addFilterRow(CsvFilterCondition{});
+			if (updatePreviewAndPersistFilters) updatePreviewAndPersistFilters();
+		});
+		QObject::connect(clearFiltersBtn, &QPushButton::clicked, &dlg, [&]() {
+			filterTable->setRowCount(0);
+			if (updatePreviewAndPersistFilters) updatePreviewAndPersistFilters();
+		});
+		QObject::connect(matchModeCombo, &QComboBox::currentIndexChanged, &dlg, [&](int) {
+			if (updatePreviewAndPersistFilters) updatePreviewAndPersistFilters();
+		});
 
-		updatePreview();
+		updatePreviewAndPersistFilters = [&]() {
+			saveFilters();
+			applyFiltersToRows();
+			updateCsvWidgets();
+			updatePreview();
+		};
 
-
-
-		auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
-
-		outer->addWidget(buttons);
-
-		QObject::connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
-
-		QObject::connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
-
-		if (dlg.exec() != QDialog::Accepted) {
-
-			return;
-
+		bool savedMatchAny = false;
+		const QVector<CsvFilterCondition> savedFilters = loadVariableTextFilters(&savedMatchAny);
+		matchModeCombo->setCurrentIndex(savedMatchAny ? 1 : 0);
+		for (const CsvFilterCondition &condition : savedFilters) {
+			addFilterRow(condition);
 		}
 
+		updateCsvWidgets();
+		if (!csvPath.trimmed().isEmpty() && QFileInfo::exists(csvPath)) {
+			loadCsvFile(csvPath);
+		}
+		updatePreviewAndPersistFilters();
 
+		auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+		outer->addWidget(buttons);
+		QObject::connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+		QObject::connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
 
-		laserapp::SvgDocument before = *structuredDoc_;
+		const int result = dlg.exec();
+		restoreCanvasPreview();
+		if (result != QDialog::Accepted) {
+			return;
+		}
 
-		laserapp::SvgDocument after = *structuredDoc_;
-
+		laserapp::SvgDocument before = originalDoc;
+		laserapp::SvgDocument after = originalDoc;
 		auto &dst = after.shapes[idx];
-
 		dst.varTextEnabled = enabled->isChecked();
-
 		if (dst.varTextEnabled) {
-
 			dst.varTextTemplate = templEdit->text();
-
 			dst.text = dst.varTextTemplate;
-
 			dst.varTextSerialEnabled = serialEnabled->isChecked();
-
 			dst.varTextSerialStart = useGlobalSerial->isChecked() ? std::max(0, varTextGlobalSerialNext_) : startSpin->value();
-
 			dst.varTextSerialStep = stepSpin->value();
-
 			dst.varTextSerialDigits = digitsSpin->value();
-
 		} else {
-
 			dst.varTextTemplate.clear();
-
 			dst.varTextSerialEnabled = false;
-
 		}
 
 		pendingReselectIndices_.clear();
-
 		pendingReselectIndices_.push_back(idx);
-
 		undoStack_.push(new ReplaceDocumentCommand(this, QStringLiteral("Variable Text"), before, after));
 
 	}

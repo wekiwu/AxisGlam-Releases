@@ -1693,6 +1693,7 @@ laserapp::GrblController *MainWindow::activeGrbl() {
 		}
 
 		laserapp::SvgDocument doc = *structuredDoc_;
+		doc = applyAutomaticPartAlignment(doc);
 		laserapp::GcodeSettings frameSettings = makeFrameSettings();
 
 		// Use frame layer for all shapes

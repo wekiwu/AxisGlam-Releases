@@ -4,6 +4,8 @@
 #include "pch.h"
 #include "mainwindow.h"
 
+#include "camera_dock_widget.h"
+#include "camera_manager.h"
 #include "grbl_controller.h"
 #include "grbl_auto_detector.h"
 #include "machine_manager_compartment.h"
@@ -76,12 +78,17 @@ void MainWindow::processJob(bool pauseAtEnd) {
 		QString gcode;
 
 		laserapp::SvgDocument exportDoc;
+		laserapp::SvgDocument exportDocSource;
+		AutomaticPartAlignmentState detectedAutomaticAlignment;
 
 		bool hasExportDoc = false;
+		bool automaticAlignmentApplied = false;
+		QString automaticAlignmentStatus;
 
 		laserapp::GcodeSettings exportSettings = lastGcodeSettings_;
 
 		if (usingExternalGcode) {
+			clearAutomaticPartAlignment();
 
 			gcode = externalProcessGcode_;
 
@@ -132,7 +139,12 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 			int serialUsed = 0;
 
-			exportDoc = buildExportDocWithVariableText(&serialUsed);
+			exportDocSource = buildExportDocWithVariableText(&serialUsed);
+			exportDoc = exportDocSource;
+			automaticAlignmentApplied = prepareAutomaticPartAlignment(exportDocSource, &exportDoc, &automaticAlignmentStatus);
+			if (automaticAlignmentApplied) {
+				detectedAutomaticAlignment = automaticPartAlignment_;
+			}
 
 			hasExportDoc = true;
 
@@ -552,6 +564,19 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 		tileOffsetLabel->setVisible(false); // Too verbose for compact layout
 
+		// Long Material (Passthrough) mode: tile only in Y
+		auto *longMaterialCheck = new QCheckBox(QStringLiteral("Long Material"), tilingBox);
+		longMaterialCheck->setToolTip(QStringLiteral(
+			"Long material passthrough mode: tiles only in the Y (feed) direction.\n"
+			"Width is locked to the machine work area.\n"
+			"Shows the advance distance you need to feed the material between passes."));
+		QSettings tileS("AxisGlam", "AxisGlam");
+		longMaterialCheck->setChecked(tileS.value("tiling/longMaterial", false).toBool());
+
+		auto *longAdvanceLabel = new QLabel(tilingBox);
+		longAdvanceLabel->setStyleSheet(QStringLiteral("color: #9db3d8;"));
+		longAdvanceLabel->setVisible(false);
+
 
 
 		// Build compact horizontal layout: Size | Overlap | Marks | Tile Nav | Grid Info | Export
@@ -574,6 +599,8 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 		tileLayout->addWidget(tileMarksCheck);
 
+		tileLayout->addWidget(longMaterialCheck);
+
 		tileLayout->addSpacing(8);
 
 		tileLayout->addWidget(new QLabel(QStringLiteral("Tile:"), tilingBox));
@@ -591,6 +618,8 @@ void MainWindow::processJob(bool pauseAtEnd) {
 		tileLayout->addSpacing(8);
 
 		tileLayout->addWidget(tileGridLabel);
+
+		tileLayout->addWidget(longAdvanceLabel);
 
 		tileLayout->addStretch(1);
 
@@ -868,6 +897,13 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 			const double unit = std::max(1e-9, exportSettings.mmPerSvgUnit);
 
+			// Long material mode: lock width to document width, no X tiling
+			const bool longMode = longMaterialCheck->isChecked();
+			if (longMode && bounds.isValid() && !bounds.isEmpty()) {
+				tileWidthSpin->setValue(bounds.width() * unit);
+			}
+			tileWidthSpin->setEnabled(!longMode);
+
 			const double tileWScene = tileWidthSpin->value() / unit;
 
 			const double tileHScene = tileHeightSpin->value() / unit;
@@ -884,7 +920,7 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 			if (bounds.isValid() && !bounds.isEmpty()) {
 
-				cols = std::max(1, int(std::ceil(bounds.width() / stepX)));
+				cols = longMode ? 1 : std::max(1, int(std::ceil(bounds.width() / stepX)));
 
 				rows = std::max(1, int(std::ceil(bounds.height() / stepY)));
 
@@ -894,7 +930,7 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 			tileRowSpin->setMaximum(rows);
 
-			tileGridLabel->setText(QStringLiteral("Grid: %1 × %2").arg(cols).arg(rows));
+			tileGridLabel->setText(QStringLiteral("Grid: %1 \xc3\x97 %2").arg(cols).arg(rows));
 
 			const int col = tileColSpin->value() - 1;
 
@@ -906,9 +942,21 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 			tileOffsetLabel->setText(QStringLiteral("Tile offset from first: X %1 mm, Y %2 mm").arg(offsetXmm, 0, 'f', 1).arg(offsetYmm, 0, 'f', 1));
 
+			// Long material advance display
+			if (longMode) {
+				const double advanceYmm = stepY * unit;
+				longAdvanceLabel->setText(QStringLiteral("Advance: %1 mm").arg(advanceYmm, 0, 'f', 1));
+				longAdvanceLabel->setVisible(true);
+			} else {
+				longAdvanceLabel->setVisible(false);
+			}
+
+			// Lock col spinner in long mode
+			tileColSpin->setEnabled(!longMode);
+
 			const bool enabled = tilingBox->isChecked();
 
-			QWidget *tileWidgets[] = {tileWidthSpin, tileHeightSpin, tileOverlapSpin, tileMarksCheck, tileMarkSizeSpin, tileMarkOffsetSpin, tileColSpin, tileRowSpin, tilePrevBtn, tileNextBtn, tileExportAllBtn};
+			QWidget *tileWidgets[] = {tileHeightSpin, tileOverlapSpin, tileMarksCheck, tileMarkSizeSpin, tileMarkOffsetSpin, tileRowSpin, tilePrevBtn, tileNextBtn, tileExportAllBtn};
 
 			for (QWidget *w : tileWidgets) {
 
@@ -1097,6 +1145,8 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 
 		std::function<void()> updateGcodeUi;
+		std::function<void()> updateAutomaticAlignmentUi;
+		std::function<void(bool)> rebuildAutomaticAlignmentForJob;
 
 		QPushButton *fitChip = nullptr;  // Forward declaration for overlay Fit button
 
@@ -1124,6 +1174,8 @@ void MainWindow::processJob(bool pauseAtEnd) {
 		// Mode toggle state: 0=Laser only, 1=Toolpath
 
 		int previewModeIndex = 0;
+		int alignmentPreviewModeIndex = 0;
+		QString alignmentDialogNote;
 
 		QPushButton *modePillBtn = nullptr;
 
@@ -1134,6 +1186,161 @@ void MainWindow::processJob(bool pauseAtEnd) {
 		previewInfo->setVisible(false);
 
 		previewLayout->addWidget(previewInfo);
+
+		auto *alignmentPanel = new QWidget(previewContainer);
+		auto *alignmentPanelLayout = new QVBoxLayout(alignmentPanel);
+		alignmentPanelLayout->setContentsMargins(0, 6, 0, 4);
+		alignmentPanelLayout->setSpacing(6);
+
+		auto *alignmentTopRow = new QWidget(alignmentPanel);
+		auto *alignmentTopLayout = new QHBoxLayout(alignmentTopRow);
+		alignmentTopLayout->setContentsMargins(0, 0, 0, 0);
+		alignmentTopLayout->setSpacing(8);
+
+		auto *autoAlignCheck = new QCheckBox(QStringLiteral("Auto-align"), alignmentTopRow);
+		autoAlignCheck->setChecked(automaticPartAlignmentEnabled());
+		autoAlignCheck->setToolTip(QStringLiteral("Detect the part in the registered camera view and align the job before sending it."));
+		alignmentTopLayout->addWidget(autoAlignCheck);
+
+		auto *alignCameraLabel = new QLabel(QStringLiteral("Camera"), alignmentTopRow);
+		alignmentTopLayout->addWidget(alignCameraLabel);
+
+		auto *alignCameraCombo = new QComboBox(alignmentTopRow);
+		alignCameraCombo->setMinimumContentsLength(18);
+		alignCameraCombo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+		alignCameraCombo->setToolTip(QStringLiteral("Preferred camera for automatic alignment."));
+		alignCameraCombo->addItem(QStringLiteral("Auto camera"), QString());
+		if (cameraManager_) {
+			for (auto *source : cameraManager_->allSources()) {
+				if (!source) {
+					continue;
+				}
+				const auto info = source->info();
+				QString roleLabel;
+				switch (info.role) {
+				case laserapp::CameraRole::Alignment:
+					roleLabel = QStringLiteral("Alignment");
+					break;
+				case laserapp::CameraRole::Overview:
+					roleLabel = QStringLiteral("Overview");
+					break;
+				case laserapp::CameraRole::CloseUp:
+					roleLabel = QStringLiteral("Close-up");
+					break;
+				case laserapp::CameraRole::Auxiliary:
+					roleLabel = QStringLiteral("Auxiliary");
+					break;
+				}
+				alignCameraCombo->addItem(QStringLiteral("%1 (%2)").arg(info.displayName, roleLabel), info.id);
+			}
+		}
+		const QString preferredAlignCameraId = preferredAutomaticPartAlignmentCamera();
+		if (!preferredAlignCameraId.isEmpty() && alignCameraCombo->findData(preferredAlignCameraId) < 0) {
+			alignCameraCombo->addItem(QStringLiteral("%1 (saved)").arg(preferredAlignCameraId), preferredAlignCameraId);
+		}
+		alignCameraCombo->setCurrentIndex(std::max(0, alignCameraCombo->findData(preferredAlignCameraId)));
+		alignmentTopLayout->addWidget(alignCameraCombo);
+
+		auto *alignConfidenceLabel = new QLabel(QStringLiteral("Align: --"), alignmentTopRow);
+		alignConfidenceLabel->setMinimumWidth(110);
+		alignmentTopLayout->addWidget(alignConfidenceLabel);
+
+		auto *alignRetryBtn = new QToolButton(alignmentTopRow);
+		alignRetryBtn->setText(QStringLiteral("Retry"));
+		alignRetryBtn->setToolTip(QStringLiteral("Capture the latest frame and retry part detection."));
+		alignmentTopLayout->addWidget(alignRetryBtn);
+
+		auto *alignAcceptBtn = new QToolButton(alignmentTopRow);
+		alignAcceptBtn->setText(QStringLiteral("Accept"));
+		alignAcceptBtn->setToolTip(QStringLiteral("Approve this alignment for sending."));
+		alignmentTopLayout->addWidget(alignAcceptBtn);
+
+		auto *alignRejectBtn = new QToolButton(alignmentTopRow);
+		alignRejectBtn->setText(QStringLiteral("Use Original"));
+		alignRejectBtn->setToolTip(QStringLiteral("Ignore this reviewed alignment and keep the original job for this run."));
+		alignmentTopLayout->addWidget(alignRejectBtn);
+
+		auto *alignPreviewModeLabel = new QLabel(QStringLiteral("Preview"), alignmentTopRow);
+		alignmentTopLayout->addWidget(alignPreviewModeLabel);
+
+		auto *alignPreviewModeCombo = new QComboBox(alignmentTopRow);
+		alignPreviewModeCombo->addItem(QStringLiteral("Overlay"), 0);
+		alignPreviewModeCombo->addItem(QStringLiteral("Before/After"), 1);
+		alignPreviewModeCombo->addItem(QStringLiteral("Detected"), 2);
+		alignPreviewModeCombo->addItem(QStringLiteral("Camera"), 3);
+		alignPreviewModeCombo->setToolTip(QStringLiteral("Choose how the auto-alignment evidence is shown in the preview."));
+		alignmentTopLayout->addWidget(alignPreviewModeCombo);
+		alignmentTopLayout->addStretch(1);
+		alignmentPanelLayout->addWidget(alignmentTopRow);
+
+		auto *alignmentBottomRow = new QWidget(alignmentPanel);
+		auto *alignmentBottomLayout = new QHBoxLayout(alignmentBottomRow);
+		alignmentBottomLayout->setContentsMargins(0, 0, 0, 0);
+		alignmentBottomLayout->setSpacing(8);
+
+		auto *alignmentInfoCard = new QFrame(alignmentBottomRow);
+		alignmentInfoCard->setObjectName(QStringLiteral("processJobAlignmentInfoCard"));
+		auto *alignmentInfoLayout = new QHBoxLayout(alignmentInfoCard);
+		alignmentInfoLayout->setContentsMargins(10, 8, 10, 8);
+		alignmentInfoLayout->setSpacing(10);
+
+		auto *alignmentCameraThumb = new QLabel(alignmentInfoCard);
+		alignmentCameraThumb->setFixedSize(92, 64);
+		alignmentCameraThumb->setAlignment(Qt::AlignCenter);
+		alignmentCameraThumb->setStyleSheet(QStringLiteral("border: 1px solid rgba(148, 163, 184, 0.30); border-radius: 8px; background: rgba(15, 23, 42, 0.55); color: rgba(191, 205, 219, 0.72);"));
+		alignmentCameraThumb->setText(QStringLiteral("No frame"));
+		alignmentInfoLayout->addWidget(alignmentCameraThumb, 0, Qt::AlignTop);
+
+		auto *alignmentTextColumn = new QWidget(alignmentInfoCard);
+		auto *alignmentTextLayout = new QVBoxLayout(alignmentTextColumn);
+		alignmentTextLayout->setContentsMargins(0, 0, 0, 0);
+		alignmentTextLayout->setSpacing(4);
+
+		auto *alignmentCameraBadge = new QLabel(QStringLiteral("Camera: Auto"), alignmentTextColumn);
+		alignmentCameraBadge->setStyleSheet(QStringLiteral("padding: 2px 8px; border-radius: 9px; background: rgba(148, 163, 184, 0.18); color: rgba(226, 232, 240, 0.95); font-size: 11px; font-weight: 600;"));
+		alignmentTextLayout->addWidget(alignmentCameraBadge, 0, Qt::AlignLeft);
+
+		auto *alignmentHealthLabel = new QLabel(alignmentTextColumn);
+		alignmentHealthLabel->setStyleSheet(QStringLiteral("color: rgba(191, 205, 219, 0.82); font-size: 10px;"));
+		alignmentTextLayout->addWidget(alignmentHealthLabel, 0, Qt::AlignLeft);
+
+		auto *alignmentHintLabel = new QLabel(alignmentTextColumn);
+		alignmentHintLabel->setWordWrap(true);
+		alignmentHintLabel->setMinimumWidth(240);
+		alignmentHintLabel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+		alignmentTextLayout->addWidget(alignmentHintLabel, 1);
+		alignmentInfoLayout->addWidget(alignmentTextColumn, 1);
+		alignmentBottomLayout->addWidget(alignmentInfoCard, 1);
+
+		alignmentBottomLayout->addWidget(new QLabel(QStringLiteral("Nudge X"), alignmentBottomRow));
+		auto *alignOffsetXSpin = new QDoubleSpinBox(alignmentBottomRow);
+		alignOffsetXSpin->setRange(-1000.0, 1000.0);
+		alignOffsetXSpin->setDecimals(1);
+		alignOffsetXSpin->setSingleStep(0.5);
+		alignOffsetXSpin->setSuffix(QStringLiteral(" mm"));
+		alignOffsetXSpin->setFixedWidth(84);
+		alignmentBottomLayout->addWidget(alignOffsetXSpin);
+
+		alignmentBottomLayout->addWidget(new QLabel(QStringLiteral("Y"), alignmentBottomRow));
+		auto *alignOffsetYSpin = new QDoubleSpinBox(alignmentBottomRow);
+		alignOffsetYSpin->setRange(-1000.0, 1000.0);
+		alignOffsetYSpin->setDecimals(1);
+		alignOffsetYSpin->setSingleStep(0.5);
+		alignOffsetYSpin->setSuffix(QStringLiteral(" mm"));
+		alignOffsetYSpin->setFixedWidth(84);
+		alignmentBottomLayout->addWidget(alignOffsetYSpin);
+
+		alignmentBottomLayout->addWidget(new QLabel(QStringLiteral("Rot"), alignmentBottomRow));
+		auto *alignRotationSpin = new QDoubleSpinBox(alignmentBottomRow);
+		alignRotationSpin->setRange(-180.0, 180.0);
+		alignRotationSpin->setDecimals(1);
+		alignRotationSpin->setSingleStep(0.5);
+		alignRotationSpin->setSuffix(QStringLiteral(" deg"));
+		alignRotationSpin->setFixedWidth(88);
+		alignmentBottomLayout->addWidget(alignRotationSpin);
+
+		alignmentPanelLayout->addWidget(alignmentBottomRow);
+		previewLayout->addWidget(alignmentPanel);
 
 		auto *jobSummaryRow = new QWidget(previewContainer);
 
@@ -1669,9 +1876,261 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 		};
 
+		const QTransform previewSceneTransform = previewInvertY
+			? QTransform::fromScale(1.0, -1.0)
+			: QTransform::fromTranslate(0.0, -previewCanvasHeightMm);
+
 
 
 		const QRectF canvasRect(0, -previewCanvasHeightMm, previewCanvasWidthMm, previewCanvasHeightMm);
+
+		updateAutomaticAlignmentUi = [&]() {
+			const bool autoAlignEnabledForDialog = autoAlignCheck && autoAlignCheck->isChecked();
+			const bool canEditNudge = autoAlignEnabledForDialog && detectedAutomaticAlignment.active;
+			AlignmentCameraSnapshot activeCameraSnapshot;
+			const bool cameraReady = cameraDockWidget_ && cameraDockWidget_->preferredRegisteredCameraSnapshot(
+				alignCameraCombo->currentData().toString(),
+				&activeCameraSnapshot);
+			const QString detail = automaticAlignmentStatus.trimmed();
+			QString cameraBadgeText = QStringLiteral("Camera: Auto");
+			if (automaticAlignmentApplied && automaticPartAlignment_.active) {
+				activeCameraSnapshot.sourceId = automaticPartAlignment_.cameraSourceId;
+				activeCameraSnapshot.displayName = automaticPartAlignment_.cameraDisplayName;
+				activeCameraSnapshot.frame = automaticPartAlignment_.frame;
+				activeCameraSnapshot.frameAgeMs = automaticPartAlignment_.frameAgeMs;
+				activeCameraSnapshot.registrationAgeMs = automaticPartAlignment_.registrationAgeMs;
+			}
+			if (!activeCameraSnapshot.sourceId.trimmed().isEmpty()) {
+				QString displayName = activeCameraSnapshot.displayName.trimmed();
+				if (displayName.isEmpty()) {
+					displayName = activeCameraSnapshot.sourceId;
+				}
+				cameraBadgeText = QStringLiteral("Camera: %1").arg(displayName);
+			} else if (!alignCameraCombo->currentData().toString().trimmed().isEmpty()) {
+				cameraBadgeText = QStringLiteral("Camera: %1").arg(alignCameraCombo->currentText());
+			}
+			alignmentCameraBadge->setText(cameraBadgeText);
+			if (!activeCameraSnapshot.frame.isNull()) {
+				const QPixmap thumb = QPixmap::fromImage(activeCameraSnapshot.frame.scaled(
+					alignmentCameraThumb->size(),
+					Qt::KeepAspectRatio,
+					Qt::SmoothTransformation));
+				alignmentCameraThumb->setPixmap(thumb);
+				alignmentCameraThumb->setText(QString());
+			} else {
+				alignmentCameraThumb->setPixmap(QPixmap());
+				alignmentCameraThumb->setText(QStringLiteral("No frame"));
+			}
+
+			auto describeAge = [](qint64 ageMs, double divisor, const QString &unit) {
+				if (ageMs < 0) {
+					return QString();
+				}
+				const double value = ageMs / divisor;
+				const int decimals = value < 10.0 ? 1 : 0;
+				return QStringLiteral("%1 %2 old").arg(value, 0, 'f', decimals).arg(unit);
+			};
+			QStringList healthParts;
+			const qint64 frameAgeMs = automaticAlignmentApplied && automaticPartAlignment_.active
+				? automaticPartAlignment_.frameAgeMs
+				: activeCameraSnapshot.frameAgeMs;
+			const qint64 registrationAgeMs = automaticAlignmentApplied && automaticPartAlignment_.active
+				? automaticPartAlignment_.registrationAgeMs
+				: activeCameraSnapshot.registrationAgeMs;
+			const QString frameAgeText = describeAge(frameAgeMs, 1000.0, QStringLiteral("s"));
+			const QString registrationAgeText = describeAge(registrationAgeMs, 60000.0, QStringLiteral("m"));
+			const bool cameraHealthy = cameraReady && activeCameraSnapshot.hasFreshFrame && activeCameraSnapshot.hasRecentRegistration;
+			if (!frameAgeText.isEmpty()) {
+				healthParts << QStringLiteral("Frame %1").arg(frameAgeText);
+			}
+			if (!registrationAgeText.isEmpty()) {
+				healthParts << QStringLiteral("Registration %1").arg(registrationAgeText);
+			}
+			alignmentHealthLabel->setText(healthParts.isEmpty()
+				? QStringLiteral("Waiting for a registered live frame")
+				: healthParts.join(QStringLiteral("  •  ")));
+
+			auto applyHintSeverity = [&](const QColor &accent, const QString &hintTextColor, const QString &badgeStyle) {
+				alignmentInfoCard->setStyleSheet(QStringLiteral(
+					"QFrame#processJobAlignmentInfoCard { background: rgba(%1,%2,%3,0.10); border: 1px solid rgba(%1,%2,%3,0.36); border-radius: 12px; }")
+					.arg(accent.red()).arg(accent.green()).arg(accent.blue()));
+				alignmentHintLabel->setStyleSheet(QStringLiteral("color: %1; font-size: 11px;").arg(hintTextColor));
+				alignmentCameraBadge->setStyleSheet(badgeStyle);
+			};
+
+			alignCameraCombo->setEnabled(autoAlignEnabledForDialog);
+			alignCameraLabel->setEnabled(autoAlignEnabledForDialog);
+			alignPreviewModeCombo->setEnabled(autoAlignEnabledForDialog);
+			alignPreviewModeLabel->setEnabled(autoAlignEnabledForDialog);
+			alignRetryBtn->setEnabled(autoAlignEnabledForDialog && hasExportDoc);
+			alignAcceptBtn->setEnabled(autoAlignEnabledForDialog && automaticAlignmentApplied && automaticPartAlignment_.active
+				&& automaticPartAlignment_.reviewRequired && !automaticPartAlignment_.accepted);
+			alignRejectBtn->setEnabled(autoAlignEnabledForDialog && automaticAlignmentApplied && automaticPartAlignment_.active
+				&& automaticPartAlignment_.reviewRequired && !automaticPartAlignment_.accepted);
+			alignOffsetXSpin->setEnabled(canEditNudge);
+			alignOffsetYSpin->setEnabled(canEditNudge);
+			alignRotationSpin->setEnabled(canEditNudge);
+
+			if (!autoAlignEnabledForDialog) {
+				alignConfidenceLabel->setText(QStringLiteral("Align: Off"));
+				alignConfidenceLabel->setToolTip(QStringLiteral("Automatic camera alignment is disabled."));
+				alignmentHintLabel->setText(alignmentDialogNote.isEmpty()
+					? QStringLiteral("Enable Auto-align to detect the part from a registered camera before sending the job.")
+					: alignmentDialogNote);
+				applyHintSeverity(QColor(100, 116, 139), QStringLiteral("rgba(191, 205, 219, 0.92)"),
+					QStringLiteral("padding: 2px 8px; border-radius: 9px; background: rgba(148, 163, 184, 0.18); color: rgba(226, 232, 240, 0.95); font-size: 11px; font-weight: 600;"));
+				setChipActive(alignConfidenceLabel, false, QColor(148, 163, 184));
+				return;
+			}
+
+			if (automaticAlignmentApplied && automaticPartAlignment_.active) {
+				const bool pendingReview = automaticPartAlignment_.reviewRequired && !automaticPartAlignment_.accepted;
+				const QString tooltip = pendingReview
+					? QStringLiteral("%1\n%2").arg(automaticPartAlignment_.summary, automaticPartAlignment_.reviewReason)
+					: automaticPartAlignment_.summary;
+				alignConfidenceLabel->setText(pendingReview
+					? QStringLiteral("Align: Review")
+					: QStringLiteral("Align: %1%%").arg(qRound(automaticPartAlignment_.confidence * 100.0)));
+				alignConfidenceLabel->setToolTip(tooltip);
+				alignmentHintLabel->setText(pendingReview
+					? QStringLiteral("%1 Accept to lock this pose, Retry to take a newer reading, or Use Original for this run.")
+						.arg(automaticPartAlignment_.reviewReason)
+					: (canEditNudge
+						? QStringLiteral("Alignment locked. Use the nudge controls only for small operator corrections before sending.")
+						: QStringLiteral("Alignment locked from the live camera frame. Retry if the part has moved.")));
+				applyHintSeverity(pendingReview ? QColor(245, 158, 11) : QColor(56, 189, 248),
+					pendingReview ? QStringLiteral("rgba(255, 206, 131, 0.96)") : QStringLiteral("rgba(148, 219, 255, 0.96)"),
+					pendingReview
+						? QStringLiteral("padding: 2px 8px; border-radius: 9px; background: rgba(245, 158, 11, 0.18); color: rgba(255, 237, 213, 0.98); font-size: 11px; font-weight: 600;")
+						: QStringLiteral("padding: 2px 8px; border-radius: 9px; background: rgba(56, 189, 248, 0.18); color: rgba(224, 242, 254, 0.98); font-size: 11px; font-weight: 600;"));
+				setChipActive(alignConfidenceLabel, true, pendingReview ? QColor(245, 158, 11) : QColor(56, 189, 248));
+				return;
+			}
+
+			if (!detail.isEmpty()) {
+				alignConfidenceLabel->setText(QStringLiteral("Align: Review"));
+				alignConfidenceLabel->setToolTip(detail);
+				alignmentHintLabel->setText(detail);
+				applyHintSeverity(QColor(245, 158, 11), QStringLiteral("rgba(255, 206, 131, 0.96)"),
+					QStringLiteral("padding: 2px 8px; border-radius: 9px; background: rgba(245, 158, 11, 0.18); color: rgba(255, 237, 213, 0.98); font-size: 11px; font-weight: 600;"));
+				setChipActive(alignConfidenceLabel, true, QColor(245, 158, 11));
+				return;
+			}
+
+			alignConfidenceLabel->setText(cameraReady
+				? (cameraHealthy ? QStringLiteral("Align: Ready") : QStringLiteral("Align: Review"))
+				: QStringLiteral("Align: Waiting"));
+			alignConfidenceLabel->setToolTip(cameraReady
+				? (cameraHealthy
+					? QStringLiteral("A registered alignment camera is ready for this job.")
+					: QStringLiteral("A registered alignment camera is available, but its frame or registration is stale."))
+				: QStringLiteral("Automatic alignment is armed and waiting for a registered camera frame."));
+			alignmentHintLabel->setText(cameraReady
+				? (cameraHealthy
+					? QStringLiteral("Registered camera is ready. Retry to refresh the detection against the latest frame before sending.")
+					: QStringLiteral("Registered camera is available, but the evidence is stale. Retry before sending so alignment can be reviewed from a fresh frame."))
+				: QStringLiteral("No registered live frame is ready yet. Start a camera feed, detect fiducials, and click Register in the Camera panel."));
+			applyHintSeverity(
+				cameraReady ? (cameraHealthy ? QColor(34, 197, 94) : QColor(245, 158, 11)) : QColor(100, 116, 139),
+				cameraReady ? (cameraHealthy ? QStringLiteral("rgba(187, 247, 208, 0.96)") : QStringLiteral("rgba(255, 206, 131, 0.96)")) : QStringLiteral("rgba(191, 205, 219, 0.92)"),
+				cameraReady
+					? (cameraHealthy
+						? QStringLiteral("padding: 2px 8px; border-radius: 9px; background: rgba(34, 197, 94, 0.18); color: rgba(220, 252, 231, 0.98); font-size: 11px; font-weight: 600;")
+						: QStringLiteral("padding: 2px 8px; border-radius: 9px; background: rgba(245, 158, 11, 0.18); color: rgba(255, 237, 213, 0.98); font-size: 11px; font-weight: 600;"))
+					: QStringLiteral("padding: 2px 8px; border-radius: 9px; background: rgba(148, 163, 184, 0.18); color: rgba(226, 232, 240, 0.95); font-size: 11px; font-weight: 600;"));
+			setChipActive(alignConfidenceLabel, true, cameraReady ? (cameraHealthy ? QColor(34, 197, 94) : QColor(245, 158, 11)) : QColor(245, 158, 11));
+		};
+
+		rebuildAutomaticAlignmentForJob = [&](bool recomputeDetection) {
+			if (!hasExportDoc) {
+				return;
+			}
+
+			exportDoc = exportDocSource;
+			automaticAlignmentApplied = false;
+			automaticAlignmentStatus.clear();
+
+			if (!autoAlignCheck->isChecked()) {
+				detectedAutomaticAlignment = AutomaticPartAlignmentState{};
+				clearAutomaticPartAlignment();
+				updateAutomaticAlignmentUi();
+				return;
+			}
+			alignmentDialogNote.clear();
+
+			if (recomputeDetection || !detectedAutomaticAlignment.active) {
+				laserapp::SvgDocument alignedCandidate = exportDocSource;
+				automaticAlignmentApplied = prepareAutomaticPartAlignment(exportDocSource, &alignedCandidate, &automaticAlignmentStatus, true);
+				if (!automaticAlignmentApplied || !automaticPartAlignment_.active) {
+					detectedAutomaticAlignment = AutomaticPartAlignmentState{};
+					updateAutomaticAlignmentUi();
+					return;
+				}
+				detectedAutomaticAlignment = automaticPartAlignment_;
+			} else {
+				automaticPartAlignment_ = detectedAutomaticAlignment;
+			}
+
+			AutomaticPartAlignmentState adjustedAlignment = detectedAutomaticAlignment;
+			const QPointF manualTranslation(alignOffsetXSpin->value(), alignOffsetYSpin->value());
+			const double manualRotationDeg = alignRotationSpin->value();
+			if (std::abs(manualTranslation.x()) > 1e-6 || std::abs(manualTranslation.y()) > 1e-6 || std::abs(manualRotationDeg) > 1e-6) {
+				const QPointF pivot = detectedAutomaticAlignment.alignedBounds.center();
+				QTransform tweak;
+				tweak.translate(pivot.x() + manualTranslation.x(), pivot.y() + manualTranslation.y());
+				tweak.rotate(manualRotationDeg);
+				tweak.translate(-pivot.x(), -pivot.y());
+				adjustedAlignment.jobTransform = tweak * detectedAutomaticAlignment.jobTransform;
+				adjustedAlignment.alignedJobPath = tweak.map(detectedAutomaticAlignment.alignedJobPath);
+				adjustedAlignment.alignedBounds = adjustedAlignment.alignedJobPath.boundingRect();
+				adjustedAlignment.translationMm = detectedAutomaticAlignment.translationMm + manualTranslation;
+				adjustedAlignment.rotationDeg = detectedAutomaticAlignment.rotationDeg + manualRotationDeg;
+			}
+
+			QString cameraLabel = adjustedAlignment.cameraSourceId;
+			if (!adjustedAlignment.cameraDisplayName.trimmed().isEmpty()) {
+				cameraLabel = adjustedAlignment.cameraDisplayName.trimmed();
+			} else if (cameraManager_) {
+				if (auto *source = cameraManager_->source(adjustedAlignment.cameraSourceId)) {
+					const QString displayName = source->info().displayName.trimmed();
+					if (!displayName.isEmpty()) {
+						cameraLabel = displayName;
+					}
+				}
+			}
+			adjustedAlignment.summary = QStringLiteral("Aligned via %1 · %2%% confidence · %3° · X %4 mm · Y %5 mm")
+				.arg(cameraLabel)
+				.arg(qRound(adjustedAlignment.confidence * 100.0))
+				.arg(adjustedAlignment.rotationDeg, 0, 'f', 1)
+				.arg(adjustedAlignment.translationMm.x(), 0, 'f', 1)
+				.arg(adjustedAlignment.translationMm.y(), 0, 'f', 1);
+			if (adjustedAlignment.frameAgeMs >= 0) {
+				adjustedAlignment.summary += QStringLiteral(" · frame %1s old")
+					.arg(adjustedAlignment.frameAgeMs / 1000.0, 0, 'f', adjustedAlignment.frameAgeMs < 10000 ? 1 : 0);
+			}
+			if (adjustedAlignment.registrationAgeMs >= 0) {
+				adjustedAlignment.summary += QStringLiteral(" · registration %1m old")
+					.arg(adjustedAlignment.registrationAgeMs / 60000.0, 0, 'f', adjustedAlignment.registrationAgeMs < (10 * 60000) ? 1 : 0);
+			}
+			if (std::abs(manualTranslation.x()) > 0.05 || std::abs(manualTranslation.y()) > 0.05 || std::abs(manualRotationDeg) > 0.05) {
+				adjustedAlignment.summary += QStringLiteral(" · Manual nudge X %1 mm Y %2 mm Rot %3°")
+					.arg(manualTranslation.x(), 0, 'f', 1)
+					.arg(manualTranslation.y(), 0, 'f', 1)
+					.arg(manualRotationDeg, 0, 'f', 1);
+			}
+
+			automaticPartAlignment_ = adjustedAlignment;
+			automaticAlignmentApplied = true;
+			automaticAlignmentStatus = adjustedAlignment.reviewRequired
+				? QStringLiteral("%1\n%2").arg(adjustedAlignment.summary, adjustedAlignment.reviewReason)
+				: adjustedAlignment.summary;
+			refreshAutomaticPartAlignmentCanvasPreview();
+			updateAutomaticPartAlignmentStatusChip();
+			exportDoc = applyAutomaticPartAlignment(exportDocSource);
+			updateAutomaticAlignmentUi();
+		};
+
+		updateAutomaticAlignmentUi();
 
 
 
@@ -1679,7 +2138,7 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 				if (!previewInfo) return;
 
-				if (!previewBuilt) {
+				if (!previewBuilt && automaticAlignmentStatus.isEmpty()) {
 
 					previewInfo->setVisible(false);
 
@@ -1687,14 +2146,26 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 				}
 
+				QStringList notes;
+				if (!automaticAlignmentStatus.isEmpty()) {
+					notes << automaticAlignmentStatus;
+				}
+
 				if (previewTruncated) {
 
-					previewInfo->setText("Preview truncated for performance. Zoomed view is approximate.");
+					notes << QStringLiteral("Preview truncated for performance. Zoomed view is approximate.");
+					previewInfo->setText(notes.join('\n'));
 
 					previewInfo->setVisible(true);
 
 					return;
 
+				}
+
+				if (!notes.isEmpty()) {
+					previewInfo->setText(notes.join('\n'));
+					previewInfo->setVisible(true);
+					return;
 				}
 
 				previewInfo->setVisible(false);
@@ -1724,6 +2195,42 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 
 			previewScene->clear();
+
+			if (automaticAlignmentApplied && automaticPartAlignment_.active) {
+				const bool showCameraOverlay = alignmentPreviewModeIndex == 0 || alignmentPreviewModeIndex == 3;
+				const bool showDetectedOverlay = alignmentPreviewModeIndex == 0 || alignmentPreviewModeIndex == 2;
+				const bool showAlignedOverlay = alignmentPreviewModeIndex == 0 || alignmentPreviewModeIndex == 1;
+				const bool showSourceOverlay = alignmentPreviewModeIndex == 1;
+
+				if (showCameraOverlay) {
+					auto *cameraItem = previewScene->addPixmap(QPixmap::fromImage(automaticPartAlignment_.frame));
+					cameraItem->setOpacity(alignmentPreviewModeIndex == 3 ? 0.72 : 0.34);
+					cameraItem->setZValue(-100.0);
+					cameraItem->setTransformationMode(Qt::SmoothTransformation);
+					cameraItem->setTransform(previewSceneTransform * automaticPartAlignment_.imageToScene);
+				}
+
+				if (showSourceOverlay) {
+					QPen sourcePen(QColor(148, 163, 184, 210));
+					sourcePen.setWidthF(0.0);
+					sourcePen.setStyle(Qt::DotLine);
+					previewScene->addPath(previewSceneTransform.map(automaticPartAlignment_.sourceJobPath), sourcePen);
+				}
+
+				if (showDetectedOverlay) {
+					QPen detectedPen(QColor(255, 176, 59, 220));
+					detectedPen.setWidthF(0.0);
+					detectedPen.setStyle(Qt::DashLine);
+					previewScene->addPath(previewSceneTransform.map(automaticPartAlignment_.detectedPartPath), detectedPen);
+				}
+
+				if (showAlignedOverlay) {
+					QPen alignedPen(QColor(56, 189, 248, 220));
+					alignedPen.setWidthF(0.0);
+					alignedPen.setStyle(Qt::DashLine);
+					previewScene->addPath(previewSceneTransform.map(automaticPartAlignment_.alignedJobPath), alignedPen);
+				}
+			}
 
 
 
@@ -2363,6 +2870,79 @@ void MainWindow::processJob(bool pauseAtEnd) {
 			refreshTiledGcode();
 		};
 
+		QObject::connect(autoAlignCheck, &QCheckBox::toggled, &dlg, [&](bool checked) {
+			if (checked) {
+				alignmentDialogNote.clear();
+			}
+			rebuildAutomaticAlignmentForJob(true);
+			if (regenerateBaseGcode) regenerateBaseGcode();
+		});
+
+		QObject::connect(alignCameraCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), &dlg, [&](int) {
+			alignmentDialogNote.clear();
+			setPreferredAutomaticPartAlignmentCamera(alignCameraCombo->currentData().toString());
+			if (!autoAlignCheck->isChecked()) {
+				updateAutomaticAlignmentUi();
+				return;
+			}
+			rebuildAutomaticAlignmentForJob(true);
+			if (regenerateBaseGcode) regenerateBaseGcode();
+		});
+
+		QObject::connect(alignRetryBtn, &QToolButton::clicked, &dlg, [&]() {
+			alignmentDialogNote.clear();
+			rebuildAutomaticAlignmentForJob(true);
+			if (regenerateBaseGcode) regenerateBaseGcode();
+		});
+
+		QObject::connect(alignAcceptBtn, &QToolButton::clicked, &dlg, [&]() {
+			if (!automaticAlignmentApplied || !automaticPartAlignment_.active) {
+				return;
+			}
+			automaticPartAlignment_.accepted = true;
+			automaticPartAlignment_.reviewRequired = false;
+			detectedAutomaticAlignment = automaticPartAlignment_;
+			automaticAlignmentStatus = automaticPartAlignment_.summary;
+			alignmentDialogNote.clear();
+			updateAutomaticPartAlignmentStatusChip();
+			updateAutomaticAlignmentUi();
+			renderPreview(previewModeIndex == 0, true);
+		});
+
+		QObject::connect(alignRejectBtn, &QToolButton::clicked, &dlg, [&]() {
+			alignmentDialogNote = QStringLiteral("Alignment review rejected. Send will use the original job until you retry or re-enable Auto-align.");
+			autoAlignCheck->setChecked(false);
+		});
+
+		QObject::connect(alignPreviewModeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), &dlg, [&](int) {
+			alignmentPreviewModeIndex = alignPreviewModeCombo->currentData().toInt();
+			renderPreview(previewModeIndex == 0, true);
+		});
+
+		QObject::connect(alignOffsetXSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), &dlg, [&](double) {
+			if (!autoAlignCheck->isChecked() || !detectedAutomaticAlignment.active) {
+				return;
+			}
+			rebuildAutomaticAlignmentForJob(false);
+			if (regenerateBaseGcode) regenerateBaseGcode();
+		});
+
+		QObject::connect(alignOffsetYSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), &dlg, [&](double) {
+			if (!autoAlignCheck->isChecked() || !detectedAutomaticAlignment.active) {
+				return;
+			}
+			rebuildAutomaticAlignmentForJob(false);
+			if (regenerateBaseGcode) regenerateBaseGcode();
+		});
+
+		QObject::connect(alignRotationSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), &dlg, [&](double) {
+			if (!autoAlignCheck->isChecked() || !detectedAutomaticAlignment.active) {
+				return;
+			}
+			rebuildAutomaticAlignmentForJob(false);
+			if (regenerateBaseGcode) regenerateBaseGcode();
+		});
+
 		// Connect Start From / Job Origin combo signals for live regeneration
 		QObject::connect(startFromCombo, QOverload<int>::of(&QComboBox::activated), &dlg, [&](int) {
 			exportSettings.startFrom = laserapp::StartFrom(startFromCombo->currentData().toInt());
@@ -2430,6 +3010,18 @@ void MainWindow::processJob(bool pauseAtEnd) {
 			});
 
 			QObject::connect(tileMarksCheck, &QCheckBox::toggled, &dlg, [&, updateTilingUi](bool) {
+
+				updateTilingUi();
+
+				if (refreshTiledGcode) refreshTiledGcode();
+
+			});
+
+			QObject::connect(longMaterialCheck, &QCheckBox::toggled, &dlg, [&, updateTilingUi](bool checked) {
+
+				QSettings s2("AxisGlam", "AxisGlam");
+
+				s2.setValue("tiling/longMaterial", checked);
 
 				updateTilingUi();
 
@@ -6607,7 +7199,15 @@ void MainWindow::processJob(bool pauseAtEnd) {
 			return selected;
 		};
 
-		auto queueProcessJob = [this, &gcodeActive, &warningsActive, getSelectedMachines](bool startNow) {
+		auto queueProcessJob = [this, &gcodeActive, &warningsActive, getSelectedMachines, &automaticAlignmentApplied](bool startNow) {
+			if (automaticAlignmentApplied && automaticPartAlignment_.active
+				&& automaticPartAlignment_.reviewRequired && !automaticPartAlignment_.accepted) {
+				QMessageBox::information(
+					this,
+					QStringLiteral("Alignment Review Required"),
+					QStringLiteral("Review the automatic alignment before sending. Accept it, retry it, or use the original job for this run."));
+				return;
+			}
 			const SendMethod method = activeMachinePreferredSendMethod();
 			if (method != SendMethod::XtoolWifi && !supportsLiveSerial()) {
 				QMessageBox::information(

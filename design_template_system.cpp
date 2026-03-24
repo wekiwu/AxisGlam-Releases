@@ -287,6 +287,288 @@ QVector<const DesignTemplate *> DesignTemplateLibrary::popularTemplates(int coun
 
 int DesignTemplateLibrary::templateCount() const { return templates_.size(); }
 
+// ── Built-in template thumbnails ────────────────────────────────
+
+// Renders an SVG byte array to an 80×60 PNG thumbnail using QSvgRenderer.
+// The SVG is letterboxed with 2px padding to preserve aspect ratio.
+static QByteArray renderSvgThumbnail(const QByteArray &svgData)
+{
+    constexpr int W = 80, H = 60;
+    QSvgRenderer renderer(svgData);
+    QImage img(W, H, QImage::Format_ARGB32_Premultiplied);
+    img.fill(QColor(28, 28, 46));
+    if (renderer.isValid()) {
+        QPainter p(&img);
+        p.setRenderHint(QPainter::Antialiasing);
+        const QSizeF sz = renderer.defaultSize();
+        if (sz.isValid() && sz.width() > 0 && sz.height() > 0) {
+            const double scale = std::min((W - 4.0) / sz.width(),
+                                          (H - 4.0) / sz.height());
+            const double rw = sz.width() * scale;
+            const double rh = sz.height() * scale;
+            renderer.render(&p, QRectF((W - rw) / 2.0, (H - rh) / 2.0, rw, rh));
+        } else {
+            renderer.render(&p, QRectF(2, 2, W - 4, H - 4));
+        }
+        p.end();
+    }
+    QByteArray png;
+    QBuffer buf(&png);
+    buf.open(QIODevice::WriteOnly);
+    img.save(&buf, "PNG");
+    return png;
+}
+
+// One compact SVG per template, ordered to match the defs[] array below.
+// Colors: #ff3333=cut path, #aaaaff=engrave/score, #00aaff=open-cut accent.
+static const char * const kBuiltinSvgs[] = {
+    // 0: Keychain Tag 50×25
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 25'>"
+    "<rect width='50' height='25' fill='#1c1c2e'/>"
+    "<rect x='4' y='5' width='42' height='16' rx='3' fill='none' stroke='#ff3333' stroke-width='1.5'/>"
+    "<circle cx='25' cy='5' r='3' fill='none' stroke='#ff3333' stroke-width='1'/>"
+    "<line x1='12' y1='13' x2='38' y2='13' stroke='#aaaaff' stroke-width='1.5' opacity='0.5'/>"
+    "</svg>",
+
+    // 1: Earring Pair 30×50
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 50'>"
+    "<rect width='30' height='50' fill='#1c1c2e'/>"
+    "<circle cx='8' cy='8' r='2.5' fill='none' stroke='#ff3333' stroke-width='1'/>"
+    "<path d='M5,10 Q2,24 8,34 Q14,24 11,10' fill='none' stroke='#ff3333' stroke-width='1.2'/>"
+    "<circle cx='22' cy='8' r='2.5' fill='none' stroke='#ff3333' stroke-width='1'/>"
+    "<path d='M19,10 Q16,24 22,34 Q28,24 25,10' fill='none' stroke='#ff3333' stroke-width='1.2'/>"
+    "</svg>",
+
+    // 2: Pendant Necklace 40×40
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'>"
+    "<rect width='40' height='40' fill='#1c1c2e'/>"
+    "<circle cx='20' cy='22' r='16' fill='none' stroke='#ff3333' stroke-width='1.5'/>"
+    "<circle cx='20' cy='22' r='10' fill='none' stroke='#aaaaff' stroke-width='0.8' opacity='0.6'/>"
+    "<circle cx='20' cy='22' r='4' fill='none' stroke='#aaaaff' stroke-width='0.8' opacity='0.4'/>"
+    "<circle cx='20' cy='5' r='2.5' fill='none' stroke='#ff3333' stroke-width='1'/>"
+    "</svg>",
+
+    // 3: Door Sign 200×100
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 100'>"
+    "<rect width='200' height='100' fill='#1c1c2e'/>"
+    "<rect x='5' y='5' width='190' height='90' rx='6' fill='none' stroke='#ff3333' stroke-width='2'/>"
+    "<rect x='13' y='13' width='174' height='74' rx='3' fill='none' stroke='#aaaaff' stroke-width='0.8' opacity='0.4'/>"
+    "<rect x='22' y='38' width='156' height='8' rx='2' fill='#aaaaff' opacity='0.3'/>"
+    "<rect x='35' y='52' width='130' height='5' rx='2' fill='#aaaaff' opacity='0.2'/>"
+    "<circle cx='20' cy='50' r='4' fill='none' stroke='#ff3333' stroke-width='1.2'/>"
+    "<circle cx='180' cy='50' r='4' fill='none' stroke='#ff3333' stroke-width='1.2'/>"
+    "</svg>",
+
+    // 4: Address Plaque 300×150
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 150'>"
+    "<rect width='300' height='150' fill='#1c1c2e'/>"
+    "<rect x='5' y='5' width='290' height='140' rx='10' fill='none' stroke='#ff3333' stroke-width='2'/>"
+    "<rect x='18' y='18' width='264' height='114' rx='6' fill='none' stroke='#aaaaff' stroke-width='0.8' opacity='0.35'/>"
+    "<path d='M18,45 Q150,22 282,45' stroke='#aaaaff' stroke-width='0.7' fill='none' opacity='0.3'/>"
+    "<path d='M18,105 Q150,128 282,105' stroke='#aaaaff' stroke-width='0.7' fill='none' opacity='0.3'/>"
+    "<rect x='60' y='58' width='180' height='16' rx='3' fill='#aaaaff' opacity='0.25'/>"
+    "<rect x='90' y='80' width='120' height='10' rx='2' fill='#aaaaff' opacity='0.18'/>"
+    "</svg>",
+
+    // 5: Warning Label 100×100
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'>"
+    "<rect width='100' height='100' fill='#1c1c2e'/>"
+    "<polygon points='50,6 96,90 4,90' fill='none' stroke='#ff3333' stroke-width='2'/>"
+    "<polygon points='50,18 86,84 14,84' fill='none' stroke='#aaaaff' stroke-width='0.8' opacity='0.3'/>"
+    "<rect x='47' y='38' width='6' height='24' rx='2' fill='#ffcc33' opacity='0.7'/>"
+    "<circle cx='50' cy='72' r='3.5' fill='#ffcc33' opacity='0.7'/>"
+    "</svg>",
+
+    // 6: Coaster Set 100×100
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'>"
+    "<rect width='100' height='100' fill='#1c1c2e'/>"
+    "<circle cx='50' cy='50' r='44' fill='none' stroke='#ff3333' stroke-width='2'/>"
+    "<circle cx='50' cy='50' r='36' fill='none' stroke='#aaaaff' stroke-width='0.7' opacity='0.4'/>"
+    "<circle cx='50' cy='50' r='20' fill='none' stroke='#aaaaff' stroke-width='0.7' opacity='0.4'/>"
+    "<line x1='50' y1='6' x2='50' y2='94' stroke='#aaaaff' stroke-width='0.6' opacity='0.25'/>"
+    "<line x1='6' y1='50' x2='94' y2='50' stroke='#aaaaff' stroke-width='0.6' opacity='0.25'/>"
+    "<line x1='18' y1='18' x2='82' y2='82' stroke='#aaaaff' stroke-width='0.6' opacity='0.25'/>"
+    "<line x1='82' y1='18' x2='18' y2='82' stroke='#aaaaff' stroke-width='0.6' opacity='0.25'/>"
+    "</svg>",
+
+    // 7: Wall Clock Face 300×300
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 300'>"
+    "<rect width='300' height='300' fill='#1c1c2e'/>"
+    "<circle cx='150' cy='150' r='140' fill='none' stroke='#ff3333' stroke-width='3'/>"
+    "<circle cx='150' cy='150' r='128' fill='none' stroke='#aaaaff' stroke-width='0.7' opacity='0.3'/>"
+    "<line x1='150' y1='20' x2='150' y2='38' stroke='#aaaaff' stroke-width='4' opacity='0.8'/>"
+    "<line x1='150' y1='262' x2='150' y2='280' stroke='#aaaaff' stroke-width='4' opacity='0.8'/>"
+    "<line x1='20' y1='150' x2='38' y2='150' stroke='#aaaaff' stroke-width='4' opacity='0.8'/>"
+    "<line x1='262' y1='150' x2='280' y2='150' stroke='#aaaaff' stroke-width='4' opacity='0.8'/>"
+    "<line x1='51' y1='51' x2='63' y2='63' stroke='#aaaaff' stroke-width='3' opacity='0.5'/>"
+    "<line x1='249' y1='51' x2='237' y2='63' stroke='#aaaaff' stroke-width='3' opacity='0.5'/>"
+    "<line x1='51' y1='249' x2='63' y2='237' stroke='#aaaaff' stroke-width='3' opacity='0.5'/>"
+    "<line x1='249' y1='249' x2='237' y2='237' stroke='#aaaaff' stroke-width='3' opacity='0.5'/>"
+    "<circle cx='150' cy='150' r='8' fill='none' stroke='#ff3333' stroke-width='2'/>"
+    "</svg>",
+
+    // 8: Photo Frame 200×250
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 250'>"
+    "<rect width='200' height='250' fill='#1c1c2e'/>"
+    "<rect x='5' y='5' width='190' height='240' rx='8' fill='none' stroke='#ff3333' stroke-width='2'/>"
+    "<rect x='26' y='26' width='148' height='198' fill='none' stroke='#ff3333' stroke-width='1.5'/>"
+    "<path d='M5,5 Q15,5 26,26' stroke='#aaaaff' stroke-width='1.2' fill='none' opacity='0.5'/>"
+    "<path d='M195,5 Q185,5 174,26' stroke='#aaaaff' stroke-width='1.2' fill='none' opacity='0.5'/>"
+    "<path d='M5,245 Q15,245 26,224' stroke='#aaaaff' stroke-width='1.2' fill='none' opacity='0.5'/>"
+    "<path d='M195,245 Q185,245 174,224' stroke='#aaaaff' stroke-width='1.2' fill='none' opacity='0.5'/>"
+    "<circle cx='15' cy='15' r='5' fill='none' stroke='#aaaaff' stroke-width='0.9' opacity='0.5'/>"
+    "<circle cx='185' cy='15' r='5' fill='none' stroke='#aaaaff' stroke-width='0.9' opacity='0.5'/>"
+    "<circle cx='15' cy='235' r='5' fill='none' stroke='#aaaaff' stroke-width='0.9' opacity='0.5'/>"
+    "<circle cx='185' cy='235' r='5' fill='none' stroke='#aaaaff' stroke-width='0.9' opacity='0.5'/>"
+    "</svg>",
+
+    // 9: Business Card 85×55
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 85 55'>"
+    "<rect width='85' height='55' fill='#1c1c2e'/>"
+    "<rect x='4' y='4' width='77' height='47' rx='3' fill='none' stroke='#ff3333' stroke-width='1.5'/>"
+    "<rect x='10' y='17' width='38' height='5' rx='1' fill='#aaaaff' opacity='0.4'/>"
+    "<rect x='10' y='25' width='26' height='4' rx='1' fill='#aaaaff' opacity='0.25'/>"
+    "<rect x='10' y='32' width='34' height='3' rx='1' fill='#aaaaff' opacity='0.2'/>"
+    "<rect x='10' y='38' width='22' height='3' rx='1' fill='#aaaaff' opacity='0.18'/>"
+    "<circle cx='64' cy='27' r='11' fill='none' stroke='#aaaaff' stroke-width='0.9' opacity='0.35'/>"
+    "</svg>",
+
+    // 10: Gift Tag 60×40
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 40'>"
+    "<rect width='60' height='40' fill='#1c1c2e'/>"
+    "<rect x='5' y='10' width='50' height='28' rx='4' fill='none' stroke='#ff3333' stroke-width='1.5'/>"
+    "<circle cx='30' cy='8' r='3.5' fill='none' stroke='#ff3333' stroke-width='1.2'/>"
+    "<path d='M20,22 Q30,16 40,22' stroke='#aaaaff' stroke-width='1' fill='none' opacity='0.6'/>"
+    "<path d='M20,22 Q30,28 40,22' stroke='#aaaaff' stroke-width='1' fill='none' opacity='0.6'/>"
+    "<rect x='12' y='31' width='36' height='3' rx='1' fill='#aaaaff' opacity='0.2'/>"
+    "</svg>",
+
+    // 11: Bookmark 50×150
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 150'>"
+    "<rect width='50' height='150' fill='#1c1c2e'/>"
+    "<path d='M5,4 L45,4 L45,138 L25,148 L5,138 Z' fill='none' stroke='#ff3333' stroke-width='1.5'/>"
+    "<circle cx='25' cy='20' r='8' fill='none' stroke='#aaaaff' stroke-width='0.9' opacity='0.5'/>"
+    "<rect x='10' y='36' width='30' height='4' rx='1' fill='#aaaaff' opacity='0.35'/>"
+    "<rect x='12' y='44' width='26' height='3' rx='1' fill='#aaaaff' opacity='0.22'/>"
+    "<rect x='12' y='58' width='26' height='2.5' rx='1' fill='none' stroke='#aaaaff' stroke-width='0.5' opacity='0.25'/>"
+    "<rect x='12' y='65' width='26' height='2.5' rx='1' fill='none' stroke='#aaaaff' stroke-width='0.5' opacity='0.25'/>"
+    "<rect x='12' y='72' width='26' height='2.5' rx='1' fill='none' stroke='#aaaaff' stroke-width='0.5' opacity='0.25'/>"
+    "</svg>",
+
+    // 12: Phone Stand 100×80
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 80'>"
+    "<rect width='100' height='80' fill='#1c1c2e'/>"
+    "<path d='M8,72 L38,8 L62,8 L62,72 Z' fill='none' stroke='#ff3333' stroke-width='1.5'/>"
+    "<line x1='35' y1='8' x2='35' y2='44' stroke='#ff3333' stroke-width='2'/>"
+    "<path d='M66,72 L66,18 L92,18 L92,72' fill='none' stroke='#ff3333' stroke-width='1.5'/>"
+    "<line x1='66' y1='46' x2='92' y2='46' stroke='#ff3333' stroke-width='1.3'/>"
+    "<line x1='74' y1='46' x2='74' y2='72' stroke='#aaaaff' stroke-width='0.8' opacity='0.4'/>"
+    "</svg>",
+
+    // 13: Cable Organizer 120×60
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 60'>"
+    "<rect width='120' height='60' fill='#1c1c2e'/>"
+    "<rect x='4' y='4' width='112' height='52' rx='4' fill='none' stroke='#ff3333' stroke-width='1.5'/>"
+    "<path d='M20,4 L20,22 Q20,30 26,30 Q32,30 32,22 L32,4' fill='none' stroke='#ff3333' stroke-width='1.2'/>"
+    "<path d='M44,4 L44,22 Q44,30 50,30 Q56,30 56,22 L56,4' fill='none' stroke='#ff3333' stroke-width='1.2'/>"
+    "<path d='M68,4 L68,22 Q68,30 74,30 Q80,30 80,22 L80,4' fill='none' stroke='#ff3333' stroke-width='1.2'/>"
+    "<path d='M92,4 L92,22 Q92,30 98,30 Q104,30 104,22 L104,4' fill='none' stroke='#ff3333' stroke-width='1.2'/>"
+    "</svg>",
+
+    // 14: Box with Lid 100×100
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'>"
+    "<rect width='100' height='100' fill='#1c1c2e'/>"
+    "<rect x='30' y='30' width='40' height='40' fill='none' stroke='#ff3333' stroke-width='1.5'/>"
+    "<path d='M5,30 L30,30 L30,70 L5,70' fill='none' stroke='#ff3333' stroke-width='1.2'/>"
+    "<path d='M70,30 L95,30 L95,70 L70,70' fill='none' stroke='#ff3333' stroke-width='1.2'/>"
+    "<rect x='30' y='5' width='40' height='25' fill='none' stroke='#ff3333' stroke-width='1.2'/>"
+    "<rect x='30' y='70' width='40' height='25' fill='none' stroke='#ff3333' stroke-width='1.2'/>"
+    "<line x1='5' y1='35' x2='30' y2='35' stroke='#aaaaff' stroke-width='0.5' opacity='0.3'/>"
+    "<line x1='5' y1='40' x2='30' y2='40' stroke='#aaaaff' stroke-width='0.5' opacity='0.3'/>"
+    "<line x1='5' y1='45' x2='30' y2='45' stroke='#aaaaff' stroke-width='0.5' opacity='0.3'/>"
+    "<line x1='70' y1='35' x2='95' y2='35' stroke='#aaaaff' stroke-width='0.5' opacity='0.3'/>"
+    "<line x1='70' y1='40' x2='95' y2='40' stroke='#aaaaff' stroke-width='0.5' opacity='0.3'/>"
+    "<line x1='70' y1='45' x2='95' y2='45' stroke='#aaaaff' stroke-width='0.5' opacity='0.3'/>"
+    "</svg>",
+
+    // 15: Tray Insert 200×150
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 150'>"
+    "<rect width='200' height='150' fill='#1c1c2e'/>"
+    "<rect x='5' y='5' width='190' height='140' rx='4' fill='none' stroke='#ff3333' stroke-width='2'/>"
+    "<line x1='70' y1='5' x2='70' y2='145' stroke='#ff3333' stroke-width='1.2'/>"
+    "<line x1='135' y1='5' x2='135' y2='145' stroke='#ff3333' stroke-width='1.2'/>"
+    "<line x1='5' y1='75' x2='195' y2='75' stroke='#ff3333' stroke-width='1.2'/>"
+    "<rect x='67' y='72' width='7' height='7' fill='#1c1c2e' stroke='#ff3333' stroke-width='0.8'/>"
+    "<rect x='131' y='72' width='7' height='7' fill='#1c1c2e' stroke='#ff3333' stroke-width='0.8'/>"
+    "</svg>",
+
+    // 16: Gear Set (3-piece) 150×100
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 150 100'>"
+    "<rect width='150' height='100' fill='#1c1c2e'/>"
+    "<circle cx='44' cy='52' r='32' fill='none' stroke='#ff3333' stroke-width='1.5'/>"
+    "<circle cx='44' cy='52' r='24' fill='none' stroke='#aaaaff' stroke-width='0.6' opacity='0.4'/>"
+    "<circle cx='44' cy='52' r='6' fill='none' stroke='#ff3333' stroke-width='1.2'/>"
+    "<circle cx='100' cy='38' r='20' fill='none' stroke='#ff3333' stroke-width='1.5'/>"
+    "<circle cx='100' cy='38' r='14' fill='none' stroke='#aaaaff' stroke-width='0.6' opacity='0.4'/>"
+    "<circle cx='100' cy='38' r='4' fill='none' stroke='#ff3333' stroke-width='1.2'/>"
+    "<circle cx='122' cy='74' r='13' fill='none' stroke='#ff3333' stroke-width='1.5'/>"
+    "<circle cx='122' cy='74' r='8' fill='none' stroke='#aaaaff' stroke-width='0.6' opacity='0.4'/>"
+    "<circle cx='122' cy='74' r='3' fill='none' stroke='#ff3333' stroke-width='1.2'/>"
+    "</svg>",
+
+    // 17: Cam Mechanism 120×120
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'>"
+    "<rect width='120' height='120' fill='#1c1c2e'/>"
+    "<ellipse cx='54' cy='62' rx='42' ry='30' fill='none' stroke='#ff3333' stroke-width='1.5'/>"
+    "<circle cx='44' cy='62' r='6' fill='none' stroke='#ff3333' stroke-width='1.2'/>"
+    "<rect x='100' y='18' width='8' height='84' rx='3' fill='none' stroke='#ff3333' stroke-width='1.2'/>"
+    "<rect x='96' y='54' width='16' height='17' rx='3' fill='none' stroke='#aaaaff' stroke-width='0.8' opacity='0.5'/>"
+    "</svg>",
+
+    // 18: Stencil - Alphabet 300×200
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 200'>"
+    "<rect width='300' height='200' fill='#1c1c2e'/>"
+    "<rect x='4' y='4' width='292' height='192' rx='4' fill='none' stroke='#ff3333' stroke-width='1.5'/>"
+    "<rect x='12' y='14' width='22' height='32' rx='1' fill='none' stroke='#00aaff' stroke-width='1'/>"
+    "<rect x='38' y='14' width='22' height='32' rx='1' fill='none' stroke='#00aaff' stroke-width='1'/>"
+    "<rect x='64' y='14' width='22' height='32' rx='1' fill='none' stroke='#00aaff' stroke-width='1'/>"
+    "<rect x='90' y='14' width='22' height='32' rx='1' fill='none' stroke='#00aaff' stroke-width='1'/>"
+    "<rect x='116' y='14' width='22' height='32' rx='1' fill='none' stroke='#00aaff' stroke-width='1'/>"
+    "<rect x='142' y='14' width='22' height='32' rx='1' fill='none' stroke='#00aaff' stroke-width='1'/>"
+    "<rect x='168' y='14' width='22' height='32' rx='1' fill='none' stroke='#00aaff' stroke-width='1'/>"
+    "<rect x='194' y='14' width='22' height='32' rx='1' fill='none' stroke='#00aaff' stroke-width='1'/>"
+    "<rect x='220' y='14' width='22' height='32' rx='1' fill='none' stroke='#00aaff' stroke-width='1'/>"
+    "<rect x='246' y='14' width='22' height='32' rx='1' fill='none' stroke='#00aaff' stroke-width='1'/>"
+    "<rect x='272' y='14' width='22' height='32' rx='1' fill='none' stroke='#00aaff' stroke-width='1'/>"
+    "<rect x='12' y='54' width='22' height='32' rx='1' fill='none' stroke='#00aaff' stroke-width='1'/>"
+    "<rect x='38' y='54' width='22' height='32' rx='1' fill='none' stroke='#00aaff' stroke-width='1'/>"
+    "<rect x='64' y='54' width='22' height='32' rx='1' fill='none' stroke='#00aaff' stroke-width='1'/>"
+    "<rect x='90' y='54' width='22' height='32' rx='1' fill='none' stroke='#00aaff' stroke-width='1'/>"
+    "<rect x='116' y='54' width='22' height='32' rx='1' fill='none' stroke='#00aaff' stroke-width='1'/>"
+    "<rect x='142' y='54' width='22' height='32' rx='1' fill='none' stroke='#00aaff' stroke-width='1'/>"
+    "<rect x='168' y='54' width='22' height='32' rx='1' fill='none' stroke='#00aaff' stroke-width='1'/>"
+    "<rect x='194' y='54' width='22' height='32' rx='1' fill='none' stroke='#00aaff' stroke-width='1'/>"
+    "</svg>",
+
+    // 19: Stencil - Numbers 200×100
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 100'>"
+    "<rect width='200' height='100' fill='#1c1c2e'/>"
+    "<rect x='4' y='4' width='192' height='92' rx='4' fill='none' stroke='#ff3333' stroke-width='1.5'/>"
+    "<rect x='12' y='15' width='16' height='30' rx='2' fill='none' stroke='#00aaff' stroke-width='1.2'/>"
+    "<rect x='32' y='15' width='16' height='30' rx='2' fill='none' stroke='#00aaff' stroke-width='1.2'/>"
+    "<rect x='52' y='15' width='16' height='30' rx='2' fill='none' stroke='#00aaff' stroke-width='1.2'/>"
+    "<rect x='72' y='15' width='16' height='30' rx='2' fill='none' stroke='#00aaff' stroke-width='1.2'/>"
+    "<rect x='92' y='15' width='16' height='30' rx='2' fill='none' stroke='#00aaff' stroke-width='1.2'/>"
+    "<rect x='112' y='15' width='16' height='30' rx='2' fill='none' stroke='#00aaff' stroke-width='1.2'/>"
+    "<rect x='132' y='15' width='16' height='30' rx='2' fill='none' stroke='#00aaff' stroke-width='1.2'/>"
+    "<rect x='152' y='15' width='16' height='30' rx='2' fill='none' stroke='#00aaff' stroke-width='1.2'/>"
+    "<rect x='172' y='15' width='16' height='30' rx='2' fill='none' stroke='#00aaff' stroke-width='1.2'/>"
+    "<rect x='12' y='57' width='16' height='30' rx='2' fill='none' stroke='#00aaff' stroke-width='0.8' opacity='0.5'/>"
+    "</svg>",
+};
+static_assert(std::size(kBuiltinSvgs) == 20,
+    "kBuiltinSvgs must have exactly one entry per built-in template");
+
 // ── Built-in templates ──────────────────────────────────────────
 
 void DesignTemplateLibrary::loadBuiltinTemplates()
@@ -322,7 +604,8 @@ void DesignTemplateLibrary::loadBuiltinTemplates()
         {"Stencil - Numbers",     "Stencils",   "Number stencil set 0-9",                          200, 100,  "stencil,numbers,digits"},
     };
 
-    for (const auto &d : defs) {
+    for (int i = 0; i < static_cast<int>(std::size(defs)); ++i) {
+        const auto &d = defs[i];
         DesignTemplate t;
         t.id = generateId();
         t.name = QString::fromUtf8(d.name);
@@ -332,6 +615,8 @@ void DesignTemplateLibrary::loadBuiltinTemplates()
         t.tags = QString::fromUtf8(d.tags).split(QLatin1Char(','));
         t.author = QStringLiteral("AxisGlam");
         t.created = QDateTime::currentDateTime();
+        if (i < static_cast<int>(std::size(kBuiltinSvgs)))
+            t.thumbnailPng = renderSvgThumbnail(QByteArray(kBuiltinSvgs[i]));
         templates_.append(t);
     }
 }

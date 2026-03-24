@@ -552,6 +552,7 @@ elseif(NOT _ANDROID_BUILD)
     find_package(Qt6 QUIET COMPONENTS Qml)
     find_package(Qt6 QUIET COMPONENTS WebSockets)
     find_package(Qt6 QUIET COMPONENTS CorePrivate)
+find_package(Qt6 QUIET COMPONENTS LinguistTools)
 endif()
 
 # Serial port feature detection
@@ -601,6 +602,7 @@ set(LASERAPP_SOURCES
     mainwindow_menus.cpp
     mainwindow_toolbars.cpp
     mainwindow_docks_camera.cpp
+    mainwindow_camera_alignment.cpp
     mainwindow_docks_job.cpp
     mainwindow_docks_transform.cpp
     mainwindow_docks_layers.cpp
@@ -924,6 +926,8 @@ set(LASERAPP_SOURCES
     maze_overlay.cpp
     fractal_overlay.cpp
     mandala_overlay.cpp
+    layered_wall_art_overlay.cpp
+    mandala_silhouette_overlay.cpp
     stencil_text_overlay.cpp
     dovetail_joint_overlay.cpp
     slot_tab_joint_overlay.cpp
@@ -1621,7 +1625,7 @@ if(WIN32)
 
     if(EXISTS "${_windeployqt}")
         add_custom_target(deploy ALL
-            COMMAND "${_windeployqt}" --no-translations --compiler-runtime
+            COMMAND "${_windeployqt}" --compiler-runtime
                     "$<TARGET_FILE:LaserApp>"
             DEPENDS LaserApp
             VERBATIM

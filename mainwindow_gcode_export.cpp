@@ -320,7 +320,7 @@ void MainWindow::showEstimateLayerDetails() {
 
 void MainWindow::exportBatchGcodeCsv() {
 
-	REQUIRE_ENTERPRISE_LICENSE()
+	REQUIRE_LICENSE()
 
 	if (!structuredDoc_.has_value()) {
 
@@ -494,6 +494,25 @@ void MainWindow::exportBatchGcodeCsv() {
 
 	}
 
+	const int totalRowsBeforeFilters = rows.size();
+	bool matchAnyFilters = false;
+	const QVector<CsvFilterCondition> savedFilters = loadVariableTextFilters(&matchAnyFilters);
+	if (!savedFilters.isEmpty()) {
+		QVector<Row> filteredRows;
+		filteredRows.reserve(rows.size());
+		for (const Row &row : rows) {
+			if (csvRowMatchesFilters(row.m, savedFilters, matchAnyFilters)) {
+				filteredRows.push_back(row);
+			}
+		}
+		rows = filteredRows;
+	}
+
+	if (rows.isEmpty()) {
+		QMessageBox::warning(this, QStringLiteral("Export Batch G-code (CSV)"), QStringLiteral("No rows matched the active Variable Text filters."));
+		return;
+	}
+
 
 
 	// Choose file naming mode.
@@ -576,9 +595,11 @@ void MainWindow::exportBatchGcodeCsv() {
 
 	const QString summary = QStringLiteral(
 
-		"Rows: %1\nColumns: %2\nNaming: %3\n\nContinue?")
+		"Rows: %1 of %2\nColumns: %3\nNaming: %4\n\nContinue?")
 
 			.arg(rows.size())
+
+			.arg(totalRowsBeforeFilters)
 
 			.arg(headers.size())
 
