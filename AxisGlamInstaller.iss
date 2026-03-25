@@ -15,7 +15,7 @@ DefaultDirName={autopf}\\{#MyAppName}
 DefaultGroupName={#MyAppName}
 OutputDir=installer
 OutputBaseFilename=AxisGlamSetup
-SetupIconFile=d:\Share\AxisGlam\AxisGlam128x128.ico
+SetupIconFile=AxisGlam\AxisGlam256x256.ico
 UninstallDisplayIcon={app}\\{#MyAppExeName}
 ArchitecturesAllowed=x64
 ArchitecturesInstallIn64BitMode=x64
@@ -33,8 +33,8 @@ Name: "desktopicon"; Description: "Create a &desktop icon"; GroupDescription: "A
 
 [Files]
 Source: "{#MyBuildDir}\\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion; Excludes: "*.pdb,*.ilk,*.exp,*.lib,*.obj,Addr2Sym.exe,DumpAnalyze.exe,GcodeParserTests.exe,GrblControllerTests.exe,SanityExport.exe,_package_staging"
-Source: "docs\\qfd_mesh_system\\*"; DestDir: "{app}\\docs\\qfd_mesh_system"; Flags: recursesubdirs createallsubdirs ignoreversion
-Source: "licenses\\THIRD_PARTY_LICENSES.txt"; DestDir: "{app}\\licenses"; Flags: ignoreversion
+Source: "docs\\qfd_mesh_system\\*"; DestDir: "{app}\\docs\\qfd_mesh_system"; Flags: recursesubdirs createallsubdirs ignoreversion skipifsourcedoesntexist
+Source: "licenses\\THIRD_PARTY_LICENSES.txt"; DestDir: "{app}\\licenses"; Flags: ignoreversion skipifsourcedoesntexist
 
 [Icons]
 Name: "{group}\\{#MyAppName}"; Filename: "{app}\\{#MyAppExeName}"

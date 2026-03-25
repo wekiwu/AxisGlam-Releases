@@ -3,20 +3,21 @@
     Non-blocking package and push workflow for AxisGlam releases.
 
 .DESCRIPTION
-    Runs the full release flow with low terminal output and log files to avoid
-    VS Code UI lockups during long operations.
+    Runs the full release flow: builds Windows (MSVC) and Android (NDK) locally,
+    packages the Windows installer via Inno Setup, signs the APK, publishes
+    GitHub release assets, then commits/pushes source and server repos.
 
 .PARAMETER Version
-    Release version string (for example: 1.0.1).
+    Release version string. Defaults to 1.0.0.
 
 .PARAMETER ReleaseNotes
     Release notes text for the GitHub release.
 
-.PARAMETER BuildIos
-    Also dispatch optional iOS build in the cross-platform workflow.
+.PARAMETER SkipBuild
+    Skip both Windows and Android build steps (use existing artifacts).
 
-.PARAMETER SkipCrossPlatform
-    Skip GitHub Actions cross-platform build dispatch/download.
+.PARAMETER SkipInstaller
+    Skip the Inno Setup installer packaging step (use existing installer artifact).
 
 .PARAMETER SkipReleaseCreate
     Skip creating/updating release assets in wekiwu/AxisGlam-Releases.
@@ -28,23 +29,17 @@
     Skip committing/pushing AxisGlam-Server changes.
 
 .EXAMPLE
+    .\tools\package_and_push.ps1
     .\tools\package_and_push.ps1 -Version 1.0.1 -ReleaseNotes "AxisGlam v1.0.1"
 #>
 
 param(
-    [Parameter(Mandatory = $true)]
-    [ValidatePattern('^\d+\.\d+\.\d+(?:[-+][A-Za-z0-9\.\-]+)?$')]
-    [string]$Version,
+    [string]$Version = "1.0.0",
 
     [string]$ReleaseNotes = "AxisGlam release",
 
     [switch]$SkipBuild,
-    [switch]$BuildIos,
-    [ValidateRange(15, 300)]
-    [int]$GhPollSeconds = 60,
-    [ValidateRange(1, 20)]
-    [int]$GhStatusPrintEvery = 5,
-    [switch]$SkipCrossPlatform,
+    [switch]$SkipInstaller,
     [switch]$SkipReleaseCreate,
     [switch]$SkipSourcePush,
     [switch]$SkipServerPush
@@ -84,7 +79,7 @@ function Invoke-LoggedProcess {
     $stderrPath = Join-Path $LogDir "$LogPrefix.stderr.log"
 
     $proc = Start-Process -FilePath $FilePath -ArgumentList $Arguments -WorkingDirectory $WorkingDirectory -NoNewWindow -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath -PassThru
-    Wait-Process -Id $proc.Id
+    $proc.WaitForExit()
 
     if ($proc.ExitCode -ne 0) {
         throw "Command failed: $FilePath $($Arguments -join ' ')`nCheck logs:`n$stdoutPath`n$stderrPath"
@@ -155,9 +150,25 @@ if ($SkipBuild) {
 }
 else {
     Write-Step "Build Windows desktop (Release)"
-    Invoke-LoggedProcess -FilePath "cmake" -Arguments @("--build", "build", "--config", "Release", "--target", "LaserApp") -WorkingDirectory $ProjectRoot -LogPrefix "01-build-release"
+    # Run cmake directly so it inherits the current session's PATH (where Qt's cmake lives)
+    $cmakeBuildLog = Join-Path $LogDir "01-build-release.stdout.log"
+    Push-Location $ProjectRoot
+    try {
+        cmake --build build --config Release --target LaserApp 2>&1 | Tee-Object -FilePath $cmakeBuildLog
+        if ($LASTEXITCODE -ne 0) {
+            throw "Windows build failed. Check log: $cmakeBuildLog"
+        }
+    }
+    finally {
+        Pop-Location
+    }
+    Write-Host "   Completed: cmake --build" -ForegroundColor Green
 }
 
+if ($SkipInstaller) {
+    Write-Step "Skip installer packaging"
+    Write-Host "   Using existing installer artifact." -ForegroundColor Yellow
+} else {
 Write-Step "Build installer"
 $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
 if (-not (Test-Path $iscc)) {
@@ -169,7 +180,7 @@ if (-not (Test-Path $iscc)) {
 $installerLog = Join-Path $LogDir "02-installer.stdout.log"
 Push-Location $ProjectRoot
 try {
-    & $iscc "AxisGlamInstaller.iss" *> $installerLog
+    & $iscc "AxisGlamInstaller.iss" 2>&1 | Tee-Object -FilePath $installerLog
     if ($LASTEXITCODE -ne 0) {
         throw "Installer build failed. Check log: $installerLog"
     }
@@ -185,68 +196,83 @@ if (-not (Test-Path $installerPath)) {
     throw "Installer output not found at $installerPath"
 }
 Copy-Item $installerPath -Destination (Join-Path $AssetDir "AxisGlamSetup.exe") -Force
+} # end else ($SkipInstaller)
 
-$runId = $null
-if (-not $SkipCrossPlatform) {
-    Write-Step "Dispatch Cross-Platform Builds workflow"
-    $workflowRef = "cross-platform-builds.yml"
-    $dispatchArgs = @("workflow", "run", $workflowRef, "--repo", "wekiwu/Axis")
-    if ($BuildIos) {
-        $dispatchArgs += @("--field", "build_ios=true")
+Write-Step "Build Android (local, Release)"
+$androidBuildScript = Join-Path $ProjectRoot "build_android.ps1"
+if (-not $SkipBuild) {
+    & powershell.exe -ExecutionPolicy Bypass -File $androidBuildScript -Config Release
+    if ($LASTEXITCODE -ne 0) {
+        throw "Android build failed. Check output above."
     }
-    try {
-        Invoke-LoggedProcess -FilePath "gh" -Arguments $dispatchArgs -WorkingDirectory $ProjectRoot -LogPrefix "03-gh-dispatch"
-    }
-    catch {
-        $fallbackDispatchArgs = @("workflow", "run", "Cross-Platform Builds", "--repo", "wekiwu/Axis")
-        if ($BuildIos) {
-            $fallbackDispatchArgs += @("--field", "build_ios=true")
-        }
-        Invoke-LoggedProcess -FilePath "gh" -Arguments $fallbackDispatchArgs -WorkingDirectory $ProjectRoot -LogPrefix "03-gh-dispatch-fallback"
-    }
+}
 
-    $runListRaw = gh run list --repo wekiwu/Axis --workflow $workflowRef --limit 1 --json databaseId,status,conclusion,url
-    if (-not $runListRaw -or $runListRaw -eq "[]") {
-        $runListRaw = gh run list --repo wekiwu/Axis --workflow "Cross-Platform Builds" --limit 1 --json databaseId,status,conclusion,url
-    }
-    $runList = $runListRaw | ConvertFrom-Json
-    if (-not $runList -or -not $runList[0].databaseId) {
-        throw "Unable to resolve GitHub Actions run id for Cross-Platform Builds."
-    }
-    $runId = $runList[0].databaseId
-    Write-Host "   Run ID: $runId" -ForegroundColor Gray
-
-    Write-Step "Wait for GitHub Actions run completion (quiet polling)"
-    $pollCount = 0
-    while ($true) {
-        Start-Sleep -Seconds $GhPollSeconds
-        $pollCount += 1
-        $runViewRaw = gh run view $runId --repo wekiwu/Axis --json status,conclusion,url
-        $runView = $runViewRaw | ConvertFrom-Json
-        if (($pollCount % $GhStatusPrintEvery) -eq 0 -or $runView.status -eq "completed") {
-            Write-Host "   Status: $($runView.status), Conclusion: $($runView.conclusion)" -ForegroundColor DarkGray
-        }
-
-        if ($runView.status -eq "completed") {
-            if ($runView.conclusion -ne "success") {
-                throw "Cross-platform workflow failed: $($runView.url)"
-            }
-            break
-        }
-    }
-
-    Write-Step "Download cross-platform artifacts"
-    Invoke-LoggedProcess -FilePath "gh" -Arguments @("run", "download", "$runId", "--repo", "wekiwu/Axis", "--dir", $AssetDir) -WorkingDirectory $ProjectRoot -LogPrefix "04-gh-download"
+# Copy signed APK into release assets
+$signedApk = Join-Path $ProjectRoot "AxisGlam-android-arm64.apk"
+if (Test-Path $signedApk) {
+    Copy-Item $signedApk -Destination (Join-Path $AssetDir "AxisGlam-android-arm64.apk") -Force
+    Write-Host "   Copied: AxisGlam-android-arm64.apk" -ForegroundColor Green
+} else {
+    Write-Host "   WARNING: Signed APK not found at $signedApk - skipping copy" -ForegroundColor Yellow
 }
 
 if (-not $SkipReleaseCreate) {
     Write-Step "Create/update GitHub release assets"
+
+    # Ensure gh CLI is available; install via winget if missing
+    if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
+        Write-Host "   gh CLI not found. Attempting install via winget..." -ForegroundColor Yellow
+        if (Get-Command winget -ErrorAction SilentlyContinue) {
+            winget install --id GitHub.cli --silent --accept-package-agreements --accept-source-agreements
+            # Refresh PATH so gh is findable in this session
+            $env:PATH = [System.Environment]::GetEnvironmentVariable("PATH", "Machine") + ";" +
+                        [System.Environment]::GetEnvironmentVariable("PATH", "User")
+        }
+        if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
+            Write-Host "   WARNING: gh CLI still not found. Skipping GitHub release step." -ForegroundColor Yellow
+            Write-Host "   Install manually: winget install GitHub.cli  OR  https://cli.github.com/" -ForegroundColor Yellow
+            Write-Host "   Then re-run with: .\tools\package_and_push.ps1 -SkipBuild" -ForegroundColor Yellow
+            $SkipReleaseCreate = $true
+        }
+    }
+}
+
+if (-not $SkipReleaseCreate) {
     $releaseRepo = "wekiwu/AxisGlam-Releases"
     $tag = "v$Version"
 
-    & gh release view $tag --repo $releaseRepo 1>$null 2>$null
-    if ($LASTEXITCODE -eq 0) {
-        Invoke-LoggedProcess -FilePath "gh" -Arguments @("release", "delete", $tag, "--repo", $releaseRepo, "--yes", "--cleanup-tag") -WorkingDirectory $ProjectRoot -LogPrefix "05-release-delete"
+    # Ensure gh is authenticated
+    & gh auth status 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "   gh CLI is not authenticated. Run: gh auth login" -ForegroundColor Yellow
+        Write-Host "   Then re-run with: .\tools\package_and_push.ps1 -SkipBuild" -ForegroundColor Yellow
+        Write-Host "   Skipping GitHub release step." -ForegroundColor Yellow
+        $SkipReleaseCreate = $true
+    }
+}
+
+if (-not $SkipReleaseCreate) {
+    $releaseRepo = "wekiwu/AxisGlam-Releases"
+    $tag = "v$Version"
+    $releaseLog = Join-Path $LogDir "05-release.log"
+
+    # Delete existing release+tag if present (non-fatal if it doesn't exist)
+    # Temporarily allow errors so stderr from a missing release doesn't throw
+    $prevEAP = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    & gh release view $tag --repo $releaseRepo *>$null
+    $releaseExists = ($LASTEXITCODE -eq 0)
+    $ErrorActionPreference = $prevEAP
+
+    if ($releaseExists) {
+        Write-Host "   Deleting existing release $tag..." -ForegroundColor Yellow
+        $prevEAP2 = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        & gh release delete $tag --repo $releaseRepo --yes --cleanup-tag 2>&1 | Tee-Object -FilePath $releaseLog
+        $ErrorActionPreference = $prevEAP2
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "   WARNING: delete returned non-zero - continuing" -ForegroundColor Yellow
+        }
     }
 
     $assetFiles = Get-ChildItem -Path $AssetDir -Recurse -File | ForEach-Object { $_.FullName }
@@ -254,16 +280,19 @@ if (-not $SkipReleaseCreate) {
         throw "No release assets found in $AssetDir"
     }
 
-    $createArgs = @(
-        "release", "create", $tag,
-        "--repo", $releaseRepo,
-        "--title", "AxisGlam v$Version",
-        "--notes", $ReleaseNotes,
-        "--latest"
-    ) + $assetFiles
+    Write-Host "   Creating release $tag with $($assetFiles.Count) asset(s)..." -ForegroundColor Yellow
+    & gh release create $tag `
+        --repo $releaseRepo `
+        --title "AxisGlam v$Version" `
+        --notes $ReleaseNotes `
+        --latest `
+        @assetFiles 2>&1 | Tee-Object -FilePath $releaseLog -Append
+    if ($LASTEXITCODE -ne 0) {
+        throw "gh release create failed. Check log: $releaseLog"
+    }
 
-    Invoke-LoggedProcess -FilePath "gh" -Arguments $createArgs -WorkingDirectory $ProjectRoot -LogPrefix "06-release-create"
-    Invoke-LoggedProcess -FilePath "gh" -Arguments @("release", "view", $tag, "--repo", $releaseRepo, "--json", "assets") -WorkingDirectory $ProjectRoot -LogPrefix "07-release-view"
+    Write-Host "   Release created:" -ForegroundColor Green
+    & gh release view $tag --repo $releaseRepo --json "assets" 2>&1 | Tee-Object -FilePath $releaseLog -Append
 }
 
 if (-not $SkipSourcePush) {
