@@ -7,6 +7,9 @@
 #include "layer_item_delegate.h"
 #include "reorderable_operations_table.h"
 #include "advanced_layer_properties_compartment.h"
+#include "profiles_manager.h"
+#include "camera_dock_widget.h"
+#include "grbl_controller.h"
 
 #include <QWidget>
 #include <QDockWidget>
@@ -87,9 +90,9 @@ void MainWindow::createLayersDock() {
 
 	layersTable_ = new ReorderableOperationsTable(container);
 
-	layersTable_->setColumnCount(6);
+	layersTable_->setColumnCount(7);
 
-	layersTable_->setHorizontalHeaderLabels({"Layer", "Type", "Speed", "Power", "Passes", ""});
+	layersTable_->setHorizontalHeaderLabels({"Layer", "Type", "Speed", "Power", "Passes", "Machine", ""});
 	{
 		auto *hdr = layersTable_->horizontalHeader();
 		hdr->setSectionResizeMode(0, QHeaderView::Stretch);
@@ -97,13 +100,15 @@ void MainWindow::createLayersDock() {
 		hdr->setSectionResizeMode(2, QHeaderView::Interactive);
 		hdr->setSectionResizeMode(3, QHeaderView::Interactive);
 		hdr->setSectionResizeMode(4, QHeaderView::Interactive);
-		hdr->setSectionResizeMode(5, QHeaderView::ResizeToContents);
+		hdr->setSectionResizeMode(5, QHeaderView::Interactive);
+		hdr->setSectionResizeMode(6, QHeaderView::ResizeToContents);
 		hdr->setStretchLastSection(false);
 		hdr->setDefaultSectionSize(100);
 		hdr->setSectionsMovable(false);
 		// Tooltips for truncated units
 		layersTable_->horizontalHeaderItem(2)->setToolTip("Speed (mm/s)");
 		layersTable_->horizontalHeaderItem(3)->setToolTip("Power (%)");
+		layersTable_->horizontalHeaderItem(5)->setToolTip("Target machine (empty = active machine)");
 	}
 
 	layersTable_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -117,7 +122,8 @@ void MainWindow::createLayersDock() {
 	layersTable_->setColumnWidth(2, 62);  // Speed
 	layersTable_->setColumnWidth(3, 58);  // Power
 	layersTable_->setColumnWidth(4, 50);  // Passes
-	layersTable_->setColumnWidth(5, 46);  // Flags
+	layersTable_->setColumnWidth(5, 90);  // Machine
+	layersTable_->setColumnWidth(6, 46);  // Flags
 	{
 		// Eye+lock icon combo in flags column header
 		auto *flagsHeader = new QTableWidgetItem();
@@ -129,7 +135,7 @@ void MainWindow::createLayersDock() {
 		combo.fill(Qt::transparent);
 		{ QPainter p(&combo); p.drawPixmap(0, 0, eyePm); p.drawPixmap(22, 0, lockPm); }
 		flagsHeader->setIcon(QIcon(combo));
-		layersTable_->setHorizontalHeaderItem(5, flagsHeader);
+		layersTable_->setHorizontalHeaderItem(6, flagsHeader);
 	}
 
 	layersTable_->setRowHeight(0, 30);
@@ -2874,18 +2880,70 @@ void MainWindow::syncLayersUiFromDoc() {
 					QTimer::singleShot(0, this, [this]() { syncingOperationsUi_ = false; });
 				});
 
+				// Machine column — inline combo for connected machines
+				auto *machineCombo = new QComboBox(layersTable_);
+				machineCombo->addItem(QStringLiteral("(Active)"));
+				// Populate with connected GRBL sessions
+				int connectedCount = 0;
+				for (int si = 0; si < grblSessions_.size(); ++si) {
+					auto &session = *grblSessions_[si];
+					if (session.controller && session.controller->isConnected()) {
+						const QString displayName = session.label.isEmpty()
+							? QStringLiteral("Controller %1").arg(session.id)
+							: session.label;
+						machineCombo->addItem(displayName);
+						++connectedCount;
+					}
+				}
+				// Select current assignment
+				if (layer.machineAssignment.isEmpty()) {
+					machineCombo->setCurrentIndex(0);
+				} else {
+					const int mi = machineCombo->findText(layer.machineAssignment);
+					machineCombo->setCurrentIndex(mi >= 0 ? mi : 0);
+				}
+				machineCombo->setToolTip(QStringLiteral("Send this layer to a specific connected machine\n(Active) = use whichever machine is currently active"));
+				layersTable_->setCellWidget(i, 5, machineCombo);
+				connect(machineCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this, i, machineCombo](int idx) {
+					if (syncingOperationsUi_) return;
+					if (!structuredDoc_.has_value() || i >= structuredDoc_->layers.size()) return;
+					structuredDoc_->layers[i].machineAssignment = (idx <= 0) ? QString() : machineCombo->currentText();
+					syncingOperationsUi_ = true;
+					applyDocument(*structuredDoc_, true);
+					QTimer::singleShot(0, this, [this]() { syncingOperationsUi_ = false; });
+				});
+
 				// Flags column (visibility + lock icons rendered by delegate)
 				auto *flagsItem = new QTableWidgetItem();
 				flagsItem->setData(Qt::UserRole + 2, layer.visible);
 				flagsItem->setData(Qt::UserRole + 3, layer.locked);
 				flagsItem->setFlags((flagsItem->flags() & ~Qt::ItemIsEditable) | Qt::ItemIsDragEnabled | Qt::ItemIsDropEnabled);
-				layersTable_->setItem(i, 5, flagsItem);
+				layersTable_->setItem(i, 6, flagsItem);
 
 				layersTable_->setRowHeight(i, 30);
 			}
 
 			syncingOperationsUi_ = false;
 			layersTable_->setCurrentCell(activeLayerIndex_, 0);
+
+			// Hide the Machine column when there's only one (or zero) connected sessions —
+			// no need to pick a machine when there's only one option.
+			{
+				int totalConnected = 0;
+				QStringList connectedLabels;
+				for (int si = 0; si < grblSessions_.size(); ++si) {
+					if (grblSessions_[si]->controller && grblSessions_[si]->controller->isConnected()) {
+						++totalConnected;
+						const QString label = grblSessions_[si]->label.isEmpty()
+							? QStringLiteral("Controller %1").arg(grblSessions_[si]->id)
+							: grblSessions_[si]->label;
+						connectedLabels.append(label);
+					}
+				}
+				layersTable_->setColumnHidden(5, totalConnected <= 1);
+				if (cameraDockWidget_)
+					cameraDockWidget_->updateMachineList(connectedLabels);
+			}
 
 			// Auto-fit table height to all rows — no scrollbar needed
 			{

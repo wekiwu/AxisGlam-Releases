@@ -1117,6 +1117,28 @@ GcodeResult generateGrblLaserGcode(const SvgDocument &doc, const GcodeSettings &
 
 	out.gcode = lines.join('\n') + "\n";
 
+	// Temp diagnostic: dump ALL generated gcode to AppData for troubleshooting
+	{
+		const QString logDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+		QDir().mkpath(logDir);
+		QFile dump(logDir + "/gcode_dump.txt");
+		if (dump.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+			QTextStream ts(&dump);
+			ts << "=== Generated G-code (ALL " << lines.size() << " lines) ===\n";
+			ts << "Shapes: " << doc.shapes.size() << " Layers: " << doc.layers.size() << "\n";
+			ts << "invertY=" << s.invertY << " mmPerSvgUnit=" << s.mmPerSvgUnit << "\n";
+			ts << "startFrom=" << int(s.startFrom) << " jobOrigin=" << int(s.jobOrigin) << "\n";
+			ts << "coordOffset=(" << s.coordOffsetX << ", " << s.coordOffsetY << ")\n";
+			ts << "useAbsolute=" << s.useAbsolute << "\n";
+			ts << "enableArcOptimize=" << s.enableArcOptimize << "\n";
+			ts << "maxContinuousLaserOnSec=" << s.maxContinuousLaserOnSec << "\n\n";
+			for (int i = 0; i < lines.size(); ++i) {
+				ts << lines[i] << "\n";
+			}
+			dump.close();
+		}
+	}
+
 	// Height-map surface compensation: post-process all G1 moves to insert Z
 	if (s.heightMapCompensation && s.heightMapData) {
 		HeightMapCompensator::Config hmc;
@@ -1145,9 +1167,19 @@ GcodeResult generateGrblLaserGcode(const SvgDocument &doc, const GcodeSettings &
 	}
 #endif
 
-	if (s.pathOptimizeMode != PathOptimizeMode::Off && out.gcode.contains("M4", Qt::CaseInsensitive)) {
-		// Optimize raster G-code by reordering islands/sections to minimize travel distance
-		// This preserves raster quality while reducing total travel time
+	// Raster island optimizer: only apply to documents that actually contain
+	// raster image shapes.  The optimizer splits G-code at M4 boundaries and
+	// reorders sections, which is correct for raster engraving islands but
+	// DESTROYS vector cut/score gcode by stripping the preamble and moving
+	// inter-shape G0 rapids into the wrong sections.
+	bool hasRasterImages = false;
+	for (const auto &shape : doc.shapes) {
+		if (shape.outputEnabled && shape.type == SvgShapeType::Image) {
+			hasRasterImages = true;
+			break;
+		}
+	}
+	if (hasRasterImages && s.pathOptimizeMode != PathOptimizeMode::Off && out.gcode.contains("M4", Qt::CaseInsensitive)) {
 		out.gcode = optimizeRasterGcode(out.gcode, s.pathOptimizeMode);
 	}
 

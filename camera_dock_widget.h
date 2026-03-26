@@ -38,6 +38,7 @@ struct CameraTabState {
 	QSlider *opacitySlider = nullptr;
 	QPushButton *traceBtn = nullptr;           // Scan-to-cut: vectorise frame and place on canvas
 	QPushButton *detectMaterialBtn = nullptr;  // AI material classification from frame
+	QComboBox *machineCombo = nullptr;         // Linked machine for per-machine alignment
 
 	// Registration state
 	QImage lastFrame;
@@ -75,6 +76,9 @@ public:
 	/// Set the scene points used for 2/3/4-point registration.
 	void setRegistrationScenePoints(const QVector<QPointF> &pts);
 
+	/// Update the machine list shown in each camera tab's "Linked Machine" combo.
+	void updateMachineList(const QStringList &connectedMachineLabels);
+
 	/// Returns the best available registered camera snapshot for automatic alignment.
 	bool preferredRegisteredCamera(const QString &preferredSourceId, QString *sourceId, QImage *frame, QTransform *imageToScene) const;
 	bool preferredRegisteredCameraSnapshot(const QString &preferredSourceId, AlignmentCameraSnapshot *snapshot) const;
@@ -89,6 +93,9 @@ signals:
 
 	/// Emitted when the user requests AI material detection on the current frame.
 	void materialDetectRequested(const QString &sourceId, const QImage &frame);
+
+	/// Emitted when the user links a camera to a machine session.
+	void cameraLinkedToMachine(const QString &cameraSourceId, const QString &machineLabel);
 
 private slots:
 	void onSourceAdded(const QString &id);

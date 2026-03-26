@@ -349,6 +349,7 @@ public:
 		QString firmwareKey;
 		QString portName;
 		int baudRate = 115200;
+		QString preferredCameraSourceId; // Camera associated with this machine for alignment
 	};
 
 	// Public enums
@@ -867,6 +868,7 @@ private:
 	bool centerJobInWorkspace(QString *outReason);
 	void enqueueFrameJobBounds();
 	void enqueueFrameOutline();
+	void enqueueFramePerMachine();
 	bool enqueueGrblGcodeJob(const QString &name, const QString &gcode, bool startNow = false);
 	void enqueueCurrentDocumentAsGrblJob(bool startNow = false);
 	void startNextGrblJobIfAny();
@@ -1072,6 +1074,8 @@ private:
 	// Path conversion
 	QPainterPath shapeToLocalPath(const laserapp::SvgShape &shape) const;
 	bool computeAutomaticPartAlignment(const laserapp::SvgDocument &doc, struct AutomaticPartAlignmentState &outState, QString *errorOut) const;
+	bool computeAutomaticPartAlignment(const laserapp::SvgDocument &doc, struct AutomaticPartAlignmentState &outState, QString *errorOut, const QString &cameraSourceIdOverride) const;
+	bool computeAlignmentForMachine(const laserapp::SvgDocument &subDoc, const QString &cameraSourceId, struct AutomaticPartAlignmentState &outState, QString *errorOut) const;
 	void refreshAutomaticPartAlignmentCanvasPreview();
 
 	// Document management

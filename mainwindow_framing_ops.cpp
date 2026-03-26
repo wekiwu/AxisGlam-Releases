@@ -5,6 +5,7 @@
 #include "mainwindow.h"
 #include "grbl_controller.h"
 #include "laser_controller.h"
+#include "profiles_manager.h"
 #include <QDialog>
 #include <QVBoxLayout>
 #include <QFormLayout>
@@ -14,6 +15,16 @@
 #include <QDialogButtonBox>
 
 void MainWindow::frameActiveMachine() {
+	// If any layers have per-machine assignments, frame each machine separately.
+	if (structuredDoc_.has_value()) {
+		for (const auto &layer : structuredDoc_->layers) {
+			if (!layer.machineAssignment.trimmed().isEmpty()) {
+				enqueueFramePerMachine();
+				return;
+			}
+		}
+	}
+
 	const SendMethod method = activeMachinePreferredSendMethod();
 	if (method == SendMethod::XtoolWifi) {
 		if (structuredDoc_.has_value()) {
@@ -566,3 +577,114 @@ void MainWindow::enqueueFrameOutline() {
 
 		enqueueGrblGcodeJob("Frame: Outline", gcode, true);
 	}
+
+void MainWindow::enqueueFramePerMachine() {
+	if (!structuredDoc_.has_value()) {
+		statusBar()->showMessage("No document available.", 5000);
+		return;
+	}
+
+	// Check if any layers have a non-default machine assignment.
+	bool hasAssignment = false;
+	for (const auto &layer : structuredDoc_->layers) {
+		if (!layer.machineAssignment.trimmed().isEmpty()) {
+			hasAssignment = true;
+			break;
+		}
+	}
+	if (!hasAssignment) {
+		// No per-machine assignments — fall back to normal framing.
+		enqueueFrameJobBounds();
+		return;
+	}
+
+	// Use the active session's label as default for unassigned layers.
+	const QString activeName = (grblActiveIndex_ >= 0 && grblActiveIndex_ < grblSessions_.size())
+		? (grblSessions_[grblActiveIndex_]->label.isEmpty()
+			? QStringLiteral("Controller %1").arg(grblSessions_[grblActiveIndex_]->id)
+			: grblSessions_[grblActiveIndex_]->label)
+		: ProfilesManager::instance().activeMachineName();
+
+	// Group layer indices by machine.
+	QMap<QString, QVector<int>> machineLayers;
+	for (int i = 0; i < structuredDoc_->layers.size(); ++i) {
+		QString m = structuredDoc_->layers[i].machineAssignment.trimmed();
+		if (m.isEmpty()) m = activeName;
+		machineLayers[m].append(i);
+	}
+
+	int framed = 0;
+	for (auto it = machineLayers.constBegin(); it != machineLayers.constEnd(); ++it) {
+		const QString &machineName = it.key();
+		const QVector<int> &layerIndices = it.value();
+		const QSet<int> indexSet(layerIndices.begin(), layerIndices.end());
+
+		// Compute bounding box for shapes belonging to this machine's layers.
+		QRectF bounds;
+		for (const auto &shape : structuredDoc_->shapes) {
+			if (!indexSet.contains(shape.layerIndex)) continue;
+			if (!shape.outputEnabled) continue;
+			const QRectF sb = shape.path.isEmpty() ? shape.rect : shape.path.boundingRect();
+			if (sb.isNull() || sb.isEmpty()) continue;
+			// Apply translate
+			QRectF shifted = sb.translated(shape.translate);
+			if (bounds.isNull())
+				bounds = shifted;
+			else
+				bounds = bounds.united(shifted);
+		}
+
+		if (bounds.isNull() || bounds.isEmpty())
+			continue;
+
+		// Find a session to send the frame command to.
+		int targetIdx = -1;
+		for (int si = 0; si < grblSessions_.size(); ++si) {
+			if (grblSessions_[si]->label.compare(machineName, Qt::CaseInsensitive) == 0) {
+				targetIdx = si;
+				break;
+			}
+		}
+		if (targetIdx < 0 && machineName == activeName)
+			targetIdx = grblActiveIndex_;
+		if (targetIdx < 0)
+			continue;
+
+		auto &session = *grblSessions_[targetIdx];
+		if (!session.controller || !session.controller->isConnected())
+			continue;
+
+		// Apply per-machine camera alignment if the session has a preferred camera.
+		if (!session.preferredCameraSourceId.isEmpty() && automaticPartAlignmentEnabled()) {
+			AutomaticPartAlignmentState machineAlignment;
+			QString alignError;
+			// Build a minimal sub-doc from the machine's layers for alignment.
+			laserapp::SvgDocument subDoc = *structuredDoc_;
+			subDoc.shapes.erase(
+				std::remove_if(subDoc.shapes.begin(), subDoc.shapes.end(),
+					[&indexSet](const laserapp::SvgShape &s) { return !indexSet.contains(s.layerIndex); }),
+				subDoc.shapes.end());
+			if (computeAlignmentForMachine(subDoc, session.preferredCameraSourceId, machineAlignment, &alignError)) {
+				bounds = machineAlignment.jobTransform.mapRect(bounds);
+			}
+		}
+
+		// Build frame gcode for this machine's bounds.
+		QString warnings;
+		const QString gcode = buildFrameGcodeForBoundsMm(bounds, &warnings);
+		if (gcode.isEmpty()) continue;
+
+		// Enqueue on the target session.
+		const int prevIdx = grblActiveIndex_;
+		grblActiveIndex_ = targetIdx;
+		enqueueGrblGcodeJob(QString("Frame: %1").arg(machineName), gcode, true);
+		grblActiveIndex_ = prevIdx;
+		++framed;
+	}
+
+	if (framed > 0) {
+		statusBar()->showMessage(QString("Framing %1 machine%2…").arg(framed).arg(framed > 1 ? "s" : ""), 3000);
+	} else {
+		statusBar()->showMessage("No connected machines to frame.", 5000);
+	}
+}

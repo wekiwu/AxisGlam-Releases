@@ -103,6 +103,9 @@ struct SvgLayer {
 
 	// Penbox name (references PenboxLibrary). Empty = no penbox.
 	QString penboxName;
+
+	// Machine assignment (references ProfilesManager machine name). Empty = active machine.
+	QString machineAssignment;
 };
 
 struct SvgShape {

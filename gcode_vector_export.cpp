@@ -837,6 +837,22 @@ void emitPathAsPolylinesLaserWithSettings(QStringList &lines,
 	// disconnected paths.  The isHole[] detection below uses containment
 	// testing to correctly identify holes for kerf offset direction.
 
+	// Snap nearly-closed polygons to exactly closed.  Floating-point rounding
+	// during curve flattening (toSubpathPolygons) or coordinate transforms can
+	// nudge the last point away from the first by a tiny amount.  Without this,
+	// the exact first==last check would treat the polygon as open, producing a
+	// shape that doesn't close properly in gcode output.
+	constexpr double kCloseSnapMm = 0.01;  // 10 micron tolerance
+	for (QPolygonF &poly : subpathsMm) {
+		if (poly.size() >= 4 && poly.first() != poly.last()) {
+			const double dx = poly.first().x() - poly.last().x();
+			const double dy = poly.first().y() - poly.last().y();
+			if (dx * dx + dy * dy < kCloseSnapMm * kCloseSnapMm) {
+				poly.last() = poly.first();
+			}
+		}
+	}
+
 	QVector<bool> isHole;
 	isHole.resize(subpathsMm.size());
 	for (int i = 0; i < subpathsMm.size(); ++i) {

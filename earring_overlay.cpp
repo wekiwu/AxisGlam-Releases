@@ -231,11 +231,11 @@ QPainterPath EarringOverlay::buildOutline() const {
 	case 2: { // Hoop
 		const double outerR = qMin(w, h) / 2.0;
 		const double innerR = outerR * 0.7;
-		QPainterPath outer;
-		outer.addEllipse(QPointF(0, 0), outerR, outerR);
-		QPainterPath inner;
-		inner.addEllipse(QPointF(0, 0), innerR, innerR);
-		outline = outer.subtracted(inner);
+		// Two concentric circles as separate subpaths — avoids degenerate
+		// bridges created by QPainterPath::subtracted().  For laser cutting
+		// the physical result is identical (both circles get cut).
+		outline.addEllipse(QPointF(0, 0), outerR, outerR);
+		outline.addEllipse(QPointF(0, 0), innerR, innerR);
 		break;
 	}
 	case 3: { // Leaf
@@ -683,24 +683,19 @@ EarringPatterns EarringOverlay::buildPattern() const {
 			const double a = 2.0 * M_PI * i / lobes + lobeAngleOff;
 			const double lcx = ringDist * qCos(a);
 			const double lcy = ringDist * qSin(a);
-			// Outer lobe
-			QPainterPath outer;
-			outer.addEllipse(QPointF(lcx, lcy), lobeR, lobeR);
-			QPainterPath inner;
-			inner.addEllipse(QPointF(lcx, lcy), lobeR - bandW, lobeR - bandW);
-			QPainterPath band = outer.subtracted(inner);
+			// Emit outer and inner circles as separate subpaths instead
+			// of subtracted() to avoid degenerate winding bridges.
 			auto &tgt = (i % 2 == 0) ? r.fillA : r.fillB;
-			tgt.addPath(band);
+			tgt.addEllipse(QPointF(lcx, lcy), lobeR, lobeR);
+			if (lobeR - bandW > 0)
+				tgt.addEllipse(QPointF(lcx, lcy), lobeR - bandW, lobeR - bandW);
 		}
 		// Central ring connecting the lobes
 		const double centerOuter = ringDist * 0.5;
 		const double centerInner = centerOuter - bandW;
 		if (centerInner > 0) {
-			QPainterPath co;
-			co.addEllipse(QPointF(0, 0), centerOuter, centerOuter);
-			QPainterPath ci;
-			ci.addEllipse(QPointF(0, 0), centerInner, centerInner);
-			r.score.addPath(co.subtracted(ci));
+			r.score.addEllipse(QPointF(0, 0), centerOuter, centerOuter);
+			r.score.addEllipse(QPointF(0, 0), centerInner, centerInner);
 		}
 		break;
 	}
@@ -744,12 +739,12 @@ EarringPatterns EarringOverlay::buildPattern() const {
 				const double frac = 0.3 + 0.5 * s / steps;
 				const double bx = rx * frac;
 				const double by = ry * frac;
+				// Emit the rectangle directly — the score paths are clipped
+				// to the earring outline later by clipScoreToOutline(), so
+				// we don't need a boolean intersect with an ellipse here.
 				QPainterPath rect;
 				rect.addRect(-bx, -by, bx * 2, by * 2);
-				// Clip to ellipse
-				QPainterPath clip;
-				clip.addEllipse(QPointF(0, 0), rx, ry);
-				r.score.addPath(rect.intersected(clip));
+				r.score.addPath(rect);
 			}
 		}
 		break;
@@ -875,7 +870,8 @@ void EarringOverlay::commitToCanvas() {
 	const QPointF delta = h->hostWorkAreaRect().center();
 	QVector<int> newIndices;
 
-	auto addShape = [&](const QPainterPath &path, int layerIdx) {
+	// Emit a single subpath as one SvgShape.
+	auto emitOne = [&](const QPainterPath &path, int layerIdx) {
 		if (path.isEmpty()) return;
 		laserapp::SvgShape s;
 		s.type = laserapp::SvgShapeType::Path;
@@ -886,6 +882,58 @@ void EarringOverlay::commitToCanvas() {
 		s.style.fillNone = true;
 		newIndices.push_back(after.shapes.size());
 		after.shapes.push_back(std::move(s));
+	};
+
+	// Decompose a (possibly multi-subpath) QPainterPath into separate, clean
+	// shapes.  Qt boolean ops (intersected / subtracted) can produce degenerate
+	// connecting edges between disjoint contours.  We flatten to polygons with
+	// toSubpathPolygons() to strip those artefacts, then emit one SvgShape per
+	// polygon.  This ensures the gcode generator sees clean, closed contours
+	// with proper G0 rapids between them.
+	auto addShape = [&](const QPainterPath &path, int layerIdx) {
+		if (path.isEmpty()) return;
+		const QList<QPolygonF> polys = path.toSubpathPolygons();
+		for (const QPolygonF &poly : polys) {
+			if (poly.size() < 2) continue;
+			QPainterPath sp;
+			sp.addPolygon(poly);
+			sp.closeSubpath();
+			emitOne(sp, layerIdx);
+		}
+	};
+
+	// For score/engrave lines that are intentionally open segments, don't
+	// force closure — split at MoveTo boundaries instead.
+	auto addScoreShape = [&](const QPainterPath &path, int layerIdx) {
+		if (path.isEmpty()) return;
+		const int n = path.elementCount();
+		QPainterPath cur;
+		for (int i = 0; i < n; ++i) {
+			const QPainterPath::Element &e = path.elementAt(i);
+			switch (e.type) {
+			case QPainterPath::MoveToElement:
+				if (!cur.isEmpty()) {
+					emitOne(cur, layerIdx);
+					cur = QPainterPath();
+				}
+				cur.moveTo(e.x, e.y);
+				break;
+			case QPainterPath::LineToElement:
+				cur.lineTo(e.x, e.y);
+				break;
+			case QPainterPath::CurveToElement: {
+				const auto &c1 = path.elementAt(i + 1);
+				const auto &c2 = path.elementAt(i + 2);
+				cur.cubicTo(e.x, e.y, c1.x, c1.y, c2.x, c2.y);
+				i += 2;
+				break;
+			}
+			default:
+				break;
+			}
+		}
+		if (!cur.isEmpty())
+			emitOne(cur, layerIdx);
 	};
 
 	// Build geometry
@@ -908,12 +956,46 @@ void EarringOverlay::commitToCanvas() {
 		pat.fillB = ux.map(pat.fillB);
 	}
 
-	// Clip to outline
+	// ── Clip fills to outline ────────────────────────────────────────────
+	// Qt boolean ops (intersected / subtracted) produce degenerate winding-rule
+	// bridges inside a single subpath.  The gcode generator cannot distinguish
+	// these bridges from real geometry, so they appear as unwanted laser cuts.
+	//
+	// Instead we decompose each fill path into individual sub-shapes FIRST
+	// (via toSubpathPolygons), clip each simple polygon to the outline with
+	// intersected(), and collect the clean results.  Because each input is a
+	// single simple polygon, the intersection result is also a single simple
+	// polygon — no bridges.
+	auto clipFillToOutline = [&outline](const QPainterPath &fill) -> QVector<QPainterPath> {
+		QVector<QPainterPath> result;
+		const QList<QPolygonF> polys = fill.toSubpathPolygons();
+		for (const QPolygonF &poly : polys) {
+			if (poly.size() < 3) continue;
+			QPainterPath onePoly;
+			onePoly.addPolygon(poly);
+			onePoly.closeSubpath();
+			QPainterPath clipped = outline.intersected(onePoly);
+			if (clipped.isEmpty()) continue;
+			// Decompose the clipped result too — intersection of two simple
+			// polygons can produce at most one contour, but be defensive.
+			const QList<QPolygonF> clippedPolys = clipped.toSubpathPolygons();
+			for (const QPolygonF &cp : clippedPolys) {
+				if (cp.size() < 3) continue;
+				QPainterPath sp;
+				sp.addPolygon(cp);
+				sp.closeSubpath();
+				result.push_back(sp);
+			}
+		}
+		return result;
+	};
+
 	pat.score = clipScoreToOutline(pat.score, outline);
+	QVector<QPainterPath> clippedFillA, clippedFillB;
 	if (!pat.fillA.isEmpty())
-		pat.fillA = outline.intersected(pat.fillA);
+		clippedFillA = clipFillToOutline(pat.fillA);
 	if (!pat.fillB.isEmpty())
-		pat.fillB = outline.intersected(pat.fillB);
+		clippedFillB = clipFillToOutline(pat.fillB);
 
 	// Score: pattern score + leaf veins
 	QPainterPath scorePath = pat.score;
@@ -932,23 +1014,15 @@ void EarringOverlay::commitToCanvas() {
 		}
 	}
 
-	// Combined fill for subtraction
-	QPainterPath fillAll;
-	fillAll.addPath(pat.fillA);
-	fillAll.addPath(pat.fillB);
-
-	// Build cut path (with or without inlay holes)
-	QPainterPath cutPath;
-	if (inlay > 0 && !fillAll.isEmpty()) {
-		cutPath = outline.subtracted(fillAll);
-	} else {
-		cutPath = outline;
-	}
-	cutPath.addPath(hookHole);
-
 	// Inlay pieces offset below the earring
 	const double hDim = heightSpin_->value();
 	const double inlayYOff = hDim + 10.0;
+
+	// Helper: emit a vector of individual paths through addShape with a transform.
+	auto addShapes = [&](const QVector<QPainterPath> &paths, const QTransform &t, int layerIdx) {
+		for (const QPainterPath &sp : paths)
+			addShape(t.map(sp), layerIdx);
+	};
 
 	const double w = widthSpin_->value();
 	if (mirrorPairCheck_->isChecked()) {
@@ -959,14 +1033,28 @@ void EarringOverlay::commitToCanvas() {
 		tRight.translate(spacing / 2.0, 0);
 		tRight.scale(-1, 1);
 
-		addShape(tLeft.map(cutPath), layers[0]);
-		addShape(tRight.map(cutPath), layers[0]);
-		addShape(tLeft.map(scorePath), layers[1]);
-		addShape(tRight.map(scorePath), layers[1]);
+		// Cut layer: outline + hook hole (+ fill contour holes for inlay)
+		addShape(tLeft.map(outline), layers[0]);
+		addShape(tRight.map(outline), layers[0]);
+		addShape(tLeft.map(hookHole), layers[0]);
+		addShape(tRight.map(hookHole), layers[0]);
+		if (inlay > 0) {
+			addShapes(clippedFillA, tLeft, layers[0]);
+			addShapes(clippedFillB, tLeft, layers[0]);
+			addShapes(clippedFillA, tRight, layers[0]);
+			addShapes(clippedFillB, tRight, layers[0]);
+		}
 
+		// Score layer
+		addScoreShape(tLeft.map(scorePath), layers[1]);
+		addScoreShape(tRight.map(scorePath), layers[1]);
+
+		// Fill / inlay layers (always use clipped fills)
 		if (inlay == 0) {
-			addShape(tLeft.map(fillAll), layers[2]);
-			addShape(tRight.map(fillAll), layers[2]);
+			addShapes(clippedFillA, tLeft, layers[2]);
+			addShapes(clippedFillB, tLeft, layers[2]);
+			addShapes(clippedFillA, tRight, layers[2]);
+			addShapes(clippedFillB, tRight, layers[2]);
 		} else {
 			QTransform tInlayL;
 			tInlayL.translate(-spacing / 2.0, inlayYOff);
@@ -974,29 +1062,50 @@ void EarringOverlay::commitToCanvas() {
 			tInlayR.translate(spacing / 2.0, inlayYOff);
 			tInlayR.scale(-1, 1);
 			if (inlay == 1) {
-				addShape(tInlayL.map(fillAll), layers[2]);
-				addShape(tInlayR.map(fillAll), layers[2]);
+				addShapes(clippedFillA, tInlayL, layers[2]);
+				addShapes(clippedFillB, tInlayL, layers[2]);
+				addShapes(clippedFillA, tInlayR, layers[2]);
+				addShapes(clippedFillB, tInlayR, layers[2]);
 			} else {
-				addShape(tInlayL.map(pat.fillA), layers[2]);
-				addShape(tInlayR.map(pat.fillA), layers[2]);
-				addShape(tInlayL.map(pat.fillB), layers[3]);
-				addShape(tInlayR.map(pat.fillB), layers[3]);
+				addShapes(clippedFillA, tInlayL, layers[2]);
+				addShapes(clippedFillA, tInlayR, layers[2]);
+				addShapes(clippedFillB, tInlayL, layers[3]);
+				addShapes(clippedFillB, tInlayR, layers[3]);
 			}
 		}
 	} else {
-		addShape(cutPath, layers[0]);
-		addShape(scorePath, layers[1]);
+		// Cut layer: outline + hook hole (+ fill contour holes for inlay)
+		addShape(outline, layers[0]);
+		addShape(hookHole, layers[0]);
+		if (inlay > 0) {
+			for (const QPainterPath &sp : clippedFillA)
+				addShape(sp, layers[0]);
+			for (const QPainterPath &sp : clippedFillB)
+				addShape(sp, layers[0]);
+		}
 
+		// Score layer
+		addScoreShape(scorePath, layers[1]);
+
+		// Fill / inlay layers (always use clipped fills)
 		if (inlay == 0) {
-			addShape(fillAll, layers[2]);
+			for (const QPainterPath &sp : clippedFillA)
+				addShape(sp, layers[2]);
+			for (const QPainterPath &sp : clippedFillB)
+				addShape(sp, layers[2]);
 		} else {
 			QTransform tInlay;
 			tInlay.translate(0, inlayYOff);
 			if (inlay == 1) {
-				addShape(tInlay.map(fillAll), layers[2]);
+				for (const QPainterPath &sp : clippedFillA)
+					addShape(tInlay.map(sp), layers[2]);
+				for (const QPainterPath &sp : clippedFillB)
+					addShape(tInlay.map(sp), layers[2]);
 			} else {
-				addShape(tInlay.map(pat.fillA), layers[2]);
-				addShape(tInlay.map(pat.fillB), layers[3]);
+				for (const QPainterPath &sp : clippedFillA)
+					addShape(tInlay.map(sp), layers[2]);
+				for (const QPainterPath &sp : clippedFillB)
+					addShape(tInlay.map(sp), layers[3]);
 			}
 		}
 	}

@@ -668,7 +668,9 @@ static QString layersToAttributeValue(const SvgDocument &doc) {
 				+ QStringLiteral("|")
 				+ numberToSvg(layer.fillCrossAngle2)
 				+ QStringLiteral("|")
-				+ layer.penboxName;
+				+ layer.penboxName
+				+ QStringLiteral("|")
+				+ layer.machineAssignment;
 	}
 	return parts.join(';');
 }
@@ -711,6 +713,10 @@ static void parseLayersAttributeValue(const QString &value, SvgDocument &doc, QH
 		QString fillStrategyText;
 		QString fillCrossAngle2Text;
 		QString penboxNameText;
+		QString machineAssignmentText;
+		if (fields.size() >= 30) {
+			machineAssignmentText = fields.value(29).trimmed();
+		}
 		if (fields.size() >= 29) {
 			// v29 format: includes wobble, fill strategy, penbox
 			wobbleEnabledText = fields.value(22).trimmed();
@@ -918,6 +924,9 @@ static void parseLayersAttributeValue(const QString &value, SvgDocument &doc, QH
 			}
 			if (!penboxNameText.isEmpty()) {
 				doc.layers[idx].penboxName = penboxNameText;
+			}
+			if (!machineAssignmentText.isEmpty()) {
+				doc.layers[idx].machineAssignment = machineAssignmentText;
 			}
 		}
 	}

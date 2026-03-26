@@ -311,6 +311,14 @@ QPainterPath MainWindow::documentCombinedScenePath(const laserapp::SvgDocument &
 bool MainWindow::computeAutomaticPartAlignment(const laserapp::SvgDocument &doc,
 	AutomaticPartAlignmentState &outState,
 	QString *errorOut) const {
+	// Delegate to the overload using the global preferred camera.
+	return computeAutomaticPartAlignment(doc, outState, errorOut, QString());
+}
+
+bool MainWindow::computeAutomaticPartAlignment(const laserapp::SvgDocument &doc,
+	AutomaticPartAlignmentState &outState,
+	QString *errorOut,
+	const QString &cameraSourceIdOverride) const {
 	if (!cameraDockWidget_) {
 		if (errorOut) {
 			*errorOut = QStringLiteral("Camera panel is not available.");
@@ -318,7 +326,9 @@ bool MainWindow::computeAutomaticPartAlignment(const laserapp::SvgDocument &doc,
 		return false;
 	}
 
-	const QString preferredSourceId = preferredAutomaticPartAlignmentCamera();
+	const QString preferredSourceId = cameraSourceIdOverride.isEmpty()
+		? preferredAutomaticPartAlignmentCamera()
+		: cameraSourceIdOverride;
 	AlignmentCameraSnapshot snapshot;
 	if (!cameraDockWidget_->preferredRegisteredCameraSnapshot(preferredSourceId, &snapshot)) {
 		if (errorOut) {
@@ -486,6 +496,13 @@ bool MainWindow::computeAutomaticPartAlignment(const laserapp::SvgDocument &doc,
 	outState.reviewReason = reviewReason;
 	outState.summary = alignmentSummaryText(cameraLabel, confidence, outState.translationMm, deltaAngle, snapshot.frameAgeMs, snapshot.registrationAgeMs);
 	return true;
+}
+
+bool MainWindow::computeAlignmentForMachine(const laserapp::SvgDocument &subDoc,
+	const QString &cameraSourceId,
+	AutomaticPartAlignmentState &outState,
+	QString *errorOut) const {
+	return computeAutomaticPartAlignment(subDoc, outState, errorOut, cameraSourceId);
 }
 
 bool MainWindow::prepareAutomaticPartAlignment(const laserapp::SvgDocument &sourceDoc,

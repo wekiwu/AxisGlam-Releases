@@ -52,6 +52,22 @@ void CameraDockWidget::setRegistrationScenePoints(const QVector<QPointF> &pts) {
 	registrationScenePts_ = pts;
 }
 
+void CameraDockWidget::updateMachineList(const QStringList &connectedMachineLabels) {
+	for (auto it = tabs_.begin(); it != tabs_.end(); ++it) {
+		QComboBox *combo = it.value().machineCombo;
+		if (!combo) continue;
+		const QString prev = combo->currentText();
+		combo->blockSignals(true);
+		combo->clear();
+		combo->addItem(tr("(Auto)"));
+		for (const QString &label : connectedMachineLabels)
+			combo->addItem(label);
+		const int idx = combo->findText(prev);
+		combo->setCurrentIndex(idx >= 0 ? idx : 0);
+		combo->blockSignals(false);
+	}
+}
+
 bool CameraDockWidget::preferredRegisteredCamera(const QString &preferredSourceId, QString *sourceId, QImage *frame, QTransform *imageToScene) const {
 	AlignmentCameraSnapshot snapshot;
 	if (!preferredRegisteredCameraSnapshot(preferredSourceId, &snapshot)) {
@@ -222,6 +238,22 @@ QWidget *CameraDockWidget::createTab(const QString &id) {
 	connect(ts.opacitySlider, &QSlider::valueChanged, this,
 			[this, id](int v) { onOpacityChanged(id, v); });
 	vbox->addLayout(opRow);
+
+	// Linked Machine combo
+	auto *machineRow = new QHBoxLayout();
+	machineRow->addWidget(new QLabel(tr("Machine:"), page));
+	ts.machineCombo = new QComboBox(page);
+	ts.machineCombo->addItem(tr("(Auto)"));
+	ts.machineCombo->setToolTip(tr("Link this camera to a specific connected machine for per-machine alignment.\n(Auto) uses the global preferred camera preference."));
+	machineRow->addWidget(ts.machineCombo, 1);
+	connect(ts.machineCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+			[this, id](int idx) {
+				auto it = tabs_.find(id);
+				if (it == tabs_.end()) return;
+				const QString machine = (idx <= 0) ? QString() : it.value().machineCombo->currentText();
+				emit cameraLinkedToMachine(id, machine);
+			});
+	vbox->addLayout(machineRow);
 
 	vbox->addStretch();
 

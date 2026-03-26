@@ -56,6 +56,26 @@ void MainWindow::createCameraDock() {
 			this, &MainWindow::onCameraTraceRequested);
 	connect(cameraDockWidget_, &CameraDockWidget::materialDetectRequested,
 			this, &MainWindow::onCameraDetectMaterial);
+	connect(cameraDockWidget_, &CameraDockWidget::cameraLinkedToMachine,
+			this, [this](const QString &cameraSourceId, const QString &machineLabel) {
+				// Clear previous session that had this camera.
+				for (auto &session : grblSessions_) {
+					if (session->preferredCameraSourceId == cameraSourceId)
+						session->preferredCameraSourceId.clear();
+				}
+				// Assign the camera to the matching session.
+				if (!machineLabel.isEmpty()) {
+					for (auto &session : grblSessions_) {
+						const QString label = session->label.isEmpty()
+							? QStringLiteral("Controller %1").arg(session->id)
+							: session->label;
+						if (label.compare(machineLabel, Qt::CaseInsensitive) == 0) {
+							session->preferredCameraSourceId = cameraSourceId;
+							break;
+						}
+					}
+				}
+			});
 
 }
 

@@ -305,6 +305,11 @@ QVector<GcodePreviewSegment> parseGcodeForPreview(const QString &gcode,
 			const double a0 = std::atan2(cur.y() - center.y(), cur.x() - center.x());
 			const double a1 = std::atan2(next.y() - center.y(), next.x() - center.x());
 			double sweep = ccw ? ccwAngleDelta(a0, a1) : cwAngleDelta(a0, a1);
+			// Full circle: when start == end (G2/G3 with identical endpoint),
+			// the angle delta is 0, but GRBL interprets this as a full 360° arc.
+			if (sweep < 1e-9 && QLineF(cur, next).length() < 1e-6 && radius > 1e-6) {
+				sweep = 2.0 * M_PI;
+			}
 			// Use a moderate step to keep it fast.
 			const double stepRad = M_PI / 36.0; // 5 degrees
 			const int nSeg = std::max(8, int(std::ceil(sweep / stepRad)));
@@ -535,6 +540,10 @@ GcodeEstimate estimateGcode(const QString &gcode, const laserapp::GcodeSettings 
 			const double a0 = std::atan2(cur.y() - center.y(), cur.x() - center.x());
 			const double a1 = std::atan2(next.y() - center.y(), next.x() - center.x());
 			double sweep = ccw ? ccwAngleDelta(a0, a1) : cwAngleDelta(a0, a1);
+			// Full circle: when start == end, GRBL treats this as 360°.
+			if (sweep < 1e-9 && QLineF(cur, next).length() < 1e-6 && radius > 1e-6) {
+				sweep = 2.0 * M_PI;
+			}
 			addSegment(layerStats, std::abs(radius * sweep), false, laserOn, currentS);
 			cur = next;
 			continue;

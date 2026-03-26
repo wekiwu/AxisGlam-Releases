@@ -65,7 +65,75 @@
 #include <QDialogButtonBox>
 #include <QApplication>
 #include <QClipboard>
+#include "profiles_manager.h"
 
+// ---------------------------------------------------------------------------
+// Helper: split an SvgDocument into per-machine sub-documents based on
+// SvgLayer::machineAssignment.  Layers with an empty assignment are grouped
+// under activeMachineName (the default / active machine).
+// ---------------------------------------------------------------------------
+static QMap<QString, laserapp::SvgDocument> splitDocByMachineAssignment(
+		const laserapp::SvgDocument &doc, const QString &activeMachineName)
+{
+	// Build layer-index → machine name mapping.
+	QMap<int, QString> layerMachine;
+	bool hasAssignment = false;
+	for (int i = 0; i < doc.layers.size(); ++i) {
+		QString m = doc.layers[i].machineAssignment.trimmed();
+		if (m.isEmpty())
+			m = activeMachineName;
+		else
+			hasAssignment = true;
+		layerMachine[i] = m;
+	}
+
+	// Fast path: if no layer has a non-default assignment return a single-entry map.
+	if (!hasAssignment) {
+		QMap<QString, laserapp::SvgDocument> result;
+		result[activeMachineName] = doc;
+		return result;
+	}
+
+	// Collect unique machine names preserving layer order.
+	QStringList machineOrder;
+	QSet<QString> seen;
+	for (int i = 0; i < doc.layers.size(); ++i) {
+		const QString &m = layerMachine[i];
+		if (!seen.contains(m)) {
+			machineOrder.append(m);
+			seen.insert(m);
+		}
+	}
+
+	QMap<QString, laserapp::SvgDocument> result;
+	for (const QString &machineName : machineOrder) {
+		laserapp::SvgDocument sub;
+		sub.width = doc.width;
+		sub.height = doc.height;
+		sub.viewBox = doc.viewBox;
+
+		// Map from original layer index → new layer index in the sub-document.
+		QMap<int, int> layerRemap;
+		for (int i = 0; i < doc.layers.size(); ++i) {
+			if (layerMachine[i] == machineName) {
+				layerRemap[i] = sub.layers.size();
+				sub.layers.append(doc.layers[i]);
+			}
+		}
+
+		// Copy shapes whose layerIndex belongs to this machine.
+		for (const auto &shape : doc.shapes) {
+			if (layerRemap.contains(shape.layerIndex)) {
+				laserapp::SvgShape s = shape;
+				s.layerIndex = layerRemap[shape.layerIndex];
+				sub.shapes.append(s);
+			}
+		}
+
+		result[machineName] = sub;
+	}
+	return result;
+}
 
 void MainWindow::processJob(bool pauseAtEnd) {
 
@@ -84,6 +152,12 @@ void MainWindow::processJob(bool pauseAtEnd) {
 		bool hasExportDoc = false;
 		bool automaticAlignmentApplied = false;
 		QString automaticAlignmentStatus;
+
+		// Per-machine gcode map: machine profile name → gcode.
+		// Populated when layers have machineAssignment set; otherwise empty
+		// (meaning the single 'gcode' string covers everything).
+		QMap<QString, QString> perMachineGcode;
+		QMap<QString, QString> perMachineWarnings;
 
 		laserapp::GcodeSettings exportSettings = lastGcodeSettings_;
 
@@ -154,11 +228,72 @@ void MainWindow::processJob(bool pauseAtEnd) {
 				<< "jobOrigin=" << int(exportSettings.jobOrigin);
 #endif
 
-			laserapp::GcodeResult res = laserapp::generateGrblLaserGcode(exportDoc, exportSettings);
+			// Check if any layers have a non-default machineAssignment.
+			bool hasPerMachineAssignment = false;
+			for (const auto &layer : exportDoc.layers) {
+				if (!layer.machineAssignment.trimmed().isEmpty()) {
+					hasPerMachineAssignment = true;
+					break;
+				}
+			}
 
-			gcode = res.gcode;
+			if (hasPerMachineAssignment) {
+				// Split the document by machine assignment and generate gcode per machine.
+				// Use the active GRBL session's label as the default machine name, since
+				// machineAssignment stores session labels (from the layer table combo).
+				const QString activeName = (grblActiveIndex_ >= 0 && grblActiveIndex_ < grblSessions_.size())
+					? (grblSessions_[grblActiveIndex_]->label.isEmpty()
+						? QStringLiteral("Controller %1").arg(grblSessions_[grblActiveIndex_]->id)
+						: grblSessions_[grblActiveIndex_]->label)
+					: ProfilesManager::instance().activeMachineName();
 
-			warnings = res.warnings;
+				// Split from the UNALIGNED source so each sub-doc gets its own alignment.
+				QMap<QString, laserapp::SvgDocument> subDocs = splitDocByMachineAssignment(exportDocSource, activeName);
+
+				for (auto it = subDocs.begin(); it != subDocs.end(); ++it) {
+					laserapp::SvgDocument &subDoc = it.value();
+
+					// Find the session for this machine to get its preferred camera.
+					QString cameraId;
+					for (int si = 0; si < grblSessions_.size(); ++si) {
+						if (grblSessions_[si]->label.compare(it.key(), Qt::CaseInsensitive) == 0) {
+							cameraId = grblSessions_[si]->preferredCameraSourceId;
+							break;
+						}
+					}
+
+					// Apply per-machine camera alignment if the session has a camera,
+					// otherwise fall back to the global alignment result.
+					if (!cameraId.isEmpty() && automaticPartAlignmentEnabled()) {
+						AutomaticPartAlignmentState machineAlignment;
+						if (computeAlignmentForMachine(subDoc, cameraId, machineAlignment, nullptr)) {
+							applyGlobalTransformToDocument(subDoc, machineAlignment.jobTransform);
+						}
+					} else if (automaticAlignmentApplied) {
+						applyGlobalTransformToDocument(subDoc, detectedAutomaticAlignment.jobTransform);
+					}
+
+					laserapp::GcodeResult subRes = laserapp::generateGrblLaserGcode(subDoc, exportSettings);
+					if (!subRes.gcode.isEmpty()) {
+						perMachineGcode[it.key()] = subRes.gcode;
+						perMachineWarnings[it.key()] = subRes.warnings;
+					}
+				}
+
+				// Use the active machine's gcode (or the first available) for the preview/dialog.
+				if (perMachineGcode.contains(activeName)) {
+					gcode = perMachineGcode[activeName];
+					warnings = perMachineWarnings[activeName];
+				} else if (!perMachineGcode.isEmpty()) {
+					gcode = perMachineGcode.first();
+					warnings = perMachineWarnings.first();
+				}
+			} else {
+				// Single machine — generate gcode for the full document.
+				laserapp::GcodeResult res = laserapp::generateGrblLaserGcode(exportDoc, exportSettings);
+				gcode = res.gcode;
+				warnings = res.warnings;
+			}
 
 			if (gcode.isEmpty()) {
 
@@ -1790,6 +1925,29 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 				segs.swap(tmp);
 
+			}
+
+			// Temp diagnostic: dump parsed preview segments to AppData
+			{
+				const QString logDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+				QDir().mkpath(logDir);
+				QFile dump(logDir + "/preview_segs_dump.txt");
+				if (dump.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+					QTextStream ts(&dump);
+					ts << "=== Preview segments: " << segs.size() << " ===\n";
+					ts << "gcodeActive length: " << gcodeActive.size() << " chars\n\n";
+					for (int i = 0; i < segs.size(); ++i) {
+						const auto &s = segs[i];
+						ts << QString("[%1] a(%2,%3)->b(%4,%5) rapid=%6 laserOn=%7 S=%8 layer=%9 op=%10\n")
+							.arg(i)
+							.arg(s.a.x(), 0, 'f', 3).arg(s.a.y(), 0, 'f', 3)
+							.arg(s.b.x(), 0, 'f', 3).arg(s.b.y(), 0, 'f', 3)
+							.arg(s.rapid).arg(s.laserOn).arg(s.powerS)
+							.arg(s.layer)
+							.arg(int(s.layerOp));
+					}
+					dump.close();
+				}
 			}
 
 			// Anchor handling: if the first segment is a rapid move starting at
@@ -7199,7 +7357,7 @@ void MainWindow::processJob(bool pauseAtEnd) {
 			return selected;
 		};
 
-		auto queueProcessJob = [this, &gcodeActive, &warningsActive, getSelectedMachines, &automaticAlignmentApplied](bool startNow) {
+		auto queueProcessJob = [this, &gcodeActive, &warningsActive, getSelectedMachines, &automaticAlignmentApplied, &perMachineGcode, &perMachineWarnings](bool startNow) {
 			if (automaticAlignmentApplied && automaticPartAlignment_.active
 				&& automaticPartAlignment_.reviewRequired && !automaticPartAlignment_.accepted) {
 				QMessageBox::information(
@@ -7254,6 +7412,129 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 				return;
 
+			}
+
+			// ------------------------------------------------------------------
+			// Multi-machine dispatch: if layers have per-machine assignments and
+			// we generated separate gcode per machine, enqueue a job for each.
+			// ------------------------------------------------------------------
+			if (perMachineGcode.size() > 1) {
+				int dispatched = 0;
+				// activeName matches the key used by splitDocByMachineAssignment for
+				// layers with empty machineAssignment — session label of active session.
+				const QString activeName = (grblActiveIndex_ >= 0 && grblActiveIndex_ < grblSessions_.size())
+					? (grblSessions_[grblActiveIndex_]->label.isEmpty()
+						? QStringLiteral("Controller %1").arg(grblSessions_[grblActiveIndex_]->id)
+						: grblSessions_[grblActiveIndex_]->label)
+					: ProfilesManager::instance().activeMachineName();
+
+				for (auto it = perMachineGcode.constBegin(); it != perMachineGcode.constEnd(); ++it) {
+					const QString &machineName = it.key();
+					const QString &machineGcode = it.value();
+					const QString machineWarnings = perMachineWarnings.value(machineName);
+
+					if (machineGcode.trimmed().isEmpty())
+						continue;
+
+					// Find a GRBL session whose label matches this machine name.
+					int targetSessionIdx = -1;
+					for (int si = 0; si < grblSessions_.size(); ++si) {
+						if (grblSessions_[si]->label.compare(machineName, Qt::CaseInsensitive) == 0) {
+							targetSessionIdx = si;
+							break;
+						}
+					}
+
+					// If no session label matches, use the active session for the active
+					// machine; skip other machines (they'll need a matching session).
+					if (targetSessionIdx < 0) {
+						if (machineName == activeName) {
+							targetSessionIdx = grblActiveIndex_;
+						} else {
+							grbl_.onLogLine(QString("[warning] No connected session found for machine \"%1\" — skipping its layers.").arg(machineName));
+							continue;
+						}
+					}
+
+					if (targetSessionIdx < 0 || targetSessionIdx >= grblSessions_.size())
+						continue;
+
+					auto &session = *grblSessions_[targetSessionIdx];
+					if (!session.controller || !session.controller->isConnected()) {
+						grbl_.onLogLine(QString("[warning] Machine \"%1\" is not connected — skipping.").arg(machineName));
+						continue;
+					}
+
+					if (!machineWarnings.trimmed().isEmpty()) {
+						session.controller->onLogLine(QString("[warning] %1").arg(machineWarnings.trimmed()));
+					}
+
+					// Build job name indicating which machine's layers this is for.
+					const QString jobName = QString("Process Job → %1").arg(machineName);
+
+					// Enqueue directly on the target session's queue.
+					QDir dir(grblJobsDirPath());
+					if (!dir.exists()) dir.mkpath(QStringLiteral("."));
+
+					QString gcodeToQueue = machineGcode;
+					if (machineType_ == laserapp::MachineType::GrblLaser && grblAirAssistM8_) {
+						QString wrapped;
+						wrapped.reserve(gcodeToQueue.size() + 16);
+						wrapped += QStringLiteral("M8\n");
+						wrapped += gcodeToQueue;
+						if (!wrapped.endsWith('\n')) wrapped += QChar('\n');
+						wrapped += QStringLiteral("M9\n");
+						gcodeToQueue = wrapped;
+					}
+
+					GrblJob job;
+					job.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+					job.name = jobName;
+					job.gcodePath = dir.filePath(job.id + QStringLiteral(".gcode"));
+					job.totalLines = cleanGcodeLinesForQueue(gcodeToQueue).size();
+					job.resumeLine = 0;
+					job.fileFingerprint = qHash(gcodeToQueue.left(1024)) ^ quint64(gcodeToQueue.size());
+
+					QSaveFile f(job.gcodePath);
+					if (!f.open(QIODevice::WriteOnly)) continue;
+					const QByteArray bytes = gcodeToQueue.toUtf8();
+					if (f.write(bytes) != bytes.size() || !f.commit()) continue;
+
+					if (startNow)
+						session.queue.insert(0, job);
+					else
+						session.queue.push_back(job);
+
+					++dispatched;
+				}
+
+				if (dispatched > 0) {
+					flushGrblQueueCheckpoint();
+					updateGrblQueueUi();
+					statusBar()->showMessage(QString("Dispatched %1 job%2 to %3 machine%4.")
+						.arg(dispatched).arg(dispatched > 1 ? "s" : "")
+						.arg(perMachineGcode.size()).arg(perMachineGcode.size() > 1 ? "s" : ""), 3000);
+
+					if (startNow) {
+						// Start all sessions that have queued jobs.
+						for (int si = 0; si < grblSessions_.size(); ++si) {
+							auto &s = *grblSessions_[si];
+							if (!s.queue.isEmpty() && s.controller && s.controller->isConnected() && !s.controller->isSending()) {
+								// Temporarily switch active session to start its queue.
+								const int prevIdx = grblActiveIndex_;
+								grblActiveIndex_ = si;
+								sleepGuard_.acquire();
+								startNextGrblJobIfAny();
+								grblActiveIndex_ = prevIdx;
+							}
+						}
+						updateGrblQueueUi();
+						flushGrblQueueCheckpoint();
+					}
+				} else {
+					QMessageBox::information(this, "Send to Machine", "No jobs could be dispatched — check machine connections.");
+				}
+				return;
 			}
 
 			if (!warningsActive.trimmed().isEmpty()) {
