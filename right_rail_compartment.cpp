@@ -6,6 +6,7 @@
 #include <QLabel>
 #include <QGraphicsDropShadowEffect>
 #include <QResizeEvent>
+#include <QMouseEvent>
 #include <QStyle>
 #include <QApplication>
 #include <QPalette>
@@ -14,6 +15,9 @@ RightRailCompartment::RightRailCompartment(QWidget *parent)
     : QWidget(parent)
 {
     buildUi();
+    // Detect clicks outside this widget to auto-collapse
+    if (qApp)
+        qApp->installEventFilter(this);
 }
 
 void RightRailCompartment::buildUi()
@@ -48,27 +52,19 @@ void RightRailCompartment::buildUi()
     iconLayout->setContentsMargins(4, 5, 4, 5);
     iconLayout->setSpacing(5);
 
-    collapseBtn_ = new QToolButton(iconRail_);
-    collapseBtn_->setCursor(Qt::PointingHandCursor);
-    collapseBtn_->setFixedSize(28, 28);
-    collapseBtn_->setAutoRaise(false);
-    connect(collapseBtn_, &QToolButton::clicked, this, [this]() {
-        setCollapsed(!collapsed_);
-    });
-    iconLayout->addWidget(collapseBtn_);
+
 
     struct TabDef {
         Tab tab;
         QString toolTip;
-        QString themeIcon;
-        QStyle::StandardPixmap fallback;
+        QString iconResource;
     };
     const QVector<TabDef> tabs = {
-        {Assets, QStringLiteral("Assets"), QStringLiteral("folder-documents"), QStyle::SP_DirHomeIcon},
-        {Marketplace, QStringLiteral("Marketplace"), QStringLiteral("shopping-cart"), QStyle::SP_DriveNetIcon},
-        {Generate, QStringLiteral("Generators"), QStringLiteral("tools-wizard"), QStyle::SP_FileDialogNewFolder},
-        {Ai, QStringLiteral("AI Tools"), QStringLiteral("applications-science"), QStyle::SP_ComputerIcon},
-        {Sim, QStringLiteral("Simulation"), QStringLiteral("applications-engineering"), QStyle::SP_DesktopIcon},
+        {Assets,      QStringLiteral("Assets"),      QStringLiteral(":/icons/rail_assets.svg")},
+        {Marketplace, QStringLiteral("Marketplace"), QStringLiteral(":/icons/rail_marketplace.svg")},
+        {Generate,    QStringLiteral("Generators"),  QStringLiteral(":/icons/rail_generate.svg")},
+        {Ai,          QStringLiteral("AI Tools"),    QStringLiteral(":/icons/rail_ai.svg")},
+        {Sim,         QStringLiteral("Simulation"),  QStringLiteral(":/icons/rail_sim.svg")},
     };
 
     for (const auto &def : tabs) {
@@ -76,7 +72,7 @@ void RightRailCompartment::buildUi()
         btn->setCheckable(true);
         btn->setAutoExclusive(true);
         btn->setCursor(Qt::PointingHandCursor);
-        btn->setIcon(chooseIcon(def.themeIcon, def.fallback));
+        btn->setIcon(QIcon(def.iconResource));
         btn->setIconSize(QSize(16, 16));
         btn->setFixedSize(28, 28);
         btn->setToolTip(def.toolTip);
@@ -161,7 +157,6 @@ void RightRailCompartment::refreshThemeStyling(bool dark)
     setGraphicsEffect(shadow);
 
     updateTabStyles();
-    updateCollapseButtonVisual();
 }
 
 void RightRailCompartment::setCollapsed(bool collapsed)
@@ -173,7 +168,6 @@ void RightRailCompartment::setCollapsed(bool collapsed)
     const int collapsedWidth = kToolbarWidth + 8;
     const int expandedWidth = kContentWidth + kToolbarWidth + 6;
     setFixedWidth(collapsed_ ? collapsedWidth : expandedWidth);
-    updateCollapseButtonVisual();
     adjustSize();
     // Notify parent so it can re-anchor the rail to the canvas right edge.
     // The rail is a floating overlay (not in any QGridLayout), so this signal
@@ -232,20 +226,6 @@ void RightRailCompartment::clampToParentHeight()
     }
 }
 
-QIcon RightRailCompartment::chooseIcon(const QString &themeName, QStyle::StandardPixmap fallback) const
-{
-    if (!themeName.isEmpty()) {
-        const QIcon themed = QIcon::fromTheme(themeName);
-        if (!themed.isNull()) {
-            return themed;
-        }
-    }
-    if (const QStyle *s = style()) {
-        return s->standardIcon(fallback);
-    }
-    return QApplication::style()->standardIcon(fallback);
-}
-
 void RightRailCompartment::switchTab(int index)
 {
     if (index < 0 || index >= stack_->count()) return;
@@ -298,28 +278,7 @@ void RightRailCompartment::updateTabStyles()
     }
 }
 
-void RightRailCompartment::updateCollapseButtonVisual()
-{
-    if (!collapseBtn_) return;
-    collapseBtn_->setIcon(style()->standardIcon(collapsed_ ? QStyle::SP_ArrowLeft : QStyle::SP_ArrowRight));
-    collapseBtn_->setToolTip(collapsed_ ? QStringLiteral("Expand right panel") : QStringLiteral("Collapse right panel"));
 
-    collapseBtn_->setStyleSheet(QStringLiteral(
-        "QToolButton {"
-        "  background: %1;"
-        "  border: 1px solid %2;"
-        "  border-radius: 5px;"
-        "  padding: 1px;"
-        "}"
-        "QToolButton:hover {"
-        "  background: %3;"
-        "  border: 1px solid %4;"
-        "}")
-        .arg(isDark_ ? QStringLiteral("rgba(14, 20, 30, 0.58)") : QStringLiteral("rgba(220, 230, 240, 0.96)"))
-        .arg(isDark_ ? QStringLiteral("rgba(64, 180, 255, 0.16)") : QStringLiteral("rgba(36, 120, 185, 0.18)"))
-        .arg(isDark_ ? QStringLiteral("rgba(64, 180, 255, 0.10)") : QStringLiteral("rgba(36, 120, 185, 0.12)"))
-        .arg(isDark_ ? QStringLiteral("rgba(64, 180, 255, 0.28)") : QStringLiteral("rgba(36, 120, 185, 0.30)")));
-}
 
 void RightRailCompartment::resizeEvent(QResizeEvent *event)
 {
@@ -361,4 +320,17 @@ void RightRailCompartment::paintEvent(QPaintEvent * /*event*/)
         : QColor(36, 120, 185, 51);  // rgba(36,120,185,0.2)
     p.setPen(QPen(border, 1.0));
     p.drawPath(path);
+}
+
+bool RightRailCompartment::eventFilter(QObject *watched, QEvent *event)
+{
+    if (event->type() == QEvent::MouseButtonPress && !collapsed_) {
+        auto *me = static_cast<QMouseEvent *>(event);
+        const QPoint globalPos = me->globalPosition().toPoint();
+        const QRect myGlobal(mapToGlobal(QPoint(0, 0)), size());
+        if (!myGlobal.contains(globalPos)) {
+            setCollapsed(true);
+        }
+    }
+    return QWidget::eventFilter(watched, event);
 }

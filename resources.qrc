@@ -21,5 +21,24 @@
         <file>icons/cam_register.svg</file>
         <file>icons/cam_reset.svg</file>
         <file>icons/cam_calibrate.svg</file>
+        <file>icons/rail_assets.svg</file>
+        <file>icons/rail_marketplace.svg</file>
+        <file>icons/rail_generate.svg</file>
+        <file>icons/rail_ai.svg</file>
+        <file>icons/rail_sim.svg</file>
+        <file>icons/gen_codes.svg</file>
+        <file>icons/gen_patterns.svg</file>
+        <file>icons/gen_mechanical.svg</file>
+        <file>icons/gen_boxes.svg</file>
+        <file>icons/gen_joinery.svg</file>
+        <file>icons/gen_products.svg</file>
+        <file>icons/gen_jewelry.svg</file>
+        <file>icons/gen_lighting.svg</file>
+        <file>icons/gen_games.svg</file>
+        <file>icons/gen_ornaments.svg</file>
+        <file>icons/gen_utility.svg</file>
+        <file>icons/gen_special.svg</file>
+        <file>icons/gen_scripting.svg</file>
+        <file>icons/gen_blueprints.svg</file>
     </qresource>
 </RCC>

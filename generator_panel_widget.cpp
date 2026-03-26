@@ -6,6 +6,7 @@
 #include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
+#include <QIcon>
 #include <QScrollArea>
 
 // ── Shared style constants ──────────────────────────────────────────
@@ -38,26 +39,25 @@ void GeneratorPanelWidget::addGenerator(const QString &category, const QString &
     entries_.append({label, category, description, action});
 }
 
-// ── Category icons (Unicode) ────────────────────────────────────────
+// ── Category icons (SVG resources) ──────────────────────────────────
 
 QString GeneratorPanelWidget::iconForCategory(const QString &category)
 {
-    // Clean single-codepoint symbols that render well on all platforms
-    if (category == QStringLiteral("Codes"))       return QStringLiteral("\u25A3");  // ▣
-    if (category == QStringLiteral("Patterns"))     return QStringLiteral("\u2726");  // ✦
-    if (category == QStringLiteral("Mechanical"))   return QStringLiteral("\u2699");  // ⚙
-    if (category == QStringLiteral("Boxes"))        return QStringLiteral("\u25A1");  // □
-    if (category == QStringLiteral("Joinery"))      return QStringLiteral("\u2692");  // ⚒
-    if (category == QStringLiteral("Products"))     return QStringLiteral("\u2B2A");  // ⬪
-    if (category == QStringLiteral("Jewelry"))      return QStringLiteral("\u2666");  // ♦
-    if (category == QStringLiteral("Lighting"))     return QStringLiteral("\u2600");  // ☀
-    if (category == QStringLiteral("Games"))        return QStringLiteral("\u265F");  // ♟
-    if (category == QStringLiteral("Ornaments"))    return QStringLiteral("\u2736");  // ✶
-    if (category == QStringLiteral("Utility"))      return QStringLiteral("\u2691");  // ⚑
-    if (category == QStringLiteral("Special"))      return QStringLiteral("\u2B22");  // ⬢
-    if (category == QStringLiteral("Scripting"))    return QStringLiteral("\u2707");  // ✇
-    if (category == QStringLiteral("Blueprints"))   return QStringLiteral("\u2316");  // ⌖
-    return QStringLiteral("\u25CF");  // ●
+    if (category == QStringLiteral("Codes"))       return QStringLiteral(":/icons/gen_codes.svg");
+    if (category == QStringLiteral("Patterns"))     return QStringLiteral(":/icons/gen_patterns.svg");
+    if (category == QStringLiteral("Mechanical"))   return QStringLiteral(":/icons/gen_mechanical.svg");
+    if (category == QStringLiteral("Boxes"))        return QStringLiteral(":/icons/gen_boxes.svg");
+    if (category == QStringLiteral("Joinery"))      return QStringLiteral(":/icons/gen_joinery.svg");
+    if (category == QStringLiteral("Products"))     return QStringLiteral(":/icons/gen_products.svg");
+    if (category == QStringLiteral("Jewelry"))      return QStringLiteral(":/icons/gen_jewelry.svg");
+    if (category == QStringLiteral("Lighting"))     return QStringLiteral(":/icons/gen_lighting.svg");
+    if (category == QStringLiteral("Games"))        return QStringLiteral(":/icons/gen_games.svg");
+    if (category == QStringLiteral("Ornaments"))    return QStringLiteral(":/icons/gen_ornaments.svg");
+    if (category == QStringLiteral("Utility"))      return QStringLiteral(":/icons/gen_utility.svg");
+    if (category == QStringLiteral("Special"))      return QStringLiteral(":/icons/gen_special.svg");
+    if (category == QStringLiteral("Scripting"))    return QStringLiteral(":/icons/gen_scripting.svg");
+    if (category == QStringLiteral("Blueprints"))   return QStringLiteral(":/icons/gen_blueprints.svg");
+    return QStringLiteral(":/icons/gen_special.svg");
 }
 
 // ── Build UI ────────────────────────────────────────────────────────
@@ -178,12 +178,12 @@ void GeneratorPanelWidget::buildCategoryGrid()
         lay->setSpacing(2);
         lay->setAlignment(Qt::AlignCenter);
 
-        // Icon (centered)
-        auto *icon = new QLabel(iconForCategory(cat), tile);
+        // Icon (centered, SVG)
+        auto *icon = new QLabel(tile);
         icon->setAlignment(Qt::AlignCenter);
+        icon->setPixmap(QIcon(iconForCategory(cat)).pixmap(18, 18));
         icon->setStyleSheet(QStringLiteral(
-            "QLabel { color: rgba(90, 195, 255, 0.82); font-size: 17px;"
-            "  background: transparent; border: none; }"));
+            "QLabel { background: transparent; border: none; }"));
         lay->addWidget(icon);
 
         // Name (centered, compact)

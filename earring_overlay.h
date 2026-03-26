@@ -9,6 +9,14 @@ class QDoubleSpinBox;
 class QSpinBox;
 class QComboBox;
 class QCheckBox;
+class QPushButton;
+class QSlider;
+
+struct EarringPatterns {
+	QPainterPath score;
+	QPainterPath fillA;  // primary fill (or sole fill for 2-color inlay)
+	QPainterPath fillB;  // secondary fill (for 3-color inlay split)
+};
 
 class EarringOverlay : public GeneratorOverlay {
 	Q_OBJECT
@@ -31,12 +39,23 @@ protected:
 
 private:
 	QPainterPath buildEarringPath() const;
+	QPainterPath buildOutline() const;
+	QPainterPath buildHookHole() const;
+	EarringPatterns buildPattern() const;
 
 	QComboBox *styleCombo_ = nullptr;       // Teardrop, Geometric, Hoop, Leaf, Chandelier
 	QDoubleSpinBox *widthSpin_ = nullptr;
 	QDoubleSpinBox *heightSpin_ = nullptr;
 	QDoubleSpinBox *hookHoleSpin_ = nullptr;
 	QSpinBox *symmetrySpin_ = nullptr;      // Rotational symmetry count
-	QComboBox *patternCombo_ = nullptr;     // None, Filigree, Cutouts, Lattice
+	QComboBox *patternCombo_ = nullptr;     // None, Mandala, Starburst, Gears, Floral, Filigree, Cutouts, Lattice
+	QSpinBox *seedSpin_ = nullptr;          // Seed for pattern variation
+	QPushButton *randomizeBtn_ = nullptr;   // Randomize seed
+	QSpinBox *densitySpin_ = nullptr;       // Pattern detail level 1-5
+	QDoubleSpinBox *patScaleSpin_ = nullptr; // Pattern scale factor
+	QDoubleSpinBox *patOffXSpin_ = nullptr;  // Pattern X offset (mm)
+	QDoubleSpinBox *patOffYSpin_ = nullptr;  // Pattern Y offset (mm)
+	QDoubleSpinBox *patRotSpin_ = nullptr;   // Pattern rotation (degrees)
+	QComboBox *inlayCombo_ = nullptr;       // None, 2-Color, 3-Color
 	QCheckBox *mirrorPairCheck_ = nullptr;
 };

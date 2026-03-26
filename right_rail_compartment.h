@@ -54,13 +54,12 @@ protected:
     void resizeEvent(QResizeEvent *event) override;
     void showEvent(QShowEvent *event) override;
     void paintEvent(QPaintEvent *event) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
     void buildUi();
     void switchTab(int index);
     void updateTabStyles();
-    void updateCollapseButtonVisual();
-    QIcon chooseIcon(const QString &themeName, QStyle::StandardPixmap fallback) const;
 
     static constexpr int kContentWidth = 308;
     static constexpr int kToolbarWidth = 40;
@@ -68,7 +67,6 @@ private:
 
     QVector<QToolButton *> tabButtons_;
     QWidget *iconRail_ = nullptr;
-    QToolButton *collapseBtn_ = nullptr;
     QStackedWidget *stack_ = nullptr;
     int currentIndex_ = 0;
     bool collapsed_ = false;
