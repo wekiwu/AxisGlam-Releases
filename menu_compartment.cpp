@@ -619,27 +619,6 @@ void MenuCompartment::populateDesignSection(
 	addCategoryRow(QStringLiteral("Design"), makeNewFileIcon(a, s), designMenu);
 }
 
-void MenuCompartment::populateGenerateSection(
-	const QList<QPair<QString, QList<QAction*>>> &generatorCategories)
-{
-	const QColor a(64, 180, 255), s(255, 255, 255);
-
-	if (generatorCategories.isEmpty()) return;
-
-	auto *genMenu = createStyledMenu(scrollContent_);
-	for (const auto &cat : generatorCategories) {
-		if (cat.second.isEmpty()) continue;
-		auto *catMenu = createStyledMenu(genMenu);
-		catMenu->setTitle(cat.first);
-		for (auto *act : cat.second) {
-			addMenuAction(catMenu, act);
-		}
-		genMenu->addMenu(catMenu);
-	}
-
-	addCategoryRow(QStringLiteral("Generate"), makePlayIcon(a, s), genMenu);
-}
-
 void MenuCompartment::populateViewSection(
 	QAction *zoomInAct, QAction *zoomOutAct,
 	QAction *zoomResetAct, QAction *zoomFitAct,
@@ -649,7 +628,6 @@ void MenuCompartment::populateViewSection(
 	QAction *kerfPreviewAct, QAction *pathOrderAct,
 	QAction *lighterCanvasAct,
 	const QList<QAction*> &unitsActions,
-	const QList<QAction*> &panelsActions,
 	QAction *heightMapAct,
 	QAction *resetCompartmentsAct)
 {
@@ -674,8 +652,6 @@ void MenuCompartment::populateViewSection(
 	addMenuAction(viewMenu, lighterCanvasAct);
 	addMenuAction(viewMenu, heightMapAct);
 	viewMenu->addSeparator();
-	addSubmenu(viewMenu, QStringLiteral("Panels"),
-			   makePanelsIcon(a, s), panelsActions);
 	addMenuAction(viewMenu, resetCompartmentsAct);
 
 	addCategoryRow(QStringLiteral("View"), makeSnapGridIcon(a, s), viewMenu);

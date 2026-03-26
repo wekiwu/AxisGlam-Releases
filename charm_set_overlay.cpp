@@ -18,22 +18,26 @@ void CharmSetOverlay::buildForm(QFormLayout *form) {
 	themeCombo_->addItems({QStringLiteral("Hearts"), QStringLiteral("Stars"),
 						   QStringLiteral("Animals"), QStringLiteral("Nature"),
 						   QStringLiteral("Geometric")});
+	themeCombo_->setToolTip(QStringLiteral("Shape theme for the charm set"));
 	form->addRow(QStringLiteral("Theme:"), themeCombo_);
 
 	charmSizeSpin_ = new QDoubleSpinBox(this);
 	charmSizeSpin_->setRange(8.0, 30.0);
 	charmSizeSpin_->setDecimals(1);
 	charmSizeSpin_->setSuffix(QStringLiteral(" mm"));
+	charmSizeSpin_->setToolTip(QStringLiteral("Size of each individual charm"));
 	form->addRow(QStringLiteral("Charm size:"), charmSizeSpin_);
 
 	countSpin_ = new QSpinBox(this);
 	countSpin_->setRange(3, 12);
+	countSpin_->setToolTip(QStringLiteral("Number of charms in the set"));
 	form->addRow(QStringLiteral("Count:"), countSpin_);
 
 	jumpRingSpin_ = new QDoubleSpinBox(this);
 	jumpRingSpin_->setRange(1.0, 4.0);
 	jumpRingSpin_->setDecimals(1);
 	jumpRingSpin_->setSuffix(QStringLiteral(" mm"));
+	jumpRingSpin_->setToolTip(QStringLiteral("Jump ring hole for attaching to chain or bracelet"));
 	form->addRow(QStringLiteral("Jump ring Ø:"), jumpRingSpin_);
 
 	connect(charmSizeSpin_, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &GeneratorOverlay::schedulePreviewUpdate);

@@ -19,25 +19,30 @@ void LanternOverlay::buildForm(QFormLayout *form) {
 	widthSpin_->setRange(40.0, 200.0);
 	widthSpin_->setDecimals(1);
 	widthSpin_->setSuffix(QStringLiteral(" mm"));
+	widthSpin_->setToolTip(QStringLiteral("Width of each lantern face"));
 	form->addRow(QStringLiteral("Face width:"), widthSpin_);
 
 	heightSpin_ = new QDoubleSpinBox(this);
 	heightSpin_->setRange(60.0, 300.0);
 	heightSpin_->setDecimals(1);
 	heightSpin_->setSuffix(QStringLiteral(" mm"));
+	heightSpin_->setToolTip(QStringLiteral("Overall lantern height"));
 	form->addRow(QStringLiteral("Height:"), heightSpin_);
 
 	sidesSpin_ = new QSpinBox(this);
 	sidesSpin_->setRange(4, 8);
+	sidesSpin_->setToolTip(QStringLiteral("Number of sides"));
 	form->addRow(QStringLiteral("Sides:"), sidesSpin_);
 
 	panelCombo_ = new QComboBox(this);
 	panelCombo_->addItems({QStringLiteral("Arch Window"), QStringLiteral("Gothic"),
 						   QStringLiteral("Moroccan"), QStringLiteral("Circles"),
 						   QStringLiteral("Tree Silhouette")});
+	panelCombo_->setToolTip(QStringLiteral("Decorative panel design"));
 	form->addRow(QStringLiteral("Panel design:"), panelCombo_);
 
 	handleCheck_ = new QCheckBox(QStringLiteral("Include handle"), this);
+	handleCheck_->setToolTip(QStringLiteral("Add a carrying handle to the top"));
 	form->addRow(handleCheck_);
 
 	connect(widthSpin_, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &GeneratorOverlay::schedulePreviewUpdate);

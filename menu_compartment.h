@@ -44,9 +44,6 @@ public:
 		const QList<QAction*> &textActions,
 		QAction *resizeDocAct);
 
-	void populateGenerateSection(
-		const QList<QPair<QString, QList<QAction*>>> &generatorCategories);
-
 	void populateViewSection(
 		QAction *zoomInAct, QAction *zoomOutAct,
 		QAction *zoomResetAct, QAction *zoomFitAct,
@@ -56,7 +53,6 @@ public:
 		QAction *kerfPreviewAct, QAction *pathOrderAct,
 		QAction *lighterCanvasAct,
 		const QList<QAction*> &unitsActions,
-		const QList<QAction*> &panelsActions,
 		QAction *heightMapAct,
 		QAction *resetCompartmentsAct);
 

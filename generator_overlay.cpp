@@ -6,6 +6,9 @@
 #include "svg_view.h"
 
 #include <QFormLayout>
+#include <QHBoxLayout>
+#include <QKeyEvent>
+#include <QPushButton>
 #include <QScrollArea>
 #include <QVBoxLayout>
 
@@ -38,6 +41,18 @@ void GeneratorOverlay::initOverlay() {
 
 void GeneratorOverlay::setupOverlay() {
 	setCompartmentStyle(generatorTitle(), accentColor(), overlayWidth(), overlayMaxHeight());
+	setFocusPolicy(Qt::StrongFocus);
+
+	// Generators need more breathing room than the default base margins
+#ifdef Q_OS_ANDROID
+	contentLayout()->setContentsMargins(6, 4, 6, 6);
+#else
+	contentLayout()->setContentsMargins(10, 8, 10, 10);
+#endif
+	contentLayout()->setSpacing(4);
+
+	const QColor ac = accentColor();
+	const int ar = ac.red(), ag = ac.green(), ab = ac.blue();
 
 	scrollArea_ = new QScrollArea(getContentWidget());
 	scrollArea_->setWidgetResizable(true);
@@ -45,21 +60,84 @@ void GeneratorOverlay::setupOverlay() {
 	scrollArea_->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
 	scrollArea_->setFrameShape(QFrame::NoFrame);
 	scrollArea_->setStyleSheet(
-		QStringLiteral("QScrollArea { background: transparent; border: none; }"
-					   "QScrollBar:vertical { background: rgba(255,255,255,0.03); width: 6px; border-radius: 3px; }"
-					   "QScrollBar::handle:vertical { background: rgba(64,180,255,0.25); min-height: 20px; border-radius: 3px; }"
-					   "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }"));
+		QString("QScrollArea { background: transparent; border: none; }"
+				"QScrollBar:vertical { background: rgba(255,255,255,0.03); width: 6px; border-radius: 3px; }"
+				"QScrollBar::handle:vertical { background: rgba(%1,%2,%3,0.25); min-height: 20px; border-radius: 3px; }"
+				"QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }")
+		.arg(ar).arg(ag).arg(ab));
 
 	auto *formWidget = new QWidget(scrollArea_);
 	formWidget->setStyleSheet(QStringLiteral("background: transparent;"));
 	form_ = new QFormLayout(formWidget);
-	form_->setContentsMargins(4, 2, 4, 2);
-	form_->setSpacing(4);
+	form_->setContentsMargins(2, 4, 2, 4);
+	form_->setSpacing(6);
 	form_->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
 	form_->setLabelAlignment(Qt::AlignLeft);
 
 	scrollArea_->setWidget(formWidget);
 	contentLayout()->addWidget(scrollArea_);
+
+	// --- Apply / Cancel button bar ---
+	auto *btnBar = new QHBoxLayout;
+	btnBar->setContentsMargins(0, 4, 0, 0);
+	btnBar->setSpacing(6);
+
+	cancelBtn_ = new QPushButton(QStringLiteral("Cancel"), getContentWidget());
+	cancelBtn_->setObjectName("GenCancelBtn");
+	cancelBtn_->setCursor(Qt::PointingHandCursor);
+	cancelBtn_->setStyleSheet(
+		QString("QPushButton#GenCancelBtn {"
+				"  background: rgba(255,255,255,0.06);"
+				"  color: rgba(180,190,210,0.85);"
+				"  border: 1px solid rgba(255,255,255,0.10);"
+				"  border-radius: 6px; font-size: 10px; font-weight: 500;"
+				"  padding: 4px 0px; min-height: 22px; }"
+				"QPushButton#GenCancelBtn:hover {"
+				"  background: rgba(255,80,60,0.14);"
+				"  color: rgba(255,120,100,1.0);"
+				"  border-color: rgba(255,80,60,0.30); }"
+				"QPushButton#GenCancelBtn:pressed {"
+				"  background: rgba(255,80,60,0.25); }"));
+
+	applyBtn_ = new QPushButton(QStringLiteral("Apply"), getContentWidget());
+	applyBtn_->setObjectName("GenApplyBtn");
+	applyBtn_->setCursor(Qt::PointingHandCursor);
+	applyBtn_->setStyleSheet(
+		QString("QPushButton#GenApplyBtn {"
+				"  background: rgba(%1,%2,%3,0.18);"
+				"  color: rgba(%1,%2,%3,0.92);"
+				"  border: 1px solid rgba(%1,%2,%3,0.30);"
+				"  border-radius: 6px; font-size: 10px; font-weight: 600;"
+				"  padding: 4px 0px; min-height: 22px; }"
+				"QPushButton#GenApplyBtn:hover {"
+				"  background: rgba(%1,%2,%3,0.28);"
+				"  border-color: rgba(%1,%2,%3,0.50); }"
+				"QPushButton#GenApplyBtn:pressed {"
+				"  background: rgba(%1,%2,%3,0.38); }")
+		.arg(ar).arg(ag).arg(ab));
+
+	btnBar->addWidget(cancelBtn_, 1);
+	btnBar->addWidget(applyBtn_, 1);
+	contentLayout()->addLayout(btnBar);
+
+	connect(cancelBtn_, &QPushButton::clicked, this, &GeneratorOverlay::deactivate);
+	connect(applyBtn_, &QPushButton::clicked, this, &GeneratorOverlay::commitAndClose);
+}
+
+// ---------- Keyboard shortcuts ----------
+
+void GeneratorOverlay::keyPressEvent(QKeyEvent *event) {
+	if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) {
+		commitAndClose();
+		event->accept();
+		return;
+	}
+	if (event->key() == Qt::Key_Escape) {
+		deactivate();
+		event->accept();
+		return;
+	}
+	CanvasCompartment::keyPressEvent(event);
 }
 
 // ---------- Lifecycle ----------

@@ -2,6 +2,7 @@
 // Proprietary and confidential. Unauthorized copying is prohibited.
 
 #include "canvas_compartment.h"
+#include <QFrame>
 #include <QGraphicsDropShadowEffect>
 #include <QLabel>
 #include <QShowEvent>
@@ -43,35 +44,88 @@ void CanvasCompartment::setCompartmentStyle(const QString &title,
 		setMaximumHeight(maxHeight);
 	}
 	
-	// Build gradient background color from accent color
 	int r = accentColor.red();
 	int g = accentColor.green();
 	int b = accentColor.blue();
 	
-	// Dark blue gradient matching futuristic theme
+	// Panel background + border + form-level widget styling.
+	// Title label uses its own explicit stylesheet via object name so it
+	// is NOT affected by the QLabel rule here (which targets form labels).
 	const QString styleSheet = QString(
 		"QWidget#ContentWidget { "
 		"  background: qlineargradient(x1:0, y1:0, x2:0, y2:1, "
-		"    stop:0 rgba(18,22,32,0.95), stop:0.5 rgba(12,16,24,0.93), "
-		"    stop:1 rgba(8,10,18,0.90)); "
-		"  border: 1px solid rgba(%1,%2,%3,0.18); "
-		"  border-top: 1px solid rgba(%1,%2,%3,0.25); "
+		"    stop:0 rgba(20,24,34,0.96), stop:0.5 rgba(14,18,26,0.94), "
+		"    stop:1 rgba(10,12,20,0.92)); "
+		"  border: 1px solid rgba(%1,%2,%3,0.22); "
+		"  border-top: 1px solid rgba(%1,%2,%3,0.30); "
 #ifdef Q_OS_ANDROID
-		"  border-radius: 6px; "
+		"  border-radius: 8px; "
 #else
-		"  border-radius: 12px; "
+		"  border-radius: 14px; "
 #endif
 		"} "
-		"QLabel { color: rgba(%1,%2,%3,0.85); font-size: 9px; font-weight: 700; "
-		"  letter-spacing: 1.5px; background: transparent; border: none; } "
-		"QCheckBox, QPushButton { color: rgba(200,200,200,0.9); } "
+		// Form labels — readable, calm, NOT the accent-colored bold title style
+		"QLabel { color: rgba(200,210,225,0.85); font-size: 10px; font-weight: 400; "
+		"  letter-spacing: 0.2px; background: transparent; border: none; } "
+		// Input controls — polished with focus/hover states
 		"QComboBox, QSpinBox, QDoubleSpinBox { "
-		"  color: rgba(200,200,200,0.9); "
-		"  background: rgba(0,0,0,0.3); "
-		"  border: 1px solid rgba(%1,%2,%3,0.3); "
-		"  border-radius: 4px; "
-		"  padding: 2px; "
-		"}"
+		"  color: rgba(210,218,230,0.95); "
+		"  background: rgba(0,0,0,0.25); "
+		"  border: 1px solid rgba(%1,%2,%3,0.22); "
+		"  border-radius: 5px; "
+		"  padding: 3px 4px; "
+		"  min-height: 20px; "
+		"} "
+		"QComboBox:hover, QSpinBox:hover, QDoubleSpinBox:hover { "
+		"  border-color: rgba(%1,%2,%3,0.40); "
+		"  background: rgba(0,0,0,0.32); "
+		"} "
+		"QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus { "
+		"  border-color: rgba(%1,%2,%3,0.55); "
+		"} "
+		// ComboBox dropdown arrow area
+		"QComboBox::drop-down { "
+		"  border: none; width: 18px; "
+		"} "
+		"QComboBox::down-arrow { "
+		"  image: none; "
+		"  border-left: 4px solid transparent; "
+		"  border-right: 4px solid transparent; "
+		"  border-top: 5px solid rgba(%1,%2,%3,0.50); "
+		"} "
+		// Spinbox up/down buttons
+		"QSpinBox::up-button, QDoubleSpinBox::up-button, "
+		"QSpinBox::down-button, QDoubleSpinBox::down-button { "
+		"  background: transparent; border: none; width: 16px; "
+		"} "
+		"QSpinBox::up-arrow, QDoubleSpinBox::up-arrow { "
+		"  image: none; "
+		"  border-left: 3px solid transparent; "
+		"  border-right: 3px solid transparent; "
+		"  border-bottom: 4px solid rgba(%1,%2,%3,0.45); "
+		"} "
+		"QSpinBox::down-arrow, QDoubleSpinBox::down-arrow { "
+		"  image: none; "
+		"  border-left: 3px solid transparent; "
+		"  border-right: 3px solid transparent; "
+		"  border-top: 4px solid rgba(%1,%2,%3,0.45); "
+		"} "
+		// Checkbox — clean modern toggle
+		"QCheckBox { color: rgba(200,210,225,0.85); font-size: 10px; spacing: 6px; } "
+		"QCheckBox::indicator { "
+		"  width: 14px; height: 14px; border-radius: 3px; "
+		"  border: 1px solid rgba(%1,%2,%3,0.30); "
+		"  background: rgba(0,0,0,0.25); "
+		"} "
+		"QCheckBox::indicator:hover { "
+		"  border-color: rgba(%1,%2,%3,0.50); "
+		"} "
+		"QCheckBox::indicator:checked { "
+		"  background: rgba(%1,%2,%3,0.35); "
+		"  border-color: rgba(%1,%2,%3,0.55); "
+		"} "
+		// Push buttons
+		"QPushButton { color: rgba(200,210,225,0.90); font-size: 10px; } "
 	).arg(r).arg(g).arg(b);
 	
 	contentWidget_->setObjectName("ContentWidget");
@@ -79,24 +133,38 @@ void CanvasCompartment::setCompartmentStyle(const QString &title,
 	
 	applyDropShadow(accentColor);
 	
-	// Add title if provided
+	// Title label — accent-colored, prominent header
 	if (!title.isEmpty()) {
 		auto *titleLabel = new QLabel(title, contentWidget_);
 		titleLabel->setObjectName("CompartmentTitle");
 		titleLabel->setStyleSheet(
-			QString("QLabel { color: rgba(%1,%2,%3,0.85); font-size: 9px; font-weight: 700; "
-					"letter-spacing: 1.5px; background: transparent; border: none; padding: 0px; margin: 0px; }")
+			QString("QLabel#CompartmentTitle { "
+					"  color: rgba(%1,%2,%3,0.92); "
+					"  font-size: 11px; font-weight: 700; "
+					"  letter-spacing: 1.8px; "
+					"  background: transparent; border: none; "
+					"  padding: 2px 0px 4px 0px; "
+					"}")
 			.arg(r).arg(g).arg(b));
 		contentLayout_->insertWidget(0, titleLabel);
-		contentLayout_->insertSpacing(1, 0);
+
+		// Thin accent-colored separator line below the title
+		auto *sep = new QFrame(contentWidget_);
+		sep->setFrameShape(QFrame::HLine);
+		sep->setFixedHeight(1);
+		sep->setStyleSheet(
+			QString("QFrame { background: rgba(%1,%2,%3,0.18); border: none; "
+					"margin: 0px 2px 2px 2px; }")
+			.arg(r).arg(g).arg(b));
+		contentLayout_->insertWidget(1, sep);
 	}
 }
 
 void CanvasCompartment::applyDropShadow(const QColor &color) {
 	auto *shadow = new QGraphicsDropShadowEffect(contentWidget_);
-	shadow->setBlurRadius(20);
-	shadow->setColor(QColor(color.red(), color.green(), color.blue(), 80));
-	shadow->setOffset(0, 4);
+	shadow->setBlurRadius(28);
+	shadow->setColor(QColor(color.red(), color.green(), color.blue(), 60));
+	shadow->setOffset(0, 6);
 	contentWidget_->setGraphicsEffect(shadow);
 }
 

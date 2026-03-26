@@ -18,14 +18,17 @@ void ChessSetOverlay::buildForm(QFormLayout *form) {
 	squareSizeSpin_->setRange(20.0, 60.0);
 	squareSizeSpin_->setDecimals(1);
 	squareSizeSpin_->setSuffix(QStringLiteral(" mm"));
+	squareSizeSpin_->setToolTip(QStringLiteral("Size of each board square"));
 	form->addRow(QStringLiteral("Square size:"), squareSizeSpin_);
 
 	pieceStyleCombo_ = new QComboBox(this);
 	pieceStyleCombo_->addItems({QStringLiteral("Classic"), QStringLiteral("Minimal"),
 								QStringLiteral("Ornate")});
+	pieceStyleCombo_->setToolTip(QStringLiteral("Visual style for piece silhouettes"));
 	form->addRow(QStringLiteral("Piece style:"), pieceStyleCombo_);
 
 	boardCheck_ = new QCheckBox(QStringLiteral("Include board"), this);
+	boardCheck_->setToolTip(QStringLiteral("Generate an 8\u00d78 checkerboard"));
 	form->addRow(boardCheck_);
 
 	connect(squareSizeSpin_, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &GeneratorOverlay::schedulePreviewUpdate);
@@ -262,7 +265,7 @@ void ChessSetOverlay::commitToCanvas() {
 
 	laserapp::SvgDocument before = h->currentDocument();
 	laserapp::SvgDocument after = h->makeGeneratorBaseDoc();
-	auto layers = h->ensureGenLayers(after, 2, QStringLiteral("Chess"));
+	auto layers = h->ensureGenLayers(after, 1, QStringLiteral("Chess"));
 	QVector<int> newIndices;
 
 	auto paths = generatePreviewPaths();

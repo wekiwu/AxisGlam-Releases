@@ -13,7 +13,7 @@ public:
 protected:
 	QString generatorTitle() const override { return QStringLiteral("BOLO TIE"); }
 	QString settingsKeyBase() const override { return QStringLiteral("Generators/BoloTie/"); }
-	int overlayWidth() const override { return 290; }
+	int overlayWidth() const override { return 300; }
 	QColor accentColor() const override { return QColor(140, 100, 60); }
 	void buildForm(QFormLayout *form) override;
 	void loadSettings(QSettings &s) override;

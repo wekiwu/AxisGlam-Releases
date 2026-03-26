@@ -18,19 +18,23 @@ void ChandelierOverlay::buildForm(QFormLayout *form) {
 	diaSpin_->setRange(100.0, 500.0);
 	diaSpin_->setDecimals(1);
 	diaSpin_->setSuffix(QStringLiteral(" mm"));
+	diaSpin_->setToolTip(QStringLiteral("Overall chandelier diameter"));
 	form->addRow(QStringLiteral("Diameter:"), diaSpin_);
 
 	armsSpin_ = new QSpinBox(this);
 	armsSpin_->setRange(3, 12);
+	armsSpin_->setToolTip(QStringLiteral("Number of chandelier arms"));
 	form->addRow(QStringLiteral("Arms:"), armsSpin_);
 
 	tiersSpin_ = new QSpinBox(this);
 	tiersSpin_->setRange(1, 3);
+	tiersSpin_->setToolTip(QStringLiteral("Number of vertical tiers"));
 	form->addRow(QStringLiteral("Tiers:"), tiersSpin_);
 
 	styleCombo_ = new QComboBox(this);
 	styleCombo_->addItems({QStringLiteral("Classic"), QStringLiteral("Modern"),
 						   QStringLiteral("Rustic"), QStringLiteral("Art Deco")});
+	styleCombo_->setToolTip(QStringLiteral("Visual style of the chandelier"));
 	form->addRow(QStringLiteral("Style:"), styleCombo_);
 
 	connect(diaSpin_, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &GeneratorOverlay::schedulePreviewUpdate);

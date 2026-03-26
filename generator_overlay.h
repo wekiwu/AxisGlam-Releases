@@ -8,6 +8,7 @@
 
 #include <QFormLayout>
 #include <QPainterPath>
+#include <QPushButton>
 #include <QScrollArea>
 #include <QSettings>
 #include <QTimer>
@@ -119,6 +120,9 @@ protected:
 	/// CanvasCompartment override.
 	void createContent() override;
 
+	/// Handle Enter (commit) and Escape (cancel) keys.
+	void keyPressEvent(QKeyEvent *event) override;
+
 private slots:
 	void onPreviewTimerFired();
 
@@ -142,4 +146,6 @@ private:
 	QTimer *previewTimer_ = nullptr;
 	int previewDebounceMs_ = 0;
 	QSettings settings_{QStringLiteral("AxisGlam"), QStringLiteral("AxisGlam")};
+	QPushButton *applyBtn_ = nullptr;
+	QPushButton *cancelBtn_ = nullptr;
 };

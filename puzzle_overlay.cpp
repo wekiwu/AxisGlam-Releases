@@ -20,20 +20,24 @@ void PuzzleOverlay::buildForm(QFormLayout *form) {
 	widthSpin_->setRange(10.0, 2000.0);
 	widthSpin_->setDecimals(1);
 	widthSpin_->setSuffix(QStringLiteral(" mm"));
+	widthSpin_->setToolTip(QStringLiteral("Overall puzzle width"));
 	form->addRow(QStringLiteral("Total width:"), widthSpin_);
 
 	heightSpin_ = new QDoubleSpinBox(this);
 	heightSpin_->setRange(10.0, 2000.0);
 	heightSpin_->setDecimals(1);
 	heightSpin_->setSuffix(QStringLiteral(" mm"));
+	heightSpin_->setToolTip(QStringLiteral("Overall puzzle height"));
 	form->addRow(QStringLiteral("Total height:"), heightSpin_);
 
 	colsSpin_ = new QSpinBox(this);
 	colsSpin_->setRange(2, 50);
+	colsSpin_->setToolTip(QStringLiteral("Number of grid columns"));
 	form->addRow(QStringLiteral("Columns:"), colsSpin_);
 
 	rowsSpin_ = new QSpinBox(this);
 	rowsSpin_->setRange(2, 50);
+	rowsSpin_->setToolTip(QStringLiteral("Number of grid rows"));
 	form->addRow(QStringLiteral("Rows:"), rowsSpin_);
 
 	tabSizeSpin_ = new QDoubleSpinBox(this);

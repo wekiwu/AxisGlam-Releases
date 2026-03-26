@@ -18,28 +18,33 @@ void HairCombOverlay::buildForm(QFormLayout *form) {
 	totalWidthSpin_->setRange(40.0, 120.0);
 	totalWidthSpin_->setDecimals(1);
 	totalWidthSpin_->setSuffix(QStringLiteral(" mm"));
+	totalWidthSpin_->setToolTip(QStringLiteral("Total comb width including spine"));
 	form->addRow(QStringLiteral("Width:"), totalWidthSpin_);
 
 	decoHeightSpin_ = new QDoubleSpinBox(this);
 	decoHeightSpin_->setRange(10.0, 60.0);
 	decoHeightSpin_->setDecimals(1);
 	decoHeightSpin_->setSuffix(QStringLiteral(" mm"));
+	decoHeightSpin_->setToolTip(QStringLiteral("Height of the decorative top profile"));
 	form->addRow(QStringLiteral("Deco height:"), decoHeightSpin_);
 
 	teethCountSpin_ = new QSpinBox(this);
 	teethCountSpin_->setRange(5, 30);
+	teethCountSpin_->setToolTip(QStringLiteral("Number of comb teeth"));
 	form->addRow(QStringLiteral("Teeth:"), teethCountSpin_);
 
 	teethLengthSpin_ = new QDoubleSpinBox(this);
 	teethLengthSpin_->setRange(15.0, 50.0);
 	teethLengthSpin_->setDecimals(1);
 	teethLengthSpin_->setSuffix(QStringLiteral(" mm"));
+	teethLengthSpin_->setToolTip(QStringLiteral("Length of each tooth"));
 	form->addRow(QStringLiteral("Teeth length:"), teethLengthSpin_);
 
 	decoStyleCombo_ = new QComboBox(this);
 	decoStyleCombo_->addItems({QStringLiteral("Scallop"), QStringLiteral("Arch"),
 							   QStringLiteral("Floral"), QStringLiteral("Geometric"),
 							   QStringLiteral("Crown")});
+	decoStyleCombo_->setToolTip(QStringLiteral("Decorative profile along the top edge"));
 	form->addRow(QStringLiteral("Top style:"), decoStyleCombo_);
 
 	connect(totalWidthSpin_, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &GeneratorOverlay::schedulePreviewUpdate);

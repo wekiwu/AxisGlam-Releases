@@ -18,28 +18,33 @@ void LightBoxOverlay::buildForm(QFormLayout *form) {
 	widthSpin_->setRange(80.0, 400.0);
 	widthSpin_->setDecimals(1);
 	widthSpin_->setSuffix(QStringLiteral(" mm"));
+	widthSpin_->setToolTip(QStringLiteral("Overall box width"));
 	form->addRow(QStringLiteral("Width:"), widthSpin_);
 
 	heightSpin_ = new QDoubleSpinBox(this);
 	heightSpin_->setRange(60.0, 300.0);
 	heightSpin_->setDecimals(1);
 	heightSpin_->setSuffix(QStringLiteral(" mm"));
+	heightSpin_->setToolTip(QStringLiteral("Overall box height"));
 	form->addRow(QStringLiteral("Height:"), heightSpin_);
 
 	depthSpin_ = new QDoubleSpinBox(this);
 	depthSpin_->setRange(20.0, 100.0);
 	depthSpin_->setDecimals(1);
 	depthSpin_->setSuffix(QStringLiteral(" mm"));
+	depthSpin_->setToolTip(QStringLiteral("Box depth (front to back)"));
 	form->addRow(QStringLiteral("Depth:"), depthSpin_);
 
 	layerCountSpin_ = new QSpinBox(this);
 	layerCountSpin_->setRange(2, 6);
+	layerCountSpin_->setToolTip(QStringLiteral("Number of shadow layers"));
 	form->addRow(QStringLiteral("Shadow layers:"), layerCountSpin_);
 
 	sceneCombo_ = new QComboBox(this);
 	sceneCombo_->addItems({QStringLiteral("Mountains"), QStringLiteral("Cityscape"),
 						   QStringLiteral("Forest"), QStringLiteral("Ocean Waves"),
 						   QStringLiteral("Starry Sky")});
+	sceneCombo_->setToolTip(QStringLiteral("Scene silhouette theme"));
 	form->addRow(QStringLiteral("Scene:"), sceneCombo_);
 
 	connect(widthSpin_, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &GeneratorOverlay::schedulePreviewUpdate);

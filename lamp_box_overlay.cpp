@@ -322,24 +322,28 @@ void LampBoxOverlay::buildForm(QFormLayout *form) {
 	widthSpin_->setRange(30.0, 300.0);
 	widthSpin_->setDecimals(1);
 	widthSpin_->setSuffix(QStringLiteral(" mm"));
+	widthSpin_->setToolTip(QStringLiteral("Side panel width"));
 	form->addRow(QStringLiteral("Width:"), widthSpin_);
 
 	heightSpin_ = new QDoubleSpinBox(this);
 	heightSpin_->setRange(50.0, 400.0);
 	heightSpin_->setDecimals(1);
 	heightSpin_->setSuffix(QStringLiteral(" mm"));
+	heightSpin_->setToolTip(QStringLiteral("Overall lamp height"));
 	form->addRow(QStringLiteral("Height:"), heightSpin_);
 
 	thicknessSpin_ = new QDoubleSpinBox(this);
 	thicknessSpin_->setRange(1.0, 12.0);
 	thicknessSpin_->setDecimals(1);
 	thicknessSpin_->setSuffix(QStringLiteral(" mm"));
+	thicknessSpin_->setToolTip(QStringLiteral("Material thickness"));
 	form->addRow(QStringLiteral("Thickness:"), thicknessSpin_);
 
 	shapeCombo_ = new QComboBox(this);
 	shapeCombo_->addItem(QStringLiteral("Square"));
 	shapeCombo_->addItem(QStringLiteral("Triangle"));
 	shapeCombo_->addItem(QStringLiteral("Hexagon"));
+	shapeCombo_->setToolTip(QStringLiteral("Cross-section shape"));
 	form->addRow(QStringLiteral("Shape:"), shapeCombo_);
 
 	patternCombo_ = new QComboBox(this);
@@ -347,22 +351,26 @@ void LampBoxOverlay::buildForm(QFormLayout *form) {
 	patternCombo_->addItem(QStringLiteral("Circles"));
 	patternCombo_->addItem(QStringLiteral("Stars"));
 	patternCombo_->addItem(QStringLiteral("Vertical Slits"));
+	patternCombo_->setToolTip(QStringLiteral("Decorative wall pattern"));
 	form->addRow(QStringLiteral("Pattern:"), patternCombo_);
 
 	densitySpin_ = new QSpinBox(this);
 	densitySpin_->setRange(2, 20);
+	densitySpin_->setToolTip(QStringLiteral("Number of pattern repeats"));
 	form->addRow(QStringLiteral("Pattern density:"), densitySpin_);
 
 	bulbHoleSpin_ = new QDoubleSpinBox(this);
 	bulbHoleSpin_->setRange(10.0, 50.0);
 	bulbHoleSpin_->setDecimals(1);
 	bulbHoleSpin_->setSuffix(QStringLiteral(" mm"));
+	bulbHoleSpin_->setToolTip(QStringLiteral("Diameter of the bulb hole in the top panel"));
 	form->addRow(QStringLiteral("Bulb hole:"), bulbHoleSpin_);
 
 	fingerWidthSpin_ = new QDoubleSpinBox(this);
 	fingerWidthSpin_->setRange(3.0, 20.0);
 	fingerWidthSpin_->setDecimals(1);
 	fingerWidthSpin_->setSuffix(QStringLiteral(" mm"));
+	fingerWidthSpin_->setToolTip(QStringLiteral("Width of each finger joint tab"));
 	form->addRow(QStringLiteral("Finger width:"), fingerWidthSpin_);
 
 	// Connect all controls to live preview

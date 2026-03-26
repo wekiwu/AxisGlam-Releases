@@ -21,34 +21,40 @@ void DiceTowerOverlay::buildForm(QFormLayout *form) {
 	towerWidthSpin_->setRange(40.0, 150.0);
 	towerWidthSpin_->setDecimals(1);
 	towerWidthSpin_->setSuffix(QStringLiteral(" mm"));
+	towerWidthSpin_->setToolTip(QStringLiteral("Tower interior width"));
 	form->addRow(QStringLiteral("Tower width:"), towerWidthSpin_);
 
 	towerDepthSpin_ = new QDoubleSpinBox(this);
 	towerDepthSpin_->setRange(40.0, 150.0);
 	towerDepthSpin_->setDecimals(1);
 	towerDepthSpin_->setSuffix(QStringLiteral(" mm"));
+	towerDepthSpin_->setToolTip(QStringLiteral("Tower interior depth"));
 	form->addRow(QStringLiteral("Tower depth:"), towerDepthSpin_);
 
 	towerHeightSpin_ = new QDoubleSpinBox(this);
 	towerHeightSpin_->setRange(100.0, 400.0);
 	towerHeightSpin_->setDecimals(1);
 	towerHeightSpin_->setSuffix(QStringLiteral(" mm"));
+	towerHeightSpin_->setToolTip(QStringLiteral("Overall tower height"));
 	form->addRow(QStringLiteral("Tower height:"), towerHeightSpin_);
 
 	thicknessSpin_ = new QDoubleSpinBox(this);
 	thicknessSpin_->setRange(1.0, 15.0);
 	thicknessSpin_->setDecimals(1);
 	thicknessSpin_->setSuffix(QStringLiteral(" mm"));
+	thicknessSpin_->setToolTip(QStringLiteral("Material thickness"));
 	form->addRow(QStringLiteral("Thickness:"), thicknessSpin_);
 
 	baffleCountSpin_ = new QSpinBox(this);
 	baffleCountSpin_->setRange(2, 6);
+	baffleCountSpin_->setToolTip(QStringLiteral("Number of internal baffles"));
 	form->addRow(QStringLiteral("Baffle count:"), baffleCountSpin_);
 
 	exitRampAngleSpin_ = new QDoubleSpinBox(this);
 	exitRampAngleSpin_->setRange(20.0, 50.0);
 	exitRampAngleSpin_->setDecimals(0);
 	exitRampAngleSpin_->setSuffix(QStringLiteral(" deg"));
+	exitRampAngleSpin_->setToolTip(QStringLiteral("Exit ramp angle in degrees"));
 	form->addRow(QStringLiteral("Exit ramp angle:"), exitRampAngleSpin_);
 
 	kerfSpin_ = new QDoubleSpinBox(this);
@@ -56,6 +62,7 @@ void DiceTowerOverlay::buildForm(QFormLayout *form) {
 	kerfSpin_->setDecimals(2);
 	kerfSpin_->setSingleStep(0.05);
 	kerfSpin_->setSuffix(QStringLiteral(" mm"));
+	kerfSpin_->setToolTip(QStringLiteral("Laser kerf compensation"));
 	form->addRow(QStringLiteral("Kerf comp:"), kerfSpin_);
 
 	connect(towerWidthSpin_, qOverload<double>(&QDoubleSpinBox::valueChanged),

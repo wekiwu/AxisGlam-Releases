@@ -6,12 +6,12 @@
 #include <QWidget>
 #include <QVBoxLayout>
 #include <QScrollArea>
-#include <QToolButton>
+#include <QStackedWidget>
 #include <QLabel>
 #include <QLineEdit>
-#include <functional>
 
 class QAction;
+class QGridLayout;
 
 class GeneratorPanelWidget : public QWidget {
     Q_OBJECT
@@ -21,27 +21,45 @@ public:
     struct GeneratorEntry {
         QString label;
         QString category;
+        QString description;
         QAction *action = nullptr;
     };
 
-    void addGenerator(const QString &category, const QString &label, QAction *action);
+    void addGenerator(const QString &category, const QString &label, QAction *action,
+                      const QString &description = QString());
     void buildUi();
 
-private:
-    void filterGenerators(const QString &text);
+protected:
+    bool eventFilter(QObject *obj, QEvent *event) override;
 
-    QLabel *introLabel_ = nullptr;
-    QLabel *emptyStateLabel_ = nullptr;
-    QLineEdit *searchBox_ = nullptr;
-    QVBoxLayout *contentLayout_ = nullptr;
+private:
+    void showCategoryGrid();
+    void showCategory(const QString &category);
+    void filterGenerators(const QString &text);
+    void buildCategoryGrid();
+    void buildDetailPage();
+    void populateDetail(const QString &category, const QVector<GeneratorEntry> &items);
+    static QString iconForCategory(const QString &category);
+
     QVector<GeneratorEntry> entries_;
 
-    struct ButtonRecord {
-        QToolButton *btn = nullptr;
-        QLabel *categoryLabel = nullptr;
-        QFrame *divider = nullptr;
-        QString category;
-        QString label;
-    };
-    QVector<ButtonRecord> buttonRecords_;
+    // Two-page stack
+    QStackedWidget *stack_ = nullptr;
+    QLineEdit *searchBox_ = nullptr;
+    QLabel *countLabel_ = nullptr;
+
+    // Page 0: category tile grid
+    QWidget *gridPage_ = nullptr;
+    QGridLayout *gridLayout_ = nullptr;
+
+    // Page 1: category detail / search results
+    QWidget *detailPage_ = nullptr;
+    QLabel *detailTitle_ = nullptr;
+    QWidget *backBtn_ = nullptr;
+    QScrollArea *detailScroll_ = nullptr;
+    QLabel *emptyStateLabel_ = nullptr;
+
+    // Ordered category list
+    QVector<QString> categoryOrder_;
+    QMap<QString, int> categoryCounts_;
 };

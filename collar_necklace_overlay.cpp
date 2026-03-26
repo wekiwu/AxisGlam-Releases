@@ -18,27 +18,32 @@ void CollarNecklaceOverlay::buildForm(QFormLayout *form) {
 	arcWidthSpin_->setRange(100.0, 300.0);
 	arcWidthSpin_->setDecimals(1);
 	arcWidthSpin_->setSuffix(QStringLiteral(" mm"));
+	arcWidthSpin_->setToolTip(QStringLiteral("Overall necklace span from end to end"));
 	form->addRow(QStringLiteral("Necklace width:"), arcWidthSpin_);
 
 	dropSpin_ = new QDoubleSpinBox(this);
 	dropSpin_->setRange(20.0, 80.0);
 	dropSpin_->setDecimals(1);
 	dropSpin_->setSuffix(QStringLiteral(" mm"));
+	dropSpin_->setToolTip(QStringLiteral("Height of the center (largest) panel"));
 	form->addRow(QStringLiteral("Center drop:"), dropSpin_);
 
 	panelCountSpin_ = new QSpinBox(this);
 	panelCountSpin_->setRange(5, 15);
+	panelCountSpin_->setToolTip(QStringLiteral("Number of panels in the necklace"));
 	form->addRow(QStringLiteral("Panels:"), panelCountSpin_);
 
 	styleCombo_ = new QComboBox(this);
 	styleCombo_->addItems({QStringLiteral("Graduated"), QStringLiteral("Scallop"),
 						   QStringLiteral("Leaf"), QStringLiteral("Geometric")});
+	styleCombo_->setToolTip(QStringLiteral("Panel shape style"));
 	form->addRow(QStringLiteral("Style:"), styleCombo_);
 
 	linkDiaSpin_ = new QDoubleSpinBox(this);
 	linkDiaSpin_->setRange(2.0, 5.0);
 	linkDiaSpin_->setDecimals(1);
 	linkDiaSpin_->setSuffix(QStringLiteral(" mm"));
+	linkDiaSpin_->setToolTip(QStringLiteral("Jump ring hole connecting panels"));
 	form->addRow(QStringLiteral("Link hole Ø:"), linkDiaSpin_);
 
 	connect(arcWidthSpin_, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &GeneratorOverlay::schedulePreviewUpdate);

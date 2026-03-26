@@ -27,12 +27,14 @@ void RingOverlay::buildForm(QFormLayout *form) {
 	widthSpin_->setRange(3.0, 15.0);
 	widthSpin_->setDecimals(1);
 	widthSpin_->setSuffix(QStringLiteral(" mm"));
+	widthSpin_->setToolTip(QStringLiteral("Width of the ring band"));
 	form->addRow(QStringLiteral("Band width:"), widthSpin_);
 
 	patternCombo_ = new QComboBox(this);
 	patternCombo_->addItems({QStringLiteral("Plain"), QStringLiteral("Celtic"),
 							 QStringLiteral("Wave"), QStringLiteral("Diamond"),
 							 QStringLiteral("Dots")});
+	patternCombo_->setToolTip(QStringLiteral("Engrave pattern on the band surface"));
 	form->addRow(QStringLiteral("Pattern:"), patternCombo_);
 
 	connect(innerDiaSpin_, qOverload<double>(&QDoubleSpinBox::valueChanged),
@@ -162,6 +164,81 @@ void RingOverlay::commitToCanvas() {
 	cut.style.fillNone = true;
 	newIndices.push_back(after.shapes.size());
 	after.shapes.push_back(std::move(cut));
+
+	// Engrave layer: band pattern
+	const int pattern = patternCombo_->currentIndex();
+	if (pattern > 0) {
+		const double midR = (innerR + outerR) / 2.0;
+		const double bandHalf = widthSpin_->value() / 2.0 * 0.6;
+		QPainterPath engravePath;
+
+		switch (pattern) {
+		case 1: { // Celtic interlace
+			const int segs = 60;
+			const double freq = 6.0;
+			for (int strand = 0; strand < 2; ++strand) {
+				const double phase = strand * M_PI;
+				QPainterPath wave;
+				for (int i = 0; i <= segs; ++i) {
+					const double t = 2.0 * M_PI * i / segs;
+					const double osc = bandHalf * 0.4 * qSin(freq * t + phase);
+					const double cr = midR + osc;
+					const QPointF pt(cr * qCos(t), cr * qSin(t));
+					if (i == 0) wave.moveTo(pt);
+					else wave.lineTo(pt);
+				}
+				engravePath.addPath(wave);
+			}
+			break;
+		}
+		case 2: { // Wave
+			const int segs = 80;
+			for (int i = 0; i <= segs; ++i) {
+				const double t = 2.0 * M_PI * i / segs;
+				const double osc = bandHalf * 0.5 * qSin(8.0 * t);
+				const double cr = midR + osc;
+				const QPointF pt(cr * qCos(t), cr * qSin(t));
+				if (i == 0) engravePath.moveTo(pt);
+				else engravePath.lineTo(pt);
+			}
+			break;
+		}
+		case 3: { // Diamond repeats
+			const int count = 8;
+			for (int i = 0; i < count; ++i) {
+				const double a = 2.0 * M_PI * i / count;
+				const double da = M_PI / count * 0.7;
+				engravePath.moveTo(midR * qCos(a - da), midR * qSin(a - da));
+				engravePath.lineTo((midR + bandHalf * 0.4) * qCos(a), (midR + bandHalf * 0.4) * qSin(a));
+				engravePath.lineTo(midR * qCos(a + da), midR * qSin(a + da));
+				engravePath.lineTo((midR - bandHalf * 0.4) * qCos(a), (midR - bandHalf * 0.4) * qSin(a));
+				engravePath.closeSubpath();
+			}
+			break;
+		}
+		case 4: { // Dots
+			const int count = 12;
+			const double dotR = bandHalf * 0.25;
+			for (int i = 0; i < count; ++i) {
+				const double a = 2.0 * M_PI * i / count;
+				engravePath.addEllipse(QPointF(midR * qCos(a), midR * qSin(a)), dotR, dotR);
+			}
+			break;
+		}
+		}
+
+		if (!engravePath.isEmpty()) {
+			laserapp::SvgShape eng;
+			eng.type = laserapp::SvgShapeType::Path;
+			eng.layerIndex = layers[1];
+			eng.path = engravePath;
+			eng.translate = delta;
+			eng.style.stroke = after.layers[layers[1]].color;
+			eng.style.fillNone = true;
+			newIndices.push_back(after.shapes.size());
+			after.shapes.push_back(std::move(eng));
+		}
+	}
 
 	h->pushGeneratorCommand(QStringLiteral("Generate Ring"), before, after, newIndices);
 	h->showStatusMessage(QStringLiteral("Ring created: Ø%1 mm, %2 mm band, %3")

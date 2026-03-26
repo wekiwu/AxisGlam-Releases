@@ -18,7 +18,7 @@ public:
 protected:
 	QString generatorTitle() const override { return QStringLiteral("RING"); }
 	QString settingsKeyBase() const override { return QStringLiteral("Generators/Ring/"); }
-	int overlayWidth() const override { return 290; }
+	int overlayWidth() const override { return 300; }
 	QColor accentColor() const override { return QColor(180, 150, 100); }
 
 	void buildForm(QFormLayout *form) override;

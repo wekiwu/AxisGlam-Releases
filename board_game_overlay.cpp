@@ -18,16 +18,19 @@ void BoardGameOverlay::buildForm(QFormLayout *form) {
 	componentCombo_->addItems({QStringLiteral("Hex Tiles"), QStringLiteral("Meeples"),
 							   QStringLiteral("Tokens"), QStringLiteral("Spinner"),
 							   QStringLiteral("Score Track")});
+	componentCombo_->setToolTip(QStringLiteral("Game component type"));
 	form->addRow(QStringLiteral("Component:"), componentCombo_);
 
 	sizeSpin_ = new QDoubleSpinBox(this);
 	sizeSpin_->setRange(15.0, 80.0);
 	sizeSpin_->setDecimals(1);
 	sizeSpin_->setSuffix(QStringLiteral(" mm"));
+	sizeSpin_->setToolTip(QStringLiteral("Size of each piece"));
 	form->addRow(QStringLiteral("Piece size:"), sizeSpin_);
 
 	countSpin_ = new QSpinBox(this);
 	countSpin_->setRange(4, 50);
+	countSpin_->setToolTip(QStringLiteral("Number of pieces to generate"));
 	form->addRow(QStringLiteral("Count:"), countSpin_);
 
 	connect(componentCombo_, qOverload<int>(&QComboBox::currentIndexChanged), this, &GeneratorOverlay::schedulePreviewUpdate);

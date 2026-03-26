@@ -17,29 +17,30 @@ void LampshadeOverlay::buildForm(QFormLayout *form) {
 	topDiaSpin_ = new QDoubleSpinBox(this);
 	topDiaSpin_->setRange(40.0, 200.0);
 	topDiaSpin_->setDecimals(1);
-	topDiaSpin_->setSuffix(QStringLiteral(" mm"));
-	form->addRow(QStringLiteral("Top Ø:"), topDiaSpin_);
+	topDiaSpin_->setSuffix(QStringLiteral(" mm"));	topDiaSpin_->setToolTip(QStringLiteral("Diameter of the top opening"));	form->addRow(QStringLiteral("Top Ø:"), topDiaSpin_);
 
 	botDiaSpin_ = new QDoubleSpinBox(this);
 	botDiaSpin_->setRange(60.0, 300.0);
 	botDiaSpin_->setDecimals(1);
-	botDiaSpin_->setSuffix(QStringLiteral(" mm"));
-	form->addRow(QStringLiteral("Bottom Ø:"), botDiaSpin_);
+	botDiaSpin_->setSuffix(QStringLiteral(" mm"));	botDiaSpin_->setToolTip(QStringLiteral("Diameter of the bottom opening"));	form->addRow(QStringLiteral("Bottom Ø:"), botDiaSpin_);
 
 	heightSpin_ = new QDoubleSpinBox(this);
 	heightSpin_->setRange(40.0, 250.0);
 	heightSpin_->setDecimals(1);
 	heightSpin_->setSuffix(QStringLiteral(" mm"));
+	heightSpin_->setToolTip(QStringLiteral("Overall shade height"));
 	form->addRow(QStringLiteral("Height:"), heightSpin_);
 
 	panelCountSpin_ = new QSpinBox(this);
 	panelCountSpin_->setRange(3, 12);
+	panelCountSpin_->setToolTip(QStringLiteral("Number of panels around the shade"));
 	form->addRow(QStringLiteral("Panels:"), panelCountSpin_);
 
 	patternCombo_ = new QComboBox(this);
 	patternCombo_->addItems({QStringLiteral("None"), QStringLiteral("Stars"),
 							 QStringLiteral("Circles"), QStringLiteral("Lattice"),
 							 QStringLiteral("Moroccan")});
+	patternCombo_->setToolTip(QStringLiteral("Decorative pattern cut into panels"));
 	form->addRow(QStringLiteral("Pattern:"), patternCombo_);
 
 	connect(topDiaSpin_, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &GeneratorOverlay::schedulePreviewUpdate);

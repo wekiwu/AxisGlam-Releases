@@ -25,21 +25,25 @@ void TiaraOverlay::buildForm(QFormLayout *form) {
 	heightSpin_->setRange(30.0, 120.0);
 	heightSpin_->setDecimals(1);
 	heightSpin_->setSuffix(QStringLiteral(" mm"));
+	heightSpin_->setToolTip(QStringLiteral("Height of the tallest (center) peak"));
 	form->addRow(QStringLiteral("Peak height:"), heightSpin_);
 
 	peaksSpin_ = new QSpinBox(this);
 	peaksSpin_->setRange(3, 11);
+	peaksSpin_->setToolTip(QStringLiteral("Number of decorative peaks (odd recommended)"));
 	form->addRow(QStringLiteral("Peaks:"), peaksSpin_);
 
 	peakStyleCombo_ = new QComboBox(this);
 	peakStyleCombo_->addItems({QStringLiteral("Pointed"), QStringLiteral("Rounded"),
 							   QStringLiteral("Fleur-de-lis"), QStringLiteral("Gothic")});
+	peakStyleCombo_->setToolTip(QStringLiteral("Shape of each crown peak"));
 	form->addRow(QStringLiteral("Peak style:"), peakStyleCombo_);
 
 	bandHeightSpin_ = new QDoubleSpinBox(this);
 	bandHeightSpin_->setRange(8.0, 30.0);
 	bandHeightSpin_->setDecimals(1);
 	bandHeightSpin_->setSuffix(QStringLiteral(" mm"));
+	bandHeightSpin_->setToolTip(QStringLiteral("Height of the head band base"));
 	form->addRow(QStringLiteral("Band height:"), bandHeightSpin_);
 
 	connect(widthSpin_, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &GeneratorOverlay::schedulePreviewUpdate);

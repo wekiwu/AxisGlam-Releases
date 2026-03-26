@@ -989,131 +989,229 @@ void MainWindow::createRightRailCompartment() {
 		generatorPanel_ = new GeneratorPanelWidget();
 
 		// Codes & Labels
-		generatorPanel_->addGenerator(QStringLiteral("Codes"), QStringLiteral("QR Code"), generateQrCodeAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Codes"), QStringLiteral("Barcode"), generateBarcodeAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Codes"), QStringLiteral("Data Matrix"), generateDataMatrixAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Codes"), QStringLiteral("Aztec"), generateAztecAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Codes"), QStringLiteral("Micro QR"), generateMicroQrAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Codes"), QStringLiteral("QR Code"), generateQrCodeAction_,
+			QStringLiteral("Scannable QR code from URL or text"));
+		generatorPanel_->addGenerator(QStringLiteral("Codes"), QStringLiteral("Barcode"), generateBarcodeAction_,
+			QStringLiteral("1D barcode (Code128, EAN, UPC)"));
+		generatorPanel_->addGenerator(QStringLiteral("Codes"), QStringLiteral("Data Matrix"), generateDataMatrixAction_,
+			QStringLiteral("Compact 2D barcode"));
+		generatorPanel_->addGenerator(QStringLiteral("Codes"), QStringLiteral("Aztec"), generateAztecAction_,
+			QStringLiteral("Aztec 2D barcode"));
+		generatorPanel_->addGenerator(QStringLiteral("Codes"), QStringLiteral("Micro QR"), generateMicroQrAction_,
+			QStringLiteral("Smaller QR variant"));
 
 		// Decorative & Patterns
-		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Map Sign"), generateMapSignAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Ornament / Keychain"), generateOrnamentAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Puzzle"), generatePuzzleAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Spirograph"), generateSpirographAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Honeycomb"), generateHoneycombAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Wave / Lattice"), generateWaveLatticeAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Voronoi"), generateVoronoiAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Celtic Knot"), generateCelticKnotAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Coaster"), generateCoasterAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Maze"), generateMazeAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Fractal"), generateFractalAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Mandala"), generateMandalaAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Mandala Silhouette"), generateMandalaSilhouetteAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Layered Wall Art"), generateLayeredWallArtAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Geometric Star"), generateGeometricStarAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Map Sign"), generateMapSignAction_,
+			QStringLiteral("Custom map pin or directional sign"));
+		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Ornament / Keychain"), generateOrnamentAction_,
+			QStringLiteral("Shaped ornament or keychain blank"));
+		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Puzzle"), generatePuzzleAction_,
+			QStringLiteral("Jigsaw puzzle with configurable piece count"));
+		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Spirograph"), generateSpirographAction_,
+			QStringLiteral("Hypotrochoid / epitrochoid curve patterns"));
+		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Honeycomb"), generateHoneycombAction_,
+			QStringLiteral("Hexagonal honeycomb fill pattern"));
+		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Wave / Lattice"), generateWaveLatticeAction_,
+			QStringLiteral("Sine wave or lattice grid pattern"));
+		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Voronoi"), generateVoronoiAction_,
+			QStringLiteral("Organic Voronoi cell pattern"));
+		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Celtic Knot"), generateCelticKnotAction_,
+			QStringLiteral("Interlaced Celtic knot pattern"));
+		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Coaster"), generateCoasterAction_,
+			QStringLiteral("Round or square coaster with border"));
+		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Maze"), generateMazeAction_,
+			QStringLiteral("Random solvable maze"));
+		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Fractal"), generateFractalAction_,
+			QStringLiteral("Recursive fractal geometry"));
+		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Mandala"), generateMandalaAction_,
+			QStringLiteral("Symmetrical mandala with layered rings"));
+		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Mandala Silhouette"), generateMandalaSilhouetteAction_,
+			QStringLiteral("Mandala merged into a solid silhouette"));
+		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Layered Wall Art"), generateLayeredWallArtAction_,
+			QStringLiteral("Multi-layer stacked wall art"));
+		generatorPanel_->addGenerator(QStringLiteral("Patterns"), QStringLiteral("Geometric Star"), generateGeometricStarAction_,
+			QStringLiteral("Polygon-based geometric star"));
 
 		// Gears & Mechanical
-		generatorPanel_->addGenerator(QStringLiteral("Mechanical"), QStringLiteral("Gear Generator"), showGearAnimatorAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Mechanical"), QStringLiteral("Planetary Gears"), generatePlanetaryGearAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Mechanical"), QStringLiteral("Gear Train Solver"), generateGearTrainSolverAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Mechanical"), QStringLiteral("Bearing"), generateBearingAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Mechanical"), QStringLiteral("Shaft"), generateShaftAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Mechanical"), QStringLiteral("Mounting Plate"), generateMountingPlateAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Mechanical"), QStringLiteral("Pulley"), generatePulleyAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Mechanical"), QStringLiteral("Cam Profile"), generateCamProfileAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Mechanical"), QStringLiteral("Flexure Spring"), generateFlexureSpringAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Mechanical"), QStringLiteral("Gear Generator"), showGearAnimatorAction_,
+			QStringLiteral("Parametric spur, helical, or bevel gears"));
+		generatorPanel_->addGenerator(QStringLiteral("Mechanical"), QStringLiteral("Planetary Gears"), generatePlanetaryGearAction_,
+			QStringLiteral("Sun, planet, and ring gear set"));
+		generatorPanel_->addGenerator(QStringLiteral("Mechanical"), QStringLiteral("Gear Train Solver"), generateGearTrainSolverAction_,
+			QStringLiteral("Compute gear ratios from target reduction"));
+		generatorPanel_->addGenerator(QStringLiteral("Mechanical"), QStringLiteral("Bearing"), generateBearingAction_,
+			QStringLiteral("Ball or roller bearing profile"));
+		generatorPanel_->addGenerator(QStringLiteral("Mechanical"), QStringLiteral("Shaft"), generateShaftAction_,
+			QStringLiteral("Stepped shaft with keyway slots"));
+		generatorPanel_->addGenerator(QStringLiteral("Mechanical"), QStringLiteral("Mounting Plate"), generateMountingPlateAction_,
+			QStringLiteral("Plate with bolt-hole patterns"));
+		generatorPanel_->addGenerator(QStringLiteral("Mechanical"), QStringLiteral("Pulley"), generatePulleyAction_,
+			QStringLiteral("V-belt or timing-belt pulley"));
+		generatorPanel_->addGenerator(QStringLiteral("Mechanical"), QStringLiteral("Cam Profile"), generateCamProfileAction_,
+			QStringLiteral("Custom cam follower profile"));
+		generatorPanel_->addGenerator(QStringLiteral("Mechanical"), QStringLiteral("Flexure Spring"), generateFlexureSpringAction_,
+			QStringLiteral("Compliant flexure spring geometry"));
 
 		// Boxes & Enclosures
-		generatorPanel_->addGenerator(QStringLiteral("Boxes"), QStringLiteral("Box"), generateBoxAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Boxes"), QStringLiteral("Cardboard Box"), generateCardboardBoxAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Boxes"), QStringLiteral("Hinged Lid Box"), generateHingedLidBoxAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Boxes"), QStringLiteral("Sliding Lid Box"), generateSlidingLidBoxAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Boxes"), QStringLiteral("Electronics Enclosure"), generateElectronicsEnclosureAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Boxes"), QStringLiteral("Storage Bin"), generateStorageBinAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Boxes"), QStringLiteral("Divider Tray"), generateDividerTrayAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Boxes"), QStringLiteral("Lamp Box"), generateLampBoxAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Boxes"), QStringLiteral("Gridfinity Bin"), generateGridfinityAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Boxes"), QStringLiteral("Box"), generateBoxAction_,
+			QStringLiteral("Finger-joint box with configurable dimensions"));
+		generatorPanel_->addGenerator(QStringLiteral("Boxes"), QStringLiteral("Cardboard Box"), generateCardboardBoxAction_,
+			QStringLiteral("Foldable cardboard packaging template"));
+		generatorPanel_->addGenerator(QStringLiteral("Boxes"), QStringLiteral("Hinged Lid Box"), generateHingedLidBoxAction_,
+			QStringLiteral("Box with integrated living-hinge lid"));
+		generatorPanel_->addGenerator(QStringLiteral("Boxes"), QStringLiteral("Sliding Lid Box"), generateSlidingLidBoxAction_,
+			QStringLiteral("Box with slide-in lid panel"));
+		generatorPanel_->addGenerator(QStringLiteral("Boxes"), QStringLiteral("Electronics Enclosure"), generateElectronicsEnclosureAction_,
+			QStringLiteral("Enclosure with mounting holes and ventilation"));
+		generatorPanel_->addGenerator(QStringLiteral("Boxes"), QStringLiteral("Storage Bin"), generateStorageBinAction_,
+			QStringLiteral("Open-top stackable storage bin"));
+		generatorPanel_->addGenerator(QStringLiteral("Boxes"), QStringLiteral("Divider Tray"), generateDividerTrayAction_,
+			QStringLiteral("Tray with removable dividers"));
+		generatorPanel_->addGenerator(QStringLiteral("Boxes"), QStringLiteral("Lamp Box"), generateLampBoxAction_,
+			QStringLiteral("Decorative lamp enclosure with pattern panels"));
+		generatorPanel_->addGenerator(QStringLiteral("Boxes"), QStringLiteral("Gridfinity Bin"), generateGridfinityAction_,
+			QStringLiteral("Gridfinity-compatible modular bin"));
 
 		// Joinery
-		generatorPanel_->addGenerator(QStringLiteral("Joinery"), QStringLiteral("Dovetail Joint"), generateDovetailJointAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Joinery"), QStringLiteral("Slot / Tab Joint"), generateSlotTabJointAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Joinery"), QStringLiteral("Cross-Lap Joint"), generateCrossLapJointAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Joinery"), QStringLiteral("Living Hinge"), generateLivingHingeAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Joinery"), QStringLiteral("Dovetail Joint"), generateDovetailJointAction_,
+			QStringLiteral("Interlocking dovetail joint profiles"));
+		generatorPanel_->addGenerator(QStringLiteral("Joinery"), QStringLiteral("Slot / Tab Joint"), generateSlotTabJointAction_,
+			QStringLiteral("Simple slot-and-tab joint for sheet material"));
+		generatorPanel_->addGenerator(QStringLiteral("Joinery"), QStringLiteral("Cross-Lap Joint"), generateCrossLapJointAction_,
+			QStringLiteral("Crossed half-lap joint"));
+		generatorPanel_->addGenerator(QStringLiteral("Joinery"), QStringLiteral("Living Hinge"), generateLivingHingeAction_,
+			QStringLiteral("Flexible laser-cut hinge patterns"));
 
 		// Products & Furniture
-		generatorPanel_->addGenerator(QStringLiteral("Products"), QStringLiteral("Phone Stand"), generatePhoneStandAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Products"), QStringLiteral("Shelf"), generateShelfAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Products"), QStringLiteral("Nameplate"), generateNameplateAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Products"), QStringLiteral("Picture Frame"), generatePictureFrameAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Products"), QStringLiteral("Easel Stand"), generateEaselAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Products"), QStringLiteral("Laptop Stand"), generateLaptopStandAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Products"), QStringLiteral("Clock Face"), generateClockFaceAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Products"), QStringLiteral("Pegboard"), generatePegboardAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Products"), QStringLiteral("Console Panel"), generateConsolePanelAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Products"), QStringLiteral("Spool"), generateSpoolAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Products"), QStringLiteral("Wall Hook Rack"), generateWallHookAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Products"), QStringLiteral("Dice Tower"), generateDiceTowerAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Products"), QStringLiteral("Phone Stand"), generatePhoneStandAction_,
+			QStringLiteral("Slotted phone or tablet stand"));
+		generatorPanel_->addGenerator(QStringLiteral("Products"), QStringLiteral("Shelf"), generateShelfAction_,
+			QStringLiteral("Wall-mounted floating shelf"));
+		generatorPanel_->addGenerator(QStringLiteral("Products"), QStringLiteral("Nameplate"), generateNameplateAction_,
+			QStringLiteral("Desk or door nameplate"));
+		generatorPanel_->addGenerator(QStringLiteral("Products"), QStringLiteral("Picture Frame"), generatePictureFrameAction_,
+			QStringLiteral("Frame with matboard and backing"));
+		generatorPanel_->addGenerator(QStringLiteral("Products"), QStringLiteral("Easel Stand"), generateEaselAction_,
+			QStringLiteral("Tabletop display easel"));
+		generatorPanel_->addGenerator(QStringLiteral("Products"), QStringLiteral("Laptop Stand"), generateLaptopStandAction_,
+			QStringLiteral("Ergonomic laptop riser"));
+		generatorPanel_->addGenerator(QStringLiteral("Products"), QStringLiteral("Clock Face"), generateClockFaceAction_,
+			QStringLiteral("Clock face with number ring and hands"));
+		generatorPanel_->addGenerator(QStringLiteral("Products"), QStringLiteral("Pegboard"), generatePegboardAction_,
+			QStringLiteral("Pegboard panel with hook accessories"));
+		generatorPanel_->addGenerator(QStringLiteral("Products"), QStringLiteral("Console Panel"), generateConsolePanelAction_,
+			QStringLiteral("Switch and knob control panel"));
+		generatorPanel_->addGenerator(QStringLiteral("Products"), QStringLiteral("Spool"), generateSpoolAction_,
+			QStringLiteral("Filament or thread spool"));
+		generatorPanel_->addGenerator(QStringLiteral("Products"), QStringLiteral("Wall Hook Rack"), generateWallHookAction_,
+			QStringLiteral("Wall-mount rack with hooks"));
+		generatorPanel_->addGenerator(QStringLiteral("Products"), QStringLiteral("Dice Tower"), generateDiceTowerAction_,
+			QStringLiteral("Multi-level dice rolling tower"));
 
 		// Jewelry & Wearables
-		generatorPanel_->addGenerator(QStringLiteral("Jewelry"), QStringLiteral("Earrings"), generateEarringAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Jewelry"), QStringLiteral("Pendant"), generatePendantAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Jewelry"), QStringLiteral("Ring"), generateRingAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Jewelry"), QStringLiteral("Bracelet"), generateBraceletAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Jewelry"), QStringLiteral("Brooch"), generateBroochAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Jewelry"), QStringLiteral("Hair Comb"), generateHairCombAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Jewelry"), QStringLiteral("Charm Set"), generateCharmSetAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Jewelry"), QStringLiteral("Tiara"), generateTiaraAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Jewelry"), QStringLiteral("Bolo Tie"), generateBoloTieAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Jewelry"), QStringLiteral("Collar Necklace"), generateCollarNecklaceAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Jewelry"), QStringLiteral("Earrings"), generateEarringAction_,
+			QStringLiteral("Teardrop, hoop, and chandelier earrings"));
+		generatorPanel_->addGenerator(QStringLiteral("Jewelry"), QStringLiteral("Pendant"), generatePendantAction_,
+			QStringLiteral("Necklace pendant with decorative patterns"));
+		generatorPanel_->addGenerator(QStringLiteral("Jewelry"), QStringLiteral("Ring"), generateRingAction_,
+			QStringLiteral("Flat-pack ring with optional engraving"));
+		generatorPanel_->addGenerator(QStringLiteral("Jewelry"), QStringLiteral("Bracelet"), generateBraceletAction_,
+			QStringLiteral("Cuff or bangle bracelet"));
+		generatorPanel_->addGenerator(QStringLiteral("Jewelry"), QStringLiteral("Brooch"), generateBroochAction_,
+			QStringLiteral("Decorative brooch with filigree patterns"));
+		generatorPanel_->addGenerator(QStringLiteral("Jewelry"), QStringLiteral("Hair Comb"), generateHairCombAction_,
+			QStringLiteral("Decorative hair comb accessory"));
+		generatorPanel_->addGenerator(QStringLiteral("Jewelry"), QStringLiteral("Charm Set"), generateCharmSetAction_,
+			QStringLiteral("Set of small charms with bail holes"));
+		generatorPanel_->addGenerator(QStringLiteral("Jewelry"), QStringLiteral("Tiara"), generateTiaraAction_,
+			QStringLiteral("Crown or tiara headpiece"));
+		generatorPanel_->addGenerator(QStringLiteral("Jewelry"), QStringLiteral("Bolo Tie"), generateBoloTieAction_,
+			QStringLiteral("Western bolo tie slide"));
+		generatorPanel_->addGenerator(QStringLiteral("Jewelry"), QStringLiteral("Collar Necklace"), generateCollarNecklaceAction_,
+			QStringLiteral("Statement collar necklace"));
 
 		// Lighting & Lamps
-		generatorPanel_->addGenerator(QStringLiteral("Lighting"), QStringLiteral("Lampshade"), generateLampshadeAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Lighting"), QStringLiteral("Tea Light Holder"), generateTeaLightAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Lighting"), QStringLiteral("Lantern"), generateLanternAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Lighting"), QStringLiteral("Light Box"), generateLightBoxAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Lighting"), QStringLiteral("Night Light"), generateNightLightAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Lighting"), QStringLiteral("Chandelier"), generateChandelierAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Lighting"), QStringLiteral("Candle Wrap"), generateCandleWrapAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Lighting"), QStringLiteral("Lampshade"), generateLampshadeAction_,
+			QStringLiteral("Conical shade with decorative panel patterns"));
+		generatorPanel_->addGenerator(QStringLiteral("Lighting"), QStringLiteral("Tea Light Holder"), generateTeaLightAction_,
+			QStringLiteral("Polygonal tea light holder with wall cutouts"));
+		generatorPanel_->addGenerator(QStringLiteral("Lighting"), QStringLiteral("Lantern"), generateLanternAction_,
+			QStringLiteral("Multi-sided lantern with decorative panels"));
+		generatorPanel_->addGenerator(QStringLiteral("Lighting"), QStringLiteral("Light Box"), generateLightBoxAction_,
+			QStringLiteral("Multi-layer shadow box with scene silhouettes"));
+		generatorPanel_->addGenerator(QStringLiteral("Lighting"), QStringLiteral("Night Light"), generateNightLightAction_,
+			QStringLiteral("Shaped night light with cutout patterns"));
+		generatorPanel_->addGenerator(QStringLiteral("Lighting"), QStringLiteral("Chandelier"), generateChandelierAction_,
+			QStringLiteral("Multi-arm chandelier frame"));
+		generatorPanel_->addGenerator(QStringLiteral("Lighting"), QStringLiteral("Candle Wrap"), generateCandleWrapAction_,
+			QStringLiteral("Decorative candle sleeve"));
 
 		// Games & Educational
-		generatorPanel_->addGenerator(QStringLiteral("Games"), QStringLiteral("Chess Set"), generateChessSetAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Games"), QStringLiteral("Tangram"), generateTangramAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Games"), QStringLiteral("Tic-Tac-Toe"), generateTicTacToeAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Games"), QStringLiteral("Card Box"), generateCardBoxAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Games"), QStringLiteral("Fidget Spinner"), generateFidgetSpinnerAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Games"), QStringLiteral("Math Tiles"), generateMathTilesAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Games"), QStringLiteral("Board Game Kit"), generateBoardGameAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Games"), QStringLiteral("Chess Set"), generateChessSetAction_,
+			QStringLiteral("Full chess set with standing piece silhouettes"));
+		generatorPanel_->addGenerator(QStringLiteral("Games"), QStringLiteral("Tangram"), generateTangramAction_,
+			QStringLiteral("Classic 7-piece tangram puzzle"));
+		generatorPanel_->addGenerator(QStringLiteral("Games"), QStringLiteral("Tic-Tac-Toe"), generateTicTacToeAction_,
+			QStringLiteral("Board with X and O pieces"));
+		generatorPanel_->addGenerator(QStringLiteral("Games"), QStringLiteral("Card Box"), generateCardBoxAction_,
+			QStringLiteral("Playing card storage box"));
+		generatorPanel_->addGenerator(QStringLiteral("Games"), QStringLiteral("Fidget Spinner"), generateFidgetSpinnerAction_,
+			QStringLiteral("Bearing-based fidget spinner"));
+		generatorPanel_->addGenerator(QStringLiteral("Games"), QStringLiteral("Math Tiles"), generateMathTilesAction_,
+			QStringLiteral("Number and operator tiles for learning"));
+		generatorPanel_->addGenerator(QStringLiteral("Games"), QStringLiteral("Board Game Kit"), generateBoardGameAction_,
+			QStringLiteral("Hex tiles, meeples, tokens, and more"));
 
 		// Ornaments & Seasonal
-		generatorPanel_->addGenerator(QStringLiteral("Ornaments"), QStringLiteral("Snowflake"), generateSnowflakeAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Ornaments"), QStringLiteral("Interlocking Bauble"), generateInterlockingBaubleAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Ornaments"), QStringLiteral("Shadow Box Ornament"), generateShadowBoxOrnamentAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Ornaments"), QStringLiteral("Name Ornament"), generateNameOrnamentAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Ornaments"), QStringLiteral("3D Christmas Tree"), generateChristmasTree3dAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Ornaments"), QStringLiteral("Articulated Figure"), generateArticulatedFigureAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Ornaments"), QStringLiteral("Wreath"), generateWreathAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Ornaments"), QStringLiteral("Nesting Ornament"), generateNestingOrnamentAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Ornaments"), QStringLiteral("Geodesic Ornament"), generateGeodesicOrnamentAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Ornaments"), QStringLiteral("Snowflake"), generateSnowflakeAction_,
+			QStringLiteral("Symmetrical snowflake design"));
+		generatorPanel_->addGenerator(QStringLiteral("Ornaments"), QStringLiteral("Interlocking Bauble"), generateInterlockingBaubleAction_,
+			QStringLiteral("3D interlocking sphere ornament"));
+		generatorPanel_->addGenerator(QStringLiteral("Ornaments"), QStringLiteral("Shadow Box Ornament"), generateShadowBoxOrnamentAction_,
+			QStringLiteral("Layered depth shadow box"));
+		generatorPanel_->addGenerator(QStringLiteral("Ornaments"), QStringLiteral("Name Ornament"), generateNameOrnamentAction_,
+			QStringLiteral("Personalized name cutout ornament"));
+		generatorPanel_->addGenerator(QStringLiteral("Ornaments"), QStringLiteral("3D Christmas Tree"), generateChristmasTree3dAction_,
+			QStringLiteral("Standing slotted Christmas tree"));
+		generatorPanel_->addGenerator(QStringLiteral("Ornaments"), QStringLiteral("Articulated Figure"), generateArticulatedFigureAction_,
+			QStringLiteral("Jointed posable figure"));
+		generatorPanel_->addGenerator(QStringLiteral("Ornaments"), QStringLiteral("Wreath"), generateWreathAction_,
+			QStringLiteral("Decorative wreath with layered elements"));
+		generatorPanel_->addGenerator(QStringLiteral("Ornaments"), QStringLiteral("Nesting Ornament"), generateNestingOrnamentAction_,
+			QStringLiteral("Concentric nesting ornament rings"));
+		generatorPanel_->addGenerator(QStringLiteral("Ornaments"), QStringLiteral("Geodesic Ornament"), generateGeodesicOrnamentAction_,
+			QStringLiteral("Geodesic sphere ornament"));
 
 		// Test & Utility
-		generatorPanel_->addGenerator(QStringLiteral("Utility"), QStringLiteral("Kerf Test"), generateKerfTestAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Utility"), QStringLiteral("Material Test Grid"), generateMaterialTestAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Utility"), QStringLiteral("Text to Full Working Circuit"), generatePcbPrototypeAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Utility"), QStringLiteral("Ruler / Scale"), generateRulerScaleAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Utility"), QStringLiteral("Stencil Text"), generateStencilTextAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Utility"), QStringLiteral("SquiggleCam"), generateSquiggleCamAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Utility"), QStringLiteral("Soundwave Engraver"), generateSoundwaveAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Utility"), QStringLiteral("Kerf Test"), generateKerfTestAction_,
+			QStringLiteral("Calibration pattern to measure laser kerf"));
+		generatorPanel_->addGenerator(QStringLiteral("Utility"), QStringLiteral("Material Test Grid"), generateMaterialTestAction_,
+			QStringLiteral("Speed/power grid for dialing in settings"));
+		generatorPanel_->addGenerator(QStringLiteral("Utility"), QStringLiteral("Text to Full Working Circuit"), generatePcbPrototypeAction_,
+			QStringLiteral("PCB trace and pad layout"));
+		generatorPanel_->addGenerator(QStringLiteral("Utility"), QStringLiteral("Ruler / Scale"), generateRulerScaleAction_,
+			QStringLiteral("Precision ruler with tick marks"));
+		generatorPanel_->addGenerator(QStringLiteral("Utility"), QStringLiteral("Stencil Text"), generateStencilTextAction_,
+			QStringLiteral("Bridge-connected stencil lettering"));
+		generatorPanel_->addGenerator(QStringLiteral("Utility"), QStringLiteral("SquiggleCam"), generateSquiggleCamAction_,
+			QStringLiteral("Convert image to continuous squiggle line"));
+		generatorPanel_->addGenerator(QStringLiteral("Utility"), QStringLiteral("Soundwave Engraver"), generateSoundwaveAction_,
+			QStringLiteral("Engrave audio waveform from file"));
 
 		// 3D & Special
-		generatorPanel_->addGenerator(QStringLiteral("Special"), QStringLiteral("Slice Mesh (STL/OBJ)"), generate3dSlicesAction_);
-		generatorPanel_->addGenerator(QStringLiteral("Special"), QStringLiteral("UV Subsurface Engraving"), ssleLaserAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Special"), QStringLiteral("Slice Mesh (STL/OBJ)"), generate3dSlicesAction_,
+			QStringLiteral("Cross-section slices from 3D mesh"));
+		generatorPanel_->addGenerator(QStringLiteral("Special"), QStringLiteral("UV Subsurface Engraving"), ssleLaserAction_,
+			QStringLiteral("Sub-surface laser engraving pattern"));
 
 #ifdef LASERAPP_USE_QT_QML
-		generatorPanel_->addGenerator(QStringLiteral("Scripting"), QStringLiteral("Script Generator"), jsGeneratorAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Scripting"), QStringLiteral("Script Generator"), jsGeneratorAction_,
+			QStringLiteral("Custom generator from JavaScript"));
 #endif
 
 		// Blueprints — user-defined parametric generators
-		generatorPanel_->addGenerator(QStringLiteral("Blueprints"), QStringLiteral("Create Blueprint"), createBlueprintAction_);
+		generatorPanel_->addGenerator(QStringLiteral("Blueprints"), QStringLiteral("Create Blueprint"), createBlueprintAction_,
+			QStringLiteral("Author a new parametric blueprint"));
 
 		// Register any .axblueprint generators installed from the marketplace
 		// (must be called before buildUi so they appear in the panel)
@@ -2742,59 +2840,6 @@ void MainWindow::createMenuCompartment() {
 		/* text */ {textOnPathAction_, variableTextAction_, textToOutlineAction_},
 		resizeDocumentAction_);
 
-	// Populate GENERATE section
-	menuCompartment_->populateGenerateSection({
-		{QStringLiteral("Boxes && Enclosures"), {
-			generateBoxAction_, generateCardboardBoxAction_,
-			generateHingedLidBoxAction_, generateSlidingLidBoxAction_,
-			generateElectronicsEnclosureAction_, generateLampBoxAction_,
-			generateStorageBinAction_, generateDividerTrayAction_,
-			generateGridfinityAction_}},
-		{QStringLiteral("Gears && Mechanical"), {
-			showGearAnimatorAction_, generatePlanetaryGearAction_,
-			generateGearTrainSolverAction_,
-			generateBearingAction_, generateShaftAction_,
-			generateCamProfileAction_, generatePulleyAction_,
-			generateSpoolAction_, generateFlexureSpringAction_}},
-		{QStringLiteral("Joinery"), {
-			generateDovetailJointAction_, generateSlotTabJointAction_,
-			generateCrossLapJointAction_,
-			generateLivingHingeAction_, generateMountingPlateAction_}},
-		{QStringLiteral("Displays && Fixtures"), {
-			generateShelfAction_, generatePictureFrameAction_,
-			generateEaselAction_, generateLaptopStandAction_,
-			generatePhoneStandAction_, generateWallHookAction_,
-			generatePegboardAction_, generateConsolePanelAction_,
-			generateNameplateAction_, generateClockFaceAction_}},
-		{QStringLiteral("Patterns && Decorative"), {
-			generateSpirographAction_, generateHoneycombAction_,
-			generateWaveLatticeAction_, generateVoronoiAction_,
-			generateCelticKnotAction_, generateMandalaAction_,
-			generateFractalAction_, generateMazeAction_,
-			generateCoasterAction_}},
-		{QStringLiteral("Ornaments"), {
-			generateOrnamentAction_, generateSnowflakeAction_,
-			generateInterlockingBaubleAction_, generateShadowBoxOrnamentAction_,
-			generateNameOrnamentAction_, generateGeometricStarAction_,
-			generateChristmasTree3dAction_, generateArticulatedFigureAction_,
-			generateWreathAction_, generateNestingOrnamentAction_,
-			generateGeodesicOrnamentAction_}},
-		{QStringLiteral("Codes && Labels"), {
-			generateQrCodeAction_, generateBarcodeAction_,
-			generateDataMatrixAction_, generateAztecAction_,
-			generateMicroQrAction_,
-			generateMapSignAction_, generateStencilTextAction_}},
-		{QStringLiteral("Fun && Games"), {
-			generatePuzzleAction_, generateDiceTowerAction_}},
-		{QStringLiteral("Testing && Calibration"), {
-			generateKerfTestAction_, generateMaterialTestAction_,
-			generatePcbPrototypeAction_,
-			generateRulerScaleAction_, generate3dSlicesAction_}},
-		{QStringLiteral("3D / UV Laser"), {
-			photogrammetryAction_,
-			ssleLaserAction_}},
-	});
-
 	// Populate VIEW section
 	menuCompartment_->populateViewSection(
 		zoomInAction_, zoomOutAction_, zoomResetAction_, zoomFitAction_,
@@ -2803,20 +2848,6 @@ void MainWindow::createMenuCompartment() {
 		/* rulers & guides */ {showRulersAction_, showGuidesAction_, clearGuidesAction_},
 		showKerfPreviewAction_, showPathOrderAction_, lighterCanvasAction_,
 		/* units */ {unitsMmAction_, unitsInAction_},
-		/* panels */ {toggleToolsBarAction_, toggleOperationsDockAction_,
-					  toggleCameraDockAction_,
-					  toggleGrblConnectionDockAction_, toggleGrblMovementDockAction_,
-					  toggleGrblQueueDockAction_, toggleGrblConsoleDockAction_,
-					  toggle3dControlsDockAction_,
-					  toggleShapeLibraryDockAction_, toggleAssetLibraryDockAction_,
-					  toggleAuxiliaryDockAction_,
-					  toggleSchematicDockAction_,
-					  toggleMachineControlPanelAction_, toggleCamOperationsAction_,
-					  toggleMonitoringDashboardAction_, toggleRemoteMonitorAction_,
-					  toggleFleetDashboardAction_, toggleProductionAction_,
-					  toggleFleetJobRouterAction_, toggleAutomationAction_,
-				  toggleProbeAction_, toggleToolLibraryAction_,
-				  toggleWorkOffsetsAction_},
 		toggleHeightMapAction_,
 		resetCanvasCompartmentsAction_);
 

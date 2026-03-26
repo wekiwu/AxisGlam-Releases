@@ -18,26 +18,31 @@ void NightLightOverlay::buildForm(QFormLayout *form) {
 	widthSpin_->setRange(60.0, 200.0);
 	widthSpin_->setDecimals(1);
 	widthSpin_->setSuffix(QStringLiteral(" mm"));
+	widthSpin_->setToolTip(QStringLiteral("Overall width of the night light"));
 	form->addRow(QStringLiteral("Width:"), widthSpin_);
 
 	heightSpin_ = new QDoubleSpinBox(this);
 	heightSpin_->setRange(60.0, 200.0);
 	heightSpin_->setDecimals(1);
 	heightSpin_->setSuffix(QStringLiteral(" mm"));
+	heightSpin_->setToolTip(QStringLiteral("Overall height of the night light"));
 	form->addRow(QStringLiteral("Height:"), heightSpin_);
 
 	shapeCombo_ = new QComboBox(this);
 	shapeCombo_->addItems({QStringLiteral("Moon"), QStringLiteral("Star"),
 						   QStringLiteral("Cloud"), QStringLiteral("Cat"),
 						   QStringLiteral("House")});
+	shapeCombo_->setToolTip(QStringLiteral("Outline shape of the night light"));
 	form->addRow(QStringLiteral("Shape:"), shapeCombo_);
 
 	cutoutCombo_ = new QComboBox(this);
 	cutoutCombo_->addItems({QStringLiteral("Stars"), QStringLiteral("Dots"),
 							QStringLiteral("Hearts"), QStringLiteral("Lines")});
+	cutoutCombo_->setToolTip(QStringLiteral("Decorative cutout pattern"));
 	form->addRow(QStringLiteral("Cutouts:"), cutoutCombo_);
 
 	baseCheck_ = new QCheckBox(QStringLiteral("Include stand base"), this);
+	baseCheck_->setToolTip(QStringLiteral("Generate a stand base for the night light"));
 	form->addRow(baseCheck_);
 
 	connect(widthSpin_, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &GeneratorOverlay::schedulePreviewUpdate);

@@ -18,26 +18,31 @@ void TeaLightOverlay::buildForm(QFormLayout *form) {
 	diaSpin_->setRange(40.0, 120.0);
 	diaSpin_->setDecimals(1);
 	diaSpin_->setSuffix(QStringLiteral(" mm"));
+	diaSpin_->setToolTip(QStringLiteral("Overall holder diameter"));
 	form->addRow(QStringLiteral("Diameter:"), diaSpin_);
 
 	heightSpin_ = new QDoubleSpinBox(this);
 	heightSpin_->setRange(30.0, 100.0);
 	heightSpin_->setDecimals(1);
 	heightSpin_->setSuffix(QStringLiteral(" mm"));
+	heightSpin_->setToolTip(QStringLiteral("Overall holder height"));
 	form->addRow(QStringLiteral("Height:"), heightSpin_);
 
 	sidesSpin_ = new QSpinBox(this);
 	sidesSpin_->setRange(4, 12);
+	sidesSpin_->setToolTip(QStringLiteral("Number of sides"));
 	form->addRow(QStringLiteral("Sides:"), sidesSpin_);
 
 	wallPatternCombo_ = new QComboBox(this);
 	wallPatternCombo_->addItems({QStringLiteral("Hearts"), QStringLiteral("Stars"),
 								 QStringLiteral("Swirl"), QStringLiteral("Geometric"),
 								 QStringLiteral("Tree")});
+	wallPatternCombo_->setToolTip(QStringLiteral("Decorative wall pattern"));
 	form->addRow(QStringLiteral("Wall pattern:"), wallPatternCombo_);
 
 	baseCombo_ = new QComboBox(this);
 	baseCombo_->addItems({QStringLiteral("Solid"), QStringLiteral("Vented")});
+	baseCombo_->setToolTip(QStringLiteral("Base style (solid or vented)"));
 	form->addRow(QStringLiteral("Base:"), baseCombo_);
 
 	connect(diaSpin_, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &GeneratorOverlay::schedulePreviewUpdate);

@@ -1665,6 +1665,30 @@ void MainWindow::setToolActionsEnabled(bool enabled) {
 	if (generateNestingOrnamentAction_) generateNestingOrnamentAction_->setEnabled(true);
 	if (generateGeodesicOrnamentAction_) generateGeodesicOrnamentAction_->setEnabled(true);
 
+	// Jewelry & Wearables
+	if (generateEarringAction_) generateEarringAction_->setEnabled(true);
+	if (generatePendantAction_) generatePendantAction_->setEnabled(true);
+	if (generateRingAction_) generateRingAction_->setEnabled(true);
+	if (generateBraceletAction_) generateBraceletAction_->setEnabled(true);
+	if (generateBroochAction_) generateBroochAction_->setEnabled(true);
+	if (generateHairCombAction_) generateHairCombAction_->setEnabled(true);
+	if (generateCharmSetAction_) generateCharmSetAction_->setEnabled(true);
+	if (generateTiaraAction_) generateTiaraAction_->setEnabled(true);
+	if (generateBoloTieAction_) generateBoloTieAction_->setEnabled(true);
+	if (generateCollarNecklaceAction_) generateCollarNecklaceAction_->setEnabled(true);
+
+	// Games
+	if (generateBoardGameAction_) generateBoardGameAction_->setEnabled(true);
+	if (generateChessSetAction_) generateChessSetAction_->setEnabled(true);
+
+	// Lighting
+	if (generateChandelierAction_) generateChandelierAction_->setEnabled(true);
+	if (generateLampshadeAction_) generateLampshadeAction_->setEnabled(true);
+	if (generateLanternAction_) generateLanternAction_->setEnabled(true);
+	if (generateLightBoxAction_) generateLightBoxAction_->setEnabled(true);
+	if (generateNightLightAction_) generateNightLightAction_->setEnabled(true);
+	if (generateTeaLightAction_) generateTeaLightAction_->setEnabled(true);
+
 	if (addPolygonAction_) addPolygonAction_->setEnabled(enabled);
 
 	if (toolOffsetAction_) {
