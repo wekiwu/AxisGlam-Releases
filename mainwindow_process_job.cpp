@@ -1927,28 +1927,6 @@ void MainWindow::processJob(bool pauseAtEnd) {
 
 			}
 
-			// Temp diagnostic: dump parsed preview segments to AppData
-			{
-				const QString logDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-				QDir().mkpath(logDir);
-				QFile dump(logDir + "/preview_segs_dump.txt");
-				if (dump.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
-					QTextStream ts(&dump);
-					ts << "=== Preview segments: " << segs.size() << " ===\n";
-					ts << "gcodeActive length: " << gcodeActive.size() << " chars\n\n";
-					for (int i = 0; i < segs.size(); ++i) {
-						const auto &s = segs[i];
-						ts << QString("[%1] a(%2,%3)->b(%4,%5) rapid=%6 laserOn=%7 S=%8 layer=%9 op=%10\n")
-							.arg(i)
-							.arg(s.a.x(), 0, 'f', 3).arg(s.a.y(), 0, 'f', 3)
-							.arg(s.b.x(), 0, 'f', 3).arg(s.b.y(), 0, 'f', 3)
-							.arg(s.rapid).arg(s.laserOn).arg(s.powerS)
-							.arg(s.layer)
-							.arg(int(s.layerOp));
-					}
-					dump.close();
-				}
-			}
 
 			// Anchor handling: if the first segment is a rapid move starting at
 
@@ -5805,7 +5783,12 @@ void MainWindow::processJob(bool pauseAtEnd) {
 			const int spacing = 12;
 			const int availableW = std::max(320, viewerWithDrawer->width() - (2 * margin));
 			const int availableH = std::max(280, viewerWithDrawer->height() - panelHeight - (2 * margin));
+			// Start overlays below the preview canvas header (camera row + origin row)
 			int yOffset = margin;
+			if (previewView && previewView->isVisible()) {
+				const QPoint previewTopLeft = previewView->mapTo(viewerWithDrawer, QPoint(0, 0));
+				yOffset = std::max(margin, previewTopLeft.y() + margin);
+			}
 
 			auto positionWidget = [&](QWidget *widget) {
 				if (!widget || !widget->isVisible()) return;
@@ -5838,8 +5821,12 @@ void MainWindow::processJob(bool pauseAtEnd) {
 				warnRow->setMaximumWidth(availableW);
 				warnRow->adjustSize();
 				const int x = (viewerWithDrawer->width() - warnRow->width()) / 2;
-				const int y = warnMargin;
-				warnRow->move(x, y);
+				int warnY = warnMargin;
+				if (previewView && previewView->isVisible()) {
+					const QPoint previewTopLeft = previewView->mapTo(viewerWithDrawer, QPoint(0, 0));
+					warnY = std::max(warnMargin, previewTopLeft.y() + warnMargin);
+				}
+				warnRow->move(x, warnY);
 			}
 		};
 

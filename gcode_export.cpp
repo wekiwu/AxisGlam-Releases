@@ -1117,27 +1117,6 @@ GcodeResult generateGrblLaserGcode(const SvgDocument &doc, const GcodeSettings &
 
 	out.gcode = lines.join('\n') + "\n";
 
-	// Temp diagnostic: dump ALL generated gcode to AppData for troubleshooting
-	{
-		const QString logDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-		QDir().mkpath(logDir);
-		QFile dump(logDir + "/gcode_dump.txt");
-		if (dump.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
-			QTextStream ts(&dump);
-			ts << "=== Generated G-code (ALL " << lines.size() << " lines) ===\n";
-			ts << "Shapes: " << doc.shapes.size() << " Layers: " << doc.layers.size() << "\n";
-			ts << "invertY=" << s.invertY << " mmPerSvgUnit=" << s.mmPerSvgUnit << "\n";
-			ts << "startFrom=" << int(s.startFrom) << " jobOrigin=" << int(s.jobOrigin) << "\n";
-			ts << "coordOffset=(" << s.coordOffsetX << ", " << s.coordOffsetY << ")\n";
-			ts << "useAbsolute=" << s.useAbsolute << "\n";
-			ts << "enableArcOptimize=" << s.enableArcOptimize << "\n";
-			ts << "maxContinuousLaserOnSec=" << s.maxContinuousLaserOnSec << "\n\n";
-			for (int i = 0; i < lines.size(); ++i) {
-				ts << lines[i] << "\n";
-			}
-			dump.close();
-		}
-	}
 
 	// Height-map surface compensation: post-process all G1 moves to insert Z
 	if (s.heightMapCompensation && s.heightMapData) {
