@@ -1573,6 +1573,52 @@ MainWindow::MainWindow() {
 
 
 
+	// Right-click drag-to-layer: highlight swatch on hover, assign layer on drop.
+	preview_->onLayerDragMove = [this](const QPoint &globalPos) {
+		if (!layerPaletteBar_) return;
+		for (auto it = layerSwatchHoverMap_.begin(); it != layerSwatchHoverMap_.end(); ++it) {
+			auto *btn = qobject_cast<QToolButton *>(it.key());
+			if (!btn) continue;
+			const QRect btnGlobal = QRect(btn->mapToGlobal(QPoint(0, 0)), btn->size());
+			const bool over = btnGlobal.contains(globalPos);
+			btn->setProperty("layerDragHover", over);
+			btn->style()->unpolish(btn);
+			btn->style()->polish(btn);
+			btn->update();
+		}
+	};
+	preview_->onLayerDragDrop = [this](const QVector<int> &shapeIndices, const QPoint &globalPos) -> bool {
+		if (!layerPaletteBar_ || shapeIndices.isEmpty()) return false;
+		int targetLayer = -1;
+		for (auto it = layerSwatchHoverMap_.begin(); it != layerSwatchHoverMap_.end(); ++it) {
+			auto *btn = qobject_cast<QToolButton *>(it.key());
+			if (!btn) continue;
+			const QRect btnGlobal = QRect(btn->mapToGlobal(QPoint(0, 0)), btn->size());
+			if (btnGlobal.contains(globalPos)) {
+				targetLayer = it.value();
+				break;
+			}
+		}
+		if (targetLayer < 0) return false;
+		// Temporarily set selection then call moveSelectionToLayer
+		if (preview_) preview_->setSelectedShapeIndices(shapeIndices);
+		moveSelectionToLayer(targetLayer);
+		statusBar()->showMessage(QString("Moved %1 shape(s) to layer %2").arg(shapeIndices.size()).arg(targetLayer + 1), 2000);
+		return true;
+	};
+	preview_->onLayerDragEnd = [this]() {
+		// Clear all swatch highlights
+		if (!layerPaletteBar_) return;
+		for (auto it = layerSwatchHoverMap_.begin(); it != layerSwatchHoverMap_.end(); ++it) {
+			auto *btn = qobject_cast<QToolButton *>(it.key());
+			if (!btn) continue;
+			btn->setProperty("layerDragHover", false);
+			btn->style()->unpolish(btn);
+			btn->style()->polish(btn);
+			btn->update();
+		}
+	};
+
 	// Right-click canvas context menu (selection/arrange/layers).
 
 	preview_->onPopulateContextMenu = [this](QMenu &menu, const QPoint &, const QPointF &) {

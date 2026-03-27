@@ -30,6 +30,12 @@ void SvgView::cancelGroupMove() {
 void SvgView::contextMenuEvent(QContextMenuEvent *event) {
 	if (!event) return;
 
+	// Suppress context menu during/after right-click drag-to-layer
+	if (layerDragPending_ || layerDragging_) {
+		event->accept();
+		return;
+	}
+
 	auto findSelectableItem = [](QGraphicsItem *item) -> QGraphicsItem * {
 		for (QGraphicsItem *cur = item; cur; cur = cur->parentItem()) {
 			if (cur->flags() & QGraphicsItem::ItemIsSelectable) {

@@ -307,8 +307,6 @@ void MainWindow::createTransformDock() {
 
 	layerBasicTypeCombo_->addItem(opTypeToDisplayName(laserapp::LayerOperationType::Engrave));
 
-	layerBasicTypeCombo_->addItem(QStringLiteral("Score"));
-
 	layerBasicTypeCombo_->addItem(opTypeToDisplayName(laserapp::LayerOperationType::Tool));
 
 	layerBasicTypeCombo_->addItem(opTypeToDisplayName(laserapp::LayerOperationType::Label));

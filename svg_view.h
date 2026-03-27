@@ -216,6 +216,18 @@ public:
 	// Called only when no QGraphicsItem handled the context menu event.
 	std::function<void(QMenu &, const QPoint &, const QPointF &)> onPopulateContextMenu;
 
+	// Called when user right-click drags selected shapes and releases.
+	// Parameters: shape indices, global cursor position at release.
+	// Return true if the drop was handled (e.g. dropped on a layer swatch).
+	std::function<bool(const QVector<int> &shapeIndices, const QPoint &globalPos)> onLayerDragDrop;
+
+	// Called during right-click drag to let the owner highlight drop targets.
+	// globalPos is the current cursor position.
+	std::function<void(const QPoint &globalPos)> onLayerDragMove;
+
+	// Called when right-click drag ends (regardless of whether drop was consumed).
+	std::function<void()> onLayerDragEnd;
+
 	bool hasValidSvg() const;
 
 	// Temporary overlay used for tool previews (e.g. Trace/Offset dialogs).
@@ -601,6 +613,15 @@ public:
 	QGraphicsPathItem *bezierPreview_ = nullptr;
 	QVector<QGraphicsEllipseItem *> bezierHandleItems_;
 	QVector<QGraphicsLineItem *> bezierHandleLines_;
+
+	// Right-click drag-to-layer state
+	bool layerDragPending_ = false;
+	bool layerDragging_ = false;
+	QPoint layerDragPressViewportPos_{0, 0};
+	QVector<int> layerDragShapeIndices_;
+	QPainterPath layerDragGhostPath_;     // Combined outline in scene coords
+	QPointF layerDragGhostOffset_{0, 0};  // Current global cursor offset for ghost
+	QGraphicsPathItem *layerDragGhostItem_ = nullptr;
 
 	// Process button overlay
 	class QPushButton *processButton_ = nullptr;

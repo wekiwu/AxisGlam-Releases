@@ -447,6 +447,9 @@ layerPaletteOverlay_ = new ThemedOverlayWidget(canvasContainer_);
 		"  border-radius: 6px; }"
 		"QToolButton:hover { background: rgba(64,180,255,0.08);"
 		"  border: 1px solid rgba(64,180,255,0.25); }"
+		"QToolButton[layerDragHover=\"true\"] { background: rgba(64,220,255,0.35);"
+		"  border: 2px solid rgba(64,220,255,0.8);"
+		"  border-radius: 6px; }"
 	));
 
 	if (layerPaletteCompactMode_) {
@@ -460,6 +463,9 @@ layerPaletteOverlay_ = new ThemedOverlayWidget(canvasContainer_);
 			"  border-radius: 5px; }"
 			"QToolButton:hover { background: rgba(64,180,255,0.08);"
 			"  border: 1px solid rgba(64,180,255,0.25); }"
+			"QToolButton[layerDragHover=\"true\"] { background: rgba(64,220,255,0.35);"
+			"  border: 2px solid rgba(64,220,255,0.8);"
+			"  border-radius: 5px; }"
 		));
 	}
 

@@ -337,6 +337,32 @@ void SvgView::mousePressEvent(QMouseEvent *event) {
 		}
 	}
 
+	// Right-click drag-to-layer: record press position for potential drag
+	if (event->button() == Qt::RightButton && structuredMode_ && tool_ == Tool::Select) {
+		// Select shape under cursor (same as contextMenuEvent does)
+		QGraphicsItem *hitRaw = itemAt(event->position().toPoint());
+		QGraphicsItem *hitSel = nullptr;
+		for (QGraphicsItem *cur = hitRaw; cur; cur = cur->parentItem()) {
+			if (cur->flags() & QGraphicsItem::ItemIsSelectable) {
+				hitSel = cur;
+				break;
+			}
+		}
+		if (hitSel) {
+			if (!hitSel->isSelected()) {
+				if (!(event->modifiers() & Qt::ControlModifier))
+					scene_.clearSelection();
+				hitSel->setSelected(true);
+			}
+			layerDragPending_ = true;
+			layerDragging_ = false;
+			layerDragPressViewportPos_ = event->position().toPoint();
+			layerDragShapeIndices_ = selectedShapeIndices();
+			event->accept();
+			return;
+		}
+	}
+
 	QGraphicsView::mousePressEvent(event);
 }
 
@@ -352,6 +378,60 @@ void SvgView::mouseMoveEvent(QMouseEvent *event) {
 		panLastViewportPos_ = now;
 		if (horizontalScrollBar()) horizontalScrollBar()->setValue(horizontalScrollBar()->value() - delta.x());
 		if (verticalScrollBar()) verticalScrollBar()->setValue(verticalScrollBar()->value() - delta.y());
+		event->accept();
+		return;
+	}
+	// Right-click drag-to-layer: detect drag threshold, create ghost, track cursor
+	if (event && layerDragPending_) {
+		if (!(event->buttons().testFlag(Qt::RightButton))) {
+			// Button released before threshold — cancel
+			layerDragPending_ = false;
+			layerDragging_ = false;
+			return;
+		}
+		const QPoint nowVp = event->position().toPoint();
+		const int dist = (nowVp - layerDragPressViewportPos_).manhattanLength();
+		if (!layerDragging_) {
+			if (dist < QApplication::startDragDistance()) {
+				event->accept();
+				return;
+			}
+			// Threshold crossed — start dragging
+			layerDragging_ = true;
+			viewport()->setCursor(Qt::DragMoveCursor);
+			// Build ghost path from selected shapes
+			layerDragGhostPath_ = QPainterPath();
+			if (hasStructuredDocCache_) {
+				for (int si : layerDragShapeIndices_) {
+					if (si >= 0 && si < structuredItems_.size() && structuredItems_[si]) {
+						const QRectF bounds = structuredItems_[si]->sceneBoundingRect();
+						layerDragGhostPath_.addRect(bounds);
+					}
+				}
+			}
+			// Create ghost overlay item
+			if (!layerDragGhostItem_) {
+				layerDragGhostItem_ = new QGraphicsPathItem();
+				scene_.addItem(layerDragGhostItem_);
+			}
+			QPen pen(QColor(120, 200, 255, 160), 1.5 * sceneUnitsPerPixel(), Qt::DashLine);
+			layerDragGhostItem_->setPen(pen);
+			layerDragGhostItem_->setBrush(QColor(120, 200, 255, 30));
+			layerDragGhostItem_->setPath(layerDragGhostPath_);
+			layerDragGhostItem_->setZValue(1e9);
+			layerDragGhostItem_->setVisible(true);
+		}
+		// Move ghost: offset from original position toward cursor
+		if (layerDragging_ && layerDragGhostItem_) {
+			const QPointF sceneNow = mapToScene(nowVp);
+			const QPointF scenePress = mapToScene(layerDragPressViewportPos_);
+			const QPointF delta = sceneNow - scenePress;
+			layerDragGhostItem_->setPos(delta);
+		}
+		// Notify owner for drop-target highlighting
+		if (layerDragging_ && onLayerDragMove) {
+			onLayerDragMove(mapToGlobal(nowVp));
+		}
 		event->accept();
 		return;
 	}
@@ -668,6 +748,39 @@ void SvgView::mouseMoveEvent(QMouseEvent *event) {
 void SvgView::mouseReleaseEvent(QMouseEvent *event) {
 	// Ignore synthesized mouse events during active touch gesture
 	if (touchActive_) {
+		event->accept();
+		return;
+	}
+	// Right-click drag-to-layer: complete or cancel
+	if (event && event->button() == Qt::RightButton && layerDragPending_) {
+		const bool wasDragging = layerDragging_;
+		// Clean up ghost
+		if (layerDragGhostItem_) {
+			scene_.removeItem(layerDragGhostItem_);
+			delete layerDragGhostItem_;
+			layerDragGhostItem_ = nullptr;
+		}
+		viewport()->unsetCursor();
+		layerDragPending_ = false;
+		layerDragging_ = false;
+		if (wasDragging) {
+			// Attempt drop
+			const QPoint globalPos = mapToGlobal(event->position().toPoint());
+			bool handled = false;
+			if (onLayerDragDrop) {
+				handled = onLayerDragDrop(layerDragShapeIndices_, globalPos);
+			}
+			if (onLayerDragEnd) onLayerDragEnd();
+			layerDragShapeIndices_.clear();
+			event->accept();
+			return;
+		}
+		// Was just a right-click (no drag) — let context menu fire
+		layerDragShapeIndices_.clear();
+		if (onLayerDragEnd) onLayerDragEnd();
+		// Re-trigger context menu for the right-click
+		QContextMenuEvent cme(QContextMenuEvent::Mouse, event->position().toPoint(), event->globalPosition().toPoint());
+		contextMenuEvent(&cme);
 		event->accept();
 		return;
 	}

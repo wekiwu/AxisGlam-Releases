@@ -192,9 +192,6 @@ void MainWindow::createToolCompartments() {
 void MainWindow:: createAdvancedLayerPropertiesCompartment() {
 		// Create the advanced layer properties as a floating overlay compartment
 		advancedLayerPropertiesCompartment_ = new AdvancedLayerPropertiesCompartment(canvasContainer_);
-		// Prevent canvas click-outside dismissal: the user explicitly opens/closes
-		// this panel via the Advanced button in the layer toolbar.
-		advancedLayerPropertiesCompartment_->setProperty("compartmentIgnoreDismiss", true);
 		// Set initial position before registration (will be overridden by saved state if it exists)
 		advancedLayerPropertiesCompartment_->move(632, 26);
 		

@@ -93,8 +93,8 @@ void LayerItemDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opt
 		}
 
 		painter->restore();
-	} else if (column == 6) {
-		// Column 6: visibility / lock icons area
+	} else if (column != 0) {
+		// Flags column: visibility / lock icons area
 		painter->save();
 		// draw background
 		if (option.state & QStyle::State_Selected) {
@@ -163,7 +163,7 @@ bool LayerItemDelegate::editorEvent(QEvent *event, QAbstractItemModel *model, co
 	QPointF clickPos = mouseEvent->position();
 
 	// Only respond to clicks in the icon column
-	if (index.column() == 6) {
+	if (index.column() != 0) {
 		// If cached rects are empty, compute fallback rects from option.rect
 		if (!cachedEyeButtonRect_.isValid() || !cachedLockButtonRect_.isValid()) {
 			const int padding = 6;
