@@ -425,8 +425,17 @@ bool PcbLayoutCanvas::exportGerber(const QString &outputDir, const QString &stem
 
 void PcbLayoutCanvas::wheelEvent(QWheelEvent *event)
 {
-    const double factor = event->angleDelta().y() > 0 ? 1.15 : 1.0 / 1.15;
+    const double steps = event->angleDelta().y() / 120.0;
+    if (std::abs(steps) < 1e-6) { event->accept(); return; }
+    const double factor = std::pow(1.15, steps);
+    // Anchor zoom to cursor position
+    const QPoint vp = event->position().toPoint();
+    const QPointF sceneBefore = mapToScene(vp);
     scale(factor, factor);
+    const QPointF sceneAfter = mapToScene(vp);
+    const QPointF delta = sceneAfter - sceneBefore;
+    translate(delta.x(), delta.y());
+    event->accept();
 }
 
 void PcbLayoutCanvas::keyPressEvent(QKeyEvent *event)

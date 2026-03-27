@@ -967,7 +967,10 @@ void SvgView::wheelEvent(QWheelEvent *event) {
 	}
 	const QPoint angleDelta = event->angleDelta();
 	if (angleDelta.y() != 0) {
-		const double factor = angleDelta.y() > 0 ? 1.15 : (1.0 / 1.15);
+		// Use proportional zoom so smooth-scroll trackpads (Linux libinput)
+		// produce fine-grained zoom instead of jumping a full step per tick.
+		const double steps = angleDelta.y() / 120.0;
+		const double factor = std::pow(1.15, steps);
 		// Zoom to cursor (keep scene point under mouse stable).
 		const QPoint vp = event->position().toPoint();
 		const QPointF sceneBefore = mapToScene(vp);
