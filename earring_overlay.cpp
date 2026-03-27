@@ -366,43 +366,155 @@ EarringPatterns EarringOverlay::buildPattern() const {
 
 	switch (pattern) {
 	case 1: { // ── Mandala ──
-		const int rings = density + 1;
-		const double spokeOff = rng.generateDouble() * 2.0 * M_PI / sym;
+		// Math-curve mandala using polar equations sampled at high resolution.
+		// Instead of blocky bezier approximations, each petal outline is a
+		// polar-coordinate curve evaluated at 60 sample points for genuinely
+		// smooth, organic contours.
+		//
+		// Petal profile: r(t) = rBase + height * cos^exponent(t*PI/2)
+		//   exponent < 1  → bulgy/organic, exponent > 1 → pointy
+		// Rose-curve scallop: r(θ) = R*(1 + depth*cos(N*θ))
+		// Superformula warp (patent expired 2020):
+		//   sf(φ) = (|cos(mφ/4)|^n2 + |sin(mφ/4)|^n3)^(-1/n1)
 
-		for (int s = 0; s < sym; ++s) {
-			const double a = 2.0 * M_PI * s / sym + spokeOff;
-			r.score.moveTo(0, 0);
-			r.score.lineTo(rx * 0.88 * qCos(a), ry * 0.88 * qSin(a));
+		const double spokeOff = rng.generateDouble() * 2.0 * M_PI / sym;
+		const int n = sym;
+		const double sector = 2.0 * M_PI / n;
+		const int S = 60; // sample points per petal contour — smooth curves
+
+		// ── Helper: trace one ring of petal cutouts ──
+		// Each petal is a polar arch: cos^exp profile sampled at S points.
+		// angFill = fraction of sector filled (0..1).
+		auto petalRing = [&](QPainterPath &tgt, int count, double rBase,
+		                     double rTip, double angOffset, double exp,
+		                     double angFill) {
+			const double ps = 2.0 * M_PI / count;
+			const double hw = ps * angFill * 0.5;
+			for (int p = 0; p < count; ++p) {
+				const double cen = ps * p + angOffset;
+				// Outer contour: sweep from left edge to right edge
+				for (int i = 0; i <= S; ++i) {
+					const double t = -1.0 + 2.0 * i / S;
+					const double th = cen + hw * t;
+					const double f = qPow(qMax(0.0, qCos(t * M_PI / 2.0)), exp);
+					const double rad = rBase + (rTip - rBase) * f;
+					if (i == 0)
+						tgt.moveTo(rx * rad * qCos(th), ry * rad * qSin(th));
+					else
+						tgt.lineTo(rx * rad * qCos(th), ry * rad * qSin(th));
+				}
+				// Inner arc: sweep back along rBase
+				for (int i = S; i >= 0; --i) {
+					const double t = -1.0 + 2.0 * i / S;
+					const double th = cen + hw * t;
+					tgt.lineTo(rx * rBase * qCos(th), ry * rBase * qSin(th));
+				}
+				tgt.closeSubpath();
+			}
+		};
+
+		// ── Score-line helper: petal outline (no fill) ──
+		auto petalScoreRing = [&](int count, double rBase, double rTip,
+		                          double angOffset, double exp, double angFill) {
+			const double ps = 2.0 * M_PI / count;
+			const double hw = ps * angFill * 0.5;
+			for (int p = 0; p < count; ++p) {
+				const double cen = ps * p + angOffset;
+				for (int i = 0; i <= S; ++i) {
+					const double t = -1.0 + 2.0 * i / S;
+					const double th = cen + hw * t;
+					const double f = qPow(qMax(0.0, qCos(t * M_PI / 2.0)), exp);
+					const double rad = rBase + (rTip - rBase) * f;
+					if (i == 0)
+						r.score.moveTo(rx * rad * qCos(th), ry * rad * qSin(th));
+					else
+						r.score.lineTo(rx * rad * qCos(th), ry * rad * qSin(th));
+				}
+				for (int i = S; i >= 0; --i) {
+					const double t = -1.0 + 2.0 * i / S;
+					const double th = cen + hw * t;
+					r.score.lineTo(rx * rBase * qCos(th), ry * rBase * qSin(th));
+				}
+				r.score.closeSubpath();
+			}
+		};
+
+		// ╔══════════════════════════════════════════════════╗
+		// ║  Ring 1 — Center rosette (ornate seed)          ║
+		// ╚══════════════════════════════════════════════════╝
+		// Double the petal count for an intricate starburst center.
+		// cos^3 = very pointed/spiky petals.
+		{
+			r.fillB.addEllipse(QPointF(0, 0), rx * 0.025, ry * 0.025);
+			const int cp = qMin(n * 2, 16);
+			petalRing(r.fillB, cp, 0.03, 0.11, spokeOff, 3.0, 0.82);
+			r.score.addEllipse(QPointF(0, 0), rx * 0.12, ry * 0.12);
 		}
 
-		for (int ring = 1; ring <= rings; ++ring) {
-			const double frac = static_cast<double>(ring) / (rings + 1);
-			const double ringRx = rx * frac;
-			const double ringRy = ry * frac;
-			r.score.addEllipse(QPointF(0, 0), ringRx, ringRy);
+		// ╔══════════════════════════════════════════════════╗
+		// ║  Ring 2 — Inner lotus petals (broad, organic)   ║
+		// ╚══════════════════════════════════════════════════╝
+		// Staggered from center rosette. cos^0.5 = very bulgy, rounded.
+		// These fill most of their sector, creating wide organic leaves.
+		petalRing(r.fillA, n, 0.14, 0.33, spokeOff + sector * 0.5, 0.5, 0.88);
+		r.score.addEllipse(QPointF(0, 0), rx * 0.34, ry * 0.34);
 
-			auto &tgt = (ring % 2 == 1) ? r.fillA : r.fillB;
-			const int petalCount = sym + rng.bounded(3);
-			const double petalLen = minR * (0.10 + density * 0.03 + rng.generateDouble() * 0.06);
-			const double spread = M_PI / (petalCount * (1.2 + rng.generateDouble() * 0.4));
-			const double ringOff = (ring % 2 == 0) ? (M_PI / petalCount) : 0.0;
-			for (int p = 0; p < petalCount; ++p) {
-				const double a = 2.0 * M_PI * p / petalCount + spokeOff + ringOff;
-				const double tipX = (ringRx + petalLen) * qCos(a);
-				const double tipY = (ringRy + petalLen) * qSin(a);
-				const double lx = ringRx * qCos(a - spread);
-				const double ly = ringRy * qSin(a - spread);
-				const double drx = ringRx * qCos(a + spread);
-				const double dry = ringRy * qSin(a + spread);
-				tgt.moveTo(lx, ly);
-				tgt.quadTo(tipX, tipY, drx, dry);
-				tgt.lineTo(lx, ly);
-				tgt.closeSubpath();
+		// ╔══════════════════════════════════════════════════╗
+		// ║  Ring 3 — Main large petals (dominant element)  ║
+		// ╚══════════════════════════════════════════════════╝
+		// cos^0.7 = broad but gently pointed. Largest cutouts.
+		petalRing(r.fillA, n, 0.36, 0.76, spokeOff, 0.7, 0.90);
+
+		// Nested petal score line inside each main petal (mandala layering).
+		// An inset echo of the petal shape at ~70% size.
+		petalScoreRing(n, 0.40, 0.68, spokeOff, 0.7, 0.72);
+
+		// ╔══════════════════════════════════════════════════╗
+		// ║  Ring 4 — Rose-curve scalloped border           ║
+		// ╚══════════════════════════════════════════════════╝
+		// Continuous wavy score line: r = R*(1 + d*cos(2n*θ))
+		// Creates delicate scallops between major rings.
+		{
+			const double R = 0.78;
+			const double d = 0.018;
+			const int waves = n * 2;
+			const int pts = waves * 30;
+			for (int i = 0; i <= pts; ++i) {
+				const double th = 2.0 * M_PI * i / pts + spokeOff;
+				const double rad = R * (1.0 + d * qCos(waves * th));
+				if (i == 0)
+					r.score.moveTo(rx * rad * qCos(th), ry * rad * qSin(th));
+				else
+					r.score.lineTo(rx * rad * qCos(th), ry * rad * qSin(th));
+			}
+			r.score.closeSubpath();
+		}
+
+		// ╔══════════════════════════════════════════════════╗
+		// ║  Ring 5 — Outer slim petals (narrow, staggered) ║
+		// ╚══════════════════════════════════════════════════╝
+		// cos^2.0 = pointed, narrow. Half-step stagger from main petals.
+		petalRing(r.fillB, n, 0.80, 0.91, spokeOff + sector * 0.5, 2.0, 0.78);
+		r.score.addEllipse(QPointF(0, 0), rx * 0.92, ry * 0.92);
+
+		// ╔══════════════════════════════════════════════════╗
+		// ║  Ring 6 — Accent dot ring                       ║
+		// ╚══════════════════════════════════════════════════╝
+		{
+			const double dotR = qMax(minR * 0.012, 0.4);
+			for (int d = 0; d < n * 2; ++d) {
+				const double a = 2.0 * M_PI * d / (n * 2) + spokeOff;
+				r.fillA.addEllipse(
+					QPointF(rx * 0.935 * qCos(a), ry * 0.935 * qSin(a)),
+					dotR, dotR);
 			}
 		}
 
-		const double dotR = minR * 0.08;
-		r.fillA.addEllipse(QPointF(0, 0), dotR, dotR);
+		// ╔══════════════════════════════════════════════════╗
+		// ║  Ring 7 — Outer border                          ║
+		// ╚══════════════════════════════════════════════════╝
+		r.score.addEllipse(QPointF(0, 0), rx * 0.96, ry * 0.96);
+
 		break;
 	}
 
