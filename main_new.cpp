@@ -30,11 +30,104 @@
 #include <QTranslator>
 #include <QLibraryInfo>
 
+// Qt GUI / Widgets for splash screen
+#include <QSplashScreen>
+#include <QPainter>
+#include <QPixmap>
+#include <QFont>
+#include <QLinearGradient>
+#include <QElapsedTimer>
+
 // Project headers - entry point dependencies
 #include "crash_handler.h"
 #include "autosave_helpers.h"
 #include "apply_futuristic_theme.h"
 #include "mainwindow.h"
+
+// ============================================================================
+// Splash Screen Helper
+// ============================================================================
+static QSplashScreen *createSplashScreen()
+{
+	const int w = 520, h = 320;
+	QPixmap pm(w, h);
+	pm.fill(QColor(24, 26, 32)); // Solid fill — transparent causes invisible splash on some compositors
+
+	QPainter p(&pm);
+	p.setRenderHint(QPainter::Antialiasing);
+
+	// Background: dark gradient
+	QLinearGradient bg(0, 0, 0, h);
+	bg.setColorAt(0.0, QColor(24, 26, 32));
+	bg.setColorAt(1.0, QColor(14, 15, 20));
+	p.setPen(Qt::NoPen);
+	p.setBrush(bg);
+	p.drawRect(0, 0, w, h);
+
+	// Subtle border
+	p.setPen(QPen(QColor(0, 200, 220, 60), 1));
+	p.setBrush(Qt::NoBrush);
+	p.drawRect(1, 1, w - 2, h - 2);
+
+	// Accent line
+	p.setPen(Qt::NoPen);
+	QLinearGradient accent(60, 0, w - 60, 0);
+	accent.setColorAt(0.0, QColor(0, 200, 220, 0));
+	accent.setColorAt(0.3, QColor(0, 200, 220, 180));
+	accent.setColorAt(0.7, QColor(0, 200, 220, 180));
+	accent.setColorAt(1.0, QColor(0, 200, 220, 0));
+	p.setBrush(accent);
+	p.drawRect(60, h / 2 + 18, w - 120, 2);
+
+	// App icon (embedded resource — always available)
+	{
+		QIcon icon(QStringLiteral(":/AxisGlam/AxisGlam128x128.ico"));
+		if (!icon.isNull()) {
+			const QPixmap iconPm = icon.pixmap(64, 64);
+			p.drawPixmap((w - 64) / 2, 40, iconPm);
+		}
+	}
+
+	// Title
+	QFont titleFont("Segoe UI", 28, QFont::Bold);
+	titleFont.setLetterSpacing(QFont::AbsoluteSpacing, 2.0);
+	p.setFont(titleFont);
+	p.setPen(QColor(240, 242, 248));
+	p.drawText(QRect(0, 110, w, 50), Qt::AlignCenter, "AxisGlam");
+
+	// Subtitle
+	QFont subFont("Segoe UI", 11);
+	p.setFont(subFont);
+	p.setPen(QColor(0, 200, 220, 200));
+	p.drawText(QRect(0, 158, w, 24), Qt::AlignCenter, "Precision Manufacturing Software");
+
+	// Version
+	QFont verFont("Segoe UI", 9);
+	p.setFont(verFont);
+	p.setPen(QColor(140, 144, 160));
+	p.drawText(QRect(0, h - 36, w, 20), Qt::AlignCenter,
+	           QStringLiteral("v%1").arg(QCoreApplication::applicationVersion()));
+
+	// Status message area (bottom)
+	p.setPen(QColor(100, 105, 120));
+	QFont statusFont("Segoe UI", 9);
+	p.setFont(statusFont);
+	p.drawText(QRect(0, h - 56, w, 20), Qt::AlignCenter, "Loading...");
+
+	p.end();
+
+	auto *splash = new QSplashScreen(pm);
+	splash->setWindowFlags(Qt::SplashScreen | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
+	return splash;
+}
+
+// Show a message on the splash and force it to the screen immediately.
+static void splashStatus(QSplashScreen *splash, const QString &msg)
+{
+	splash->showMessage(msg, Qt::AlignBottom | Qt::AlignHCenter, QColor(100, 105, 120));
+	splash->repaint();
+	QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+}
 
 // QUndoCommand method bodies that call into MainWindow
 #include "commands_impl.h"
@@ -105,6 +198,17 @@ int main(int argc, char **argv) {
 		app.setOrganizationName("AxisGlam");
 		app.setApplicationVersion("1.0.0");
 
+		// ── Splash screen (show ASAP before heavy init) ────────────────
+		QElapsedTimer splashTimer;
+		splashTimer.start();
+		QSplashScreen *splash = createSplashScreen();
+		splash->show();
+		splash->raise();
+		splash->activateWindow();
+		splash->repaint();
+		app.processEvents(QEventLoop::ExcludeUserInputEvents);
+		app.processEvents(QEventLoop::ExcludeUserInputEvents);
+
 		// App/taskbar icon (Windows/Linux): load from next-to-exe files if present.
 		// For Windows Explorer/pinned icon, also embed resources/windows/app_icon.ico via the .rc (see CMakeLists.txt).
 		{
@@ -132,6 +236,8 @@ int main(int argc, char **argv) {
 		// Ensure app data directory exists
 		const QString appDataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
 		QDir().mkpath(appDataDir);
+
+		splashStatus(splash, "Loading translations...");
 
 		// ── Load translations ────────────────────────────────────────────────
 		// 1. Load Qt's own built-in UI strings (buttons, dialogs, date pickers, etc.)
@@ -175,6 +281,8 @@ int main(int argc, char **argv) {
 			}
 		}
 		// ────────────────────────────────────────────────────────────────────
+
+		splashStatus(splash, "Applying theme...");
 
 		{
 			QSettings s("AxisGlam", "AxisGlam");
@@ -232,7 +340,13 @@ int main(int argc, char **argv) {
 			}
 		}
 
+		splashStatus(splash, "Initializing workspace...");
+
+		autosave_helpers::logAppEvent("Creating MainWindow");
 		MainWindow w;
+		autosave_helpers::logAppEvent("MainWindow created");
+
+		splashStatus(splash, "Preparing UI...");
 
 		// Window flags are set in the MainWindow constructor (mainwindow_init.cpp).
 		// Geometry is restored in restoreWindowStateOrDefault() (mainwindow_events.cpp).
@@ -244,6 +358,28 @@ int main(int argc, char **argv) {
 #else
 		w.showMaximized();
 #endif
+
+		// Signal the launcher process that the main window is ready.
+		// The launcher polls for this file and closes its splash screen.
+		{
+			const QString readyPath = QStandardPaths::writableLocation(QStandardPaths::TempLocation)
+			                          + QStringLiteral("/axisglam_splash_ready");
+			QFile f(readyPath);
+			if (f.open(QIODevice::WriteOnly))
+				f.close();
+		}
+
+		// Also close the in-process splash (for direct launch without the launcher)
+		// Ensure splash stays visible for at least 2 seconds total so it
+		// doesn't just flash.  Pump events while we wait so the main window
+		// can finish painting underneath.
+		static constexpr qint64 kMinSplashMs = 2000;
+		while (splashTimer.elapsed() < kMinSplashMs) {
+			app.processEvents(QEventLoop::AllEvents, 50);
+		}
+		splash->close();
+		delete splash;
+		splash = nullptr;
 
 		autosave_helpers::logAppEvent(QString("MainWindow shown. visible=%1, active=%2")
 			.arg(w.isVisible())

@@ -1233,7 +1233,35 @@ endif()
 # Optional app icon (Windows):
 # - If AxisGlam/AxisGlam128x128.ico exists, embed it into AxisGlam.exe (Explorer + pinned shortcut icon)
 # - If resources/windows/app_icon.png exists, copy it next to the executable (used by runtime window icon fallback)
-set_target_properties(LaserApp PROPERTIES OUTPUT_NAME "AxisGlam")
+set(_USE_LAUNCHER FALSE)
+if(NOT _ANDROID_BUILD AND NOT _WASM_BUILD AND NOT _IOS_BUILD AND NOT APPLE)
+    set(_USE_LAUNCHER TRUE)
+endif()
+
+if(_USE_LAUNCHER)
+    # Main app gets a suffixed name; the launcher takes the user-facing name.
+    set_target_properties(LaserApp PROPERTIES OUTPUT_NAME "AxisGlam_app")
+
+    # Lightweight splash-screen launcher — links only Qt6::Core/Gui/Widgets
+    # so it starts in milliseconds before the heavy app loads.
+    add_executable(AxisGlamLauncher launcher_main.cpp resources.qrc)
+    target_link_libraries(AxisGlamLauncher PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets)
+    set_target_properties(AxisGlamLauncher PROPERTIES
+        OUTPUT_NAME "AxisGlam"
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+    )
+    if(WIN32)
+        # Embed the same icon into the launcher so Explorer shows the right icon
+        set(_launcher_icon_rc "${CMAKE_CURRENT_SOURCE_DIR}/resources/windows/laserapp.rc")
+        if(EXISTS "${_launcher_icon_rc}")
+            target_sources(AxisGlamLauncher PRIVATE "${_launcher_icon_rc}")
+        endif()
+    endif()
+else()
+    # No launcher: the main app IS the user-facing binary.
+    set_target_properties(LaserApp PROPERTIES OUTPUT_NAME "AxisGlam")
+endif()
+
 if(WIN32)
     set(_laserapp_icon_ico "${CMAKE_CURRENT_SOURCE_DIR}/AxisGlam.ico")
     set(_laserapp_icon_rc  "${CMAKE_CURRENT_SOURCE_DIR}/resources/windows/laserapp.rc")

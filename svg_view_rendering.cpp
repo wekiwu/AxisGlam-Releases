@@ -189,19 +189,17 @@ bool SvgView::eventFilter(QObject *watched, QEvent *event) {
 			// Pinch zoom (anchored to pinch center in scene coords)
 			if (touchLastDistance_ > 10.0 && dist > 10.0) {
 				qreal sf = dist / touchLastDistance_;
-				if (std::isfinite(sf) && sf > 0.5 && sf < 2.0) {
-					// Accelerate to make pinch feel responsive, then clamp
-					if (sf > 1.0) sf = 1.0 + (sf - 1.0) * 2.0;
-					else           sf = 1.0 - (1.0 - sf) * 2.0;
-					sf = std::clamp(sf, 0.2, 5.0);
-					if (sf > 0.01 && sf < 100.0) {
-						// Scene point under pinch center (using updated xf after pan)
-						const QTransform inv = xf.inverted();
-						const QPointF sceneCenter = inv.map(center);
-						xf.translate(sceneCenter.x(), sceneCenter.y());
-						xf.scale(sf, sf);
-						xf.translate(-sceneCenter.x(), -sceneCenter.y());
-					}
+				// Dead zone: ignore micro-jitter from touch hardware
+				if (std::abs(sf - 1.0) < 0.005)
+					sf = 1.0;
+				sf = std::clamp(sf, 0.8, 1.25);
+				if (std::isfinite(sf) && std::abs(sf - 1.0) > 1e-4) {
+					// Scene point under pinch center (using updated xf after pan)
+					const QTransform inv = xf.inverted();
+					const QPointF sceneCenter = inv.map(center);
+					xf.translate(sceneCenter.x(), sceneCenter.y());
+					xf.scale(sf, sf);
+					xf.translate(-sceneCenter.x(), -sceneCenter.y());
 				}
 			}
 
@@ -253,10 +251,20 @@ bool SvgView::event(QEvent *event) {
 
 	// Native gesture events (Linux libinput / Wayland trackpad pinch-to-zoom)
 	if (event->type() == QEvent::NativeGesture) {
+		// Skip if touch handler already owns the zoom
+		if (touchActive_ && touchPanning_) {
+			event->accept();
+			return true;
+		}
 		QNativeGestureEvent *nge = static_cast<QNativeGestureEvent *>(event);
 		if (nge->gestureType() == Qt::ZoomNativeGesture) {
 			const qreal scaleDelta = nge->value(); // e.g. 0.1 = 10% zoom in
-			const qreal factor = 1.0 + scaleDelta;
+			// Dead zone: ignore trackpad noise
+			if (std::abs(scaleDelta) < 0.005) {
+				event->accept();
+				return true;
+			}
+			const qreal factor = std::clamp(1.0 + scaleDelta, 0.8, 1.25);
 			if (std::isfinite(factor) && factor > 0.01 && factor < 100.0) {
 				const QPoint vp = nge->position().toPoint();
 				const QPointF sceneBefore = mapToScene(vp);
@@ -276,6 +284,11 @@ bool SvgView::event(QEvent *event) {
 
 	// Qt gesture fallback (works better on some desktop trackpads)
 	if (event->type() == QEvent::Gesture) {
+		// Skip if touch handler already owns the zoom
+		if (touchActive_ && touchPanning_) {
+			event->accept();
+			return true;
+		}
 		QGestureEvent *ge = static_cast<QGestureEvent *>(event);
 		if (QGesture *g = ge->gesture(Qt::PinchGesture)) {
 			QPinchGesture *pg = static_cast<QPinchGesture *>(g);
@@ -293,7 +306,12 @@ bool SvgView::event(QEvent *event) {
 				}
 				pinchLastScaleFactor_ = sf;
 
-				if (std::isfinite(inc) && inc > 1e-6) {
+				// Dead zone + clamp for smooth output
+				if (std::abs(inc - 1.0) < 0.005)
+					inc = 1.0;
+				inc = std::clamp(inc, 0.8, 1.25);
+
+				if (std::isfinite(inc) && std::abs(inc - 1.0) > 1e-4) {
 					const QPointF centerWidget = pg->centerPoint();
 					const QPoint vp = centerWidget.toPoint();
 					const QPointF sceneBefore = mapToScene(vp);

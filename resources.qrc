@@ -1,6 +1,7 @@
 <!DOCTYPE RCC>
 <RCC version="1.0">
     <qresource prefix="/">
+        <file>AxisGlam/AxisGlam128x128.ico</file>
         <file>icons/connection.svg</file>
         <file>icons/jogging.svg</file>
         <file>icons/commands.svg</file>
