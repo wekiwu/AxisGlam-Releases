@@ -330,27 +330,27 @@ static QPainterPath cl2PolysToPainterPath(const Clipper2Lib::Paths64 &paths)
     return result;
 }
 
-QPainterPath main_helpers::safeSimplify(const QPainterPath &path)
+QPainterPath safeSimplify(const QPainterPath &path)
 {
     using namespace Clipper2Lib;
     return cl2PolysToPainterPath(Union(pathToCl2Polys(path), FillRule::NonZero));
 }
 
-QPainterPath main_helpers::safeDiff(const QPainterPath &subject, const QPainterPath &clip)
+QPainterPath safeDiff(const QPainterPath &subject, const QPainterPath &clip)
 {
     using namespace Clipper2Lib;
     return cl2PolysToPainterPath(
         Difference(pathToCl2Polys(subject), pathToCl2Polys(clip), FillRule::EvenOdd));
 }
 
-QPainterPath main_helpers::safeIntersect(const QPainterPath &subject, const QPainterPath &clip)
+QPainterPath safeIntersect(const QPainterPath &subject, const QPainterPath &clip)
 {
     using namespace Clipper2Lib;
     return cl2PolysToPainterPath(
         Intersect(pathToCl2Polys(subject), pathToCl2Polys(clip), FillRule::EvenOdd));
 }
 
-QPainterPath main_helpers::safeUnite(const QPainterPath &a, const QPainterPath &b)
+QPainterPath safeUnite(const QPainterPath &a, const QPainterPath &b)
 {
     using namespace Clipper2Lib;
     Paths64 combined = pathToCl2Polys(a);
@@ -359,7 +359,7 @@ QPainterPath main_helpers::safeUnite(const QPainterPath &a, const QPainterPath &
     return cl2PolysToPainterPath(Union(combined, FillRule::EvenOdd));
 }
 
-QPainterPath main_helpers::safeClipOpenPaths(const QPainterPath &openPaths, const QPainterPath &clip)
+QPainterPath safeClipOpenPaths(const QPainterPath &openPaths, const QPainterPath &clip)
 {
     using namespace Clipper2Lib;
     // Tessellate the closed clip shape to polygons (handles bezier ellipses, etc.)
