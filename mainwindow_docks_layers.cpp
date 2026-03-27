@@ -61,7 +61,7 @@ void MainWindow::createLayersDock() {
 		"QWidget#LayersOverlay { background: transparent; border: none; }");
 
 	layersDock_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
-	layersDock_->setMinimumWidth(396);  // Layer(~80) + Type(72) + Mode(48) + Speed(55) + Power(55) + Passes(44) + Flags(40) + padding
+	layersDock_->setMinimumWidth(460);  // Layer(stretch) + Type(80) + Mode(52) + Speed(62) + Power(62) + Passes(50) + Flags(46) + padding
 
 
 	auto *container = layersDock_;
@@ -118,14 +118,14 @@ void MainWindow::createLayersDock() {
 
 	layersTable_->setSelectionMode(QAbstractItemView::SingleSelection);
 
-	// Initial column widths — snug for inline widgets
-	layersTable_->setColumnWidth(1, 72);  // Type
-	layersTable_->setColumnWidth(2, 48);  // Mode
-	layersTable_->setColumnWidth(3, 55);  // Speed
-	layersTable_->setColumnWidth(4, 55);  // Power
-	layersTable_->setColumnWidth(5, 44);  // Passes
-	layersTable_->setColumnWidth(6, 82);  // Machine
-	layersTable_->setColumnWidth(7, 40);  // Flags
+	// Initial column widths
+	layersTable_->setColumnWidth(1, 80);  // Type
+	layersTable_->setColumnWidth(2, 52);  // Mode
+	layersTable_->setColumnWidth(3, 62);  // Speed
+	layersTable_->setColumnWidth(4, 62);  // Power
+	layersTable_->setColumnWidth(5, 50);  // Passes
+	layersTable_->setColumnWidth(6, 86);  // Machine
+	layersTable_->setColumnWidth(7, 46);  // Flags
 	{
 		// Eye+lock icon combo in flags column header
 		auto *flagsHeader = new QTableWidgetItem();
@@ -2958,7 +2958,7 @@ void MainWindow::syncLayersUiFromDoc() {
 				}
 				layersTable_->setColumnHidden(6, totalConnected <= 1);
 				// Grow dock width when Machine column is visible
-				layersDock_->setMinimumWidth(totalConnected > 1 ? 480 : 396);
+				layersDock_->setMinimumWidth(totalConnected > 1 ? 546 : 460);
 				if (cameraDockWidget_)
 					cameraDockWidget_->updateMachineList(connectedLabels);
 			}
