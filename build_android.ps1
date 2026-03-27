@@ -221,7 +221,8 @@ write-host ''
 # Supported env vars:
 #   ANDROID_KEYSTORE or KEYSTORE: absolute path to keystore file
 #   KEY_ALIAS: key alias inside keystore (fallback: wekiwu)
-#   KEY_PASS or ANDROID_KEY_PASSWORD: keystore password (required to sign)
+#   KEYSTORE_PASS or ANDROID_KEYSTORE_PASSWORD: keystore password
+#   KEY_PASS or ANDROID_KEY_PASSWORD: key password (falls back to keystore password)
 
 # Candidate keystore locations (env > repo-local > common system paths)
 $keystoreCandidates = @()
@@ -232,8 +233,26 @@ $keystoreCandidates += 'C:\keystore\user.keystore','D:\keystore\user.keystore'
 $KEYSTORE = $keystoreCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
 
 $KEY_ALIAS = if ($env:KEY_ALIAS) { $env:KEY_ALIAS } else { 'wekiwu' }
-# Prefer explicit KEY_PASS env var, fallback to common Android env var name
-$KEY_PASS = if ($env:KEY_PASS) { $env:KEY_PASS } elseif ($env:ANDROID_KEY_PASSWORD) { $env:ANDROID_KEY_PASSWORD } else { $null }
+# Support separate keystore and key passwords.
+$KEYSTORE_PASS = if ($env:KEYSTORE_PASS) {
+    $env:KEYSTORE_PASS
+} elseif ($env:ANDROID_KEYSTORE_PASSWORD) {
+    $env:ANDROID_KEYSTORE_PASSWORD
+} elseif ($env:KEY_PASS) {
+    $env:KEY_PASS
+} elseif ($env:ANDROID_KEY_PASSWORD) {
+    $env:ANDROID_KEY_PASSWORD
+} else {
+    $null
+}
+
+$KEY_PASS = if ($env:KEY_PASS) {
+    $env:KEY_PASS
+} elseif ($env:ANDROID_KEY_PASSWORD) {
+    $env:ANDROID_KEY_PASSWORD
+} else {
+    $KEYSTORE_PASS
+}
 
 $UNSIGNED_APK  = Join-Path $BUILD_DIR "android-build\build\outputs\apk\release\android-build-release-unsigned.apk"
 $ALIGNED_APK   = Join-Path $BUILD_DIR "aligned-new.apk"
@@ -259,6 +278,18 @@ if (-not (Test-Path $KEYSTORE)) {
     exit 0
 }
 
+if ([string]::IsNullOrWhiteSpace($KEYSTORE_PASS)) {
+    write-host "`nERROR: Missing keystore password." -ForegroundColor Red
+    write-host "Set KEYSTORE_PASS (or ANDROID_KEYSTORE_PASSWORD)." -ForegroundColor Yellow
+    exit 1
+}
+
+if ([string]::IsNullOrWhiteSpace($KEY_PASS)) {
+    write-host "`nERROR: Missing key password." -ForegroundColor Red
+    write-host "Set KEY_PASS (or ANDROID_KEY_PASSWORD), or leave it unset to reuse KEYSTORE_PASS." -ForegroundColor Yellow
+    exit 1
+}
+
 write-host "`nZipaligning APK..." -ForegroundColor Yellow
 & $ZIPALIGN -f 4 $UNSIGNED_APK $ALIGNED_APK
 if ($LASTEXITCODE -ne 0) {
@@ -268,9 +299,12 @@ if ($LASTEXITCODE -ne 0) {
 write-host "  [OK] Aligned: $ALIGNED_APK" -ForegroundColor Green
 
 write-host "`nSigning APK..." -ForegroundColor Yellow
-& $APKSIGNER sign --ks $KEYSTORE --ks-key-alias $KEY_ALIAS --ks-pass "pass:$KEY_PASS" --key-pass "pass:$KEY_PASS" --out $SIGNED_APK $ALIGNED_APK
+& $APKSIGNER sign --ks $KEYSTORE --ks-key-alias $KEY_ALIAS --ks-pass "pass:$KEYSTORE_PASS" --key-pass "pass:$KEY_PASS" --out $SIGNED_APK $ALIGNED_APK
 if ($LASTEXITCODE -ne 0) {
     write-host "ERROR: apksigner failed" -ForegroundColor Red
+    write-host "Hint: This often means alias/password mismatch." -ForegroundColor Yellow
+    write-host "  KEY_ALIAS=$KEY_ALIAS" -ForegroundColor Yellow
+    write-host "  Ensure KEYSTORE_PASS matches the keystore and KEY_PASS matches alias '$KEY_ALIAS'." -ForegroundColor Yellow
     exit 1
 }
 write-host "  [OK] Signed: $SIGNED_APK" -ForegroundColor Green

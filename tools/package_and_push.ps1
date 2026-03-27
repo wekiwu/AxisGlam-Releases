@@ -49,6 +49,18 @@ $ErrorActionPreference = "Stop"
 $env:GH_PAGER = "cat"
 $env:NO_COLOR = "1"
 
+# Android signing defaults (can be overridden by pre-set environment variables)
+$defaultKeystore = "C:\keystore\user.keystore"
+if (-not $env:KEYSTORE -and -not $env:ANDROID_KEYSTORE -and (Test-Path $defaultKeystore)) {
+    $env:KEYSTORE = $defaultKeystore
+}
+if (-not $env:KEYSTORE_PASS -and -not $env:ANDROID_KEYSTORE_PASSWORD) {
+    $env:KEYSTORE_PASS = "Ihaveacar2006"
+}
+if (-not $env:KEY_PASS -and -not $env:ANDROID_KEY_PASSWORD) {
+    $env:KEY_PASS = "Ihaveacar2006"
+}
+
 $ProjectRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $ServerRoot = Join-Path $ProjectRoot "server\AxisGlam-Server"
 $Timestamp = Get-Date -Format "yyyyMMdd-HHmmss"
