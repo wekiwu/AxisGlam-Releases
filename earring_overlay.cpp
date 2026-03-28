@@ -49,7 +49,7 @@ void EarringOverlay::buildForm(QFormLayout *form) {
 	hookHoleSpin_->setDecimals(1);
 	hookHoleSpin_->setSuffix(QStringLiteral(" mm"));
 	hookHoleSpin_->setToolTip(QStringLiteral("Hole for earring hook or jump ring"));
-	form->addRow(QStringLiteral("Hook hole \xC3\x98:"), hookHoleSpin_);
+	form->addRow(QString::fromUtf8("Hook hole \u00D8:"), hookHoleSpin_);
 
 	symmetrySpin_ = new QSpinBox(this);
 	symmetrySpin_->setRange(1, 12);
@@ -89,7 +89,7 @@ void EarringOverlay::buildForm(QFormLayout *form) {
 	seedSpin_->setRange(0, 9999);
 	seedSpin_->setToolTip(QStringLiteral("Design seed \u2014 each number creates a unique pattern"));
 	seedLay->addWidget(seedSpin_, 1);
-	randomizeBtn_ = new QPushButton(QStringLiteral("\xF0\x9F\x8E\xB2"), seedRow);
+	randomizeBtn_ = new QPushButton(QString::fromUtf8("\U0001F3B2"), seedRow);
 	randomizeBtn_->setFixedWidth(32);
 	randomizeBtn_->setToolTip(QStringLiteral("Randomize \u2014 click for a new design"));
 	seedLay->addWidget(randomizeBtn_);
@@ -123,10 +123,21 @@ void EarringOverlay::buildForm(QFormLayout *form) {
 	patRotSpin_ = new QDoubleSpinBox(this);
 	patRotSpin_->setRange(0.0, 360.0);
 	patRotSpin_->setDecimals(1);
-	patRotSpin_->setSuffix(QStringLiteral("\xC2\xB0"));
+	patRotSpin_->setSuffix(QString::fromUtf8("\u00B0"));
 	patRotSpin_->setWrapping(true);
 	patRotSpin_->setToolTip(QStringLiteral("Rotate the pattern inside the outline"));
 	form->addRow(QStringLiteral("Pat. rotation:"), patRotSpin_);
+
+	wallWidthSpin_ = new QDoubleSpinBox(this);
+	wallWidthSpin_->setRange(0.8, 6.0);
+	wallWidthSpin_->setDecimals(1);
+	wallWidthSpin_->setSingleStep(0.5);
+	wallWidthSpin_->setSuffix(QStringLiteral(" mm"));
+	wallWidthSpin_->setToolTip(QStringLiteral("Thickness of the border and walls between cutouts\n"
+		"Thinner = more delicate / more open space\n"
+		"Thicker = sturdier / less open space\n"
+		"Minimum recommended: 1.0 mm for wood"));
+	form->addRow(QStringLiteral("Wall width:"), wallWidthSpin_);
 
 	inlayCombo_ = new QComboBox(this);
 	inlayCombo_->addItems({QStringLiteral("None"), QStringLiteral("2-Color"), QStringLiteral("3-Color")});
@@ -142,7 +153,8 @@ void EarringOverlay::buildForm(QFormLayout *form) {
 
 	// Connections
 	for (auto *sb : {widthSpin_, heightSpin_, hookHoleSpin_,
-					 patScaleSpin_, patOffXSpin_, patOffYSpin_, patRotSpin_})
+					 patScaleSpin_, patOffXSpin_, patOffYSpin_, patRotSpin_,
+					 wallWidthSpin_})
 		connect(sb, qOverload<double>(&QDoubleSpinBox::valueChanged),
 				this, &GeneratorOverlay::schedulePreviewUpdate);
 	for (auto *isb : {symmetrySpin_, seedSpin_, densitySpin_})
@@ -176,6 +188,7 @@ void EarringOverlay::loadSettings(QSettings &s) {
 	patRotSpin_->setValue(s.value(kb + "patRot", 0.0).toDouble());
 	mirrorPairCheck_->setChecked(s.value(kb + "mirrorPair", true).toBool());
 	inlayCombo_->setCurrentIndex(std::clamp(s.value(kb + "inlay", 0).toInt(), 0, 2));
+	wallWidthSpin_->setValue(s.value(kb + "wallWidthMm", 2.5).toDouble());
 }
 
 void EarringOverlay::saveSettings(QSettings &s) {
@@ -194,6 +207,13 @@ void EarringOverlay::saveSettings(QSettings &s) {
 	s.setValue(kb + "patRot", patRotSpin_->value());
 	s.setValue(kb + "mirrorPair", mirrorPairCheck_->isChecked());
 	s.setValue(kb + "inlay", inlayCombo_->currentIndex());
+	s.setValue(kb + "wallWidthMm", wallWidthSpin_->value());
+}
+
+// ── Wall width getter ───────────────────────────────────────────────
+
+double EarringOverlay::wallWidth() const {
+	return wallWidthSpin_->value();
 }
 
 // ── Geometry helpers ────────────────────────────────────────────────
@@ -341,6 +361,69 @@ static QPainterPath clipScoreToOutline(const QPainterPath &score,
 	return result;
 }
 
+// ── Inset a closed path inward by a uniform distance ────────────────
+// Used to create a border margin inside the earring outline.
+// Works by computing per-vertex inward normals on the flattened polygon
+// and offsetting each vertex along the bisector of adjacent edge normals.
+
+static QPainterPath insetPath(const QPainterPath &path, double insetMm) {
+	if (insetMm <= 0.0 || path.isEmpty()) return path;
+	const QList<QPolygonF> polys = path.toSubpathPolygons();
+	QPainterPath result;
+	for (const QPolygonF &poly : polys) {
+		int n = poly.size();
+		if (n < 3) continue;
+		// Skip duplicate closing vertex
+		auto ptDist = [](const QPointF &a, const QPointF &b) {
+			return qSqrt((a.x()-b.x())*(a.x()-b.x()) + (a.y()-b.y())*(a.y()-b.y()));
+		};
+		if (n > 1 && ptDist(poly.first(), poly.last()) < 0.01)
+			n--;
+		if (n < 3) continue;
+
+		// Signed area: positive = CW in screen coords, negative = CCW
+		double area2 = 0;
+		for (int i = 0; i < n; i++) {
+			const QPointF &a = poly[i];
+			const QPointF &b = poly[(i + 1) % n];
+			area2 += a.x() * b.y() - b.x() * a.y();
+		}
+		// Inward normal direction depends on winding
+		const double sign = (area2 > 0) ? -1.0 : 1.0;
+
+		QPolygonF insetPoly;
+		for (int i = 0; i < n; i++) {
+			const QPointF &prev = poly[(i - 1 + n) % n];
+			const QPointF &curr = poly[i];
+			const QPointF &next = poly[(i + 1) % n];
+			QPointF d1 = curr - prev;
+			QPointF d2 = next - curr;
+			double l1 = qSqrt(d1.x() * d1.x() + d1.y() * d1.y());
+			double l2 = qSqrt(d2.x() * d2.x() + d2.y() * d2.y());
+			if (l1 < 1e-9 || l2 < 1e-9) { insetPoly << curr; continue; }
+			d1 /= l1;
+			d2 /= l2;
+			// Inward normals for each edge
+			QPointF n1(sign * d1.y(), -sign * d1.x());
+			QPointF n2(sign * d2.y(), -sign * d2.x());
+			// Bisector of adjacent normals
+			QPointF bis = n1 + n2;
+			double lb = qSqrt(bis.x() * bis.x() + bis.y() * bis.y());
+			if (lb < 1e-9) { insetPoly << curr; continue; }
+			bis /= lb;
+			// Miter distance; clamp at sharp angles to avoid huge spikes
+			double cosHalf = qMax(0.25, n1.x() * bis.x() + n1.y() * bis.y());
+			double offset = insetMm / cosHalf;
+			insetPoly << (curr + bis * offset);
+		}
+		if (insetPoly.size() >= 3) {
+			result.addPolygon(insetPoly);
+			result.closeSubpath();
+		}
+	}
+	return result;
+}
+
 // ── Seed-driven interior patterns ───────────────────────────────────
 
 EarringPatterns EarringOverlay::buildPattern() const {
@@ -355,9 +438,9 @@ EarringPatterns EarringOverlay::buildPattern() const {
 	const int density = densitySpin_->value();
 	const int seed = seedSpin_->value();
 	const double scl = (style == 0) ? 0.50 : 0.55;
-	const double rx = w / 2.0 * scl;
-	const double ry = h / 2.0 * scl;
-	const double minR = qMin(rx, ry);
+	double rx = w / 2.0 * scl;
+	double ry = h / 2.0 * scl;
+	double minR = qMin(rx, ry);
 	const double patCy = (style == 0) ? h * 0.08 : 0.0;
 
 	QRandomGenerator rng(static_cast<quint32>(seed));
@@ -366,154 +449,173 @@ EarringPatterns EarringOverlay::buildPattern() const {
 
 	switch (pattern) {
 	case 1: { // ── Mandala ──
-		// Math-curve mandala using polar equations sampled at high resolution.
-		// Instead of blocky bezier approximations, each petal outline is a
-		// polar-coordinate curve evaluated at 60 sample points for genuinely
-		// smooth, organic contours.
+		// Boho laser-cut earring: concentric inset rings sliced by radial
+		// rib bridges at a global set of angles.  Inner bands use fewer
+		// ribs (always a divisor of n) so petals stay large.  All inner-
+		// band ribs align with a subset of outer-band ribs — the classic
+		// mandala lattice look.
 		//
-		// Petal profile: r(t) = rBase + height * cos^exponent(t*PI/2)
-		//   exponent < 1  → bulgy/organic, exponent > 1 → pointy
-		// Rose-curve scallop: r(θ) = R*(1 + depth*cos(N*θ))
-		// Superformula warp (patent expired 2020):
-		//   sf(φ) = (|cos(mφ/4)|^n2 + |sin(mφ/4)|^n3)^(-1/n1)
+		// No stagger — visual interest comes from the changing petal count
+		// across bands and the contour-following petal shapes.
 
-		const double spokeOff = rng.generateDouble() * 2.0 * M_PI / sym;
+		const QPainterPath outline = buildOutline();
+		const double ww = wallWidth();
 		const int n = sym;
-		const double sector = 2.0 * M_PI / n;
-		const int S = 60; // sample points per petal contour — smooth curves
 
-		// ── Helper: trace one ring of petal cutouts ──
-		// Each petal is a polar arch: cos^exp profile sampled at S points.
-		// angFill = fraction of sector filled (0..1).
-		auto petalRing = [&](QPainterPath &tgt, int count, double rBase,
-		                     double rTip, double angOffset, double exp,
-		                     double angFill) {
-			const double ps = 2.0 * M_PI / count;
-			const double hw = ps * angFill * 0.5;
-			for (int p = 0; p < count; ++p) {
-				const double cen = ps * p + angOffset;
-				// Outer contour: sweep from left edge to right edge
-				for (int i = 0; i <= S; ++i) {
-					const double t = -1.0 + 2.0 * i / S;
-					const double th = cen + hw * t;
-					const double f = qPow(qMax(0.0, qCos(t * M_PI / 2.0)), exp);
-					const double rad = rBase + (rTip - rBase) * f;
-					if (i == 0)
-						tgt.moveTo(rx * rad * qCos(th), ry * rad * qSin(th));
-					else
-						tgt.lineTo(rx * rad * qCos(th), ry * rad * qSin(th));
-				}
-				// Inner arc: sweep back along rBase
-				for (int i = S; i >= 0; --i) {
-					const double t = -1.0 + 2.0 * i / S;
-					const double th = cen + hw * t;
-					tgt.lineTo(rx * rBase * qCos(th), ry * rBase * qSin(th));
-				}
-				tgt.closeSubpath();
+		// ── 1. Polygon centroid (area-weighted) ──
+		QPointF ctr;
+		{
+			const QList<QPolygonF> polys = outline.toSubpathPolygons();
+			const QPolygonF *best = nullptr;
+			for (const QPolygonF &p : polys)
+				if (!best || p.size() > best->size()) best = &p;
+			if (!best || best->size() < 3) break;
+			const QPolygonF &poly = *best;
+			double A = 0, cx = 0, cy = 0;
+			for (int i = 0, nv = poly.size() - 1; i < nv; ++i) {
+				double cross = poly[i].x() * poly[i+1].y()
+				             - poly[i+1].x() * poly[i].y();
+				A += cross;
+				cx += (poly[i].x() + poly[i+1].x()) * cross;
+				cy += (poly[i].y() + poly[i+1].y()) * cross;
 			}
+			if (qAbs(A) < 1e-6) break;
+			ctr = QPointF(cx / (3.0 * A), cy / (3.0 * A));
+		}
+
+		// ── 2. Find max usable inset depth ──
+		double maxUsable = ww;
+		for (double d = ww + 0.3; d < 80.0; d += 0.3) {
+			QPainterPath p = insetPath(outline, d);
+			if (p.isEmpty()) break;
+			QRectF bb = p.boundingRect();
+			if (bb.width() < kMinHoleDiaMm || bb.height() < kMinHoleDiaMm)
+				break;
+			maxUsable = d;
+		}
+		double avail = maxUsable - ww;
+		if (avail < kMinHoleDiaMm + ww) break;
+
+		// ── 3. Band layout (density → number of concentric rings) ──
+		int numBands = qMax(1, qMin(5, density));
+		double cellDepth;
+		while (numBands > 1) {
+			cellDepth = (avail - (numBands - 1) * ww) / numBands;
+			if (cellDepth >= kMinHoleDiaMm + ww) break;
+			--numBands;
+		}
+		cellDepth = (avail - qMax(0, numBands - 1) * ww) / numBands;
+		if (cellDepth < kMinHoleDiaMm) break;
+
+		// ── 4. Global rib angles + divisor cascade ──
+		const double ribBase = -M_PI_2;   // first rib points up (hook)
+		const double farR = outline.boundingRect().width()
+		                  + outline.boundingRect().height();
+		const double hw = ww / 2.0;
+
+		// Descending divisors of n (≥ 2), for harmonic rib reduction
+		QVector<int> divisors;
+		for (int d = n; d >= 2; --d)
+			if (n % d == 0) divisors.push_back(d);
+		// For primes (only divisor is n itself), add n/2, n/3 fallbacks
+		if (divisors.size() == 1) {
+			int h = qMax(2, n / 2);
+			if (!divisors.contains(h)) divisors.push_back(h);
+			int t = qMax(2, n / 3);
+			if (!divisors.contains(t)) divisors.push_back(t);
+			std::sort(divisors.begin(), divisors.end(), std::greater<int>());
+		}
+
+		// Build bridge set for a given rib count (subset of global angles)
+		auto makeBridges = [&](int bandN) {
+			QPainterPath br;
+			for (int s = 0; s < bandN; ++s) {
+				double ang = ribBase + s * 2.0 * M_PI / bandN;
+				double dx = qCos(ang), dy = qSin(ang);
+				double nx = -dy, ny = dx;
+				QPainterPath strip;
+				strip.moveTo(ctr.x() + nx * hw - dx * farR,
+				             ctr.y() + ny * hw - dy * farR);
+				strip.lineTo(ctr.x() + nx * hw + dx * farR,
+				             ctr.y() + ny * hw + dy * farR);
+				strip.lineTo(ctr.x() - nx * hw + dx * farR,
+				             ctr.y() - ny * hw + dy * farR);
+				strip.lineTo(ctr.x() - nx * hw - dx * farR,
+				             ctr.y() - ny * hw - dy * farR);
+				strip.closeSubpath();
+				br.addPath(strip);
+			}
+			return br;
 		};
 
-		// ── Score-line helper: petal outline (no fill) ──
-		auto petalScoreRing = [&](int count, double rBase, double rTip,
-		                          double angOffset, double exp, double angFill) {
-			const double ps = 2.0 * M_PI / count;
-			const double hw = ps * angFill * 0.5;
-			for (int p = 0; p < count; ++p) {
-				const double cen = ps * p + angOffset;
-				for (int i = 0; i <= S; ++i) {
-					const double t = -1.0 + 2.0 * i / S;
-					const double th = cen + hw * t;
-					const double f = qPow(qMax(0.0, qCos(t * M_PI / 2.0)), exp);
-					const double rad = rBase + (rTip - rBase) * f;
-					if (i == 0)
-						r.score.moveTo(rx * rad * qCos(th), ry * rad * qSin(th));
-					else
-						r.score.lineTo(rx * rad * qCos(th), ry * rad * qSin(th));
-				}
-				for (int i = S; i >= 0; --i) {
-					const double t = -1.0 + 2.0 * i / S;
-					const double th = cen + hw * t;
-					r.score.lineTo(rx * rBase * qCos(th), ry * rBase * qSin(th));
-				}
-				r.score.closeSubpath();
+		// ── 5. Generate petal cells per band ──
+		for (int bi = 0; bi < numBands; ++bi) {
+			double outerDist = ww + bi * (cellDepth + ww);
+			double innerDist = outerDist + cellDepth;
+
+			QPainterPath outerRing = insetPath(outline, outerDist);
+			QPainterPath innerRing = insetPath(outline, innerDist);
+			if (outerRing.isEmpty() || innerRing.isEmpty()) continue;
+
+			// Approximate circumference of inner ring
+			double innerCirc = 0;
+			{
+				const QList<QPolygonF> polys = innerRing.toSubpathPolygons();
+				for (const QPolygonF &p : polys)
+					for (int i = 0; i < p.size() - 1; ++i) {
+						double ddx = p[i+1].x() - p[i].x();
+						double ddy = p[i+1].y() - p[i].y();
+						innerCirc += qSqrt(ddx * ddx + ddy * ddy);
+					}
 			}
-		};
 
-		// ╔══════════════════════════════════════════════════╗
-		// ║  Ring 1 — Center rosette (ornate seed)          ║
-		// ╚══════════════════════════════════════════════════╝
-		// Double the petal count for an intricate starburst center.
-		// cos^3 = very pointed/spiky petals.
-		{
-			r.fillB.addEllipse(QPointF(0, 0), rx * 0.025, ry * 0.025);
-			const int cp = qMin(n * 2, 16);
-			petalRing(r.fillB, cp, 0.03, 0.11, spokeOff, 3.0, 0.82);
-			r.score.addEllipse(QPointF(0, 0), rx * 0.12, ry * 0.12);
-		}
+			// Each cell needs ≥ (ww + kMinHoleDiaMm) of arc at inner ring
+			int maxRibs = qMax(2, static_cast<int>(
+				innerCirc / (ww + kMinHoleDiaMm)));
 
-		// ╔══════════════════════════════════════════════════╗
-		// ║  Ring 2 — Inner lotus petals (broad, organic)   ║
-		// ╚══════════════════════════════════════════════════╝
-		// Staggered from center rosette. cos^0.5 = very bulgy, rounded.
-		// These fill most of their sector, creating wide organic leaves.
-		petalRing(r.fillA, n, 0.14, 0.33, spokeOff + sector * 0.5, 0.5, 0.88);
-		r.score.addEllipse(QPointF(0, 0), rx * 0.34, ry * 0.34);
-
-		// ╔══════════════════════════════════════════════════╗
-		// ║  Ring 3 — Main large petals (dominant element)  ║
-		// ╚══════════════════════════════════════════════════╝
-		// cos^0.7 = broad but gently pointed. Largest cutouts.
-		petalRing(r.fillA, n, 0.36, 0.76, spokeOff, 0.7, 0.90);
-
-		// Nested petal score line inside each main petal (mandala layering).
-		// An inset echo of the petal shape at ~70% size.
-		petalScoreRing(n, 0.40, 0.68, spokeOff, 0.7, 0.72);
-
-		// ╔══════════════════════════════════════════════════╗
-		// ║  Ring 4 — Rose-curve scalloped border           ║
-		// ╚══════════════════════════════════════════════════╝
-		// Continuous wavy score line: r = R*(1 + d*cos(2n*θ))
-		// Creates delicate scallops between major rings.
-		{
-			const double R = 0.78;
-			const double d = 0.018;
-			const int waves = n * 2;
-			const int pts = waves * 30;
-			for (int i = 0; i <= pts; ++i) {
-				const double th = 2.0 * M_PI * i / pts + spokeOff;
-				const double rad = R * (1.0 + d * qCos(waves * th));
-				if (i == 0)
-					r.score.moveTo(rx * rad * qCos(th), ry * rad * qSin(th));
-				else
-					r.score.lineTo(rx * rad * qCos(th), ry * rad * qSin(th));
+			// Pick largest harmonic divisor that fits
+			int bandN = 0;
+			for (int d : divisors) {
+				if (d <= maxRibs) { bandN = d; break; }
 			}
-			r.score.closeSubpath();
-		}
+			if (bandN < 2) continue; // can't fit even 2 ribs → skip band
 
-		// ╔══════════════════════════════════════════════════╗
-		// ║  Ring 5 — Outer slim petals (narrow, staggered) ║
-		// ╚══════════════════════════════════════════════════╝
-		// cos^2.0 = pointed, narrow. Half-step stagger from main petals.
-		petalRing(r.fillB, n, 0.80, 0.91, spokeOff + sector * 0.5, 2.0, 0.78);
-		r.score.addEllipse(QPointF(0, 0), rx * 0.92, ry * 0.92);
+			QPainterPath bandBridges = makeBridges(bandN);
 
-		// ╔══════════════════════════════════════════════════╗
-		// ║  Ring 6 — Accent dot ring                       ║
-		// ╚══════════════════════════════════════════════════╝
-		{
-			const double dotR = qMax(minR * 0.012, 0.4);
-			for (int d = 0; d < n * 2; ++d) {
-				const double a = 2.0 * M_PI * d / (n * 2) + spokeOff;
-				r.fillA.addEllipse(
-					QPointF(rx * 0.935 * qCos(a), ry * 0.935 * qSin(a)),
-					dotR, dotR);
+			// Band = annular area between the two rings
+			QPainterPath band = outerRing.subtracted(innerRing);
+			if (band.isEmpty()) continue;
+
+			// Subtract rib bridges → petal cells
+			QPainterPath cells = band.subtracted(bandBridges);
+			if (cells.isEmpty()) continue;
+
+			// Validate each cell individually
+			const QList<QPolygonF> cellPolys = cells.toSubpathPolygons();
+			for (const QPolygonF &poly : cellPolys) {
+				if (poly.size() < 3) continue;
+				QPainterPath onePetal;
+				onePetal.addPolygon(poly);
+				onePetal.closeSubpath();
+				QRectF bb = onePetal.boundingRect();
+				if (bb.width() < kMinHoleDiaMm ||
+				    bb.height() < kMinHoleDiaMm) continue;
+				auto &tgt = (bi % 2 == 0) ? r.fillA : r.fillB;
+				tgt.addPath(onePetal);
 			}
 		}
 
-		// ╔══════════════════════════════════════════════════╗
-		// ║  Ring 7 — Outer border                          ║
-		// ╚══════════════════════════════════════════════════╝
-		r.score.addEllipse(QPointF(0, 0), rx * 0.96, ry * 0.96);
+		// ── 6. Center cutout (circle) ──
+		{
+			QPainterPath cp = insetPath(outline, maxUsable);
+			if (!cp.isEmpty()) {
+				QRectF cb = cp.boundingRect();
+				QPointF cc = cb.center();
+				double cR = qMin(cb.width(), cb.height()) * 0.45;
+				if (cR >= kMinHoleDiaMm * 0.5)
+					r.fillB.addEllipse(cc, cR, cR);
+			}
+		}
 
 		break;
 	}
@@ -863,7 +965,9 @@ EarringPatterns EarringOverlay::buildPattern() const {
 	}
 	} // end switch
 
-	if (patCy != 0.0) {
+	// Shift radial patterns down for teardrop shape (does not apply to
+	// outline-conforming patterns like Mandala which use buildOutline()).
+	if (patCy != 0.0 && pattern != 1) {
 		QTransform t;
 		t.translate(0, patCy);
 		r.score = t.map(r.score);
@@ -895,12 +999,13 @@ QPainterPath EarringOverlay::buildEarringPath() const {
 		pat.fillB = ux.map(pat.fillB);
 	}
 
-	// Clip to outline
-	pat.score = clipScoreToOutline(pat.score, outline);
+	// Clip to inset outline (pattern fills earring minus border)
+	QPainterPath inset = insetPath(outline, wallWidth());
+	pat.score = clipScoreToOutline(pat.score, inset);
 	if (!pat.fillA.isEmpty())
-		pat.fillA = outline.intersected(pat.fillA);
+		pat.fillA = inset.intersected(pat.fillA);
 	if (!pat.fillB.isEmpty())
-		pat.fillB = outline.intersected(pat.fillB);
+		pat.fillB = inset.intersected(pat.fillB);
 
 	QPainterPath fillAll;
 	fillAll.addPath(pat.fillA);
@@ -908,11 +1013,11 @@ QPainterPath EarringOverlay::buildEarringPath() const {
 
 	QPainterPath combined;
 	const int inlay = inlayCombo_->currentIndex();
-	if (inlay > 0 && !fillAll.isEmpty()) {
+	if (!fillAll.isEmpty()) {
+		// Always use boolean subtraction for accurate preview
 		combined.addPath(outline.subtracted(fillAll));
 	} else {
 		combined.addPath(outline);
-		combined.addPath(fillAll);
 	}
 
 	if (styleCombo_->currentIndex() == 3) {
@@ -1050,6 +1155,7 @@ void EarringOverlay::commitToCanvas() {
 
 	// Build geometry
 	QPainterPath outline = buildOutline();
+	QPainterPath insetOutline = insetPath(outline, wallWidth());
 	QPainterPath hookHole = buildHookHole();
 	auto pat = buildPattern();
 
@@ -1078,7 +1184,7 @@ void EarringOverlay::commitToCanvas() {
 	// intersected(), and collect the clean results.  Because each input is a
 	// single simple polygon, the intersection result is also a single simple
 	// polygon — no bridges.
-	auto clipFillToOutline = [&outline](const QPainterPath &fill) -> QVector<QPainterPath> {
+	auto clipFillToOutline = [&insetOutline](const QPainterPath &fill) -> QVector<QPainterPath> {
 		QVector<QPainterPath> result;
 		const QList<QPolygonF> polys = fill.toSubpathPolygons();
 		for (const QPolygonF &poly : polys) {
@@ -1086,7 +1192,7 @@ void EarringOverlay::commitToCanvas() {
 			QPainterPath onePoly;
 			onePoly.addPolygon(poly);
 			onePoly.closeSubpath();
-			QPainterPath clipped = outline.intersected(onePoly);
+			QPainterPath clipped = insetOutline.intersected(onePoly);
 			if (clipped.isEmpty()) continue;
 			// Decompose the clipped result too — intersection of two simple
 			// polygons can produce at most one contour, but be defensive.
@@ -1102,12 +1208,20 @@ void EarringOverlay::commitToCanvas() {
 		return result;
 	};
 
-	pat.score = clipScoreToOutline(pat.score, outline);
+	pat.score = clipScoreToOutline(pat.score, insetOutline);
 	QVector<QPainterPath> clippedFillA, clippedFillB;
 	if (!pat.fillA.isEmpty())
 		clippedFillA = clipFillToOutline(pat.fillA);
 	if (!pat.fillB.isEmpty())
 		clippedFillB = clipFillToOutline(pat.fillB);
+
+	// Merge all clipped fills and boolean-subtract from outline so the
+	// laser traces each shared edge exactly once (no double-cutting).
+	QPainterPath mergedFills;
+	for (const QPainterPath &sp : clippedFillA) mergedFills.addPath(sp);
+	for (const QPainterPath &sp : clippedFillB) mergedFills.addPath(sp);
+	QPainterPath cutBody = mergedFills.isEmpty()
+		? outline : outline.subtracted(mergedFills);
 
 	// Score: pattern score + leaf veins
 	QPainterPath scorePath = pat.score;
@@ -1145,29 +1259,18 @@ void EarringOverlay::commitToCanvas() {
 		tRight.translate(spacing / 2.0, 0);
 		tRight.scale(-1, 1);
 
-		// Cut layer: outline + hook hole (+ fill contour holes for inlay)
-		addShape(tLeft.map(outline), layers[0]);
-		addShape(tRight.map(outline), layers[0]);
+		// Cut layer: body (outline with cell cutout holes) + hook hole
+		addShape(tLeft.map(cutBody), layers[0]);
+		addShape(tRight.map(cutBody), layers[0]);
 		addShape(tLeft.map(hookHole), layers[0]);
 		addShape(tRight.map(hookHole), layers[0]);
-		if (inlay > 0) {
-			addShapes(clippedFillA, tLeft, layers[0]);
-			addShapes(clippedFillB, tLeft, layers[0]);
-			addShapes(clippedFillA, tRight, layers[0]);
-			addShapes(clippedFillB, tRight, layers[0]);
-		}
 
 		// Score layer
 		addScoreShape(tLeft.map(scorePath), layers[1]);
 		addScoreShape(tRight.map(scorePath), layers[1]);
 
-		// Fill / inlay layers (always use clipped fills)
-		if (inlay == 0) {
-			addShapes(clippedFillA, tLeft, layers[2]);
-			addShapes(clippedFillB, tLeft, layers[2]);
-			addShapes(clippedFillA, tRight, layers[2]);
-			addShapes(clippedFillB, tRight, layers[2]);
-		} else {
+		// Inlay layers (pieces cut from separate material)
+		if (inlay > 0) {
 			QTransform tInlayL;
 			tInlayL.translate(-spacing / 2.0, inlayYOff);
 			QTransform tInlayR;
@@ -1186,26 +1289,15 @@ void EarringOverlay::commitToCanvas() {
 			}
 		}
 	} else {
-		// Cut layer: outline + hook hole (+ fill contour holes for inlay)
-		addShape(outline, layers[0]);
+		// Cut layer: body (outline with cell cutout holes) + hook hole
+		addShape(cutBody, layers[0]);
 		addShape(hookHole, layers[0]);
-		if (inlay > 0) {
-			for (const QPainterPath &sp : clippedFillA)
-				addShape(sp, layers[0]);
-			for (const QPainterPath &sp : clippedFillB)
-				addShape(sp, layers[0]);
-		}
 
 		// Score layer
 		addScoreShape(scorePath, layers[1]);
 
-		// Fill / inlay layers (always use clipped fills)
-		if (inlay == 0) {
-			for (const QPainterPath &sp : clippedFillA)
-				addShape(sp, layers[2]);
-			for (const QPainterPath &sp : clippedFillB)
-				addShape(sp, layers[2]);
-		} else {
+		// Inlay layers (pieces cut from separate material)
+		if (inlay > 0) {
 			QTransform tInlay;
 			tInlay.translate(0, inlayYOff);
 			if (inlay == 1) {

@@ -28,7 +28,7 @@ public:
 protected:
 	QString generatorTitle() const override { return QStringLiteral("EARRING"); }
 	QString settingsKeyBase() const override { return QStringLiteral("Generators/Earring/"); }
-	int overlayWidth() const override { return 300; }
+	int overlayWidth() const override { return 380; }
 	QColor accentColor() const override { return QColor(220, 170, 60); }
 
 	void buildForm(QFormLayout *form) override;
@@ -38,6 +38,10 @@ protected:
 	void commitToCanvas() override;
 
 private:
+	static constexpr double kMinHoleDiaMm = 1.0;   // min hole diameter a laser can cut reliably
+
+	double wallWidth() const;  // user-set wall/border thickness (mm)
+
 	QPainterPath buildEarringPath() const;
 	QPainterPath buildOutline() const;
 	QPainterPath buildHookHole() const;
@@ -56,6 +60,7 @@ private:
 	QDoubleSpinBox *patOffXSpin_ = nullptr;  // Pattern X offset (mm)
 	QDoubleSpinBox *patOffYSpin_ = nullptr;  // Pattern Y offset (mm)
 	QDoubleSpinBox *patRotSpin_ = nullptr;   // Pattern rotation (degrees)
+	QDoubleSpinBox *wallWidthSpin_ = nullptr; // Border & wall thickness (mm)
 	QComboBox *inlayCombo_ = nullptr;       // None, 2-Color, 3-Color
 	QCheckBox *mirrorPairCheck_ = nullptr;
 };
