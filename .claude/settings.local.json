@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(ls -la /home/glammy/Documents/GitHub/Axis/*.h)",
+      "Bash(wc -l /home/glammy/Documents/GitHub/Axis/*.cpp /home/glammy/Documents/GitHub/Axis/*.h)"
+    ]
+  }
+}

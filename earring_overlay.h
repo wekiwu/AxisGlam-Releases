@@ -47,10 +47,11 @@ private:
 	QPainterPath buildHookHole() const;
 	EarringPatterns buildPattern() const;
 
-	QComboBox *styleCombo_ = nullptr;       // Teardrop, Geometric, Hoop, Leaf, Chandelier
+	QComboBox *styleCombo_ = nullptr;       // Teardrop, Geometric, Hoop, Leaf, Chandelier, Crescent Moon, Butterfly, Fan
 	QDoubleSpinBox *widthSpin_ = nullptr;
 	QDoubleSpinBox *heightSpin_ = nullptr;
 	QDoubleSpinBox *hookHoleSpin_ = nullptr;
+	QDoubleSpinBox *hookHoleYSpin_ = nullptr;  // Hook hole Y offset (mm)
 	QSpinBox *symmetrySpin_ = nullptr;      // Rotational symmetry count
 	QComboBox *patternCombo_ = nullptr;     // None, Mandala, Starburst, Gears, Floral, Filigree, Cutouts, Lattice
 	QSpinBox *seedSpin_ = nullptr;          // Seed for pattern variation
