@@ -1412,7 +1412,7 @@ if(NOT _ANDROID_BUILD AND NOT _WASM_BUILD)
     endif()
     target_include_directories(GrblControllerTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     if(TARGET Qt6::Core AND TARGET Qt6::Network)
-        target_link_libraries(GrblControllerTests PRIVATE Qt6::Core Qt6::Network)
+        target_link_libraries(GrblControllerTests PRIVATE Qt6::Core Qt6::Network Qt6::Gui Qt6::Widgets)
     endif()
 
     # Developer-only tests for G-code parser
@@ -1476,6 +1476,14 @@ if(NOT _ANDROID_BUILD AND NOT _WASM_BUILD)
             xcs_import.cpp
             dxf_import.cpp
             gcode_export.cpp
+            gcode_vector_export.cpp
+            gcode_raster_export.cpp
+            gcode_raster_modes.cpp
+            gcode_path_optimizer.cpp
+            gcode_raster_optimizer.cpp
+            height_map.cpp
+            height_map_compensator.cpp
+            app_utils.cpp
             wobble_effects.cpp
             cylinder_correction.cpp
             penbox.cpp
@@ -1493,6 +1501,14 @@ if(NOT _ANDROID_BUILD AND NOT _WASM_BUILD)
             xcs_import.cpp
             dxf_import.cpp
             gcode_export.cpp
+            gcode_vector_export.cpp
+            gcode_raster_export.cpp
+            gcode_raster_modes.cpp
+            gcode_path_optimizer.cpp
+            gcode_raster_optimizer.cpp
+            height_map.cpp
+            height_map_compensator.cpp
+            app_utils.cpp
             wobble_effects.cpp
             cylinder_correction.cpp
             penbox.cpp
@@ -1522,6 +1538,8 @@ if(NOT _ANDROID_BUILD AND NOT _WASM_BUILD)
             network_helpers.cpp
             smart_mockup.cpp
             svg_structured.cpp
+            app_utils.cpp
+            main_helpers.cpp
         )
     else()
         add_executable(MarketplaceAssetExporter
@@ -1531,14 +1549,17 @@ if(NOT _ANDROID_BUILD AND NOT _WASM_BUILD)
             network_helpers.cpp
             smart_mockup.cpp
             svg_structured.cpp
+            app_utils.cpp
+            main_helpers.cpp
         )
     endif()
 
     target_include_directories(MarketplaceAssetExporter PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-    if(TARGET Qt6::Core AND TARGET Qt6::Gui AND TARGET Qt6::Svg AND TARGET Qt6::Network)
+    if(TARGET Qt6::Core AND TARGET Qt6::Gui AND TARGET Qt6::Widgets AND TARGET Qt6::Svg AND TARGET Qt6::Network)
         target_link_libraries(MarketplaceAssetExporter PRIVATE
             Qt6::Core
             Qt6::Gui
+            Qt6::Widgets
             Qt6::Svg
             Qt6::Network
         )
