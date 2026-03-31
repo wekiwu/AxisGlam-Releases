@@ -557,6 +557,76 @@ static QPainterPath insetPath(const QPainterPath &path, double insetMm) {
 	return result;
 }
 
+// ── Small polygon filter ─────────────────────────────────────────────
+// Remove tiny polygons that would produce micro-cuts or visual artifacts.
+static QPainterPath filterSmallPolygons(const QPainterPath &path, double minDimMm) {
+	if (path.isEmpty()) return {};
+	QPainterPath out;
+	const QList<QPolygonF> polys = path.toSubpathPolygons();
+	for (const QPolygonF &poly : polys) {
+		if (poly.size() < 3) continue;
+		const QRectF bb = poly.boundingRect();
+		if (bb.width() < minDimMm || bb.height() < minDimMm)
+			continue;
+		QPainterPath p;
+		p.addPolygon(poly);
+		p.closeSubpath();
+		out.addPath(p);
+	}
+	return out;
+}
+
+// ── Gap filler: detect large uncut regions inside the inset area and
+// populate them with simple dot/circle fills to avoid large, empty
+// islands. This is a lightweight approach that complements the
+// procedural patterns by adding filler elements when big areas remain.
+static QPainterPath fillHolesWithDots(const QPainterPath &inset,
+									 const QPainterPath &existingFills,
+									 int density, double ww) {
+	if (inset.isEmpty()) return {};
+	// Areas not covered by existing fills
+	QPainterPath holes = inset.subtracted(existingFills);
+	if (holes.isEmpty()) return {};
+
+	const double kGapFillerMinHole = 1.0; // local min hole diameter for filler logic (mm)
+	QPainterPath extra;
+	const QList<QPolygonF> holePolys = holes.toSubpathPolygons();
+	for (const QPolygonF &hp : holePolys) {
+		if (hp.size() < 3) continue;
+		const QRectF bb = hp.boundingRect();
+		// Only target reasonably large regions (avoid overfilling small gaps)
+		if (bb.width() < 8.0 || bb.height() < 8.0) continue;
+
+		const double minDim = qMin(bb.width(), bb.height());
+		// Spacing scales with hole size and density: higher density -> finer spacing
+		double spacing = qMax(kGapFillerMinHole * 2.0, minDim / (2.5 + density));
+		// Cap spacing so we don't create too many tiny dots
+		spacing = qMin(spacing, minDim * 0.5);
+		const double r = qMax(kGapFillerMinHole * 0.5, spacing * 0.35);
+
+		const double startX = bb.left() + spacing * 0.5;
+		const double startY = bb.top() + spacing * 0.5;
+
+		for (double x = startX; x <= bb.right(); x += spacing) {
+			for (double y = startY; y <= bb.bottom(); y += spacing) {
+				const QPointF p(x, y);
+				// ensure the sample point lies within the actual hole region
+				if (!holes.contains(p)) continue;
+				QPainterPath dot;
+				dot.addEllipse(p, r, r);
+				// Clip the dot to the hole so it does not extend into filled areas
+				QPainterPath clipped = holes.intersected(dot);
+				if (clipped.isEmpty()) continue;
+				const QRectF cbb = clipped.boundingRect();
+				if (cbb.width() < kGapFillerMinHole || cbb.height() < kGapFillerMinHole)
+					continue;
+				extra.addPath(clipped);
+			}
+		}
+	}
+	return filterSmallPolygons(extra, kGapFillerMinHole);
+}
+
 // ── Seed-driven interior patterns ───────────────────────────────────
 
 EarringPatterns EarringOverlay::buildPattern() const {
@@ -583,11 +653,10 @@ EarringPatterns EarringOverlay::buildPattern() const {
 
 	switch (pattern) {
 	case 1: { // ── Mandala ──
-		// Boho mandala: two tiers of narrow pointed petals + accent dots.
-		// Outer ring: 2n narrow petals (3:1 ratio) — tall, dramatic.
-		// Inner ring: n petals (2.6:1) — staggered between outer pairs.
-		// Small circles between petals add the intricate mandala look.
-		// Quadratic-bezier almonds for continuously-tapered sharp tips.
+		// Radially-symmetric petals placed at circular tier radii for proper
+		// mandala symmetry.  All petals are unioned, inset by ww/2 for bridges,
+		// then clipped to the earring outline (not to circles).  Petals that
+		// extend into the narrow teardrop top get shaped by the outline clip.
 
 		const QPainterPath outline = buildOutline();
 		const double ww = wallWidth();
@@ -618,61 +687,47 @@ EarringPatterns EarringOverlay::buildPattern() const {
 			ctr = QPointF(cx / (3.0 * A), cy / (3.0 * A));
 		}
 
-		// For teardrop: the centroid sits in the wide bottom half,
-		// leaving the narrow pointed top empty.  Pull the center
-		// upward (toward the bounding-box center) so outer petals
-		// extend into the top and get clipped to the outline shape.
+		// For teardrop: pull center upward so petals reach the top
 		if (style == 0) {
 			QRectF bb = inner.boundingRect();
 			ctr.setY(ctr.y() * 0.5 + bb.center().y() * 0.5);
 		}
 
-		// ── 3. Max radius ──
+		// ── 3. Max radius from centroid to outline boundary ──
 		double maxR = 0;
 		{
 			const QList<QPolygonF> polys = inner.toSubpathPolygons();
 			for (const QPolygonF &poly : polys)
 				for (const QPointF &pt : poly) {
-					double dx = pt.x() - ctr.x();
-					double dy = pt.y() - ctr.y();
-					double d = qSqrt(dx * dx + dy * dy);
+					double d = QLineF(ctr, pt).length();
 					if (d > maxR) maxR = d;
 				}
 		}
 		if (maxR < kMinHoleDiaMm * 3) break;
 
-		// ── 4. Seed-driven layout variation ──
-		// The seed controls: split ratio, number of tiers, petal shape
-		// per tier, petal count multiplier, stagger, and accent style.
-
-		// Derive seed-driven parameters
-		double splitFrac = 0.30 + rng.generateDouble() * 0.25;   // 0.30–0.55
+		// ── 4. Seed-driven parameters ──
+		double splitFrac = 0.30 + rng.generateDouble() * 0.25;
 		int numTiers = (rng.generateDouble() < 0.3) ? 3
 		             : (rng.generateDouble() < 0.2) ? 1 : 2;
-		// Petal shape indices: 0=teardrop, 1=leaf, 2=almond, 3=round
 		int outerShape = rng.bounded(4);
 		int innerShape = rng.bounded(4);
 		int midShape   = rng.bounded(4);
-		// Petal count multipliers (1–3× base symmetry)
-		int outerMult = 1 + rng.bounded(3);            // 1×, 2×, or 3×
-		int innerMult = 1 + rng.bounded(2);             // 1× or 2×
+		int outerMult = 1 + rng.bounded(3);
+		int innerMult = 1 + rng.bounded(2);
 		int midMult   = 1 + rng.bounded(2);
-		// Whether to add accent dots on each tier boundary
 		bool outerDots = rng.generateDouble() < 0.6;
 		bool innerDots = rng.generateDouble() < 0.5;
-		// Angular offset and stagger variation
 		double seedOff = rng.generateDouble() * 2.0 * M_PI / n;
-		double staggerFrac = 0.3 + rng.generateDouble() * 0.4;  // 0.3–0.7
-		// Center hole size variation
-		double centerFrac = 0.06 + rng.generateDouble() * 0.10; // 0.06–0.16
+		double staggerFrac = 0.3 + rng.generateDouble() * 0.4;
+		double centerFrac = 0.06 + rng.generateDouble() * 0.10;
 
 		double centerR = qMax(kMinHoleDiaMm, maxR * centerFrac);
 
-		// ── Petal shape library ──
+		// ── 5. Petal shape library ──
 		auto makePetal = [](int shape, double semiW, double semiH) {
 			QPainterPath p;
 			switch (shape) {
-			case 0: // Teardrop — pointed tip, wide base
+			case 0: // Teardrop
 				p.moveTo(0, -semiH);
 				p.quadTo( semiW, -semiH * 0.3,  semiW, 0);
 				p.quadTo( semiW * 0.9,  semiH * 0.7, 0, semiH);
@@ -680,7 +735,7 @@ EarringPatterns EarringOverlay::buildPattern() const {
 				p.quadTo(-semiW, -semiH * 0.3, 0, -semiH);
 				p.closeSubpath();
 				break;
-			case 1: { // Leaf — symmetric almond with wide control points
+			case 1: { // Leaf
 				double cpx = semiW * 2.0;
 				p.moveTo(0, -semiH);
 				p.quadTo( cpx, 0, 0, semiH);
@@ -688,7 +743,7 @@ EarringPatterns EarringOverlay::buildPattern() const {
 				p.closeSubpath();
 				break;
 			}
-			case 2: // Almond — narrow pointed both ends
+			case 2: // Almond
 				p.moveTo(0, -semiH);
 				p.quadTo( semiW, -semiH * 0.15,  semiW, 0);
 				p.quadTo( semiW,  semiH * 0.15, 0, semiH);
@@ -696,62 +751,19 @@ EarringPatterns EarringOverlay::buildPattern() const {
 				p.quadTo(-semiW, -semiH * 0.15, 0, -semiH);
 				p.closeSubpath();
 				break;
-			case 3: // Round — elliptical
+			case 3: // Round
 				p.addEllipse(QPointF(0, 0), semiW, semiH);
 				break;
 			}
 			return p;
 		};
 
-		// ── Helper: build one tier of petals ──
-		auto buildTier = [&](double tierStart, double tierEnd, double clipInnerR,
-		                     double clipOuterR, int petalN, int shapeIdx,
-		                     QPainterPath &dest) {
-			double tierLen = tierEnd - tierStart;
-			if (tierLen < kMinHoleDiaMm * 2) return;
+		// ── 6. Build tier petals using circular radii ──
+		// Petals are placed at circular radii but NOT clipped to circles.
+		// Instead, all petals are collected, unioned, inset for bridges,
+		// then clipped to the outline.  This preserves mandala symmetry
+		// while letting petals extend into the teardrop top.
 
-			double sectorAng = 2.0 * M_PI / petalN;
-			double semiH = tierLen / 2.0;
-			double midR = (tierStart + tierEnd) / 2.0;
-			double arcW = midR * sectorAng;
-			double semiW = qMin((arcW - ww) / 2.0, semiH * 0.55);
-			if (semiW < kMinHoleDiaMm / 2.0)
-				semiW = kMinHoleDiaMm / 2.0;
-
-			QPainterPath tierPetals;
-			// Use a per-tier stagger based on tier index
-			double tierOff = seedOff + (&dest == &r.fillB ? staggerFrac * sectorAng : 0.0);
-			for (int s = 0; s < petalN; ++s) {
-				double ang = -M_PI_2 + tierOff + s * sectorAng;
-				double px = ctr.x() + midR * qCos(ang);
-				double py = ctr.y() + midR * qSin(ang);
-				QTransform xf;
-				xf.translate(px, py);
-				xf.rotate(ang * 180.0 / M_PI + 90.0);
-				tierPetals.addPath(xf.map(makePetal(shapeIdx, semiW, semiH)));
-			}
-
-			// Clip to annular ring
-			QPainterPath ring;
-			ring.addEllipse(ctr, clipOuterR, clipOuterR);
-			QPainterPath hole;
-			hole.addEllipse(ctr, clipInnerR, clipInnerR);
-			QPainterPath clipped = inner.intersected(
-				ring.subtracted(hole).intersected(tierPetals));
-
-			for (const QPolygonF &poly : clipped.toSubpathPolygons()) {
-				if (poly.size() < 3) continue;
-				QPainterPath one;
-				one.addPolygon(poly);
-				one.closeSubpath();
-				QRectF bb = one.boundingRect();
-				if (bb.width() < kMinHoleDiaMm ||
-				    bb.height() < kMinHoleDiaMm) continue;
-				dest.addPath(one);
-			}
-		};
-
-		// ── Helper: cap petal count by available circumference ──
 		auto capPetalCount = [&](int count, double rStart, double rEnd) -> int {
 			double midR = (rStart + rEnd) / 2.0;
 			double circ = 2.0 * M_PI * midR;
@@ -759,82 +771,134 @@ EarringPatterns EarringOverlay::buildPattern() const {
 			return qMin(count, maxN);
 		};
 
-		// ── Build tiers based on seed-driven count ──
+		// Collect petals into two groups for fillA / fillB
+		QPainterPath petalsA, petalsB;
+
+		auto placeTierPetals = [&](double tierStart, double tierEnd,
+		                           int petalN, int shapeIdx,
+		                           double angOffset, QPainterPath &dest) {
+			double tierLen = tierEnd - tierStart;
+			if (tierLen < kMinHoleDiaMm * 2) return;
+
+			double sectorAng = 2.0 * M_PI / petalN;
+			double semiH = tierLen * 0.62;
+			double midR = (tierStart + tierEnd) / 2.0;
+			double arcW = midR * sectorAng;
+			double semiW = qMin((arcW - ww) / 2.0, semiH * 0.60);
+			if (semiW < kMinHoleDiaMm / 2.0)
+				semiW = kMinHoleDiaMm / 2.0;
+
+			for (int s = 0; s < petalN; ++s) {
+				double ang = -M_PI_2 + angOffset + s * sectorAng;
+				double px = ctr.x() + midR * qCos(ang);
+				double py = ctr.y() + midR * qSin(ang);
+				QTransform xf;
+				xf.translate(px, py);
+				xf.rotate(ang * 180.0 / M_PI + 90.0);
+				dest.addPath(xf.map(makePetal(shapeIdx, semiW, semiH)));
+			}
+		};
+
+		// Overshoot: extend outer tier end beyond maxR so petals reach into
+		// the border region and teardrop top (they get clipped by outline).
+		double outerEnd = maxR * 1.2;
+
 		if (numTiers == 1) {
-			// Single tier fills center to edge
 			double tStart = centerR + ww * 0.5;
-			double tEnd = maxR;
-			int petalN = capPetalCount(n * outerMult, tStart, tEnd);
-			buildTier(tStart, tEnd, centerR, maxR, petalN, outerShape, r.fillA);
+			int petalN = capPetalCount(n * outerMult, tStart, outerEnd);
+			placeTierPetals(tStart, outerEnd, petalN, outerShape, seedOff, petalsA);
 		} else if (numTiers == 2) {
 			double splitR = maxR * splitFrac;
-			// Outer tier
 			double oStart = splitR + ww * 0.5;
-			int outerN = capPetalCount(n * outerMult, oStart, maxR);
-			buildTier(oStart, maxR, splitR, maxR, outerN, outerShape, r.fillA);
-			// Inner tier
-			double iEnd = splitR - ww * 0.5;
+			int outerN = capPetalCount(n * outerMult, oStart, outerEnd);
+			placeTierPetals(oStart, outerEnd, outerN, outerShape, seedOff, petalsA);
 			double iStart = centerR + ww * 0.5;
+			double iEnd = splitR - ww * 0.5;
 			int iN = capPetalCount(n * innerMult, iStart, iEnd);
-			buildTier(iStart, iEnd, centerR, splitR - ww * 0.5, iN, innerShape, r.fillB);
+			double iOff = seedOff + staggerFrac * 2.0 * M_PI / (n * innerMult);
+			placeTierPetals(iStart, iEnd, iN, innerShape, iOff, petalsB);
 		} else {
-			// Three tiers
 			double split1 = maxR * 0.30;
 			double split2 = maxR * 0.60;
-			// Outer
 			double o1 = split2 + ww * 0.5;
-			int oN = capPetalCount(n * outerMult, o1, maxR);
-			buildTier(o1, maxR, split2, maxR, oN, outerShape, r.fillA);
-			// Middle
+			int oN = capPetalCount(n * outerMult, o1, outerEnd);
+			placeTierPetals(o1, outerEnd, oN, outerShape, seedOff, petalsA);
 			double m1 = split1 + ww * 0.5;
 			double m2 = split2 - ww * 0.5;
 			int mN = capPetalCount(n * midMult, m1, m2);
-			buildTier(m1, m2, split1, split2 - ww * 0.5, mN, midShape, r.fillB);
-			// Inner
+			double mOff = seedOff + staggerFrac * 2.0 * M_PI / (n * midMult);
+			placeTierPetals(m1, m2, mN, midShape, mOff, petalsB);
 			double i1 = centerR + ww * 0.5;
 			double i2 = split1 - ww * 0.5;
 			int iN = capPetalCount(n * innerMult, i1, i2);
-			buildTier(i1, i2, centerR, split1 - ww * 0.5, iN, innerShape, r.fillA);
+			placeTierPetals(i1, i2, iN, innerShape, seedOff, petalsA);
 		}
 
-		// ── Accent dots between outer petals ──
+		// ── 7. Union all petals, inset for bridges, clip to outline ──
+		auto processGroup = [&](QPainterPath &petals) -> QPainterPath {
+			if (petals.isEmpty()) return {};
+			// Clip raw petals to inner outline
+			QPainterPath clipped = inner.intersected(petals);
+			if (clipped.isEmpty()) return {};
+			// Inset to create bridges at petal overlaps
+			QPainterPath bridged = insetPath(clipped, ww * 0.4);
+			// Re-clip to inner (inset can push edges slightly outside)
+			bridged = inner.intersected(bridged);
+			// Filter tiny fragments
+			QPainterPath result;
+			for (const QPolygonF &poly : bridged.toSubpathPolygons()) {
+				if (poly.size() < 3) continue;
+				QPainterPath one;
+				one.addPolygon(poly);
+				one.closeSubpath();
+				QRectF bb = one.boundingRect();
+				if (bb.width() < kMinHoleDiaMm || bb.height() < kMinHoleDiaMm)
+					continue;
+				result.addPath(one);
+			}
+			return result;
+		};
+
+		r.fillA = processGroup(petalsA);
+		r.fillB = processGroup(petalsB);
+
+		// ── 8. Accent dots between outer petals ──
 		if (outerDots) {
 			double splitR = (numTiers == 1) ? centerR
 			              : (numTiers == 3) ? maxR * 0.60
 			              : maxR * splitFrac;
 			double oStart = splitR + ww * 0.5;
-			double outerLen2 = maxR - oStart;
-			if (outerLen2 > kMinHoleDiaMm * 2) {
-				int outerN2 = capPetalCount(n * outerMult, oStart, maxR);
-				double sectorAng = 2.0 * M_PI / outerN2;
-				double dotR = qBound(kMinHoleDiaMm / 2.0, ww * 0.6, outerLen2 * 0.15);
-				double dotPosR = oStart + outerLen2 * 0.08;
-				for (int s = 0; s < outerN2; ++s) {
+			double outerLen = maxR - oStart;
+			if (outerLen > kMinHoleDiaMm * 2) {
+				int outerN = capPetalCount(n * outerMult, oStart, maxR);
+				double sectorAng = 2.0 * M_PI / outerN;
+				double dotR = qBound(kMinHoleDiaMm / 2.0, ww * 0.6, outerLen * 0.15);
+				double dotPosR = oStart + outerLen * 0.08;
+				for (int s = 0; s < outerN; ++s) {
 					double ang = -M_PI_2 + seedOff + (s + 0.5) * sectorAng;
 					double dx = ctr.x() + dotPosR * qCos(ang);
 					double dy = ctr.y() + dotPosR * qSin(ang);
 					QPainterPath dot;
 					dot.addEllipse(QPointF(dx, dy), dotR, dotR);
-					QPainterPath clipped = inner.intersected(dot);
-					QRectF bb = clipped.boundingRect();
-					if (bb.width() >= kMinHoleDiaMm &&
-					    bb.height() >= kMinHoleDiaMm)
-						r.fillB.addPath(clipped);
+					QPainterPath cl = inner.intersected(dot);
+					QRectF bb = cl.boundingRect();
+					if (bb.width() >= kMinHoleDiaMm && bb.height() >= kMinHoleDiaMm)
+						r.fillB.addPath(cl);
 				}
 			}
 		}
 
-		// ── Accent dots near center ──
+		// ── 9. Accent dots near center ──
 		if (innerDots && numTiers >= 2) {
 			double splitR = (numTiers == 3) ? maxR * 0.30 : maxR * splitFrac;
 			double iEnd = splitR - ww * 0.5;
 			double iStart = centerR + ww * 0.5;
-			double innerLen2 = iEnd - iStart;
-			if (innerLen2 > kMinHoleDiaMm * 2) {
+			double innerLen = iEnd - iStart;
+			if (innerLen > kMinHoleDiaMm * 2) {
 				int iN = capPetalCount(n * innerMult, iStart, iEnd);
 				double sectorAng = 2.0 * M_PI / iN;
 				double dotR = qMax(kMinHoleDiaMm / 2.0, ww * 0.65);
-				double dotPosR = iEnd - innerLen2 * 0.12;
+				double dotPosR = iEnd - innerLen * 0.12;
 				for (int s = 0; s < iN; ++s) {
 					double ang = -M_PI_2 + seedOff + staggerFrac * sectorAng
 					           + (s + 0.5) * sectorAng;
@@ -842,17 +906,15 @@ EarringPatterns EarringOverlay::buildPattern() const {
 					double dy = ctr.y() + dotPosR * qSin(ang);
 					QPainterPath dot;
 					dot.addEllipse(QPointF(dx, dy), dotR, dotR);
-					QPainterPath clipped = inner.intersected(dot);
-					QRectF bb = clipped.boundingRect();
-					if (bb.width() >= kMinHoleDiaMm &&
-					    bb.height() >= kMinHoleDiaMm)
-						r.fillA.addPath(clipped);
+					QPainterPath cl = inner.intersected(dot);
+					QRectF bb = cl.boundingRect();
+					if (bb.width() >= kMinHoleDiaMm && bb.height() >= kMinHoleDiaMm)
+						r.fillA.addPath(cl);
 				}
 			}
 		}
 
-		// ── Hook hole exclusion: remove fills that would leave ──
-		// fragile material between cutouts and the jump-ring hole.
+		// ── 10. Hook hole exclusion ──
 		{
 			QPainterPath hh = buildHookHole();
 			if (!hh.isEmpty()) {
@@ -878,7 +940,7 @@ EarringPatterns EarringOverlay::buildPattern() const {
 			}
 		}
 
-		// ── 10. Score circles at tier boundaries ──
+		// ── 11. Score circles at tier boundaries ──
 		{
 			auto addScoreCircle = [&](double radius) {
 				if (radius < kMinHoleDiaMm) return;
@@ -896,7 +958,7 @@ EarringPatterns EarringOverlay::buildPattern() const {
 			}
 		}
 
-		// ── 11. Center cutout ──
+		// ── 12. Center cutout ──
 		{
 			double cR = centerR - ww * 0.5;
 			if (cR >= kMinHoleDiaMm / 2.0)
@@ -1421,6 +1483,15 @@ QPainterPath EarringOverlay::buildEarringPath() const {
 	fillAll.addPath(pat.fillA);
 	fillAll.addPath(pat.fillB);
 
+	// If large regions remain unfilled, add a lightweight dot-fill
+	// to reduce big islands of uncut material. Density affects spacing.
+	// Gap-fill dots for patterns that leave large empty areas (skip Mandala — it handles fill itself)
+	if (patternCombo_->currentIndex() != 1) {
+		QPainterPath gapExtra = fillHolesWithDots(inset, fillAll, densitySpin_->value(), wallWidth());
+		if (!gapExtra.isEmpty())
+			fillAll.addPath(gapExtra);
+	}
+
 	QPainterPath combined;
 	const int inlay = inlayCombo_->currentIndex();
 	if (!fillAll.isEmpty()) {
@@ -1633,6 +1704,32 @@ void EarringOverlay::commitToCanvas() {
 	QPainterPath mergedFills;
 	for (const QPainterPath &sp : clippedFillA) mergedFills.addPath(sp);
 	for (const QPainterPath &sp : clippedFillB) mergedFills.addPath(sp);
+
+	// Detect large holes left after primary clipping and add small
+	// dot/circle fills to reduce big uncut islands. Alternate placement
+	// between A/B to keep inlay distribution balanced.
+	// Gap-fill dots (skip Mandala — it handles fill itself)
+	if (patternCombo_->currentIndex() != 1) {
+		QPainterPath gapExtra = fillHolesWithDots(insetOutline, mergedFills, densitySpin_->value(), wallWidth());
+		if (!gapExtra.isEmpty()) {
+			const QList<QPolygonF> extras = gapExtra.toSubpathPolygons();
+			int eidx = 0;
+			for (const QPolygonF &poly : extras) {
+				if (poly.size() < 3) continue;
+				QPainterPath sp;
+				sp.addPolygon(poly);
+				sp.closeSubpath();
+				if (eidx % 2 == 0) clippedFillA.push_back(sp);
+				else clippedFillB.push_back(sp);
+				++eidx;
+			}
+			// Rebuild merged fills including extras
+			mergedFills = QPainterPath();
+			for (const QPainterPath &sp : clippedFillA) mergedFills.addPath(sp);
+			for (const QPainterPath &sp : clippedFillB) mergedFills.addPath(sp);
+		}
+	}
+
 	QPainterPath cutBody = mergedFills.isEmpty()
 		? outline : outline.subtracted(mergedFills);
 

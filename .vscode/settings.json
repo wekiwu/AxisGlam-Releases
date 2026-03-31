@@ -21,4 +21,17 @@
         }
     ],
     "python.defaultInterpreterPath": "d:/Github/LaserApp/server/AxisGlam-Server/.venv/Scripts/python.exe"
+    ,
+    "cmake.cmakePath": "/usr/bin/cmake",
+    "cmake.generator": "Ninja",
+    "cmake.buildDirectory": "${workspaceFolder}/build-linux",
+    "cmake.configureArgs": [
+        "-DQt6_DIR=/home/glammy/Qt/6.10.2/gcc_64/lib/cmake/Qt6",
+        "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON"
+    ],
+    "cmake.configureSettings": {
+        "CMAKE_BUILD_TYPE": "Debug"
+    },
+    "cmake.parallelJobs": 0,
+    "cmake.configureOnOpen": false
 }
