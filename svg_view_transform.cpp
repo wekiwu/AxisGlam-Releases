@@ -756,7 +756,8 @@ SvgView::SvgView(QWidget *parent)
 
 	workspaceMode2dButton_ = makeWorkspaceModeButton(QStringLiteral("Cut 2D"), QStringLiteral("2D editing workspace (laser/cutter)"));
 	workspaceMode3dButton_ = makeWorkspaceModeButton(QStringLiteral("Design 3D"), QStringLiteral("3D modeling workspace"));
-	workspaceModeManufactureButton_ = makeWorkspaceModeButton(QStringLiteral("Manufacture"), QStringLiteral("Manufacturing workspace (print/CNC/laser output)"));
+	workspaceModeManufactureButton_ = makeWorkspaceModeButton(QStringLiteral("Mfg"), QStringLiteral("Manufacturing workspace (print/CNC/laser output)"));
+	workspaceModeManufactureButton_->setMinimumWidth(56);
 
 	connect(workspaceMode2dButton_, &QToolButton::clicked, this, [this]() {
 		setWorkspaceModeIndex(0);

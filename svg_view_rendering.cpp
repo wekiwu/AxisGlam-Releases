@@ -71,7 +71,8 @@ void SvgView::resizeEvent(QResizeEvent *event) {
 
 		const int w2d = qMax(74, workspaceMode2dButton_->sizeHint().width());
 		const int w3d = qMax(84, workspaceMode3dButton_->sizeHint().width());
-		const int wMan = qMax(98, workspaceModeManufactureButton_->sizeHint().width());
+		// Shorten the runtime minimum to match the compact label used.
+		const int wMan = qMax(56, workspaceModeManufactureButton_->sizeHint().width());
 
 		workspaceMode2dButton_->setFixedWidth(w2d);
 		workspaceMode3dButton_->setFixedWidth(w3d);

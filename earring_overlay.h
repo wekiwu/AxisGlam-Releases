@@ -47,9 +47,17 @@ private:
 	QPainterPath buildHookHole() const;
 	EarringPatterns buildPattern() const;
 
+	void updatePatternControlsVisibility();
+	void updateFrameControlsVisibility();
+	void applySizePreset(int index);
+	void onWidthChanged(double w);
+	void onHeightChanged(double h);
+
+	QComboBox *sizePresetCombo_ = nullptr;  // Stud, Small, Medium, Large, Statement, Chandelier
 	QComboBox *styleCombo_ = nullptr;       // Teardrop, Geometric, Hoop, Leaf, Chandelier, Crescent Moon, Butterfly, Fan
 	QDoubleSpinBox *widthSpin_ = nullptr;
 	QDoubleSpinBox *heightSpin_ = nullptr;
+	QCheckBox *aspectLockCheck_ = nullptr;  // Lock width/height ratio
 	QDoubleSpinBox *hookHoleSpin_ = nullptr;
 	QDoubleSpinBox *hookHoleYSpin_ = nullptr;  // Hook hole Y offset (mm)
 	QSpinBox *symmetrySpin_ = nullptr;      // Rotational symmetry count
@@ -64,4 +72,12 @@ private:
 	QDoubleSpinBox *wallWidthSpin_ = nullptr; // Border & wall thickness (mm)
 	QComboBox *inlayCombo_ = nullptr;       // None, 2-Color, 3-Color
 	QCheckBox *mirrorPairCheck_ = nullptr;
+
+	QFormLayout *form_ = nullptr;           // Stored for row visibility toggling
+	QVector<QWidget*> patternWidgets_;      // Widgets hidden when Pattern=None
+	double lastAspect_ = 1.8;              // height/width for aspect lock
+	bool updatingSize_ = false;            // Guard against aspect lock recursion
+
+	QCheckBox *frameOnlyCheck_ = nullptr;  // Show only frame (ribs) for stained-glass
+	QDoubleSpinBox *inlayKerfSpin_ = nullptr; // Kerf offset applied to inlay pieces (mm)
 };

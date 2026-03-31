@@ -139,7 +139,10 @@ void MainWindow::createToolBar() {
 		projectTabsBar_->setDocumentMode(true);
 		projectTabsBar_->setTabsClosable(true);
 		projectTabsBar_->setMovable(false);
-		projectTabsBar_->setElideMode(Qt::ElideMiddle);
+		// Prefer right-side eliding so long tab labels like "Manufacture"
+		// become "Manufact..." instead of a middle-elide which can read
+		// confusingly (e.g. "Man...ure" -> "manure").
+		projectTabsBar_->setElideMode(Qt::ElideRight);
 		projectTabsBar_->setUsesScrollButtons(true);
 		projectTabsBar_->setExpanding(false);
 		const QString projectTabsStyle =
@@ -339,11 +342,13 @@ void MainWindow::createToolBar() {
 			QStringLiteral("3D"),
 			QStringLiteral("3D modeling workspace"));
 		workspaceOverlayManufactureButton_ = makeWorkspaceButton(
-			QStringLiteral("Manufacture"),
+			QStringLiteral("Mfg"),
 			QStringLiteral("Manufacturing workspace (print/CNC/laser output)"));
 
 		workspaceSwitchLayout->addWidget(workspaceOverlay2dButton_);
 		workspaceSwitchLayout->addWidget(workspaceOverlay3dButton_);
+		// Short label — keep a modest minimum width so it lays out cleanly.
+		workspaceOverlayManufactureButton_->setMinimumWidth(56);
 		workspaceSwitchLayout->addWidget(workspaceOverlayManufactureButton_);
 		tabsLayout->addWidget(workspaceSwitchRow, 0, Qt::AlignVCenter);
 

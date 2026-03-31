@@ -24,6 +24,7 @@ EarringOverlay::EarringOverlay(GeneratorOverlayHost *host,
 // ── Form ────────────────────────────────────────────────────────────
 
 void EarringOverlay::buildForm(QFormLayout *form) {
+	form_ = form;
 	styleCombo_ = new QComboBox(this);
 	styleCombo_->addItems({QStringLiteral("Teardrop"), QStringLiteral("Geometric"),
 						   QStringLiteral("Hoop"), QStringLiteral("Leaf"),
@@ -160,6 +161,19 @@ void EarringOverlay::buildForm(QFormLayout *form) {
 	mirrorPairCheck_->setToolTip(QStringLiteral("Create left and right mirrored earrings side by side"));
 	form->addRow(QString(), mirrorPairCheck_);
 
+	// Frame-only / kerf controls (Stained Glass)
+	frameOnlyCheck_ = new QCheckBox(QStringLiteral("Frame-only (stained glass)"), this);
+	frameOnlyCheck_->setToolTip(QStringLiteral("Keep ribs between cutouts (stained-glass frame)"));
+	form->addRow(QStringLiteral("Frame-only:"), frameOnlyCheck_);
+
+	inlayKerfSpin_ = new QDoubleSpinBox(this);
+	inlayKerfSpin_->setRange(-1.50, 1.50);
+	inlayKerfSpin_->setDecimals(2);
+	inlayKerfSpin_->setSingleStep(0.05);
+	inlayKerfSpin_->setSuffix(QStringLiteral(" mm"));
+	inlayKerfSpin_->setToolTip(QStringLiteral("Inlay kerf compensation: positive enlarges inlay pieces"));
+	form->addRow(QStringLiteral("Inlay kerf:"), inlayKerfSpin_);
+
 	// Connections
 	for (auto *sb : {widthSpin_, heightSpin_, hookHoleSpin_, hookHoleYSpin_,
 					 patScaleSpin_, patOffXSpin_, patOffYSpin_, patRotSpin_,
@@ -177,7 +191,29 @@ void EarringOverlay::buildForm(QFormLayout *form) {
 	connect(randomizeBtn_, &QPushButton::clicked, this, [this]() {
 		seedSpin_->setValue(QRandomGenerator::global()->bounded(10000));
 	});
+
+	connect(patternCombo_, qOverload<int>(&QComboBox::currentIndexChanged),
+			this, &EarringOverlay::updateFrameControlsVisibility);
+
+	connect(frameOnlyCheck_, &QCheckBox::toggled,
+			this, &GeneratorOverlay::schedulePreviewUpdate);
+	connect(inlayKerfSpin_, qOverload<double>(&QDoubleSpinBox::valueChanged),
+			this, &GeneratorOverlay::schedulePreviewUpdate);
 }
+
+	void EarringOverlay::updatePatternControlsVisibility() {
+		if (!form_) return;
+		const bool show = patternCombo_->currentIndex() != 0;
+		for (QWidget *w : patternWidgets_)
+			if (w) form_->setRowVisible(w, show);
+	}
+
+	void EarringOverlay::updateFrameControlsVisibility() {
+		if (!form_) return;
+		const bool show = (patternCombo_->currentIndex() == 8); // 8 == Stained Glass
+		if (frameOnlyCheck_) form_->setRowVisible(frameOnlyCheck_, show);
+		if (inlayKerfSpin_) form_->setRowVisible(inlayKerfSpin_, show);
+	}
 
 // ── Settings ────────────────────────────────────────────────────────
 
@@ -552,6 +588,48 @@ static QPainterPath insetPath(const QPainterPath &path, double insetMm) {
 		for (size_t i = 1; i < p.size(); ++i)
 			result.lineTo(p[i].x / kEarringClipperScale,
 			              p[i].y / kEarringClipperScale);
+		result.closeSubpath();
+	}
+	return result;
+}
+
+// ── Offset (inset/outset) helper using Clipper2 (positive = outset)
+static QPainterPath offsetPath(const QPainterPath &path, double deltaMm) {
+	if (qAbs(deltaMm) < 1e-9 || path.isEmpty()) return path;
+	using namespace Clipper2Lib;
+
+	const QList<QPolygonF> polys = path.toSubpathPolygons();
+	Paths64 clPaths;
+	clPaths.reserve(polys.size());
+	for (const QPolygonF &poly : polys) {
+		int last = poly.size();
+		if (last >= 2 &&
+			std::abs(poly[0].x() - poly[last - 1].x()) < 1e-9 &&
+			std::abs(poly[0].y() - poly[last - 1].y()) < 1e-9)
+			--last;
+		if (last < 3) continue;
+		Path64 p;
+		p.reserve(last);
+		for (int i = 0; i < last; ++i)
+			p.push_back(Point64(
+				static_cast<int64_t>(poly[i].x() * kEarringClipperScale),
+				static_cast<int64_t>(poly[i].y() * kEarringClipperScale)));
+		clPaths.push_back(std::move(p));
+	}
+	if (clPaths.empty()) return {};
+
+	Paths64 result64 = InflatePaths(clPaths,
+									deltaMm * kEarringClipperScale,
+									JoinType::Round, EndType::Polygon);
+
+	QPainterPath result;
+	for (const Path64 &p : result64) {
+		if (p.empty()) continue;
+		result.moveTo(p[0].x / kEarringClipperScale,
+					  p[0].y / kEarringClipperScale);
+		for (size_t i = 1; i < p.size(); ++i)
+			result.lineTo(p[i].x / kEarringClipperScale,
+						  p[i].y / kEarringClipperScale);
 		result.closeSubpath();
 	}
 	return result;
@@ -1474,14 +1552,27 @@ QPainterPath EarringOverlay::buildEarringPath() const {
 	// Clip to inset outline (pattern fills earring minus border)
 	QPainterPath inset = insetPath(outline, wallWidth());
 	pat.score = clipScoreToOutline(pat.score, inset);
+
+	QPainterPath patFillA, patFillB;
 	if (!pat.fillA.isEmpty())
-		pat.fillA = inset.intersected(pat.fillA);
+		patFillA = inset.intersected(pat.fillA);
 	if (!pat.fillB.isEmpty())
-		pat.fillB = inset.intersected(pat.fillB);
+		patFillB = inset.intersected(pat.fillB);
 
 	QPainterPath fillAll;
-	fillAll.addPath(pat.fillA);
-	fillAll.addPath(pat.fillB);
+	// If Frame-only mode is active for Stained Glass, shrink the holes
+	// before subtracting so ribs remain. Otherwise subtract original shapes.
+	if (frameOnlyCheck_ && frameOnlyCheck_->isChecked() && patternCombo_->currentIndex() == 8) {
+		double ww = wallWidth();
+		double shrinkAmt = qMax(kMinHoleDiaMm * 0.5, ww * 0.45);
+		QPainterPath aShr = offsetPath(patFillA, -shrinkAmt);
+		QPainterPath bShr = offsetPath(patFillB, -shrinkAmt);
+		fillAll.addPath(aShr);
+		fillAll.addPath(bShr);
+	} else {
+		fillAll.addPath(patFillA);
+		fillAll.addPath(patFillB);
+	}
 
 	// If large regions remain unfilled, add a lightweight dot-fill
 	// to reduce big islands of uncut material. Density affects spacing.
@@ -1702,8 +1793,20 @@ void EarringOverlay::commitToCanvas() {
 	// Merge all clipped fills and boolean-subtract from outline so the
 	// laser traces each shared edge exactly once (no double-cutting).
 	QPainterPath mergedFills;
-	for (const QPainterPath &sp : clippedFillA) mergedFills.addPath(sp);
-	for (const QPainterPath &sp : clippedFillB) mergedFills.addPath(sp);
+	if (patternCombo_->currentIndex() == 8 && frameOnlyCheck_ && frameOnlyCheck_->isChecked()) {
+		double shrinkAmt = qMax(kMinHoleDiaMm * 0.5, wallWidth() * 0.45);
+		for (const QPainterPath &sp : clippedFillA) {
+			QPainterPath s = offsetPath(sp, -shrinkAmt);
+			if (!s.isEmpty()) mergedFills.addPath(s);
+		}
+		for (const QPainterPath &sp : clippedFillB) {
+			QPainterPath s = offsetPath(sp, -shrinkAmt);
+			if (!s.isEmpty()) mergedFills.addPath(s);
+		}
+	} else {
+		for (const QPainterPath &sp : clippedFillA) mergedFills.addPath(sp);
+		for (const QPainterPath &sp : clippedFillB) mergedFills.addPath(sp);
+	}
 
 	// Detect large holes left after primary clipping and add small
 	// dot/circle fills to reduce big uncut islands. Alternate placement
@@ -1725,8 +1828,20 @@ void EarringOverlay::commitToCanvas() {
 			}
 			// Rebuild merged fills including extras
 			mergedFills = QPainterPath();
-			for (const QPainterPath &sp : clippedFillA) mergedFills.addPath(sp);
-			for (const QPainterPath &sp : clippedFillB) mergedFills.addPath(sp);
+			if (patternCombo_->currentIndex() == 8 && frameOnlyCheck_ && frameOnlyCheck_->isChecked()) {
+				double shrinkAmt = qMax(kMinHoleDiaMm * 0.5, wallWidth() * 0.45);
+				for (const QPainterPath &sp : clippedFillA) {
+					QPainterPath s = offsetPath(sp, -shrinkAmt);
+					if (!s.isEmpty()) mergedFills.addPath(s);
+				}
+				for (const QPainterPath &sp : clippedFillB) {
+					QPainterPath s = offsetPath(sp, -shrinkAmt);
+					if (!s.isEmpty()) mergedFills.addPath(s);
+				}
+			} else {
+				for (const QPainterPath &sp : clippedFillA) mergedFills.addPath(sp);
+				for (const QPainterPath &sp : clippedFillB) mergedFills.addPath(sp);
+			}
 		}
 	}
 
@@ -1760,6 +1875,15 @@ void EarringOverlay::commitToCanvas() {
 			addShape(t.map(sp), layerIdx);
 	};
 
+	// Helper that applies kerf compensation to each path before emitting.
+	auto addShapesWithKerf = [&](const QVector<QPainterPath> &paths, const QTransform &t, int layerIdx, double kerf) {
+		for (const QPainterPath &sp : paths) {
+			QPainterPath out = (qAbs(kerf) < 1e-9) ? sp : offsetPath(sp, kerf);
+			if (out.isEmpty()) continue;
+			addShape(t.map(out), layerIdx);
+		}
+	};
+
 	const double w = widthSpin_->value();
 	if (mirrorPairCheck_->isChecked()) {
 		const double spacing = w + 5.0;
@@ -1787,16 +1911,17 @@ void EarringOverlay::commitToCanvas() {
 			QTransform tInlayR;
 			tInlayR.translate(spacing / 2.0, inlayYOff);
 			tInlayR.scale(-1, 1);
+			double kerf = inlayKerfSpin_ ? inlayKerfSpin_->value() : 0.0;
 			if (inlay == 1) {
-				addShapes(clippedFillA, tInlayL, layers[2]);
-				addShapes(clippedFillB, tInlayL, layers[2]);
-				addShapes(clippedFillA, tInlayR, layers[2]);
-				addShapes(clippedFillB, tInlayR, layers[2]);
+				addShapesWithKerf(clippedFillA, tInlayL, layers[2], kerf);
+				addShapesWithKerf(clippedFillB, tInlayL, layers[2], kerf);
+				addShapesWithKerf(clippedFillA, tInlayR, layers[2], kerf);
+				addShapesWithKerf(clippedFillB, tInlayR, layers[2], kerf);
 			} else {
-				addShapes(clippedFillA, tInlayL, layers[2]);
-				addShapes(clippedFillA, tInlayR, layers[2]);
-				addShapes(clippedFillB, tInlayL, layers[3]);
-				addShapes(clippedFillB, tInlayR, layers[3]);
+				addShapesWithKerf(clippedFillA, tInlayL, layers[2], kerf);
+				addShapesWithKerf(clippedFillA, tInlayR, layers[2], kerf);
+				addShapesWithKerf(clippedFillB, tInlayL, layers[3], kerf);
+				addShapesWithKerf(clippedFillB, tInlayR, layers[3], kerf);
 			}
 		}
 	} else {
@@ -1812,16 +1937,13 @@ void EarringOverlay::commitToCanvas() {
 		if (inlay > 0) {
 			QTransform tInlay;
 			tInlay.translate(0, inlayYOff);
+			double kerf = inlayKerfSpin_ ? inlayKerfSpin_->value() : 0.0;
 			if (inlay == 1) {
-				for (const QPainterPath &sp : clippedFillA)
-					addShape(tInlay.map(sp), layers[2]);
-				for (const QPainterPath &sp : clippedFillB)
-					addShape(tInlay.map(sp), layers[2]);
+				addShapesWithKerf(clippedFillA, tInlay, layers[2], kerf);
+				addShapesWithKerf(clippedFillB, tInlay, layers[2], kerf);
 			} else {
-				for (const QPainterPath &sp : clippedFillA)
-					addShape(tInlay.map(sp), layers[2]);
-				for (const QPainterPath &sp : clippedFillB)
-					addShape(tInlay.map(sp), layers[3]);
+				addShapesWithKerf(clippedFillA, tInlay, layers[2], kerf);
+				addShapesWithKerf(clippedFillB, tInlay, layers[3], kerf);
 			}
 		}
 	}

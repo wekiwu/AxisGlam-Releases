@@ -1154,7 +1154,8 @@ void MainWindow::setup3dCanvasContainer() {
     workspaceMode3dButton_->setToolTip(QStringLiteral("3D modeling workspace"));
 
     workspaceModeManufactureButton_ = makeModeButton();
-    workspaceModeManufactureButton_->setText(QStringLiteral("Manufacture"));
+    workspaceModeManufactureButton_->setText(QStringLiteral("Mfg"));
+    workspaceModeManufactureButton_->setMinimumWidth(56);
     workspaceModeManufactureButton_->setToolTip(QStringLiteral("Manufacturing workspace (print/CNC/laser output)"));
 
     workspaceModeLayout->addWidget(workspaceMode2dButton_);
